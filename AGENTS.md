@@ -1,0 +1,41 @@
+# Repository Guidelines
+
+## 项目范围
+
+本仓库是独立的实验性 AC-4 编码器项目。当前只有 Rust workspace 骨架，不能宣称已经支持编码。
+首条路线为不含对象聚类的受限 A-JOC 编码；对象聚类由可选上游提供，并在独立项目中研究。
+范围依据见 `docs/decisions/0001-independent-encoder-boundary.md`。
+
+不得把本项目的实现、路线图或阶段条件回挂到 MacinDecode-AC4-Core。
+共享 DSP 需要实际复用证据和单独决策，不为未来可能的需求提前拆库。
+
+## 代码与文档
+
+- 使用 Rust 2024、MSRV 1.98 和 rustfmt 默认格式；禁止 unsafe。
+- 代码标识符和公共 API 使用英文；回复、贡献说明、评审与仓库文档优先使用中文。
+- crates 位于 `crates/`，决策记录位于 `docs/decisions/`；当前核心为 `macinencode-ac4-core`。
+- 校验长度、位宽、索引和溢出，返回结构化错误；时序使用整数采样坐标。
+- 规范逻辑引用 `TS103190-1:v1.4.1:<clause>` 或 Part 2 对应条款。参数估计和感知算法不得伪造规范依据。
+- L3 15+1、L4 20+1 是目标主节目配置预算；不能直接冒充 `md_compat` 的完整规范约束。
+- 未形成实际用例前不冻结输入 API，不添加假编码成功路径或仅返回默认值的算法占位实现。
+
+## 构建与验证
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+```
+
+本机器空间紧张。优先复用已有 `CARGO_TARGET_DIR` 或本机 Cargo 配置，不创建独立大缓存，不复制
+参考仓库的 target、媒体或工具目录。外置 cache 盘可能断开，使用前检查可用性。
+
+测试贴近实现，覆盖有效输入、越界、溢出和时间线边界。项目骨架无需假测试。
+结构性 round-trip 与音频质量验收分开；音频编码必须有独立参考依据，不能只以同源解码器自验。
+按实现子集推进，对涉及未决语义的功能单独验收，不要求另一仓库的全部研究完成。
+
+## 提交与本地资料
+
+提交使用简洁的 Conventional Commit 风格，优先中文，一次提交一个逻辑变更。
+规范 PDF、规范派生表、专有二进制、客户媒体、凭据和生成的音频不提交。
+后续本地工具配置放入 `.env.local`，实验产物放入 `artifacts/`；提交可复现的来源记录和必要摘要。

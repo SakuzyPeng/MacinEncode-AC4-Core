@@ -1,0 +1,22 @@
+# 构建与本地实验产物
+/target/
+/artifacts/
+/tmp/
+**/*.rs.bk
+
+# 本机配置、专有工具和输入媒体
+.env
+.env.local
+.env.*.local
+/.cargo/config.toml
+/tools/local/
+/media/
+
+# 规范正文和派生数据留在本地；以后添加的来源清单可版本控制
+/spec/*
+!/spec/MANIFEST.json
+
+# 系统与脚本缓存
+.DS_Store
+__pycache__/
+*.pyc
