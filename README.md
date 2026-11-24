@@ -23,7 +23,8 @@
 
 以上预算是计划中的产品配置；不代表这些数量已经得到本项目的编码验证，也不直接等同于所有
 presentation 的规范上限。实际兼容性、下混路数和可表达元数据须按选定码流配置单独验证。
-范围决定见 [ADR-0001](docs/decisions/0001-independent-encoder-boundary.md)。
+范围决定见 [ADR-0001](docs/decisions/0001-independent-encoder-boundary.md)，输入时间模型、能力描述与流式输入见
+[ADR-0002](docs/decisions/0002-input-timeline-and-capability-profile.md)。
 
 ## 推进顺序
 
