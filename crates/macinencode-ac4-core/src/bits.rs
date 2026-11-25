@@ -4,12 +4,16 @@
 //! ADR-0003 第 7 条的单帧字节上限；写入会越过上限时返回 [`Error::CapacityExceeded`]。
 //! 每个写入方法都在修改状态之前完成全部校验，所以出错时写入器保持原样。
 //!
-//! 有些长度字段写在它度量的结构之前，例如 `audio_size`、`substream_size` 和 `tools_metadata_size`。
-//! 这时可以先把子结构写进另一个写入器，读出它的位数，写出长度字段后再用 [`BitWriter::append`] 接上子结构。
+//! 长度字段位于子结构之前时，可以先用另一个写入器保存子结构。
+//! `audio_size` 计入 `audio_data` 及其后的 `fill_bits` 和对齐位（`TS103190-1:v1.4.1:4.3.4.1`），
+//! `substream_size` 计入整个子流（`TS103190-1:v1.4.1:4.3.3.12.4`）。两者都以字节计，在对应内容对齐后取 `bit_len() / 8`。
+//! `tools_metadata_size` 以位计，直接取 DRC 与 DE 元数据的 `bit_len()`（`TS103190-1:v1.4.1:4.3.12.1.1`）。
+//! 写出长度字段后，用 [`BitWriter::append`] 接上子结构。
 
 use crate::error::{Error, Result};
 
-/// `variable_bits()` 分组位宽的上限。规范实际使用的分组位宽都不超过 8，上限只用来排除无意义的输入。
+/// 本实现接受 `1..=32` 位的 `variable_bits()` 分组。EMDF 的 `smpoffst` 和 `duration` 使用 11 位分组
+/// （`TS103190-1:v1.4.1:4.2.14.14`）。
 const MAX_VARIABLE_BITS_WIDTH: u32 = 32;
 
 /// 高位在前、有字节上限的写入器。
@@ -465,6 +469,19 @@ mod tests {
             let mut w = writer(4);
             w.write_variable_bits(value, 2).expect("应放得下");
             assert_eq!(bit_string(&w), expected, "值 {value}");
+        }
+    }
+
+    #[test]
+    fn variable_bits_encodes_the_eleven_bit_group_boundary() {
+        let cases: &[(u64, usize, &[u8])] =
+            &[(2047, 12, &[0xFF, 0xE0]), (2048, 24, &[0x00, 0x10, 0x00])];
+        for &(value, expected_bits, expected_bytes) in cases {
+            let mut w = writer(3);
+            w.write_variable_bits(value, 11).expect("应放得下");
+            assert_eq!(w.bit_len(), expected_bits, "值 {value}");
+            w.byte_align();
+            assert_eq!(w.finish().expect("应已对齐"), expected_bytes, "值 {value}");
         }
     }
 
