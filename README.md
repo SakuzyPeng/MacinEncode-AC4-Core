@@ -2,7 +2,7 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**当前状态：仅建立仓库、Rust workspace 和基础 CI。尚未实现编码 API，不能生成 AC-4 码流。**
+**当前状态：已实现有界 bit writer（含 `variable_bits` 与字节对齐）和同步帧 CRC。尚未实现码流语法和编码 API，不能生成 AC-4 码流。**
 
 ## 项目目标
 
@@ -48,12 +48,12 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-目前库没有算法实现和测试用例，上述命令只验证项目骨架可构建及工具配置。
+目前的测试只覆盖 bit writer 和 CRC，不涉及码流语法、码表或音频编码。
 CI 不下载规范、媒体或专有编解码工具。
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，尚未提供公共 API。
+- `crates/macinencode-ac4-core/`：编码核心 crate，目前含 bit writer 与同步帧 CRC，尚无编码 API。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
 

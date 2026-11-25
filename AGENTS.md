@@ -2,7 +2,7 @@
 
 ## 项目范围
 
-本仓库是独立的实验性 AC-4 编码器项目。当前只有 Rust workspace 骨架，不能宣称已经支持编码。
+本仓库是独立的实验性 AC-4 编码器项目。当前只有 bit writer 与 CRC 等基础构件，不能宣称已经支持编码。
 首条路线为不含对象聚类的受限 A-JOC 编码；对象聚类由可选上游提供，并在独立项目中研究。
 范围依据见 `docs/decisions/0001-independent-encoder-boundary.md`。
 
