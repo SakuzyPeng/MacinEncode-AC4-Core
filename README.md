@@ -2,7 +2,7 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**当前状态：已实现有界 bit writer（含 `variable_bits` 与字节对齐）和同步帧 CRC。尚未实现码流语法和编码 API，不能生成 AC-4 码流。**
+**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装，谱数据目前只能是全零谱。尚未实现 ASF 编码和编码 API，不能编码 PCM。**
 
 ## 项目目标
 
@@ -48,12 +48,24 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-目前的测试只覆盖 bit writer 和 CRC，不涉及码流语法、码表或音频编码。
+目前的测试覆盖 bit writer、CRC、M1 帧语法和两种封装，其中包括逐字节复现 ADR-0003 互操作记录中的正例；不涉及码表和音频编码。
 CI 不下载规范、媒体或专有编解码工具。
+
+以下命令将全零谱结构验收样本写入已有目录 `OUT_DIR`。遇到同名文件或写入错误时，例程保留原文件，并清理本次新建的输出。
+
+```bash
+cargo run --locked --example m1_silent -- OUT_DIR [FRAMES] [DELAY]
+```
+
+例程写出 `m1_silent.ac4`（同步帧）和 `m1_silent.mp4`，两者用同一组原始帧。`FRAMES` 可取 1 到 2,097,151，缺省为 12。
+`DELAY` 缺省为 0，须在有符号 32 位非负整数范围内，且小于 `FRAMES × 2048`。
+MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件与 ADR-0003 互操作记录的正例逐字节相同。
+全零谱样本只检验结构，不检验编码延迟和音频质量。
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，目前含 bit writer 与同步帧 CRC，尚无编码 API。
+- `crates/macinencode-ac4-core/`：编码核心 crate，目前含 bit writer、CRC、M1 帧语法与两种封装，尚无编码 API；
+  `examples/` 下是写出结构验收样本的例程。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
 

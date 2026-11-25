@@ -226,6 +226,11 @@ MP4 复用同一组 raw 帧，按第 8 条写入 `dac4`。Dolby Reference Player
 
 上述实测覆盖结构互操作。端到端延迟和音频质量须用编码器从 PCM 产生的码流验收。
 
+另用这 12 帧检查编辑边界，取 `D = 1000`、`N = 2049`。分别用本项目和 GPAC 26.02 从同一组帧封装 MP4，
+两份文件的 movie 和 media timescale 均为 48000。Bento4 对两份文件均读回 `elst.media_time = 1000`、
+`segment_duration = 2049`。沿用上述设置，Dolby Reference Player 对两份文件都导出了每声道 2050 个采样。
+第 12 条仍要求呈现 2049 个采样，这一采样的差异留待时间验收定位。
+
 ## 后续验收
 
 - **M1 的实现顺序**：

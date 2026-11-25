@@ -1,9 +1,13 @@
 //! 实验性 AC-4 编码核心。
 //!
-//! 当前只提供语法写出所需的基础构件，尚不能生成 AC-4 码流，也没有编码 API。公共 API 不作稳定性承诺。
+//! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，但谱数据只能是全零谱，
+//! 还不能编码 PCM，也没有编码 API。公共 API 不作稳定性承诺。
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
+//! - [`frame`]：M1 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
+//! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
+//! - [`mp4`]：非分片单轨 MP4 封装，含 `dac4` 和编辑列表。
 //! - [`error`]：结构化错误。
 //!
 //! 对象聚类属于可选的上游场景处理，不是编码器的前置依赖。
@@ -13,7 +17,13 @@
 pub mod bits;
 pub mod crc;
 pub mod error;
+pub mod frame;
+pub mod mp4;
+pub mod syncframe;
 
 pub use bits::BitWriter;
 pub use crc::Crc16;
 pub use error::{Error, Result};
+pub use frame::{FRAME_LENGTH, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter, write_raw_frame};
+pub use mp4::{EditWindow, write_mp4};
+pub use syncframe::write_sync_frame;

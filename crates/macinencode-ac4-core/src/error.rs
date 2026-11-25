@@ -26,6 +26,24 @@ pub enum Error {
     InvalidVariableBitsWidth { n_bits: u32 },
     /// 收尾时写入位置不在字节边界上。
     NotByteAligned { bit_len: usize },
+    /// `sequence_counter` 超过 1020（`TS103190-1:v1.4.1:4.3.3.2.2`）。
+    SequenceCounterOutOfRange { value: u16 },
+    /// 原始帧没有数据。MP4 中的 `index` 是样本在轨道中的序号，从 0 起算。
+    EmptyRawFrame { index: Option<usize> },
+    /// 原始帧的字节数超出同步帧 `frame_size` 的 24 位上限（`TS103190-1:v1.4.1:G.3.2`）。
+    SyncFrameTooLarge { bytes: usize },
+    /// MP4 轨道没有任何帧。
+    EmptyTrack,
+    /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
+    EditOutOfRange {
+        delay: u64,
+        samples: u64,
+        media_samples: u64,
+    },
+    /// MP4 字段放不下这个数值；`field` 是字段名。
+    ContainerFieldOverflow { field: &'static str },
+    /// 无法为封装结果预留所需字节数。
+    OutputAllocationFailed { bytes: usize },
 }
 
 impl fmt::Display for Error {
@@ -56,6 +74,32 @@ impl fmt::Display for Error {
                     f,
                     "{bit_len} bits written, which is not a whole number of bytes"
                 )
+            }
+            Self::SequenceCounterOutOfRange { value } => {
+                write!(f, "sequence_counter {value} exceeds 1020")
+            }
+            Self::EmptyRawFrame { index: Some(index) } => {
+                write!(f, "MP4 sample {index} contains an empty raw frame")
+            }
+            Self::EmptyRawFrame { index: None } => write!(f, "the raw frame is empty"),
+            Self::SyncFrameTooLarge { bytes } => write!(
+                f,
+                "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"
+            ),
+            Self::EmptyTrack => write!(f, "an MP4 track needs at least one frame"),
+            Self::EditOutOfRange {
+                delay,
+                samples,
+                media_samples,
+            } => write!(
+                f,
+                "the edit [{delay}, {delay} + {samples}) is empty or exceeds {media_samples} media samples"
+            ),
+            Self::ContainerFieldOverflow { field } => {
+                write!(f, "the MP4 field {field} cannot hold the value")
+            }
+            Self::OutputAllocationFailed { bytes } => {
+                write!(f, "cannot reserve {bytes} bytes for the output")
             }
         }
     }

@@ -1,0 +1,656 @@
+//! M1 的 ISO BMFF（MP4）封装（`TS103190-2:v1.3.1:E`，ADR-0003 第 8 条）。
+//!
+//! 写出非分片的单轨文件，依次是 `ftyp`、`moov` 和 `mdat`。每个 sample 是一个 `raw_ac4_frame`，
+//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。M1 的每帧都是 I 帧，即同步样本，所以不写 `stss`
+//! （`TS103190-2:v1.3.1:E.2`）。movie 与 media 的时间刻度都是 48000，每个 sample 时长 2048（表 E.1）。
+//!
+//! `elst` 只有一条速率为 1 的编辑：`media_time = D`、`segment_duration = N`，播放时呈现媒体时间轴上的
+//! `[D, D + N)`。`D` 是编码延迟，`N` 是输入采样数，都由编码结果给出（ADR-0003 第 8、9 条）。
+//! 调用方负责让首帧的 `sequence_counter` 为 0（`TS103190-2:v1.3.1:E.2`）。
+//!
+//! 所有盒都用 32 位大小和版本 0。数值放不下时返回 [`Error::ContainerFieldOverflow`]，M1 不写 64 位字段。
+
+use crate::bits::BitWriter;
+use crate::error::{Error, Result};
+use crate::frame::{FRAME_LENGTH, SAMPLE_RATE};
+
+/// 一条编辑的呈现区间，单位为 48 kHz 采样。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EditWindow {
+    /// 编码延迟 `D`，写入 `elst` 的 `media_time`。
+    pub delay: u64,
+    /// 呈现的采样数 `N`，即输入长度，写入 `elst` 的 `segment_duration`。
+    pub samples: u64,
+}
+
+/// 单位矩阵（ISO/IEC 14496-12 中 `mvhd`、`tkhd` 的缺省值）。
+const UNITY_MATRIX: [u32; 9] = [0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000];
+
+/// `mdhd` 的语言码 `und`：每个字母减 0x60 后占 5 位。
+const LANGUAGE_UND: u16 = 0x55C4;
+
+/// 只含 C 声道组的 18 位声道掩码：数组首位是序号 17，所以序号 1（C）对应数值 0b10
+/// （`TS103190-2:v1.3.1:E.10.3` 伪代码 E.3；表 G.1 中对应 CICP 1）。
+const CHANNEL_GROUPS_C_ONLY: u64 = 0b10;
+
+/// 写出 M1 的 MP4 文件。`raw_frames` 是按顺序排列的 `raw_ac4_frame`。
+///
+/// # Errors
+///
+/// - 空轨道返回 [`Error::EmptyTrack`]。
+/// - 任一原始帧为空时返回 [`Error::EmptyRawFrame`]，并给出该帧在轨道中的序号。
+/// - `edit` 为空区间或超出媒体时长时返回 [`Error::EditOutOfRange`]。
+/// - 时长、帧长、帧数、盒长、偏移或 `elst.media_time` 超出对应字段范围时返回 [`Error::ContainerFieldOverflow`]。
+/// - 无法为结果预留内存时返回 [`Error::OutputAllocationFailed`]。
+pub fn write_mp4<F: AsRef<[u8]>>(raw_frames: &[F], edit: EditWindow) -> Result<Vec<u8>> {
+    if raw_frames.is_empty() {
+        return Err(Error::EmptyTrack);
+    }
+    let frame_count = u32_field(raw_frames.len(), "sample_count")?;
+    let media_samples = u64::from(frame_count)
+        .checked_mul(u64::from(FRAME_LENGTH))
+        .ok_or(Error::ContainerFieldOverflow {
+            field: "mdhd duration",
+        })?;
+    let edit_end = edit.delay.checked_add(edit.samples);
+    if edit.samples == 0 || edit_end.is_none_or(|end| end > media_samples) {
+        return Err(Error::EditOutOfRange {
+            delay: edit.delay,
+            samples: edit.samples,
+            media_samples,
+        });
+    }
+    let track = Track {
+        frame_count,
+        media_duration: u32_field(media_samples, "mdhd duration")?,
+        segment_duration: u32_field(edit.samples, "elst segment_duration")?,
+        media_time: i32::try_from(edit.delay).map_err(|_| Error::ContainerFieldOverflow {
+            field: "elst media_time",
+        })?,
+        samples: raw_frames.iter().map(AsRef::as_ref).collect(),
+    };
+    let mdat_size = mdat_size(track.samples.iter().map(|sample| sample.len()))?;
+    let ftyp = ftyp()?;
+    // stco 的大小与偏移值无关，先用 0 量出 moov 的长度，再写入真实偏移。
+    let prefix_len =
+        ftyp.len()
+            .checked_add(track.moov(0)?.len())
+            .ok_or(Error::ContainerFieldOverflow {
+                field: "stco chunk_offset",
+            })?;
+    let chunk_offset = prefix_len
+        .checked_add(8)
+        .and_then(|offset| u32::try_from(offset).ok())
+        .ok_or(Error::ContainerFieldOverflow {
+            field: "stco chunk_offset",
+        })?;
+    let moov = track.moov(chunk_offset)?;
+    let file_len = usize::try_from(mdat_size)
+        .ok()
+        .and_then(|bytes| prefix_len.checked_add(bytes))
+        .ok_or(Error::ContainerFieldOverflow { field: "file size" })?;
+
+    let mut file = Vec::new();
+    file.try_reserve_exact(file_len)
+        .map_err(|_| Error::OutputAllocationFailed { bytes: file_len })?;
+    file.extend_from_slice(&ftyp);
+    file.extend_from_slice(&moov);
+    push_u32(&mut file, mdat_size);
+    file.extend_from_slice(b"mdat");
+    for sample in track.samples {
+        file.extend_from_slice(sample);
+    }
+    Ok(file)
+}
+
+/// 在复制第一帧前核对每个样本和整个 mdat 的长度，盒头占 8 字节。
+fn mdat_size(sample_sizes: impl Iterator<Item = usize>) -> Result<u32> {
+    let mut total = 8_u32;
+    for (index, size) in sample_sizes.enumerate() {
+        if size == 0 {
+            return Err(Error::EmptyRawFrame { index: Some(index) });
+        }
+        let size = u32_field(size, "stsz entry_size")?;
+        total = total
+            .checked_add(size)
+            .ok_or(Error::ContainerFieldOverflow { field: "mdat size" })?;
+    }
+    Ok(total)
+}
+
+/// stsz 和 mdat 引用相同的帧数据。
+struct Track<'a> {
+    samples: Vec<&'a [u8]>,
+    frame_count: u32,
+    media_duration: u32,
+    segment_duration: u32,
+    media_time: i32,
+}
+
+impl Track<'_> {
+    fn moov(&self, chunk_offset: u32) -> Result<Vec<u8>> {
+        let mvhd = self.mvhd()?;
+        let trak = self.trak(chunk_offset)?;
+        boxed(*b"moov", &[mvhd, trak].concat())
+    }
+
+    /// `mvhd`，版本 0。时长按 movie 时间刻度计，等于编辑的呈现长度。
+    fn mvhd(&self) -> Result<Vec<u8>> {
+        let mut body = Vec::new();
+        push_u32(&mut body, 0); // creation_time
+        push_u32(&mut body, 0); // modification_time
+        push_u32(&mut body, SAMPLE_RATE); // timescale
+        push_u32(&mut body, self.segment_duration); // duration
+        push_u32(&mut body, 0x0001_0000); // rate 1.0
+        push_u16(&mut body, 0x0100); // volume 1.0
+        body.extend_from_slice(&[0; 10]); // reserved：16 位加 2 个 32 位
+        for value in UNITY_MATRIX {
+            push_u32(&mut body, value);
+        }
+        body.extend_from_slice(&[0; 24]); // pre_defined
+        push_u32(&mut body, 2); // next_track_ID
+        full_boxed(*b"mvhd", 0, &body)
+    }
+
+    fn trak(&self, chunk_offset: u32) -> Result<Vec<u8>> {
+        let tkhd = self.tkhd()?;
+        let edts = boxed(*b"edts", &self.elst()?)?;
+        let mdia = self.mdia(chunk_offset)?;
+        boxed(*b"trak", &[tkhd, edts, mdia].concat())
+    }
+
+    /// `tkhd`，版本 0，flags 为 track_enabled | track_in_movie。时长等于编辑的呈现长度。
+    fn tkhd(&self) -> Result<Vec<u8>> {
+        let mut body = Vec::new();
+        push_u32(&mut body, 0); // creation_time
+        push_u32(&mut body, 0); // modification_time
+        push_u32(&mut body, 1); // track_ID
+        push_u32(&mut body, 0); // reserved
+        push_u32(&mut body, self.segment_duration); // duration
+        body.extend_from_slice(&[0; 8]); // reserved
+        push_u16(&mut body, 0); // layer
+        push_u16(&mut body, 0); // alternate_group
+        push_u16(&mut body, 0x0100); // volume：音频轨为 1.0
+        push_u16(&mut body, 0); // reserved
+        for value in UNITY_MATRIX {
+            push_u32(&mut body, value);
+        }
+        push_u32(&mut body, 0); // width
+        push_u32(&mut body, 0); // height
+        full_boxed(*b"tkhd", 0x0000_0003, &body)
+    }
+
+    /// `elst`，版本 0，一条编辑：`[media_time, media_time + segment_duration)`，速率 1。
+    fn elst(&self) -> Result<Vec<u8>> {
+        let mut body = Vec::new();
+        push_u32(&mut body, 1); // entry_count
+        push_u32(&mut body, self.segment_duration);
+        body.extend_from_slice(&self.media_time.to_be_bytes());
+        push_u16(&mut body, 1); // media_rate_integer
+        push_u16(&mut body, 0); // media_rate_fraction
+        full_boxed(*b"elst", 0, &body)
+    }
+
+    fn mdia(&self, chunk_offset: u32) -> Result<Vec<u8>> {
+        let mdhd = self.mdhd()?;
+        let hdlr = hdlr()?;
+        let minf = self.minf(chunk_offset)?;
+        boxed(*b"mdia", &[mdhd, hdlr, minf].concat())
+    }
+
+    /// `mdhd`，版本 0，时间刻度 48000（表 E.1），时长为全部帧的采样数。
+    fn mdhd(&self) -> Result<Vec<u8>> {
+        let mut body = Vec::new();
+        push_u32(&mut body, 0); // creation_time
+        push_u32(&mut body, 0); // modification_time
+        push_u32(&mut body, SAMPLE_RATE); // timescale
+        push_u32(&mut body, self.media_duration); // duration
+        push_u16(&mut body, LANGUAGE_UND);
+        push_u16(&mut body, 0); // pre_defined
+        full_boxed(*b"mdhd", 0, &body)
+    }
+
+    fn minf(&self, chunk_offset: u32) -> Result<Vec<u8>> {
+        let mut smhd_body = Vec::new();
+        push_u16(&mut smhd_body, 0); // balance
+        push_u16(&mut smhd_body, 0); // reserved
+        let smhd = full_boxed(*b"smhd", 0, &smhd_body)?;
+        let dinf = dinf()?;
+        let stbl = self.stbl(chunk_offset)?;
+        boxed(*b"minf", &[smhd, dinf, stbl].concat())
+    }
+
+    fn stbl(&self, chunk_offset: u32) -> Result<Vec<u8>> {
+        let stsd = stsd()?;
+
+        let mut stts = Vec::new();
+        push_u32(&mut stts, 1); // entry_count
+        push_u32(&mut stts, self.frame_count);
+        push_u32(&mut stts, FRAME_LENGTH); // sample_delta（表 E.1）
+        let stts = full_boxed(*b"stts", 0, &stts)?;
+
+        // 全部 sample 放在一个 chunk 中。
+        let mut stsc = Vec::new();
+        push_u32(&mut stsc, 1); // entry_count
+        push_u32(&mut stsc, 1); // first_chunk
+        push_u32(&mut stsc, self.frame_count); // samples_per_chunk
+        push_u32(&mut stsc, 1); // sample_description_index
+        let stsc = full_boxed(*b"stsc", 0, &stsc)?;
+
+        let mut stsz = Vec::new();
+        push_u32(&mut stsz, 0); // sample_size：各帧长度不同
+        push_u32(&mut stsz, self.frame_count);
+        for sample in &self.samples {
+            push_u32(&mut stsz, u32_field(sample.len(), "stsz entry_size")?);
+        }
+        let stsz = full_boxed(*b"stsz", 0, &stsz)?;
+
+        let mut stco = Vec::new();
+        push_u32(&mut stco, 1); // entry_count
+        push_u32(&mut stco, chunk_offset);
+        let stco = full_boxed(*b"stco", 0, &stco)?;
+
+        boxed(*b"stbl", &[stsd, stts, stsc, stsz, stco].concat())
+    }
+}
+
+/// `ftyp`：主品牌 `isom`，兼容 `isom` 与 `mp42`。品牌选择是工程选择。
+fn ftyp() -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    body.extend_from_slice(b"isom"); // major_brand
+    push_u32(&mut body, 0); // minor_version
+    body.extend_from_slice(b"isom");
+    body.extend_from_slice(b"mp42");
+    boxed(*b"ftyp", &body)
+}
+
+/// `hdlr`：音频轨的 handler_type 为 `soun`（`TS103190-2:v1.3.1:E.2`）。
+fn hdlr() -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    push_u32(&mut body, 0); // pre_defined
+    body.extend_from_slice(b"soun"); // handler_type
+    body.extend_from_slice(&[0; 12]); // reserved
+    body.extend_from_slice(b"SoundHandler\0"); // name
+    full_boxed(*b"hdlr", 0, &body)
+}
+
+/// `dinf`：一条自包含的 `url ` 数据引用（flags = 1）。
+fn dinf() -> Result<Vec<u8>> {
+    let url = full_boxed(*b"url ", 0x0000_0001, &[])?;
+    let mut dref = Vec::new();
+    push_u32(&mut dref, 1); // entry_count
+    dref.extend_from_slice(&url);
+    let dref = full_boxed(*b"dref", 0, &dref)?;
+    boxed(*b"dinf", &dref)
+}
+
+/// `stsd`，一个 `AC4SampleEntry`（`TS103190-2:v1.3.1:E.4`）。
+fn stsd() -> Result<Vec<u8>> {
+    let mut entry = Vec::new();
+    entry.extend_from_slice(&[0; 6]); // SampleEntry.reserved
+    push_u16(&mut entry, 1); // data_reference_index
+    entry.extend_from_slice(&[0; 8]); // AudioSampleEntry.reserved
+    push_u16(&mut entry, 1); // channelcount：首个 presentation 的输出声道数（表 E.3）
+    push_u16(&mut entry, 16); // samplesize（表 E.3）
+    push_u16(&mut entry, 0); // pre_defined
+    push_u16(&mut entry, 0); // reserved
+    // samplerate 是 16.16 定点数：整数部分 48000 占高 16 位，小数部分为 0。
+    let rate = u16::try_from(SAMPLE_RATE).map_err(|_| Error::ContainerFieldOverflow {
+        field: "samplerate",
+    })?;
+    push_u16(&mut entry, rate);
+    push_u16(&mut entry, 0);
+    entry.extend_from_slice(&boxed(*b"dac4", &ac4_dsi_v1()?)?);
+    let sample_entry = boxed(*b"ac-4", &entry)?;
+    let mut body = Vec::new();
+    push_u32(&mut body, 1); // entry_count
+    body.extend_from_slice(&sample_entry);
+    full_boxed(*b"stsd", 0, &body)
+}
+
+/// `ac4_dsi_v1`（`TS103190-2:v1.3.1:E.6`），字段取值见 ADR-0003 第 8 条。
+fn ac4_dsi_v1() -> Result<Vec<u8>> {
+    let presentation = ac4_presentation_v1_dsi()?;
+    let pres_bytes =
+        u8::try_from(presentation.len()).map_err(|_| Error::ContainerFieldOverflow {
+            field: "pres_bytes",
+        })?;
+    let mut w = BitWriter::new(64)?;
+    w.write_bits(1, 3)?; // ac4_dsi_version
+    w.write_bits(2, 7)?; // bitstream_version
+    w.write_bits(1, 1)?; // fs_index
+    w.write_bits(13, 4)?; // frame_rate_index
+    w.write_bits(1, 9)?; // n_presentations
+    w.write_bool(false)?; // b_program_id，bitstream_version > 1 时出现
+    // ac4_bitrate_dsi（`TS103190-2:v1.3.1:E.7.1`）：b_wait_frames = 0 时 bit_rate_mode = 3，码率未知。
+    w.write_bits(3, 2)?; // bit_rate_mode
+    w.write_bits(0, 32)?; // bit_rate
+    w.write_bits(0xFFFF_FFFF, 32)?; // bit_rate_precision
+    w.byte_align();
+    w.write_bits(1, 8)?; // presentation_version
+    w.write_bits(u64::from(pres_bytes), 8)?; // pres_bytes，小于 255，不需要 add_pres_bytes
+    w.write_bytes(&presentation)?;
+    w.finish()
+}
+
+/// `ac4_presentation_v1_dsi`（`TS103190-2:v1.3.1:E.10.1`），含 `ac4_substream_group_dsi`（E.11.1）。
+fn ac4_presentation_v1_dsi() -> Result<Vec<u8>> {
+    let mut w = BitWriter::new(32)?;
+    w.write_bits(0x1F, 5)?; // presentation_config_v1：b_single_substream_group = 1
+    w.write_bits(0, 3)?; // md_compat
+    w.write_bool(false)?; // b_presentation_id
+    w.write_bits(0, 2)?; // dsi_frame_rate_multiply_info（表 E.12）
+    w.write_bits(0, 2)?; // dsi_frame_rate_fractions_info（表 E.13）
+    w.write_bits(0, 5)?; // presentation_emdf_version
+    w.write_bits(0, 10)?; // presentation_key_id
+    w.write_bool(true)?; // b_presentation_channel_coded
+    w.write_bits(0, 5)?; // dsi_presentation_ch_mode：单声道
+    w.write_bits(0, 6)?; // reserved_zero
+    w.write_bits(CHANNEL_GROUPS_C_ONLY, 18)?; // presentation_v1_channel_groups
+    // b_presentation_core_differs：E.10.2 的字面规则在 pres_ch_mode_core = −1 时为 true，
+    // ADR-0003 第 8 条暂按字面写，并列为待核对。随后 b_presentation_core_channel_coded = 0。
+    w.write_bool(true)?;
+    w.write_bool(false)?;
+    w.write_bool(false)?; // b_presentation_filter
+    // presentation_config_v1 = 0x1F：一个 ac4_substream_group_dsi。
+    w.write_bool(true)?; // b_substreams_present
+    w.write_bool(false)?; // b_hsf_ext
+    w.write_bool(true)?; // b_channel_coded
+    w.write_bits(1, 8)?; // n_substreams
+    w.write_bits(0, 2)?; // dsi_sf_multiplier（`TS103190-1:v1.4.1` 表 E.5d）
+    w.write_bool(false)?; // b_substream_bitrate_indicator
+    w.write_bits(0, 6)?; // reserved_zero
+    w.write_bits(CHANNEL_GROUPS_C_ONLY, 18)?; // dsi_substream_channel_groups
+    w.write_bool(false)?; // b_content_type
+    w.write_bool(false)?; // b_pre_virtualized
+    w.write_bool(false)?; // b_add_emdf_substreams
+    w.write_bool(false)?; // b_presentation_bitrate_info
+    w.write_bool(false)?; // b_alternative
+    w.byte_align();
+    // 可选尾字节，ADR-0003 第 8 条为兼容 GPAC 26.02 写出：de_indicator、immersive_audio_indicator、
+    // 4 位保留、b_extended_presentation_id 和 1 位保留，全为 0。
+    w.write_bits(0, 8)?;
+    w.finish()
+}
+
+/// 普通盒：32 位大小、4 字节类型和内容。
+fn boxed(kind: [u8; 4], body: &[u8]) -> Result<Vec<u8>> {
+    let size = body
+        .len()
+        .checked_add(8)
+        .and_then(|size| u32::try_from(size).ok())
+        .ok_or(Error::ContainerFieldOverflow { field: "box size" })?;
+    let mut out = Vec::with_capacity(body.len().saturating_add(8));
+    out.extend_from_slice(&size.to_be_bytes());
+    out.extend_from_slice(&kind);
+    out.extend_from_slice(body);
+    Ok(out)
+}
+
+/// FullBox：版本 0 加 24 位 flags，再接内容。
+fn full_boxed(kind: [u8; 4], flags: u32, body: &[u8]) -> Result<Vec<u8>> {
+    let mut content = Vec::with_capacity(body.len().saturating_add(4));
+    content.push(0); // version
+    content.extend(flags.to_be_bytes().into_iter().skip(1));
+    content.extend_from_slice(body);
+    boxed(kind, &content)
+}
+
+fn push_u16(out: &mut Vec<u8>, value: u16) {
+    out.extend_from_slice(&value.to_be_bytes());
+}
+
+fn push_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_be_bytes());
+}
+
+/// 把数值换算成 32 位字段，放不下时报告字段名。
+fn u32_field<T: TryInto<u32>>(value: T, field: &'static str) -> Result<u32> {
+    value
+        .try_into()
+        .map_err(|_| Error::ContainerFieldOverflow { field })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::tests::hex;
+    use crate::frame::{LongFrameSpectrum, SequenceCounter, write_raw_frame};
+
+    /// 按 ADR-0003 第 8 条逐位推导的 `ac4_dsi_v1`，与测试外的 Python 位级原型结果一致。
+    const EXPECTED_DSI: &str = "20ba01600000001fffffffe0010ef8000008000000a5010000004000";
+
+    /// 读出 `bytes` 中从 `at` 开始的 `N` 个字节。
+    fn take<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
+        let end = at.checked_add(N).expect("偏移不溢出");
+        bytes
+            .get(at..end)
+            .and_then(|slice| slice.try_into().ok())
+            .expect("字段在范围内")
+    }
+
+    fn be_u32(bytes: &[u8], at: usize) -> u32 {
+        u32::from_be_bytes(take(bytes, at))
+    }
+
+    fn be_u16(bytes: &[u8], at: usize) -> u16 {
+        u16::from_be_bytes(take(bytes, at))
+    }
+
+    /// 把连续的盒拆成（类型，内容）。
+    fn boxes(mut data: &[u8]) -> Vec<([u8; 4], &[u8])> {
+        let mut out = Vec::new();
+        while !data.is_empty() {
+            let size = usize::try_from(be_u32(data, 0)).expect("盒大小");
+            let kind = take::<4>(data, 4);
+            let body = data.get(8..size).expect("盒内容在范围内");
+            out.push((kind, body));
+            data = data.get(size..).expect("剩余部分");
+        }
+        out
+    }
+
+    /// 在连续的盒中找出唯一一个给定类型的盒。
+    fn child<'a>(data: &'a [u8], kind: &[u8; 4]) -> &'a [u8] {
+        let found: Vec<&[u8]> = boxes(data)
+            .into_iter()
+            .filter(|(k, _)| k == kind)
+            .map(|(_, body)| body)
+            .collect();
+        match found.as_slice() {
+            [body] => body,
+            _ => panic!("应恰有一个 {:?}", core::str::from_utf8(kind)),
+        }
+    }
+
+    /// 沿路径向下找容器盒。
+    fn path<'a>(data: &'a [u8], kinds: &[&[u8; 4]]) -> &'a [u8] {
+        kinds.iter().fold(data, |body, kind| child(body, kind))
+    }
+
+    fn silent_frames(count: usize) -> Vec<Vec<u8>> {
+        let spectrum = LongFrameSpectrum::zero(100);
+        let mut counter = SequenceCounter::FIRST;
+        (0..count)
+            .map(|_| {
+                let frame = write_raw_frame(counter, &spectrum, 64).expect("帧应放得下");
+                counter = counter.next();
+                frame
+            })
+            .collect()
+    }
+
+    #[test]
+    fn dsi_matches_the_bit_level_derivation() {
+        let dsi = ac4_dsi_v1().expect("DSI 应放得下");
+        assert_eq!(dsi, hex(EXPECTED_DSI));
+        // 唯一的 presentation 条目：presentation_version = 1，pres_bytes = 14，计入可选尾字节。
+        assert_eq!(dsi.get(12..14), Some([1, 14].as_slice()));
+        assert_eq!(dsi.len(), 28);
+    }
+
+    #[test]
+    fn writes_the_m1_track_layout() {
+        let frames = silent_frames(12);
+        let edit = EditWindow {
+            delay: 1000,
+            samples: 2049,
+        };
+        let file = write_mp4(&frames, edit).expect("文件应能写出");
+
+        let top: Vec<[u8; 4]> = boxes(&file).into_iter().map(|(kind, _)| kind).collect();
+        assert_eq!(top, [*b"ftyp", *b"moov", *b"mdat"]);
+        assert_eq!(child(&file, b"ftyp"), b"isom\0\0\0\0isommp42");
+
+        let moov = child(&file, b"moov");
+        let mvhd = child(moov, b"mvhd");
+        assert_eq!(be_u32(mvhd, 12), 48_000); // timescale
+        assert_eq!(be_u32(mvhd, 16), 2049); // duration = N
+
+        let trak = child(moov, b"trak");
+        let tkhd = child(trak, b"tkhd");
+        assert_eq!(be_u32(tkhd, 0) & 0x00FF_FFFF, 3); // flags
+        assert_eq!(be_u32(tkhd, 20), 2049); // duration = N
+
+        let elst = path(trak, &[b"edts", b"elst"]);
+        assert_eq!(be_u32(elst, 4), 1); // entry_count
+        assert_eq!(be_u32(elst, 8), 2049); // segment_duration = N
+        assert_eq!(be_u32(elst, 12), 1000); // media_time = D
+        assert_eq!((be_u16(elst, 16), be_u16(elst, 18)), (1, 0)); // 速率 1
+
+        let mdia = child(trak, b"mdia");
+        let mdhd = child(mdia, b"mdhd");
+        assert_eq!(be_u32(mdhd, 12), 48_000); // timescale
+        assert_eq!(be_u32(mdhd, 16), 12 * 2048); // duration
+        assert_eq!(be_u16(mdhd, 20), LANGUAGE_UND);
+        assert_eq!(take::<4>(child(mdia, b"hdlr"), 8), *b"soun");
+
+        let stbl = path(mdia, &[b"minf", b"stbl"]);
+        let kinds: Vec<[u8; 4]> = boxes(stbl).into_iter().map(|(kind, _)| kind).collect();
+        assert_eq!(kinds, [*b"stsd", *b"stts", *b"stsc", *b"stsz", *b"stco"]);
+
+        let stsd = child(stbl, b"stsd");
+        assert_eq!(be_u32(stsd, 4), 1); // entry_count
+        let entries = stsd.get(8..).expect("样本项");
+        let entry = child(entries, b"ac-4");
+        assert_eq!(be_u16(entry, 6), 1); // data_reference_index
+        assert_eq!(be_u16(entry, 16), 1); // channelcount
+        assert_eq!(be_u16(entry, 18), 16); // samplesize
+        assert_eq!(be_u32(entry, 24), 48_000 << 16); // samplerate，16.16 定点
+        let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
+        assert_eq!(dac4, hex(EXPECTED_DSI));
+
+        let stts = child(stbl, b"stts");
+        assert_eq!((be_u32(stts, 8), be_u32(stts, 12)), (12, 2048));
+        let stsc = child(stbl, b"stsc");
+        assert_eq!(
+            (be_u32(stsc, 8), be_u32(stsc, 12), be_u32(stsc, 16)),
+            (1, 12, 1)
+        );
+        let stsz = child(stbl, b"stsz");
+        assert_eq!((be_u32(stsz, 4), be_u32(stsz, 8)), (0, 12));
+        for index in 0..12 {
+            let at = 12_usize.checked_add(index * 4).expect("偏移不溢出");
+            assert_eq!(be_u32(stsz, at), 22, "第 {index} 帧");
+        }
+
+        // stco 指向 mdat 内容的起点，mdat 内容就是各帧依次相接。
+        let stco = child(stbl, b"stco");
+        let offset = usize::try_from(be_u32(stco, 8)).expect("偏移");
+        let joined = frames.concat();
+        assert_eq!(file.get(offset..), Some(joined.as_slice()));
+        assert_eq!(child(&file, b"mdat"), joined.as_slice());
+    }
+
+    #[test]
+    fn edit_must_fit_inside_the_media() {
+        let frames = silent_frames(2);
+        let fits = EditWindow {
+            delay: 96,
+            samples: 4096 - 96,
+        };
+        assert!(write_mp4(&frames, fits).is_ok());
+        for edit in [
+            EditWindow {
+                delay: 97,
+                samples: 4096 - 96,
+            },
+            EditWindow {
+                delay: 0,
+                samples: 0,
+            },
+            EditWindow {
+                delay: u64::MAX,
+                samples: 1,
+            },
+        ] {
+            assert_eq!(
+                write_mp4(&frames, edit),
+                Err(Error::EditOutOfRange {
+                    delay: edit.delay,
+                    samples: edit.samples,
+                    media_samples: 4096,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_empty_tracks() {
+        let none: [Vec<u8>; 0] = [];
+        assert_eq!(
+            write_mp4(
+                &none,
+                EditWindow {
+                    delay: 0,
+                    samples: 1
+                }
+            ),
+            Err(Error::EmptyTrack)
+        );
+    }
+
+    #[test]
+    fn rejects_empty_samples_at_their_track_index() {
+        let frames = silent_frames(1);
+        let frame = frames.first().expect("一帧").as_slice();
+        for (samples, index) in [(vec![&[][..]], 0), (vec![frame, &[], frame], 1)] {
+            assert_eq!(
+                write_mp4(
+                    &samples,
+                    EditWindow {
+                        delay: 0,
+                        samples: 1
+                    }
+                ),
+                Err(Error::EmptyRawFrame { index: Some(index) })
+            );
+        }
+    }
+
+    #[test]
+    fn mdat_limit_counts_the_header_and_all_samples() {
+        let first = usize::try_from(u32::MAX - 9).expect("32 位盒长");
+        assert_eq!(mdat_size([first, 1].into_iter()), Ok(u32::MAX));
+        assert_eq!(
+            mdat_size([first, 2].into_iter()),
+            Err(Error::ContainerFieldOverflow { field: "mdat size" })
+        );
+    }
+
+    #[test]
+    fn rejects_delays_beyond_the_signed_media_time() {
+        // 2^31 / 2048 + 1 帧，让 D = 2^31 仍落在媒体时长内。
+        let frames = vec![[0_u8; 0]; 1_048_577];
+        let edit = EditWindow {
+            delay: 1 << 31,
+            samples: 1,
+        };
+        assert_eq!(
+            write_mp4(&frames, edit),
+            Err(Error::ContainerFieldOverflow {
+                field: "elst media_time"
+            })
+        );
+    }
+}
