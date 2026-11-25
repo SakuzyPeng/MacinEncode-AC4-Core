@@ -230,6 +230,8 @@ MP4 复用同一组 raw 帧，按第 8 条写入 `dac4`。Dolby Reference Player
 两份文件的 movie 和 media timescale 均为 48000。Bento4 对两份文件均读回 `elst.media_time = 1000`、
 `segment_duration = 2049`。沿用上述设置，Dolby Reference Player 对两份文件都导出了每声道 2050 个采样。
 第 12 条仍要求呈现 2049 个采样，这一采样的差异留待时间验收定位。
+时间验收改用编码器码流和实测延迟 `D = 3392` 后，三个 2049 采样的 MP4 均恰好呈现 2049 个采样，见下一节。
+`D = 1000` 时多出 1 个采样的原因仍未定位。
 
 ## M1 编码器的电平和时间实测
 
