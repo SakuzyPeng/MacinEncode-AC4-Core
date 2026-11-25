@@ -58,8 +58,13 @@ fn run() -> Result<(), String> {
         .ok_or_else(|| format!("{}: no file name", input.display()))?;
 
     let file = File::open(&input).map_err(|e| format!("{}: {e}", input.display()))?;
+    let metadata = file
+        .metadata()
+        .map_err(|e| format!("{}: {e}", input.display()))?;
+    let file_bytes = metadata.is_file().then_some(metadata.len());
     let mut reader = BufReader::new(file);
-    let wav = read_header(&mut reader).map_err(|e| format!("{}: {e}", input.display()))?;
+    let wav =
+        read_header(&mut reader, file_bytes).map_err(|e| format!("{}: {e}", input.display()))?;
     let config = M1Config {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
@@ -81,6 +86,8 @@ fn run() -> Result<(), String> {
         raw_frames.extend(frames);
         remaining = remaining.saturating_sub(u64::try_from(take).unwrap_or(u64::MAX));
     }
+    skip(&mut reader, wav.data_bytes % 2)
+        .map_err(|e| format!("{}: data padding: {e}", input.display()))?;
     let written = encoder.frames_written();
     let (tail, record) = encoder
         .finish()
@@ -188,37 +195,57 @@ struct Wav {
 const FORMAT_PCM: u16 = 1;
 const FORMAT_FLOAT: u16 = 3;
 const FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+const SPEAKER_FRONT_CENTER: u32 = 0x4;
+// 标准音频子格式 {0000xxxx-0000-0010-8000-00aa00389b71} 在 WAV 小端表示中，格式码之后的 14 字节。
+const WAVE_SUBFORMAT_SUFFIX: [u8; 14] =
+    [0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
 
 /// 读到 `data` 块开头为止，校验格式。不认识的块跳过，奇数长度的块后有一个填充字节。
-fn read_header(reader: &mut impl Read) -> Result<Wav, String> {
+fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
     let mut riff = [0_u8; 12];
     reader
         .read_exact(&mut riff)
         .map_err(|e| format!("RIFF header: {e}"))?;
     let (id, rest) = riff.split_at(4);
-    let (_, form) = rest.split_at(4);
+    let (size, form) = rest.split_at(4);
     if id != b"RIFF" || form != b"WAVE" {
         return Err("not a RIFF WAVE file".to_owned());
     }
+    let riff_size = u32::from_le_bytes(size.try_into().map_err(|_| "RIFF size")?);
+    if file_bytes.is_some_and(|bytes| u64::from(riff_size) > bytes.saturating_sub(8)) {
+        return Err("RIFF extends beyond the end of the file".to_owned());
+    }
+    let payload_size = riff_size
+        .checked_sub(4)
+        .ok_or("RIFF size omits the WAVE form")?;
+    let mut chunks = reader.take(u64::from(payload_size));
     let mut encoding = None;
     loop {
         let mut header = [0_u8; 8];
-        reader
+        chunks
             .read_exact(&mut header)
             .map_err(|e| format!("no data chunk: {e}"))?;
         let (id, size) = header.split_at(4);
         let size = u64::from(u32::from_le_bytes(
             size.try_into().map_err(|_| "chunk size")?,
         ));
+        let padded_size = size.next_multiple_of(2);
+        if padded_size > chunks.limit() {
+            return Err(format!(
+                "chunk extends beyond RIFF boundary: {size} bytes plus padding"
+            ));
+        }
         match id {
             b"fmt " => {
-                let length = usize::try_from(size).map_err(|_| "fmt chunk is too large")?;
-                let mut body = vec![0_u8; length];
-                reader
-                    .read_exact(&mut body)
+                // WAVEFORMATEXTENSIBLE 的固定字段占 40 字节，额外字段按块长跳过。
+                let mut header = [0_u8; 40];
+                let prefix_len = size.min(header.len() as u64);
+                let (prefix, _) = header.split_at_mut(prefix_len as usize);
+                chunks
+                    .read_exact(prefix)
                     .map_err(|e| format!("fmt chunk: {e}"))?;
-                encoding = Some(parse_format(&body)?);
-                skip(reader, size % 2)?;
+                encoding = Some(parse_format(prefix, size)?);
+                skip(&mut chunks, padded_size.saturating_sub(prefix_len))?;
             }
             b"data" => {
                 let encoding = encoding.ok_or("data chunk before fmt chunk")?;
@@ -233,7 +260,7 @@ fn read_header(reader: &mut impl Read) -> Result<Wav, String> {
                     data_bytes: size,
                 });
             }
-            _ => skip(reader, size.saturating_add(size % 2))?,
+            _ => skip(&mut chunks, padded_size)?,
         }
     }
 }
@@ -249,7 +276,7 @@ fn skip(reader: &mut impl Read, bytes: u64) -> Result<(), String> {
 }
 
 /// 解析 `fmt ` 块：须为单声道、48 kHz，16、24、32 位整数或 32 位浮点。
-fn parse_format(body: &[u8]) -> Result<Encoding, String> {
+fn parse_format(body: &[u8], chunk_size: u64) -> Result<Encoding, String> {
     let u16_at = |offset: usize| {
         offset
             .checked_add(2)
@@ -272,7 +299,22 @@ fn parse_format(body: &[u8]) -> Result<Encoding, String> {
     let block_align = u16_at(12)?;
     let bits = u16_at(14)?;
     if format == FORMAT_EXTENSIBLE {
-        // 子格式 GUID 位于第 24 字节，前两个字节是实际的格式码。
+        let extension_size = u16_at(16)?;
+        if extension_size < 22 || u64::from(extension_size) > chunk_size.saturating_sub(18) {
+            return Err("invalid WAVEFORMATEXTENSIBLE extension size".to_owned());
+        }
+        if u16_at(18)? > bits {
+            return Err("valid bits exceed the sample container width".to_owned());
+        }
+        let mask = u32_at(20)?;
+        if !matches!(mask, 0 | SPEAKER_FRONT_CENTER) {
+            return Err(format!(
+                "channel mask {mask:#010x} cannot be represented by M1 mono"
+            ));
+        }
+        if body.get(26..40) != Some(WAVE_SUBFORMAT_SUFFIX.as_slice()) {
+            return Err("unsupported WAVEFORMATEXTENSIBLE subformat GUID".to_owned());
+        }
         format = u16_at(24)?;
     }
     if channels != 1 {
@@ -305,8 +347,7 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    /// 拼一个 WAV：`fmt ` 块之前插入一个奇数长度的未知块，用来检查填充字节。
-    fn wav(format: u16, channels: u16, rate: u32, bits: u16, data: &[u8]) -> Vec<u8> {
+    fn basic_format(format: u16, channels: u16, rate: u32, bits: u16) -> Vec<u8> {
         let block_align = channels.saturating_mul(bits / 8);
         let mut fmt = Vec::new();
         fmt.extend(format.to_le_bytes());
@@ -315,11 +356,20 @@ mod tests {
         fmt.extend(rate.saturating_mul(u32::from(block_align)).to_le_bytes());
         fmt.extend(block_align.to_le_bytes());
         fmt.extend(bits.to_le_bytes());
+        fmt
+    }
+
+    fn wav(format: u16, channels: u16, rate: u32, bits: u16, data: &[u8]) -> Vec<u8> {
+        wav_with_format(&basic_format(format, channels, rate, bits), data)
+    }
+
+    /// 在 `fmt ` 之前插入一个奇数长度的未知块，检查填充字节。
+    fn wav_with_format(fmt: &[u8], data: &[u8]) -> Vec<u8> {
         let mut body = Vec::new();
         body.extend(b"WAVE");
         for (id, chunk) in [
             (b"junk", b"abc".as_slice()),
-            (b"fmt ", &fmt),
+            (b"fmt ", fmt),
             (b"data", data),
         ] {
             body.extend(id);
@@ -337,9 +387,16 @@ mod tests {
 
     fn read(file: &[u8]) -> Result<(Wav, Vec<f32>), String> {
         let mut cursor = Cursor::new(file);
-        let wav = read_header(&mut cursor)?;
+        let wav = read_header(&mut cursor, Some(file.len() as u64))?;
         let mut data = Vec::new();
-        cursor.read_to_end(&mut data).map_err(|e| e.to_string())?;
+        (&mut cursor)
+            .take(wav.data_bytes)
+            .read_to_end(&mut data)
+            .map_err(|e| e.to_string())?;
+        if data.len() as u64 != wav.data_bytes {
+            return Err("incomplete data chunk".to_owned());
+        }
+        skip(&mut cursor, wav.data_bytes % 2)?;
         let samples = wav.encoding.decode(&data);
         Ok((wav, samples))
     }
@@ -385,27 +442,80 @@ mod tests {
         assert_eq!(read(&float).expect("32 位浮点").1, vec![0.25, -0.5]);
     }
 
+    fn extensible_format(tag: u32, bits: u16, valid_bits: u16, mask: u32) -> Vec<u8> {
+        let mut fmt = basic_format(FORMAT_EXTENSIBLE, 1, 48_000, bits);
+        fmt.extend(22_u16.to_le_bytes());
+        fmt.extend(valid_bits.to_le_bytes());
+        fmt.extend(mask.to_le_bytes());
+        fmt.extend(tag.to_le_bytes());
+        fmt.extend([0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]);
+        fmt
+    }
+
     #[test]
-    fn accepts_the_extensible_format_by_its_subformat() {
-        let mut file = wav(FORMAT_EXTENSIBLE, 1, 48_000, 32, &0.5_f32.to_le_bytes());
-        // 把 fmt 块扩成 40 字节，子格式 GUID 的前两个字节取 IEEE 浮点。
-        let fmt_at = file
+    fn accepts_extensible_mono_pcm_and_float() {
+        let mut fmt = extensible_format(3, 32, 32, 4);
+        fmt.splice(16..18, 23_u16.to_le_bytes());
+        fmt.push(0); // 附加格式字段之后还有一个 RIFF 对齐字节。
+        let float = wav_with_format(&fmt, &0.5_f32.to_le_bytes());
+        assert_eq!(read(&float).expect("中置浮点").1, vec![0.5]);
+        let fmt = extensible_format(1, 24, 20, 0);
+        let pcm = wav_with_format(&fmt, &[0, 0, 0x40]);
+        assert_eq!(read(&pcm).expect("未指定声道位置的 20 位 PCM").1, vec![0.5]);
+    }
+
+    #[test]
+    fn rejects_unknown_subformats_and_unrepresentable_speakers() {
+        let mut fmt = extensible_format(3, 32, 32, 4);
+        *fmt.last_mut().expect("GUID 末字节") = 0;
+        assert!(read(&wav_with_format(&fmt, &[0; 4])).is_err_and(|e| e.contains("GUID")));
+        for mask in [0x8, 0x1, 0x5] {
+            let fmt = extensible_format(1, 16, 16, mask);
+            assert!(
+                read(&wav_with_format(&fmt, &[0; 2])).is_err_and(|e| e.contains("channel mask"))
+            );
+        }
+    }
+
+    #[test]
+    fn validates_the_extensible_header_length_and_precision() {
+        let fmt = extensible_format(1, 16, 16, 4);
+        for (size, available) in [(21_u16, 40), (23, 40), (22, 26)] {
+            let mut prefix = fmt.get(..available).expect("测试头长度").to_vec();
+            prefix.splice(16..18, size.to_le_bytes());
+            assert!(
+                read(&wav_with_format(&prefix, &[0; 2]))
+                    .is_err_and(|e| e.contains("extension size"))
+            );
+        }
+        let fmt = extensible_format(1, 16, 17, 4);
+        assert!(read(&wav_with_format(&fmt, &[0; 2])).is_err_and(|e| e.contains("valid bits")));
+    }
+
+    #[test]
+    fn validates_chunk_sizes_and_odd_padding_against_riff() {
+        let mut file = wav(1, 1, 48_000, 24, &[0; 3]);
+        let mut truncated = file.clone();
+        truncated.pop();
+        assert!(read(&truncated).is_err_and(|e| e.contains("end of the file")));
+        let declared = u32::try_from(file.len().checked_sub(9).expect("RIFF 头及填充")).unwrap();
+        file.splice(4..8, declared.to_le_bytes());
+        assert!(read(&file).is_err_and(|e| e.contains("RIFF boundary")));
+
+        let mut file = wav(1, 1, 48_000, 16, &[0; 2]);
+        let index = file
             .windows(4)
-            .position(|window| window == b"fmt ")
+            .position(|tag| tag == b"fmt ")
             .expect("fmt 块");
-        let body_at = fmt_at.checked_add(8).expect("不溢出");
-        let mut extension = vec![22, 0, 32, 0, 4, 0, 0, 0];
-        extension.extend(FORMAT_FLOAT.to_le_bytes());
-        extension.extend([0; 14]);
-        let insert_at = body_at.checked_add(16).expect("不溢出");
-        file.splice(insert_at..insert_at, extension);
-        *file
-            .get_mut(fmt_at.checked_add(4).expect("不溢出"))
-            .expect("块长度") = 40;
-        let riff_size =
-            u32::try_from(file.len().checked_sub(8).expect("不下溢")).expect("文件长度");
-        file.splice(4..8, riff_size.to_le_bytes());
-        assert_eq!(read(&file).expect("扩展格式").1, vec![0.5]);
+        file.splice(
+            index.checked_add(4).unwrap()..index.checked_add(8).unwrap(),
+            u32::MAX.to_le_bytes(),
+        );
+        assert!(read(&file).is_err_and(|e| e.contains("RIFF boundary")));
+        file.splice(4..8, 4_u32.to_le_bytes());
+        assert!(read(&file).is_err_and(|e| e.contains("no data chunk")));
+        file.splice(4..8, 3_u32.to_le_bytes());
+        assert!(read(&file).is_err_and(|e| e.contains("RIFF size")));
     }
 
     #[test]

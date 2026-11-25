@@ -78,6 +78,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspac
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 是所有频带共用的比例因子，缺省为 100，即量化步长为 1；
 量化值超出范围时报错，不自动放宽。
+扩展 WAV 支持 PCM 和 IEEE float 的标准子格式，声道位置须为中置或未指定。
 
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
