@@ -10,8 +10,8 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
 标明依据的能力描述和验收用例。
 
 本决定定义首个验收子集 M1，并给出后两个阶段的目标和进入条件。M1 只做声道式单声道，先用独立解码器验收码流结构、
-时间对齐和 ASF 核心编码；对象元数据和 A-JOC 在此基础上逐步加入。规范版本和文件以
-[spec/MANIFEST.json](../../spec/MANIFEST.json) 为准，下文条款引用都针对这些文件。
+时间对齐和 ASF 核心编码；对象元数据和 A-JOC 在此基础上逐步加入。M1 的规范基线见
+[spec/MANIFEST.json](../../spec/MANIFEST.json)。
 
 ## 决策
 
@@ -39,9 +39,12 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
      - `b_presentation_id = 0`，`b_presentation_filter = 0`，`b_pre_virtualized = 0`，`b_add_emdf_substreams = 0`。
      - `frame_rate_multiply_info` 和 `frame_rate_fractions_info` 在 `frame_rate_index = 13` 时不写入任何位
        （`TS103190-1:v1.4.1:4.2.3.4`、`TS103190-2:v1.3.1:6.2.1.4`）。
-     - `emdf_info`：`emdf_version = 0`（`TS103190-1:v1.4.1:4.3.3.6.1` 的规定值）；`key_id = 0`，规范未定义其语义，
-       取 0 属于工程选择；不带 EMDF 载荷子流；`emdf_reserved` 的两个长度字段都为 0（`TS103190-1:v1.4.1:4.2.14.15`）。
-       表 80 语法框的标题印成了 `emdf_protection()`，本决定按条款标题和 `TS103190-1:v1.4.1:4.3.15.3`，理解为 `emdf_reserved()`。
+     - `emdf_info` 写 `emdf_version = 0`（`TS103190-1:v1.4.1:4.3.3.6.1`）。`key_id = 0` 是工程选择，M1 不带 EMDF 载荷子流。
+       `emdf_reserved()` 依次写两个 2 位字段 `n_skip_bytes_length_primary = 1`、`n_skip_bytes_length_secondary = 0`，
+       随后写一个保留字节 `0x00`（`TS103190-1:v1.4.1:4.2.14.15`、`TS103190-1:v1.4.1:4.3.15.3`）。
+       表 80 的语法框将该结构标作 `emdf_protection()`。现版允许 primary 取 0，旧版将该值列为保留值。
+       M1 选择 1 以兼容下文实测的参考播放器。
+       [Part 1 V1.3.1 表 175](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319001/01.03.01_60/ts_10319001v010301p.pdf#page=127)
      - `ac4_sgi_specifier` 写 `group_index = 0`。
    - 每个 presentation 都带 `ac4_presentation_substream_info`（`TS103190-2:v1.3.1:6.2.1.12`）：`b_alternative = 0`、
      `b_pres_ndot = 1`、`substream_index = 1`。
@@ -50,7 +53,7 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
    - `ac4_substream_info_chan`（`TS103190-2:v1.3.1:6.2.1.8`）：`channel_mode = 0b0`（单声道，表 56）、
      `b_sf_multiplier = 0`、`b_bitrate_info = 0`、`b_audio_ndot = 1`（`frame_rate_factor = 1`）、`substream_index = 0`。
    - `substream_index_table`（`TS103190-1:v1.4.1:4.2.3.11`）：
-     - `n_substreams = 2`。`n_substreams` 不为 1 时 `b_size_present` 固定为 1，两个子流都写大小。
+     - `n_substreams = 2`。此时 `b_size_present` 由语法推定为 1，占 0 位，随后依次写两个子流的大小。
      - `substream_size` 以字节计，超出 10 位时用 `b_more_bits` 和 `variable_bits` 扩展（`TS103190-1:v1.4.1:4.3.3.12.4`）。
      - 子流 0 是音频子流，子流 1 是 presentation 子流。这个顺序是工程选择。
 
@@ -92,7 +95,9 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
    - 多 presentation、替代 presentation、program ID；
    - `wait_frames` 与平均码率信令。
 
-   这些工具的开关位都写关闭值，编码器也不提供开启它们的接口。
+   这些工具均在 M1 的可配置范围之外。只写当前语法分支实际传输的字段。例如 `asf_snf_data()` 写一位 `b_snf_data_exists = 0`。
+   `single_channel_element()` 写入 `mono_codec_mode = SIMPLE` 后进入 `mono_data(0)`，下一位是 `spec_frontend`。
+   立体声处理字段 `b_enable_mdct_stereo_proc` 在这条路径占 0 位（`TS103190-1:v1.4.1:4.2.6.1`、`TS103190-1:v1.4.1:4.2.6.2`）。
 
 7. **码率。**
    - 固定量化，每帧字节数随内容变化。
@@ -114,7 +119,7 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
      - `AC4SampleEntry`（`ac-4`）：channelcount = 1，samplesize = 16，samplerate = 48000（表 E.3）。
      - `dac4` 中的 `ac4_dsi_v1`（`TS103190-2:v1.3.1:E.6`）：
        - `ac4_dsi_version = 1`、`bitstream_version = 2`、`fs_index = 1`、`frame_rate_index = 13`、`n_presentations = 1`、
-         `b_program_id = 0`。
+         `b_program_id = 0`。唯一的 presentation 条目在 `pres_bytes` 前写 8 位的 `presentation_version = 1`。
        - `ac4_bitrate_dsi`：`b_wait_frames = 0` 时 `bit_rate_mode = 3`（`TS103190-2:v1.3.1:E.7.1`）；
          `bit_rate = 0` 表示未知，`bit_rate_precision = 0xFFFFFFFF`。按 Annex B 计算码率放到码率控制之后。
      - `ac4_presentation_v1_dsi`（`TS103190-2:v1.3.1:E.10`）：
@@ -124,20 +129,30 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
        - `b_presentation_channel_coded = 1`、`dsi_presentation_ch_mode = 0`。
        - `presentation_v1_channel_groups` 只置 C（伪代码 E.3），对应 CICP 1（表 G.1）。
        - `b_presentation_bitrate_info = 0`，`b_alternative = 0`。
+       - 为兼容 GPAC 26.02，M1 在字节对齐后写出可选尾字节。`de_indicator`、`immersive_audio_indicator`、
+         `b_extended_presentation_id` 及保留位均为 0。`pres_bytes` 计入这个字节，按本配置为 14
+         （`TS103190-2:v1.3.1:E.10.1`）。
      - `ac4_substream_group_dsi`（`TS103190-2:v1.3.1:E.11`）：`n_substreams = 1`、`dsi_sf_multiplier = 0`
        （`TS103190-1:v1.4.1` 表 E.5d），`dsi_substream_channel_groups` 同样只置 C。
      - MIME codecs 写 `ac-4.02.01.00`（`TS103190-2:v1.3.1:E.13`）。
      - `b_presentation_core_differs` 有歧义。`TS103190-2:v1.3.1:E.10.2` 按字面规定 `pres_ch_mode_core` 为 −1 时写 true，
        单声道正是这种情况，但这与字段含义"允许核心解码或完整解码"相反。M1 暂按字面写 true，
        `b_presentation_core_channel_coded = 0`，列为待核对。
-     - MP4 写一个 EditListBox 补偿已知的编码延迟。这一机制来自 CMAF 条款 `TS103190-2:v1.3.1:H.1.4.2`，
-       用在普通 MP4 上是工程选择。同步帧没有对应机制，延迟只记入编码结果。
+     - 设输入为 `N` 个采样，第 9 条定义的总延迟为 `D` 个采样。M1 选用 48000 的 movie timescale，
+       与 media timescale 相同。`elst` 写一条速率为 1 的编辑，`media_time = D`、`segment_duration = N`，
+       在播放时呈现媒体时间轴上的 `[D, D + N)`。在普通 MP4 使用编辑列表是工程选择，机制见 `TS103190-2:v1.3.1:H.1.4.2`。
+       同步帧的有效区间由编码结果中的 `D` 和 `N` 给出。
 
 9. **编码延迟。**
-   - 端到端延迟由编码器的分帧对齐、MDCT 重叠和解码器帧对齐三部分组成。
-     23.4375 fps 下，帧对齐工具固定延迟 352 个采样（表 188，`TS103190-1:v1.4.1:5.6.2`）。
-   - 同一张表规定控制数据延迟 1 帧。M2 的 OAMD 时序要一并考虑这一点。
-   - 编码器按 ADR-0002 第 1 条报告总延迟，并在末尾补齐足够多的帧，保证最后一个输入采样能被解码输出。
+   - `D` 以 48 kHz 未裁剪的解码 PCM 为基准，输入采样 `t` 对应输出采样 `t + D`。沿采样路径核算首个分析窗的起点、
+     MDCT 重叠、解码器帧对齐、QMF 分析和合成滤波，以及送入合成的 QMF 历史。单声道 SIMPLE 同样经过 QMF 分析和合成
+     （`TS103190-2:v1.3.1:4.8.3.9`、`TS103190-2:v1.3.1:4.8.7`）。
+   - 在 23.4375 fps 下，表 188 给出帧对齐的 PCM 延迟 352 个采样（`TS103190-1:v1.4.1:5.6.2`）。
+     QMF 合成使用延后 6 个时隙的数据，48 kHz 下对应 `6 × 64 = 384` 个采样
+     （`TS103190-1:v1.4.1:5.7.1`、`TS103190-1:v1.4.1:5.7.3.2`）。按实现的完整路径推导 `D`，再用第 12 条的独立解码验证。
+     表 188 的 1 帧用于 QMF 控制数据对齐（`TS103190-1:v1.4.1:5.7.2`）。M2 的对象更新另按 `TS103190-2:v1.3.1:5.9.2` 验证。
+   - 首尾分析窗超出输入的部分补零，末尾排空重叠状态，并写足覆盖 `[D, D + N)` 的完整帧。
+     编码结果记录首个分析窗相对输入采样 0 的起点、`D`、`N` 和实际写出的帧数。
 
 10. **码表。** 按 AGENTS.md，码表在本地取得 MANIFEST 所列文件后生成，不提交。
     - M1 用到的表：
@@ -176,12 +191,16 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
 12. **验收。** 分结构、时间、音频、确定性四层，各层分别判定。
     - **结构**：
       - 自有读写器做语法往返，只证明读写一致，不作为正确性依据。
-      - 至少一个与本项目没有共同实现来源的解码器，对同步帧和 MP4 两种封装都能解析全部帧且不报错。
-      - 解码器的名称、版本、来源和设置记入验收记录。
+      - 用与本项目没有共同实现来源的解码器分别读取两种封装。核对实际处理帧数等于写入帧数，逐帧解析错误为 0，
+        同步帧 CRC 错误为 0，并确认识别到码流版本 2、一个 presentation 和一个音频子流。记录工具名称、版本、来源、设置及这些结果。
+      - 用独立的 MP4 解析器读取 `dac4`，并与帧内 TOC 对照。断言 `presentation_version = 1`、`md_compat = 0`，
+        presentation 和音频子流的声道掩码均为 `0x000002`（仅 C），与 TOC 的单声道配置相符
+        （`TS103190-2:v1.3.1:E.6`、`TS103190-2:v1.3.1:E.10`、`TS103190-2:v1.3.1:E.11`）。
+        仅将 `dac4` 中的 `presentation_version` 改为 136 时，字段检查必须失败。
     - **时间**：
-      - 在已知采样位置放一个脉冲，解码后应出现在"该位置加报告延迟"处。
-      - 按报告延迟对齐后，解码输出长度不少于输入长度。
-      - 不用互相关搜索对齐。
+      - 取 `N = 2049`，分别在输入采样 0、2047、2048 放置单个正脉冲，每个位置 `t` 独立编码。用编码结果报告的 `D` 检查两个输出。
+      - 同步帧解码关闭首端延迟裁剪。未裁剪 PCM 须覆盖 `[D, D + N)`，脉冲峰值位于 `t + D`。
+      - MP4 按 `elst` 呈现后须恰有 2049 个采样，脉冲峰值位于 `t`。两种检查均使用预定采样坐标，禁止互相关搜索对齐。
     - **音频**：
       - 测试信号：多个频率和电平的正弦、扫频、粉噪、瞬态和数字静音。
       - 在给定量化设置下，比较解码输出与输入的逐帧 SNR 和频带能量误差。
@@ -189,6 +208,23 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
       - 数字静音输入预期解码为数字静音。
     - **确定性**：同一输入和配置，在 Linux x86_64 和 macOS arm64 上产出逐字节相同的码流（ADR-0002 第 7 条），
       用码流哈希做回归。
+
+## 静音帧的结构互操作记录
+
+按 M1 字段手工写出 12 帧，`sequence_counter` 从 0 到 11，`max_sfb[0] = 0`，`reference_scale_factor = 100`，
+仅在字节对齐时补零。正例同步帧共 336 字节，SHA-256 为 `2df01a8e8aacd41b348fbae9ed12d89370f241184061c228193040f9c9c6e217`。
+MP4 复用同一组 raw 帧，按第 8 条写入 `dac4`。Dolby Reference Player 4.3.0.19350 输出 2.0 WAV，
+关闭 DAP、DRC、限幅和首端延迟裁剪。用 Bento4 1.6.0.0 的 `mp4dump --verbosity 3` 读取容器，
+用 MediaInfoLib 26.01 的 `mediainfo --Details=1` 核对两个声道掩码及帧内 TOC。
+
+| 样本 | 同步帧 | MP4 |
+| --- | --- | --- |
+| M1 正例，primary 为 1，保留字节为 `0x00` | 逐帧解析错误 0，识别出一个 presentation 和一个音频子流 | 逐帧解析错误 0，读回 presentation 版本 1、`md_compat = 0`、两个声道掩码均为 2 |
+| 将 primary 改为 0，省去保留字节并重算长度和 CRC | 12 次帧解析错误，进程退出码仍为 0 | 12 次帧解析错误 |
+| 只把正例 `dac4` 中的 presentation 版本改为 136 | 与正例相同 | 播放器逐帧解析错误 0，容器读回 136，按第 12 条判为失败 |
+| 省略可选尾字节，`pres_bytes` 从 14 改为 13 | 与正例相同 | GPAC 26.02 的 `MP4Box -diso` 读取正例成功，读取此样本时拒绝 `dac4` |
+
+上述实测覆盖结构互操作。端到端延迟和音频质量须用编码器从 PCM 产生的码流验收。
 
 ## 后续验收
 
