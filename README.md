@@ -2,7 +2,7 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装，并有与解码器 IMDCT 配对的长帧 MDCT。开启 `spec-tables` feature 后，能把 48 kHz 单声道 PCM 编成 M1 码流。编码延迟 D = 3361 是推导值，码流尚未通过 ADR-0003 第 12 条的独立解码验收。**
+**开启 `spec-tables` 后，可将 48 kHz 单声道 PCM 实验性地编码为 M1 同步帧和 MP4。Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边界脉冲，实测未裁剪延迟为 3392 个采样。完整音质验收仍待完成。** [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
 ## 项目目标
 
@@ -71,13 +71,11 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo clippy --locked --worksp
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspace --features spec-tables
 ```
 
-这组测试核对编进来的码表出自当前 MANIFEST，并用按规范语法写的测试读取器读回编码后的帧。
-另按 Pseudocode 65、66 和 QWIN 测得 QMF 通路的延迟，并把编码器的码流经测试读取器和规范 IMDCT 还原成 PCM。
-这些都是同源检查，只证明读写一致，不能代替独立解码验收。
+这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
-`.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 是所有频带共用的比例因子，缺省为 100，即量化步长为 1；
-量化值超出范围时报错，不自动放宽。
+`.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 是写入 ASF 的固定比例因子，缺省为 160。
+编码器将归一化 PCM 的 1.0 满幅映射为 32768 个 ASF 时域幅度单位。量化值超出范围时返回错误。
 扩展 WAV 支持 PCM 和 IEEE float 的标准子格式，声道位置须为中置或未指定。
 
 ```bash
@@ -85,8 +83,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 ```
 
 例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
-同步帧没有编辑信息，未裁剪的解码输出中输入采样 `t` 位于 `t + D`。`D` 的组成见 `encoder` 模块的说明，
-需按 ADR-0003 第 12 条的脉冲用例用独立解码器验证。
+同步帧没有编辑信息。在 ADR-0003 的参考输出设置下，输入采样 `t` 的脉冲峰值位于未裁剪输出的 `t + 3392`。
 
 以下命令将全零谱结构验收样本写入已有目录 `OUT_DIR`。遇到同名文件或写入错误时，例程保留原文件，并清理本次新建的输出。
 

@@ -4,8 +4,8 @@
 //! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零。每帧依次经 [`LongFrameMdct`] 变换、
 //! 用统一的比例因子量化并编码（[`LongFrameSpectrum::quantize`]），再写成 `raw_ac4_frame`。
 //!
-//! 编码延迟 `D` = 3361 个采样：输入采样 `t` 对应解码器未裁剪输出的采样 `t + D`（ADR-0003 第 9 条）。
-//! 下表是推导结果，尚待 ADR-0003 第 12 条的独立解码验证：
+//! 在 ADR-0003 的参考输出设置下，输入采样 `t` 对应未裁剪输出的采样 `t + 3392`。
+//! 下表列出模型中的延迟以及独立解码实测与模型的差值。
 //!
 //! | 环节 | 采样数 | 依据 |
 //! | --- | --- | --- |
@@ -13,6 +13,7 @@
 //! | 帧对齐，23.4375 fps | 352 | `TS103190-1:v1.4.1:5.6.2` 表 188 |
 //! | QMF 分析与合成 | 577 | Pseudocode 65、66 与表 D.3 的 QWIN，见本模块测试 |
 //! | 送入 QMF 合成前保留的 6 个时隙 | 384 | `TS103190-1:v1.4.1:5.7.1` |
+//! | 参考输出与上述模型的差值 | 31 | ADR-0003 的脉冲实测，具体环节待定位 |
 //!
 //! 单声道 SIMPLE 同样经过 QMF 分析与合成（`TS103190-2:v1.3.1:4.8.3.9`、`TS103190-2:v1.3.1:4.8.7`）。
 //! 输入结束时补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧，`N` 为输入采样数。
@@ -22,8 +23,8 @@ use crate::error::{Error, Result};
 use crate::frame::{LongFrameSpectrum, SequenceCounter, write_raw_frame};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 
-/// 输入采样 `t` 在解码器未裁剪输出中的位置是 `t + M1_DELAY`。组成见模块说明。
-pub const M1_DELAY: u64 = 3361;
+/// 输入采样 `t` 在 ADR-0003 的参考解码器未裁剪输出中的位置是 `t + M1_DELAY`。
+pub const M1_DELAY: u64 = 3392;
 
 /// 首个分析窗相对输入采样 0 的起点：首块覆盖 `[−2048, 2048)`。
 pub const M1_FIRST_WINDOW_START: i64 = -2048;
@@ -31,10 +32,13 @@ pub const M1_FIRST_WINDOW_START: i64 = -2048;
 /// 每帧的输入采样数，即帧之间的跳步。
 const HOP: u64 = 2048;
 
+/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，见 ADR-0003 的电平实测。
+const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
+
 /// M1 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M1Config {
-    /// 所有频带共用的比例因子，量化步长为 `2^((scale_factor − 100) / 4)`（固定量化，ADR-0003 第 7 条）。
+    /// 写入码流并用于所有频带的比例因子，谱增益为 `2^((scale_factor − 100) / 4)` 个 ASF 幅度单位。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限（ADR-0003 第 7 条）。
     pub frame_limit_bytes: usize,
@@ -96,7 +100,7 @@ impl M1Encoder {
         self.frames
     }
 
-    /// 送入一段 PCM，返回这段输入完成的帧，可能为空。
+    /// 送入一段归一化 PCM（1.0 为数字满幅），返回这段输入完成的帧，可能为空。
     ///
     /// # Errors
     ///
@@ -114,7 +118,7 @@ impl M1Encoder {
                         sample: self.input_samples,
                     });
                 }
-                *slot = f64::from(*sample);
+                *slot = f64::from(*sample) * ASF_UNITS_PER_FULL_SCALE;
                 self.filled = self.filled.saturating_add(1);
                 self.input_samples = self.input_samples.saturating_add(1);
             }
@@ -177,10 +181,12 @@ mod tests {
     use crate::asf::tests::{band_range, parse_frame};
     use crate::mdct::tests::ReferenceDecoder;
     use crate::tables::QWIN;
+    use crate::{EditWindow, write_mp4, write_sync_frame};
     use core::f64::consts::PI;
+    use sha2::{Digest, Sha256};
 
     const CONFIG: M1Config = M1Config {
-        scale_factor: 100,
+        scale_factor: 160,
         frame_limit_bytes: 16_384,
     };
 
@@ -222,20 +228,20 @@ mod tests {
 
     #[test]
     fn frames_cover_the_delayed_input() {
-        for (input_samples, frames) in [(0, 0), (1, 2), (735, 2), (736, 3), (4096, 4), (10_000, 7)]
+        for (input_samples, frames) in [(0, 0), (1, 2), (704, 2), (705, 3), (4096, 4), (10_000, 7)]
         {
             let (encoded, record) = encode(&pcm(input_samples), 1000);
             assert_eq!(encoded.len(), frames, "{input_samples} 个输入采样");
             let expected = M1Record {
                 first_window_start: -2048,
-                delay: 3361,
+                delay: 3392,
                 input_samples: u64::try_from(input_samples).expect("不溢出"),
                 frames: u64::try_from(frames).expect("不溢出"),
             };
             assert_eq!(record, expected);
             // 解码输出 [0, frames × 2048) 覆盖 [D, D + N)。
             let covered = mul(frames, 2048);
-            assert!(input_samples == 0 || add(3361, input_samples) <= covered);
+            assert!(input_samples == 0 || add(3392, input_samples) <= covered);
         }
     }
 
@@ -246,7 +252,7 @@ mod tests {
         let (encoded, record) = encode(&input, 4096);
         let frames = usize::try_from(record.frames).expect("不溢出");
         let padded: Vec<f64> = core::iter::repeat_n(0.0, 2048)
-            .chain(input.iter().map(|&sample| f64::from(sample)))
+            .chain(input.iter().map(|&sample| f64::from(sample) * 32_768.0))
             .chain(core::iter::repeat_n(0.0, mul(frames, 2048)))
             .collect();
         let mdct = LongFrameMdct::new();
@@ -275,6 +281,34 @@ mod tests {
         for chunk in [1, 7, 2047, 2048, 2049, 5000] {
             assert_eq!(encode(&input, chunk), whole, "片段长度 {chunk}");
         }
+    }
+
+    /// ADR-0003 实测向量。输入末采样为 i16 的 26213，两个封装的哈希固定电平、帧顺序和编辑区间。
+    #[test]
+    fn reproduces_the_reference_decoded_boundary_impulse() {
+        let mut pcm = [0.0; 2049];
+        *pcm.last_mut().expect("输入非空") = 26_213.0 / 32_768.0;
+        let (frames, record) = encode(&pcm, 2048);
+        let mut sync = Sha256::new();
+        for frame in &frames {
+            sync.update(write_sync_frame(frame).expect("同步帧"));
+        }
+        assert_eq!(
+            format!("{:x}", sync.finalize()),
+            "7d09e4513b5844089f422e6d8c04c18745a61df863661f29502ec5d8f41bb9fe"
+        );
+        let mp4 = write_mp4(
+            &frames,
+            EditWindow {
+                delay: record.delay,
+                samples: record.input_samples,
+            },
+        )
+        .expect("MP4");
+        assert_eq!(
+            format!("{:x}", Sha256::digest(mp4)),
+            "d633c2ec1560af0982002774e69f1997ec3deb66628539488cf0bb4ff29ca0f1"
+        );
     }
 
     #[test]
@@ -324,7 +358,7 @@ mod tests {
     }
 
     /// 用按规范语法写的读取器解出各帧，按 `TS103190-1:v1.4.1:5.1.3.2` 重建谱线，再经 Pseudocode 60–64 的 IMDCT
-    /// 与重叠相加，输出比输入晚 2048 个采样；帧对齐和 QMF 通路只再增加延迟，见 `qmf_path_delays_by_961_samples`。
+    /// 与重叠相加，换回归一化 PCM 后按 2048 个采样的 MDCT 延迟比较。
     /// 这是同源的一致性检查。20 dB 的门限只用于发现缩放、分块或符号错误，不是 ADR-0003 第 12 条的音频门限。
     #[test]
     fn decoded_pcm_follows_the_input_after_the_mdct_delay() {
@@ -347,7 +381,7 @@ mod tests {
                     *line = gain * f64::from(value.signum()) * magnitude;
                 }
             }
-            output.extend(decoder.decode(&lines));
+            output.extend(decoder.decode(&lines).into_iter().map(|y| y / 32_768.0));
         }
         let delayed = output
             .get(2048..add(2048, input.len()))
@@ -470,7 +504,5 @@ mod tests {
                 .fold(0.0, f64::max);
             assert!(others < 1e-3, "其余采样 {others}");
         }
-        // D 由 MDCT 的 2048、帧对齐的 352 与 QMF 通路的 961 组成。
-        assert_eq!(M1_DELAY, 2048 + 352 + 961);
     }
 }

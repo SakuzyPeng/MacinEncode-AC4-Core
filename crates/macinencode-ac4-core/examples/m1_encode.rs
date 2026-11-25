@@ -5,11 +5,11 @@
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与 `INPUT` 同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
-//! `SCALE_FACTOR` 是所有频带共用的比例因子，缺省为 100，即量化步长为 1。WAV 须为单声道 48 kHz，
+//! `SCALE_FACTOR` 是所有频带共用的 ASF 比例因子，缺省为 160。WAV 须为单声道 48 kHz，
 //! 采样为 16、24、32 位整数或 32 位浮点。PCM 按块读取并流式送入编码器。
 //!
 //! MP4 的编辑列表呈现 `[D, D + N)`。同步帧不带编辑信息，有效区间由打印的 `D` 和 `N` 给出。
-//! `D` 由推导得出，尚待独立解码验证（ADR-0003 第 9、12 条）。
+//! `D` 的独立解码测量见 ADR-0003。
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -48,7 +48,7 @@ fn run() -> Result<(), String> {
             .to_str()
             .and_then(|text| text.parse::<u8>().ok())
             .ok_or("SCALE_FACTOR must be an integer in 0..=255")?,
-        None => 100,
+        None => 160,
     };
     if args.next().is_some() {
         return Err(USAGE.to_owned());
