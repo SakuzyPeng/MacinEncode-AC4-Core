@@ -49,7 +49,7 @@ cargo test --locked --workspace
 ```
 
 目前的测试覆盖 bit writer、CRC、M1 帧语法、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
-以及按规范 IMDCT 伪代码重建 MDCT 的输入。
+以及按规范 IMDCT 伪代码重建 MDCT 的输入。例程的测试覆盖 WAV 读取、音频验收信号的 SHA-256 和比较指标。
 CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
 
 ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
@@ -85,6 +85,24 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
 同步帧没有编辑信息。在 ADR-0003 的参考输出设置下，输入采样 `t` 的脉冲峰值位于未裁剪输出的 `t + 3392`。
 
+音频验收（ADR-0003 第 12 条）的测试信号和比较例程不依赖码表。以下命令在已有目录 `OUT_DIR` 下写出 11 个 48 kHz
+单声道 32 位浮点 WAV，已存在的文件不会被覆盖。各平台写出的文件逐字节相同。
+
+```bash
+cargo run --locked --release --example m1_signals -- OUT_DIR
+```
+
+以下命令比较参考解码器的输出与编码输入：解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t`，
+对应输入采样 `t` 乘以 `GAIN`（缺省为 1），不做互相关搜索。按 `elst` 呈现的 MP4 取 `OFFSET = 0`，
+未裁剪的同步帧取 `OFFSET = 3392`。例程打印逐帧 SNR、1/3 倍频程频带能量误差和汇总；输入为数字静音时，
+检查输出窗口是否全为 0。
+
+```bash
+cargo run --locked --release --example m1_compare -- INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
+```
+
+信号、编解码设置和指标定义见 ADR-0003 的"M1 音频验收方法"。
+
 以下命令将全零谱结构验收样本写入已有目录 `OUT_DIR`。遇到同名文件或写入错误时，例程保留原文件，并清理本次新建的输出。
 
 ```bash
@@ -99,7 +117,8 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 ## 目录
 
 - `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装、长帧 MDCT，以及
-  依赖码表的 ASF 谱编码和 M1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本和编码 WAV 的例程。
+  依赖码表的 ASF 谱编码和 M1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、编码 WAV、
+  生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
