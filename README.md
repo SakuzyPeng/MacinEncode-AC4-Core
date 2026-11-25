@@ -92,10 +92,11 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 cargo run --locked --release --example m1_signals -- OUT_DIR
 ```
 
-以下命令比较参考解码器的输出与编码输入：解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t`，
+以下命令可直接读取 Dolby Reference Player 导出的 RF64 WAV，也支持普通 RIFF WAV。
+解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t`，
 对应输入采样 `t` 乘以 `GAIN`（缺省为 1），不做互相关搜索。按 `elst` 呈现的 MP4 取 `OFFSET = 0`，
-未裁剪的同步帧取 `OFFSET = 3392`。例程打印逐帧 SNR、1/3 倍频程频带能量误差和汇总；输入为数字静音时，
-检查输出窗口是否全为 0。
+未裁剪的同步帧取 `OFFSET = 3392`。例程打印逐帧 SNR、1/3 倍频程频带能量误差，并列出 2048 点 FFT 无频点的频带。
+输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。遇到非有限采样时，错误信息给出文件、采样位置和声道。
 
 ```bash
 cargo run --locked --release --example m1_compare -- INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]

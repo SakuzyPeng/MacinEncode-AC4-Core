@@ -9,11 +9,11 @@
 //! 未裁剪的同步帧解码取 `OFFSET = D`，按 `elst` 呈现的 MP4 取 0。
 //!
 //! 第 k 帧是输入采样 `[2048k, 2048k + 2048)`。例程逐帧打印参考与误差的均方电平、SNR 和 1/3 倍频程频带能量误差的
-//! 范围，再打印汇总。输入为数字静音时，检查输出窗口内的采样是否全为 0。指标定义见 ADR-0003 的"M1 音频验收方法"。
+//! 范围，再打印汇总。输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。指标定义见 ADR-0003 的“M1 音频验收方法”。
 
 use core::f64::consts::TAU;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -67,63 +67,75 @@ fn run() -> Result<(), String> {
     if args.next().is_some() {
         return Err(USAGE.to_owned());
     }
+    compare_files(&input_path, &decoded_path, offset, channel, gain)
+}
 
-    let (input, input_samples) = read_wav(&input_path)?;
-    if input.channels != 1 || input.sample_rate != SAMPLE_RATE {
+fn compare_files(
+    input_path: &Path,
+    decoded_path: &Path,
+    offset: u64,
+    channel: u16,
+    gain: f64,
+) -> Result<(), String> {
+    let input_error = |e: String| format!("{}: {e}", input_path.display());
+    let decoded_error = |e: String| format!("{}: {e}", decoded_path.display());
+    let input = WavFile::open(input_path).map_err(input_error)?;
+    if input.header.channels != 1 || input.header.sample_rate != SAMPLE_RATE {
         return Err(format!(
             "{}: expected 48000 Hz mono, found {} Hz with {} channels",
             input_path.display(),
-            input.sample_rate,
-            input.channels
+            input.header.sample_rate,
+            input.header.channels
         ));
     }
-    if input_samples.is_empty() {
+    let length = input.frames();
+    if length == 0 {
         return Err(format!("{}: no samples to compare", input_path.display()));
     }
-    let (decoded, decoded_samples) = read_wav(&decoded_path)?;
-    if decoded.sample_rate != SAMPLE_RATE {
+    let input = input.read_window(0, length, 0).map_err(input_error)?;
+    let silent = input.nonzero == 0;
+    let mut reference = input.selected;
+    for (index, sample) in reference.iter_mut().enumerate() {
+        *sample *= gain;
+        if !sample.is_finite() {
+            return Err(input_error(format!(
+                "non-finite reference after gain at sample {index}, channel 0"
+            )));
+        }
+    }
+    let decoded = WavFile::open(decoded_path).map_err(decoded_error)?;
+    let header = decoded.header;
+    if header.sample_rate != SAMPLE_RATE {
         return Err(format!(
             "{}: expected 48000 Hz, found {} Hz",
             decoded_path.display(),
-            decoded.sample_rate
+            header.sample_rate
         ));
     }
-    let window = Window {
-        channels: decoded.channels,
-        channel,
-        offset,
-        length: input_samples.len(),
-    };
-    let (output, others_peak) = window.extract(&decoded_samples)?;
-    let reference: Vec<f64> = input_samples
-        .iter()
-        .map(|&sample| gain * f64::from(sample))
-        .collect();
+    let available = decoded.frames();
+    let output = decoded
+        .read_window(offset, length, channel)
+        .map_err(decoded_error)?;
     let analysis = Analysis::new();
-    let frames = analysis.compare(&reference, &output);
-    let summary = Summary::new(&frames, &reference, &output);
+    let frames = analysis.compare(&reference, &output.selected);
+    let summary = Summary::new(&frames, &reference, &output.selected);
 
-    println!(
-        "input: {}: {} samples",
-        input_path.display(),
-        input_samples.len()
-    );
-    let mask = decoded.channel_mask.map_or_else(
+    println!("input: {}: {length} samples", input_path.display());
+    let mask = header.channel_mask.map_or_else(
         || "no channel mask".to_owned(),
         |mask| format!("mask {mask:#010x}"),
     );
     println!(
-        "decoded: {}: {} channels ({mask}), {} samples per channel",
+        "decoded: {}: {} channels ({mask}), {available} samples per channel",
         decoded_path.display(),
-        decoded.channels,
-        decoded_samples
-            .len()
-            .checked_div(usize::from(decoded.channels))
-            .unwrap_or(0)
+        header.channels
     );
     println!(
-        "window: channel {channel}, decoded samples [{offset}, {offset} + {}), gain {gain}",
-        input_samples.len()
+        "window: channel {channel}, decoded samples [{offset}, {offset} + {length}), gain {gain}"
+    );
+    println!(
+        "unmeasured bands (no FFT bins), center Hz: {}",
+        analysis.unmeasured_bands()
     );
     println!("frame    ref_db    err_db    snr_db  band_min  band_max");
     for (index, frame) in frames.iter().enumerate() {
@@ -139,78 +151,139 @@ fn run() -> Result<(), String> {
             show(high)
         );
     }
-    print!("{}", summary.render(&analysis.bands, others_peak));
+    print!("{}", summary.render(&analysis.bands, output.others_peak));
+    if silent {
+        if output.nonzero != 0 {
+            return Err(decoded_error(format!(
+                "digital silence failed: {} nonzero samples across all channels in the window",
+                output.nonzero
+            )));
+        }
+        println!("digital silence: every sample across all channels in the window is 0");
+    }
     Ok(())
 }
 
-/// 读入整个 WAV，返回头信息和交织的归一化采样。
-fn read_wav(path: &Path) -> Result<(wav::Wav, Vec<f32>), String> {
-    let context = |message: String| format!("{}: {message}", path.display());
-    let file = File::open(path).map_err(|e| context(e.to_string()))?;
-    let metadata = file.metadata().map_err(|e| context(e.to_string()))?;
-    let file_bytes = metadata.is_file().then_some(metadata.len());
-    let mut reader = BufReader::new(file);
-    let header = wav::read_header(&mut reader, file_bytes).map_err(context)?;
-    let length = usize::try_from(header.data_bytes)
-        .map_err(|_| context("data chunk does not fit in memory".to_owned()))?;
-    let mut data = Vec::new();
-    data.try_reserve_exact(length)
-        .map_err(|e| context(format!("data chunk: {e}")))?;
-    reader
-        .take(header.data_bytes)
-        .read_to_end(&mut data)
-        .map_err(|e| context(format!("data chunk: {e}")))?;
-    if data.len() != length {
-        return Err(context("file ends inside the data chunk".to_owned()));
+#[derive(Debug)]
+struct WavFile {
+    header: wav::Wav,
+    reader: BufReader<File>,
+    regular_file: bool,
+}
+
+/// 频谱分析只需所选声道。其余声道保留峰值，静音计数覆盖窗口内全部声道。
+#[derive(Debug)]
+struct WindowSamples {
+    selected: Vec<f64>,
+    others_peak: f64,
+    nonzero: u64,
+}
+
+impl WavFile {
+    fn open(path: &Path) -> Result<Self, String> {
+        let file = File::open(path).map_err(|e| e.to_string())?;
+        let metadata = file.metadata().map_err(|e| e.to_string())?;
+        let regular_file = metadata.is_file();
+        let mut reader = BufReader::new(file);
+        let header = wav::read_header(&mut reader, regular_file.then_some(metadata.len()))?;
+        Ok(Self {
+            header,
+            reader,
+            regular_file,
+        })
     }
-    let samples = header.encoding.decode(&data);
-    Ok((header, samples))
-}
 
-/// 解码输出中参与比较的区间。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Window {
-    channels: u16,
-    channel: u16,
-    offset: u64,
-    length: usize,
-}
+    fn frame_bytes(&self) -> usize {
+        usize::from(self.header.channels).saturating_mul(self.header.encoding.bytes())
+    }
 
-impl Window {
-    /// 从交织采样中取出第 `channel` 个声道的 `[offset, offset + length)`，并返回其余声道在同一区间的峰值。
-    fn extract(&self, samples: &[f32]) -> Result<(Vec<f64>, f64), String> {
-        if self.channel >= self.channels {
+    fn frames(&self) -> u64 {
+        self.header
+            .data_bytes
+            .checked_div(self.frame_bytes() as u64)
+            .expect("已校验 WAV 块对齐")
+    }
+
+    fn read_window(
+        mut self,
+        offset: u64,
+        length: u64,
+        channel: u16,
+    ) -> Result<WindowSamples, String> {
+        let channels = self.header.channels;
+        if channel >= channels {
             return Err(format!(
-                "CHANNEL {} is out of range for {} channels",
-                self.channel, self.channels
+                "CHANNEL {channel} is out of range for {channels} channels"
             ));
         }
-        let width = usize::from(self.channels);
-        let available = samples.len().checked_div(width).unwrap_or(0);
-        let end = usize::try_from(self.offset)
-            .ok()
-            .and_then(|start| start.checked_add(self.length));
-        let Some(start) = end
-            .filter(|&end| end <= available)
-            .and_then(|end| end.checked_sub(self.length))
-        else {
+        let available = self.frames();
+        let Some(end) = offset.checked_add(length).filter(|&end| end <= available) else {
             return Err(format!(
-                "the window [{}, {} + {}) exceeds the {available} decoded samples per channel",
-                self.offset, self.offset, self.length
+                "the window [{offset}, {offset} + {length}) exceeds the {available} samples per channel"
             ));
         };
-        let mut output = Vec::with_capacity(self.length);
-        let mut others = 0.0_f64;
-        for frame in samples.chunks_exact(width).skip(start).take(self.length) {
-            for (index, &sample) in frame.iter().enumerate() {
-                if index == usize::from(self.channel) {
-                    output.push(f64::from(sample));
-                } else {
-                    others = others.max(f64::from(sample).abs());
+        let frame_bytes = self.frame_bytes();
+        let skip_bytes = offset
+            .checked_mul(frame_bytes as u64)
+            .ok_or("window byte offset overflows")?;
+        if skip_bytes != 0 && self.regular_file {
+            let start = self
+                .reader
+                .stream_position()
+                .map_err(|e| e.to_string())?
+                .checked_add(skip_bytes)
+                .ok_or("window file offset overflows")?;
+            self.reader
+                .seek(SeekFrom::Start(start))
+                .map_err(|e| e.to_string())?;
+        } else {
+            wav::skip(&mut self.reader, skip_bytes)?;
+        }
+
+        let mut output = WindowSamples {
+            selected: Vec::new(),
+            others_peak: 0.0,
+            nonzero: 0,
+        };
+        let length = usize::try_from(length).map_err(|_| "window does not fit in memory")?;
+        output
+            .selected
+            .try_reserve_exact(length)
+            .map_err(|e| format!("window: {e}"))?;
+        // WAV 块对齐存于 u16，64 KiB 缓冲区至少容纳一个交织采样帧。
+        let block_frames = 65_536_usize
+            .checked_div(frame_bytes)
+            .expect("已校验 WAV 块对齐");
+        let mut buffer = vec![0; length.min(block_frames).saturating_mul(frame_bytes)];
+        for start in (offset..end).step_by(block_frames) {
+            let count = usize::try_from(end.saturating_sub(start))
+                .unwrap_or(usize::MAX)
+                .min(block_frames);
+            let bytes = buffer
+                .get_mut(..count.saturating_mul(frame_bytes))
+                .ok_or("invalid WAV block length")?;
+            self.reader
+                .read_exact(bytes)
+                .map_err(|e| format!("data chunk: {e}"))?;
+            let samples = self.header.encoding.decode(bytes, std::convert::identity);
+            for (t, frame) in (start..).zip(samples.chunks_exact(usize::from(channels))) {
+                for (index, &sample) in frame.iter().enumerate() {
+                    if !sample.is_finite() {
+                        return Err(format!("non-finite PCM at sample {t}, channel {index}"));
+                    }
+                    output.nonzero = output.nonzero.saturating_add(u64::from(sample != 0.0));
+                    if index == usize::from(channel) {
+                        output.selected.push(sample);
+                    } else {
+                        output.others_peak = output.others_peak.max(sample.abs());
+                    }
                 }
             }
         }
-        Ok((output, others))
+        if end == available {
+            wav::skip(&mut self.reader, self.header.data_bytes % 2)?;
+        }
+        Ok(output)
     }
 }
 
@@ -289,6 +362,17 @@ impl Analysis {
             bands,
             bins,
         }
+    }
+
+    /// 无 FFT 频点的频带与参考能量低于门限的频带分别报告。
+    fn unmeasured_bands(&self) -> String {
+        self.bands
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !self.bins.contains(&Some(*index)))
+            .map(|(_, band)| format!("{:.2}", band.center))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// 按 2048 个采样分帧比较。`reference` 与 `output` 等长；最后一帧不足 2048 个采样时，频谱分析补零。
@@ -390,8 +474,6 @@ struct Summary {
     reference_peak: f64,
     /// 输出峰值的位置（相对窗口起点）和绝对值。
     output_peak: (usize, f64),
-    /// 参考全为零时，输出窗口中非零采样的个数。
-    silence_violations: Option<usize>,
 }
 
 impl Summary {
@@ -445,8 +527,6 @@ impl Summary {
             band_error,
             reference_peak: reference.iter().map(|x| x.abs()).fold(0.0, f64::max),
             output_peak,
-            silence_violations: (reference_power == 0.0)
-                .then(|| output.iter().filter(|&&sample| sample != 0.0).count()),
         }
     }
 
@@ -463,7 +543,7 @@ impl Summary {
             text.push('\n');
         };
         line(self.overall_snr_db.map_or_else(
-            || "overall SNR: none, the reference is digital silence".to_owned(),
+            || "overall SNR: none (zero reference power)".to_owned(),
             |snr| format!("overall SNR: {} dB", show(Some(snr))),
         ));
         if let Some(SnrStats { min, median, max }) = self.frame_snr {
@@ -491,13 +571,6 @@ impl Summary {
             "peak: reference {:.6}, decoded {:.6} at window sample {}, other channels {others_peak:.6}",
             self.reference_peak, self.output_peak.1, self.output_peak.0
         ));
-        if let Some(violations) = self.silence_violations {
-            line(if violations == 0 {
-                "digital silence: every decoded sample in the window is 0".to_owned()
-            } else {
-                format!("digital silence: {violations} decoded samples in the window are not 0")
-            });
-        }
         text
     }
 }
@@ -601,6 +674,7 @@ mod tests {
         let count = |band: usize| analysis.bins.iter().filter(|&&b| b == Some(band)).count();
         assert_eq!(count(6), 0);
         assert_eq!(count(17), 9);
+        assert_eq!(analysis.unmeasured_bands(), "19.95, 31.62, 39.81, 79.43");
     }
 
     #[test]
@@ -617,7 +691,6 @@ mod tests {
         }
         let summary = Summary::new(&frames, &reference, &reference);
         assert_eq!(summary.overall_snr_db, Some(f64::INFINITY));
-        assert_eq!(summary.silence_violations, None);
     }
 
     #[test]
@@ -664,69 +737,118 @@ mod tests {
     }
 
     #[test]
-    fn silent_references_check_for_digital_silence() {
-        let reference = vec![0.0; 3000];
-        let mut output = vec![0.0; 3000];
-        let analysis = Analysis::new();
-        let frames = analysis.compare(&reference, &output);
-        assert!(
-            frames
-                .iter()
-                .all(|frame| frame.snr_db.is_none() && frame.band_errors.is_empty())
+    fn digital_silence_requires_zero_in_every_channel_of_the_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("silence.wav");
+        let decoded = dir.path().join("5.1.wav");
+        std::fs::write(&input, wav::tests::wav_file(1, 1, SAMPLE_RATE, 16, &[0; 4])).unwrap();
+        let write_output = |frames: [[i16; 6]; 4]| {
+            let data: Vec<_> = frames
+                .into_iter()
+                .flatten()
+                .flat_map(i16::to_le_bytes)
+                .collect();
+            std::fs::write(&decoded, wav::tests::wav_file(1, 6, SAMPLE_RATE, 16, &data)).unwrap();
+        };
+        // 比较区间为 [1, 3)。区间前后的非零采样不参与计数。
+        let mut frames = [[0; 6]; 4];
+        frames[0][2] = 1;
+        frames[3][0] = -1;
+        write_output(frames);
+        assert_eq!(compare_files(&input, &decoded, 1, 2, 1.0), Ok(()));
+        for channel in [0, 2] {
+            let mut leaking = frames;
+            *leaking[2].get_mut(channel).unwrap() = 1;
+            write_output(leaking);
+            let error = compare_files(&input, &decoded, 1, 2, 1.0).unwrap_err();
+            assert!(
+                error.contains("1 nonzero samples across all channels"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_nonfinite_pcm_at_the_absolute_sample_and_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("reference.wav");
+        let decoded = dir.path().join("decoded.wav");
+        let write = |path: &Path, channels: u16, samples: &[f32]| {
+            let data: Vec<_> = samples.iter().flat_map(|x| x.to_le_bytes()).collect();
+            std::fs::write(
+                path,
+                wav::tests::wav_file(3, channels, SAMPLE_RATE, 32, &data),
+            )
+            .unwrap();
+        };
+        write(&decoded, 2, &[0.0; 6]);
+        for nonfinite in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            write(&input, 1, &[0.5, nonfinite]);
+            let error = compare_files(&input, &decoded, 1, 0, 1.0).unwrap_err();
+            assert!(
+                error.contains("reference.wav: non-finite PCM at sample 1, channel 0"),
+                "{error}"
+            );
+        }
+        write(&input, 1, &[0.5, 0.5]);
+        for (samples, channel) in [
+            ([0.0, 0.0, 0.5, 0.0, f32::NAN, 0.0], 0),
+            ([0.0, 0.0, 0.5, 0.0, 0.5, f32::INFINITY], 1),
+        ] {
+            write(&decoded, 2, &samples);
+            let error = compare_files(&input, &decoded, 1, 0, 1.0).unwrap_err();
+            assert!(
+                error.contains(&format!(
+                    "decoded.wav: non-finite PCM at sample 2, channel {channel}"
+                )),
+                "{error}"
+            );
+        }
+        write(
+            &decoded,
+            2,
+            &[f32::NAN, 0.0, 0.5, 0.0, 0.5, 0.0, f32::INFINITY, 0.0],
         );
-        let summary = Summary::new(&frames, &reference, &output);
-        assert_eq!((summary.overall_snr_db, summary.frame_snr), (None, None));
-        assert_eq!(summary.silence_violations, Some(0));
-        *output.get_mut(2999).expect("末采样") = 1e-9;
-        let frames = analysis.compare(&reference, &output);
-        let summary = Summary::new(&frames, &reference, &output);
-        assert_eq!(summary.silence_violations, Some(1));
-        assert_eq!(summary.output_peak, (2999, 1e-9));
-        let report = summary.render(&analysis.bands, 0.0);
-        assert!(report.contains("reference is digital silence"));
-        assert!(report.contains("1 decoded samples"));
+        assert_eq!(compare_files(&input, &decoded, 1, 0, 1.0), Ok(()));
+    }
+
+    #[test]
+    fn resolves_one_int32_lsb_above_half_scale() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("one-lsb.wav");
+        let pcm = (1_073_741_825_i32).to_le_bytes();
+        std::fs::write(&path, wav::tests::wav_file(1, 1, SAMPLE_RATE, 32, &pcm)).unwrap();
+        let output = WavFile::open(&path).unwrap().read_window(0, 1, 0).unwrap();
+        let frames = Analysis::new().compare(&[0.5], &output.selected);
+        let snr = Summary::new(&frames, &[0.5], &output.selected)
+            .overall_snr_db
+            .unwrap();
+        assert!((snr - 180.617_997_398_389).abs() < 1e-10, "{snr}");
     }
 
     #[test]
     fn the_window_selects_one_channel_at_the_given_offset() {
         // 3 声道，每个采样帧为 (t, −t, 0.5)。
-        let samples: Vec<f32> = (0..10_u8)
+        let data: Vec<u8> = (0..10_u8)
             .flat_map(|t| {
                 let t = f32::from(t) / 16.0;
                 [t, -t, 0.5]
             })
+            .flat_map(f32::to_le_bytes)
             .collect();
-        let window = Window {
-            channels: 3,
-            channel: 1,
-            offset: 7,
-            length: 3,
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("three-channels.wav");
+        std::fs::write(&path, wav::tests::wav_file(3, 3, SAMPLE_RATE, 32, &data)).unwrap();
+        let read = |offset, length, channel| {
+            WavFile::open(&path)
+                .unwrap()
+                .read_window(offset, length, channel)
         };
-        let (output, others) = window.extract(&samples).expect("区间");
-        assert_eq!(output, vec![-7.0 / 16.0, -0.5, -9.0 / 16.0]);
-        assert_eq!(others, 9.0 / 16.0);
-        let too_long = Window {
-            length: 4,
-            ..window
-        };
-        assert!(
-            too_long
-                .extract(&samples)
-                .is_err_and(|e| e.contains("exceeds"))
-        );
-        let no_channel = Window {
-            channel: 3,
-            ..window
-        };
-        assert!(
-            no_channel
-                .extract(&samples)
-                .is_err_and(|e| e.contains("out of range"))
-        );
-        let huge = Window {
-            offset: u64::MAX,
-            ..window
-        };
-        assert!(huge.extract(&samples).is_err_and(|e| e.contains("exceeds")));
+        let output = read(7, 3, 1).expect("区间");
+        assert_eq!(output.selected, vec![-7.0 / 16.0, -0.5, -9.0 / 16.0]);
+        assert_eq!(output.others_peak, 9.0 / 16.0);
+        assert!(read(7, 4, 1).is_err_and(|e| e.contains("exceeds")));
+        assert!(read(7, 3, 3).is_err_and(|e| e.contains("out of range")));
+        assert!(read(u64::MAX, 3, 1).is_err_and(|e| e.contains("exceeds")));
     }
 }

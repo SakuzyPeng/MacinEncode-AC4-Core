@@ -83,7 +83,7 @@ fn run() -> Result<(), String> {
         reader
             .read_exact(chunk)
             .map_err(|e| format!("{}: data chunk: {e}", input.display()))?;
-        let samples = wav.encoding.decode(chunk);
+        let samples = wav.encoding.decode(chunk, |sample| sample as f32);
         let frames = encoder
             .push(&samples)
             .map_err(|e| format!("frame {}: {e}", encoder.frames_written()))?;

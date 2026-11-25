@@ -1,9 +1,10 @@
 //! 例程共用的 WAV 读取。
 //!
-//! 支持 16、24、32 位整数 PCM 和 32 位 IEEE 浮点，以及子格式为这两种的 WAVEFORMATEXTENSIBLE。这里只校验 RIFF 结构
-//! 和采样格式；声道数、采样率和声道位置由调用方按用途检查。
+//! 支持 RIFF/WAVE 和 RF64/WAVE，采样可为 16、24、32 位整数 PCM 或 32 位 IEEE 浮点，可用 WAVEFORMATEXTENSIBLE。
+//! 声道数、采样率和声道位置由调用方按用途检查。
 
-use std::io::Read;
+use std::collections::{HashMap, VecDeque};
+use std::io::{self, Read};
 
 /// WAV 的采样编码。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,14 +25,14 @@ impl Encoding {
         }
     }
 
-    /// 把小端字节转成 [-1, 1) 的 f32，多声道时保持交织顺序。整数按满幅 2^(位数 − 1) 归一化。
-    pub fn decode(self, bytes: &[u8]) -> Vec<f32> {
+    /// 以 f64 精确归一化整数，浮点采样保留原值。调用方选择输出精度，多声道保持交织顺序。
+    pub fn decode<T>(self, bytes: &[u8], convert: impl Fn(f64) -> T) -> Vec<T> {
         match self {
             Self::Int16 => bytes
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|&sample| (f64::from(i16::from_le_bytes(sample)) / 32_768.0) as f32)
+                .map(|&sample| convert(f64::from(i16::from_le_bytes(sample)) / 32_768.0))
                 .collect(),
             Self::Int24 => bytes
                 .as_chunks::<3>()
@@ -40,20 +41,20 @@ impl Encoding {
                 .map(|&[low, middle, high]| {
                     // 放在 i32 的高 24 位再算术右移，完成符号扩展。
                     let value = i32::from_le_bytes([0, low, middle, high]).wrapping_shr(8);
-                    (f64::from(value) / 8_388_608.0) as f32
+                    convert(f64::from(value) / 8_388_608.0)
                 })
                 .collect(),
             Self::Int32 => bytes
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&sample| (f64::from(i32::from_le_bytes(sample)) / 2_147_483_648.0) as f32)
+                .map(|&sample| convert(f64::from(i32::from_le_bytes(sample)) / 2_147_483_648.0))
                 .collect(),
             Self::Float32 => bytes
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&sample| f32::from_le_bytes(sample))
+                .map(|&sample| convert(f64::from(f32::from_le_bytes(sample))))
                 .collect(),
         }
     }
@@ -89,42 +90,123 @@ struct Format {
     block_align: u16,
 }
 
-/// 读到 `data` 块开头为止，校验格式。不认识的块跳过，奇数长度的块后有一个填充字节。
-pub fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
-    let mut riff = [0_u8; 12];
-    reader
-        .read_exact(&mut riff)
-        .map_err(|e| format!("RIFF header: {e}"))?;
-    let (id, rest) = riff.split_at(4);
-    let (size, form) = rest.split_at(4);
-    if id != b"RIFF" || form != b"WAVE" {
-        return Err("not a RIFF WAVE file".to_owned());
-    }
-    let riff_size = u32::from_le_bytes(size.try_into().map_err(|_| "RIFF size")?);
-    if file_bytes.is_some_and(|bytes| u64::from(riff_size) > bytes.saturating_sub(8)) {
+fn read_bytes<const N: usize>(reader: &mut impl Read) -> io::Result<[u8; N]> {
+    let mut bytes = [0; N];
+    reader.read_exact(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn chunk_header(reader: &mut impl Read) -> io::Result<([u8; 4], u32)> {
+    Ok((read_bytes(reader)?, u32::from_le_bytes(read_bytes(reader)?)))
+}
+
+fn riff_payload(riff_size: u64, file_bytes: Option<u64>) -> Result<u64, String> {
+    let end = riff_size.checked_add(8).ok_or("RIFF size overflows")?;
+    if file_bytes.is_some_and(|bytes| end > bytes) {
         return Err("RIFF extends beyond the end of the file".to_owned());
     }
-    let payload_size = riff_size
+    riff_size
         .checked_sub(4)
-        .ok_or("RIFF size omits the WAVE form")?;
-    let mut chunks = reader.take(u64::from(payload_size));
+        .ok_or_else(|| "RIFF size omits the WAVE form".to_owned())
+}
+
+/// EBU Tech 3306 v1.1 §3.4、附录 A.2。只有 32 位长度为 0xFFFFFFFF 时才使用对应的 64 位长度。
+#[derive(Debug, Default)]
+struct Rf64Sizes {
+    data: u64,
+    table: HashMap<[u8; 4], VecDeque<u64>>,
+}
+
+impl Rf64Sizes {
+    fn read(
+        reader: &mut impl Read,
+        short_riff: u32,
+        file_bytes: Option<u64>,
+    ) -> Result<(u64, Self), String> {
+        let error = |e: io::Error| format!("ds64 chunk: {e}");
+        let (id, size) = chunk_header(reader).map_err(error)?;
+        if &id != b"ds64" || size < 28 {
+            return Err("RF64 requires a leading ds64 chunk of at least 28 bytes".to_owned());
+        }
+        let mut body = reader.take(u64::from(size));
+        let long_riff = u64::from_le_bytes(read_bytes(&mut body).map_err(error)?);
+        let riff_size = if short_riff == u32::MAX {
+            long_riff
+        } else {
+            u64::from(short_riff)
+        };
+        let padded_size = u64::from(size).next_multiple_of(2);
+        let remaining = riff_payload(riff_size, file_bytes)?
+            .checked_sub(8)
+            .and_then(|bytes| bytes.checked_sub(padded_size))
+            .ok_or("ds64 chunk extends beyond RIFF boundary")?;
+        let data = u64::from_le_bytes(read_bytes(&mut body).map_err(error)?);
+        let _sample_count = read_bytes::<8>(&mut body).map_err(error)?;
+        let count = u32::from_le_bytes(read_bytes(&mut body).map_err(error)?);
+        if u64::from(count) > body.limit() / 12 {
+            return Err("ds64 size table extends beyond the chunk".to_owned());
+        }
+        let mut sizes = Self {
+            data,
+            ..Self::default()
+        };
+        for _ in 0..count {
+            let id = read_bytes(&mut body).map_err(error)?;
+            let bytes = u64::from_le_bytes(read_bytes(&mut body).map_err(error)?);
+            sizes.table.entry(id).or_default().push_back(bytes);
+        }
+        let reserved = body.limit();
+        skip(&mut body, reserved)?;
+        skip(reader, u64::from(size % 2))?;
+        Ok((remaining, sizes))
+    }
+
+    fn resolve(&mut self, id: [u8; 4]) -> Result<u64, String> {
+        if &id == b"data" {
+            return Ok(self.data);
+        }
+        self.table
+            .get_mut(&id)
+            .and_then(VecDeque::pop_front)
+            .ok_or_else(|| {
+                format!(
+                    "missing ds64 size for chunk {:?}",
+                    String::from_utf8_lossy(&id)
+                )
+            })
+    }
+}
+
+/// 读到 `data` 块开头为止，校验格式。不认识的块跳过，奇数长度的块后有一个填充字节。
+pub fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
+    let error = |e: io::Error| format!("RIFF header: {e}");
+    let (id, size) = chunk_header(reader).map_err(error)?;
+    let form = read_bytes::<4>(reader).map_err(error)?;
+    let (payload_size, mut rf64) = match (&id, &form) {
+        (b"RIFF", b"WAVE") => (riff_payload(u64::from(size), file_bytes)?, None),
+        (b"RF64", b"WAVE") => {
+            let (remaining, sizes) = Rf64Sizes::read(reader, size, file_bytes)?;
+            (remaining, Some(sizes))
+        }
+        _ => return Err("expected RIFF WAVE or RF64 WAVE".to_owned()),
+    };
+    let mut chunks = reader.take(payload_size);
     let mut format = None;
     loop {
-        let mut header = [0_u8; 8];
-        chunks
-            .read_exact(&mut header)
-            .map_err(|e| format!("no data chunk: {e}"))?;
-        let (id, size) = header.split_at(4);
-        let size = u64::from(u32::from_le_bytes(
-            size.try_into().map_err(|_| "chunk size")?,
-        ));
-        let padded_size = size.next_multiple_of(2);
+        let (id, size) = chunk_header(&mut chunks).map_err(|e| format!("no data chunk: {e}"))?;
+        let size = match (&mut rf64, size) {
+            (Some(sizes), u32::MAX) => sizes.resolve(id)?,
+            _ => u64::from(size),
+        };
+        let padded_size = size
+            .checked_next_multiple_of(2)
+            .ok_or("chunk padding overflows")?;
         if padded_size > chunks.limit() {
             return Err(format!(
                 "chunk extends beyond RIFF boundary: {size} bytes plus padding"
             ));
         }
-        match id {
+        match &id {
             b"fmt " => {
                 // WAVEFORMATEXTENSIBLE 的固定字段占 40 字节，额外字段按块长跳过。
                 let mut header = [0_u8; 40];
@@ -303,8 +385,97 @@ pub mod tests {
             return Err("incomplete data chunk".to_owned());
         }
         skip(&mut cursor, wav.data_bytes % 2)?;
-        let samples = wav.encoding.decode(&data);
+        let samples = wav.encoding.decode(&data, |sample| sample as f32);
         Ok((wav, samples))
+    }
+
+    /// 一帧 5.1 PCM，以 Dolby Reference Player 的 RF64、ds64 和扩展格式头布局写出。
+    fn rf64_file(extra: &[([u8; 4], &[u8])]) -> Vec<u8> {
+        let mut file = b"RF64\xff\xff\xff\xffWAVEds64".to_vec();
+        let count = u32::try_from(extra.len()).unwrap();
+        let size = count.checked_mul(12).unwrap().checked_add(28).unwrap();
+        file.extend(size.to_le_bytes());
+        file.extend(0_u64.to_le_bytes()); // riffSize 最后回填。
+        file.extend(12_u64.to_le_bytes());
+        file.extend(1_u64.to_le_bytes());
+        file.extend(count.to_le_bytes());
+        for &(id, bytes) in extra {
+            file.extend(id);
+            file.extend((bytes.len() as u64).to_le_bytes());
+        }
+        for &(id, bytes) in extra {
+            file.extend(id);
+            file.extend(u32::MAX.to_le_bytes());
+            file.extend(bytes);
+            if bytes.len() % 2 == 1 {
+                file.push(0);
+            }
+        }
+        let fmt = extensible_format(6, 1, 16, 16, 0);
+        file.extend(b"fmt ");
+        file.extend((fmt.len() as u32).to_le_bytes());
+        file.extend(fmt);
+        file.extend(b"data");
+        file.extend(u32::MAX.to_le_bytes());
+        file.extend(
+            [0_i16, 0, 16384, 0, 0, 0]
+                .into_iter()
+                .flat_map(i16::to_le_bytes),
+        );
+        let riff_size = (file.len() as u64).checked_sub(8).unwrap();
+        file.splice(20..28, riff_size.to_le_bytes());
+        file
+    }
+
+    #[test]
+    fn reads_rf64_data_and_repeated_table_entries_with_padding() {
+        for extra in [&[][..], &[(*b"JUNK", &b"a"[..]), (*b"JUNK", &b"abc"[..])]] {
+            let (wav, samples) = read(&rf64_file(extra)).expect("参考播放器的 RF64 格式");
+            assert_eq!(
+                (wav.channels, wav.sample_rate, wav.data_bytes),
+                (6, 48_000, 12)
+            );
+            assert_eq!(samples, vec![0.0, 0.0, 0.5, 0.0, 0.0, 0.0]);
+        }
+    }
+
+    #[test]
+    fn rf64_uses_inline_sizes_and_preserves_64_bit_lengths() {
+        let mut file = rf64_file(&[]);
+        let data_size_at = file.windows(4).position(|id| id == b"data").unwrap() + 4;
+        let riff_size = (file.len() as u32).checked_sub(8).unwrap();
+        file.splice(4..8, riff_size.to_le_bytes());
+        file.splice(20..36, [0; 16]); // 有字面长度时忽略 ds64 中的值。
+        file.splice(data_size_at..data_size_at + 4, 12_u32.to_le_bytes());
+        assert_eq!(read(&file).unwrap().0.data_bytes, 12);
+
+        let mut file = rf64_file(&[]);
+        file.truncate(file.len().checked_sub(12).unwrap());
+        let size = 12_u64 << 30;
+        let file_bytes = (file.len() as u64).checked_add(size).unwrap();
+        file.splice(20..28, file_bytes.checked_sub(8).unwrap().to_le_bytes());
+        file.splice(28..36, size.to_le_bytes());
+        let wav = read_header(&mut Cursor::new(file), Some(file_bytes)).expect("64 位音频长度");
+        assert_eq!(wav.data_bytes, size);
+    }
+
+    #[test]
+    fn rejects_invalid_rf64_lengths_and_missing_overrides() {
+        let bad = |range: std::ops::Range<usize>, bytes: &[u8]| {
+            let mut file = rf64_file(&[]);
+            file.splice(range, bytes.iter().copied());
+            read(&file).unwrap_err()
+        };
+        assert!(bad(12..16, b"JUNK").contains("leading ds64"));
+        assert!(bad(16..20, &27_u32.to_le_bytes()).contains("28 bytes"));
+        assert!(bad(20..28, &30_u64.to_le_bytes()).contains("RIFF boundary"));
+        assert!(bad(20..28, &u64::MAX.to_le_bytes()).contains("overflows"));
+        assert!(bad(28..36, &14_u64.to_le_bytes()).contains("RIFF boundary"));
+        assert!(bad(28..36, &u64::MAX.to_le_bytes()).contains("padding overflows"));
+        assert!(bad(44..48, &u32::MAX.to_le_bytes()).contains("size table"));
+        let mut file = rf64_file(&[(*b"JUNK", b"abc")]);
+        file.splice(48..52, *b"xxxx");
+        assert!(read(&file).unwrap_err().contains("missing ds64 size"));
     }
 
     #[test]

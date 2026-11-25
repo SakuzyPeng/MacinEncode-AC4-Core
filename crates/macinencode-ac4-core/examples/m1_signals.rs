@@ -334,7 +334,10 @@ mod tests {
         assert_eq!(header.data_bytes, 20);
         let mut data = Vec::new();
         cursor.read_to_end(&mut data).expect("data 块");
-        assert_eq!(header.encoding.decode(&data), samples);
+        assert_eq!(
+            header.encoding.decode(&data, |sample| sample as f32),
+            samples
+        );
     }
 
     #[test]
