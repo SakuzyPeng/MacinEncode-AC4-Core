@@ -2,8 +2,8 @@
 
 ## 项目范围
 
-本仓库是独立的实验性 AC-4 编码器项目。当前能写出 M1 帧语法及其同步帧和 MP4 封装；开启 `spec-tables` 后，能把给定的长帧谱线
-量化并做 Huffman 编码。还没有 MDCT 和编码 API，不能宣称已经支持编码 PCM。
+本仓库是独立的实验性 AC-4 编码器项目。当前能写出 M1 帧语法及其同步帧和 MP4 封装，有长帧 MDCT；开启 `spec-tables` 后，
+能把给定的长帧谱线量化并做 Huffman 编码。还没有编码 API，不能宣称已经支持编码 PCM。
 首条路线为不含对象聚类的受限 A-JOC 编码；对象聚类由可选上游提供，并在独立项目中研究。
 范围依据见 `docs/decisions/0001-independent-encoder-boundary.md`。
 

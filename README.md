@@ -2,7 +2,7 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装。开启 `spec-tables` feature 后，能用统一的比例因子把一个长帧的谱线量化并做 Huffman 编码。尚未实现 MDCT 和编码 API，不能编码 PCM。**
+**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装，并有与解码器 IMDCT 配对的长帧 MDCT。开启 `spec-tables` feature 后，能用统一的比例因子把一个长帧的谱线量化并做 Huffman 编码。尚未实现编码 API，不能编码 PCM。**
 
 ## 项目目标
 
@@ -48,7 +48,8 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-目前的测试覆盖 bit writer、CRC、M1 帧语法和两种封装，其中包括逐字节复现 ADR-0003 互操作记录中的正例。
+目前的测试覆盖 bit writer、CRC、M1 帧语法、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
+以及按规范 IMDCT 伪代码重建 MDCT 的输入。
 CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
 
 ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
@@ -86,8 +87,8 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装和 ASF 谱编码
-  （`spec-tables` feature），尚无编码 API；`examples/` 下是写出结构验收样本的例程。
+- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装、长帧 MDCT 和
+  ASF 谱编码（`spec-tables` feature），尚无编码 API；`examples/` 下是写出结构验收样本的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
