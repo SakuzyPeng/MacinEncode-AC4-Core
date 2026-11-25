@@ -41,6 +41,15 @@ impl BitWriter {
         })
     }
 
+    /// 不含任何位、上限为 0 的写入器，表示空的子结构。
+    pub(crate) const fn empty() -> Self {
+        Self {
+            bytes: Vec::new(),
+            bit_len: 0,
+            limit_bits: 0,
+        }
+    }
+
     /// 已写入的位数。
     #[must_use]
     pub const fn bit_len(&self) -> usize {

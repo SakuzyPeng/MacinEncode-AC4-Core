@@ -44,6 +44,10 @@ pub enum Error {
     ContainerFieldOverflow { field: &'static str },
     /// 无法为封装结果预留所需字节数。
     OutputAllocationFailed { bytes: usize },
+    /// 谱线不是有限值。`line` 是谱线序号，从 0 起算。
+    NonFiniteSpectralLine { line: usize },
+    /// 在比例因子 `scale_factor` 下，谱线 `line` 的量化值绝对值会超过 8191（`TS103190-1:v1.4.1:5.1.3.1`）。
+    QuantizedLineOutOfRange { line: usize, scale_factor: u8 },
 }
 
 impl fmt::Display for Error {
@@ -101,6 +105,13 @@ impl fmt::Display for Error {
             Self::OutputAllocationFailed { bytes } => {
                 write!(f, "cannot reserve {bytes} bytes for the output")
             }
+            Self::NonFiniteSpectralLine { line } => {
+                write!(f, "spectral line {line} is not finite")
+            }
+            Self::QuantizedLineOutOfRange { line, scale_factor } => write!(
+                f,
+                "spectral line {line} needs a quantized magnitude above 8191 at scale factor {scale_factor}"
+            ),
         }
     }
 }

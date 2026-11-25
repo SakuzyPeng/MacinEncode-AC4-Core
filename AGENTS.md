@@ -2,7 +2,8 @@
 
 ## 项目范围
 
-本仓库是独立的实验性 AC-4 编码器项目。当前只能写出 M1 全零谱帧的语法及其同步帧和 MP4 封装，不能宣称已经支持编码。
+本仓库是独立的实验性 AC-4 编码器项目。当前能写出 M1 帧语法及其同步帧和 MP4 封装；开启 `spec-tables` 后，能把给定的长帧谱线
+量化并做 Huffman 编码。还没有 MDCT 和编码 API，不能宣称已经支持编码 PCM。
 首条路线为不含对象聚类的受限 A-JOC 编码；对象聚类由可选上游提供，并在独立项目中研究。
 范围依据见 `docs/decisions/0001-independent-encoder-boundary.md`。
 
@@ -26,6 +27,9 @@ cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
+
+改动依赖码表的代码时，另在本地生成码表，并开启 `spec-tables` 运行 Clippy 和测试，命令见 README。
+生成的码表只放在构建目录，不提交。
 
 本机器空间紧张。优先复用已有 `CARGO_TARGET_DIR` 或本机 Cargo 配置，不创建独立大缓存，不复制
 参考仓库的 target、媒体或工具目录。外置 cache 盘可能断开，使用前检查可用性。

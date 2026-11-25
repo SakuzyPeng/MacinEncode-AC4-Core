@@ -4,7 +4,7 @@
 //! 每帧都是 I 帧。每帧有两个子流：子流 0 是音频子流，子流 1 是 presentation 子流。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
 //!
-//! 谱数据目前只能是全零谱，见 [`LongFrameSpectrum`]。
+//! 谱数据由 [`LongFrameSpectrum`] 给出，其中已是编码好的位，写帧时不查码表。
 //!
 //! 长度字段由子结构的实际长度得出：`audio_size` 和 `substream_size` 以字节计，`tools_metadata_size` 和
 //! `drc_metadata_size` 以位计。各段先写进单独的 [`BitWriter`]，量出长度再拼接。出错时整帧作废。
@@ -75,13 +75,22 @@ impl SequenceCounter {
     }
 }
 
-/// 单声道 ASF 长帧的谱数据（`TS103190-1:v1.4.1:4.2.8`）。
+/// 单声道 ASF 长帧的谱数据（`TS103190-1:v1.4.1:4.2.8`），SNF 关闭。
 ///
-/// 目前只能表示全零谱：`max_sfb[0] = 0`，不传分段、谱线和比例因子差分，SNF 关闭。
-/// 非零谱需要 Huffman 码本，接入码表后加入（ADR-0003 实现顺序第 3 步）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 保存的是编码好的位：
+///
+/// - [`LongFrameSpectrum::zero`] 是全零谱：`max_sfb[0] = 0`，不传分段、谱线和比例因子差分，不需要码表。
+/// - 非零谱由 `LongFrameSpectrum::quantize` 量化并做 Huffman 编码。它需要开启 `spec-tables` feature，
+///   并使用本地生成的码表（ADR-0003 第 10 条）。
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LongFrameSpectrum {
+    /// `max_sfb[0]`，不超过 63。
+    max_sfb: u8,
     reference_scale_factor: u8,
+    /// `asf_section_data()` 与 `asf_spectral_data()`。
+    sections_and_lines: BitWriter,
+    /// `asf_scalefac_data()` 中 `reference_scale_factor` 之后的 `dpcm_sf` 码字。
+    scale_factor_deltas: BitWriter,
 }
 
 impl LongFrameSpectrum {
@@ -89,7 +98,26 @@ impl LongFrameSpectrum {
     #[must_use]
     pub const fn zero(reference_scale_factor: u8) -> Self {
         Self {
+            max_sfb: 0,
             reference_scale_factor,
+            sections_and_lines: BitWriter::empty(),
+            scale_factor_deltas: BitWriter::empty(),
+        }
+    }
+
+    /// ASF 编码的结果，由 `asf` 模块构造。`max_sfb` 在 1–63 内，两段位串的含义见各字段。
+    #[cfg(feature = "spec-tables")]
+    pub(crate) const fn from_coded(
+        max_sfb: u8,
+        reference_scale_factor: u8,
+        sections_and_lines: BitWriter,
+        scale_factor_deltas: BitWriter,
+    ) -> Self {
+        Self {
+            max_sfb,
+            reference_scale_factor,
+            sections_and_lines,
+            scale_factor_deltas,
         }
     }
 
@@ -241,9 +269,11 @@ fn write_single_channel_element(w: &mut BitWriter, spectrum: &LongFrameSpectrum)
     w.write_bits(0, 1)?; // spec_frontend = ASF
     // sf_info(ASF, 0, 0)：asf_transform_info() 与 asf_psy_info()
     w.write_bool(true)?; // b_long_frame，frame_len_base = 2048 ≥ 1536
-    w.write_bits(0, 6)?; // max_sfb[0]，n_msfb_bits = 6（表 106）；全零谱为 0。长帧没有分组位
-    // sf_data(ASF)：max_sfb = 0 时 asf_section_data() 和 asf_spectral_data() 没有位。
-    w.write_bits(u64::from(spectrum.reference_scale_factor()), 8)?; // asf_scalefac_data()
+    w.write_bits(u64::from(spectrum.max_sfb), 6)?; // max_sfb[0]，n_msfb_bits = 6（表 106）。长帧没有分组位
+    // sf_data(ASF)（`TS103190-1:v1.4.1:4.2.7.3`）。max_sfb = 0 时前两段没有位。
+    w.append(&spectrum.sections_and_lines)?; // asf_section_data() 与 asf_spectral_data()
+    w.write_bits(u64::from(spectrum.reference_scale_factor), 8)?; // asf_scalefac_data()
+    w.append(&spectrum.scale_factor_deltas)?;
     w.write_bool(false)?; // asf_snf_data()：b_snf_data_exists
     Ok(())
 }

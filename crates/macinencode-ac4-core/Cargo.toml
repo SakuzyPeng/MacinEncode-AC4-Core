@@ -8,6 +8,15 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# 编入 tools/gen_spec_tables.py 在本地生成的规范码表，开启 ASF 谱编码（ADR-0003 第 10 条）。
+# 构建前把 MACINENCODE_SPEC_TABLES 设为生成目录。CI 不开启。
+spec-tables = ["dep:libm"]
+
+[dependencies]
+# 纯 Rust 的数学函数，各平台结果逐位一致（ADR-0002 第 7 条）。
+libm = { version = "=0.2.16", optional = true }
+
 [dev-dependencies]
 sha2 = { version = "0.10.9", default-features = false }
 tempfile = { version = "3.27.0", default-features = false }

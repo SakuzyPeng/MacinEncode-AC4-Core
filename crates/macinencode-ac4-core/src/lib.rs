@@ -1,7 +1,8 @@
 //! 实验性 AC-4 编码核心。
 //!
-//! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，但谱数据只能是全零谱，
-//! 还不能编码 PCM，也没有编码 API。公共 API 不作稳定性承诺。
+//! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装。开启 `spec-tables` feature 后，
+//! 还能用统一的比例因子把一个长帧的 2048 条谱线量化并做 Huffman 编码；码表在本地由
+//! `tools/gen_spec_tables.py` 生成。还没有 MDCT 和编码 API，不能编码 PCM。公共 API 不作稳定性承诺。
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
@@ -14,12 +15,16 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "spec-tables")]
+mod asf;
 pub mod bits;
 pub mod crc;
 pub mod error;
 pub mod frame;
 pub mod mp4;
 pub mod syncframe;
+#[cfg(feature = "spec-tables")]
+mod tables;
 
 pub use bits::BitWriter;
 pub use crc::Crc16;

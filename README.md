@@ -2,7 +2,7 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装，谱数据目前只能是全零谱。尚未实现 ASF 编码和编码 API，不能编码 PCM。**
+**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装。开启 `spec-tables` feature 后，能用统一的比例因子把一个长帧的谱线量化并做 Huffman 编码。尚未实现 MDCT 和编码 API，不能编码 PCM。**
 
 ## 项目目标
 
@@ -48,8 +48,30 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-目前的测试覆盖 bit writer、CRC、M1 帧语法和两种封装，其中包括逐字节复现 ADR-0003 互操作记录中的正例；不涉及码表和音频编码。
-CI 不下载规范、媒体或专有编解码工具。
+目前的测试覆盖 bit writer、CRC、M1 帧语法和两种封装，其中包括逐字节复现 ADR-0003 互操作记录中的正例。
+CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
+
+ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
+所列文件放进 `spec/`，再运行生成脚本。脚本只读取字节数和 SHA-256 与 MANIFEST 一致的文件，需要 Python 3.9
+或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`，
+脚本结束时会打印实际路径。
+
+```bash
+python3 tools/gen_spec_tables.py
+```
+
+把 `MACINENCODE_SPEC_TABLES` 设为该路径，再开启 feature 检查和测试：
+
+```bash
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo clippy --locked --workspace --all-targets --features spec-tables -- -D warnings
+```
+
+```bash
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspace --features spec-tables
+```
+
+这组测试核对编进来的码表出自当前 MANIFEST，并用按规范语法写的测试读取器读回编码后的帧。
+读回只证明读写一致，不能代替独立解码验收。
 
 以下命令将全零谱结构验收样本写入已有目录 `OUT_DIR`。遇到同名文件或写入错误时，例程保留原文件，并清理本次新建的输出。
 
@@ -64,8 +86,9 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，目前含 bit writer、CRC、M1 帧语法与两种封装，尚无编码 API；
-  `examples/` 下是写出结构验收样本的例程。
+- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装和 ASF 谱编码
+  （`spec-tables` feature），尚无编码 API；`examples/` 下是写出结构验收样本的例程。
+- `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
 
