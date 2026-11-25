@@ -373,7 +373,7 @@ fn write_section_header(w: &mut BitWriter, codebook: u8, bands: usize) -> Result
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::frame::{SequenceCounter, write_raw_frame};
     use crate::tables::NUM_SFB;
@@ -528,17 +528,17 @@ mod tests {
 
     /// 按 `TS103190-1:v1.4.1:4.2.8` 读回的长帧谱数据。
     #[derive(Debug)]
-    struct Decoded {
+    pub(crate) struct Decoded {
         max_sfb: usize,
         /// 各分段的码本号与频带数。
         sections: Vec<(u8, usize)>,
-        quantized: Vec<i16>,
+        pub(crate) quantized: Vec<i16>,
         reference_scale_factor: u8,
         /// 各频带的比例因子，没有传输比例因子的频带为 None（Pseudocode 21）。
-        scale_factors: Vec<Option<i64>>,
+        pub(crate) scale_factors: Vec<Option<i64>>,
     }
 
-    fn band_range(band: usize) -> core::ops::Range<usize> {
+    pub(crate) fn band_range(band: usize) -> core::ops::Range<usize> {
         let start = SFB_OFFSETS.get(band).expect("频带序号");
         let end = SFB_OFFSETS.get(add(band, 1)).expect("频带序号");
         usize::from(*start)..usize::from(*end)
@@ -636,13 +636,17 @@ mod tests {
 
     /// 读回一帧。TOC 的固定部分以及音频数据之后的部分都与全零谱帧相同，子流长度与实际一致。
     /// 返回音频子流的字节数和读出的谱数据。
-    fn parse_frame(frame: &[u8]) -> (usize, Decoded) {
+    pub(crate) fn parse_frame(frame: &[u8]) -> (usize, Decoded) {
         let silent = write_raw_frame(SequenceCounter::FIRST, &LongFrameSpectrum::zero(0), 64)
             .expect("全零谱帧应放得下");
         let mut reader = Reader::new(frame);
         let mut reference = Reader::new(&silent);
-        for _ in 0..TOC_FIXED_BITS {
-            assert_eq!(reader.bit(), reference.bit(), "TOC 的固定部分");
+        for position in 0..TOC_FIXED_BITS {
+            let (bit, expected) = (reader.bit(), reference.bit());
+            // 第 2–11 位是随帧变化的 sequence_counter。
+            if !(2..12).contains(&position) {
+                assert_eq!(bit, expected, "TOC 的固定部分");
+            }
         }
         assert_eq!(reader.bits(2), 2, "n_substreams");
         let mut sizes = [0_usize; 2];

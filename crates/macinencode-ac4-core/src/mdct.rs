@@ -272,7 +272,7 @@ fn to_f64(value: usize) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const N: usize = LONG_BLOCK_LINES;
@@ -395,20 +395,20 @@ mod tests {
     }
 
     /// 按 Pseudocode 60–64 写的长块 IMDCT 与重叠相加，每块输出 N 个采样。
-    struct ReferenceDecoder {
+    pub(crate) struct ReferenceDecoder {
         window: Vec<f64>,
         overlap: Vec<f64>,
     }
 
     impl ReferenceDecoder {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self {
                 window: kbd_left_window(),
                 overlap: vec![0.0; N],
             }
         }
 
-        fn decode(&mut self, lines: &[f64; N]) -> Vec<f64> {
+        pub(crate) fn decode(&mut self, lines: &[f64; N]) -> Vec<f64> {
             let half = N / 2;
             let quarter = N / 4;
             let size = to_f64(N);

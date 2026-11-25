@@ -25,5 +25,10 @@ tempfile = { version = "3.27.0", default-features = false }
 name = "m1_silent"
 test = true
 
+[[example]]
+name = "m1_encode"
+required-features = ["spec-tables"]
+test = true
+
 [lints]
 workspace = true

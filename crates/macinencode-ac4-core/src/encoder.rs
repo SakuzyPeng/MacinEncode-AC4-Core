@@ -1,0 +1,476 @@
+//! M1 编码器：把一路 48 kHz 单声道 PCM 编成 M1 的 `raw_ac4_frame`（ADR-0003）。
+//!
+//! PCM 按任意长度的片段流式送入（ADR-0002 第 6 条），输出与切分方式无关。第 i 帧的长块覆盖输入采样
+//! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零。每帧依次经 [`LongFrameMdct`] 变换、
+//! 用统一的比例因子量化并编码（[`LongFrameSpectrum::quantize`]），再写成 `raw_ac4_frame`。
+//!
+//! 编码延迟 `D` = 3361 个采样：输入采样 `t` 对应解码器未裁剪输出的采样 `t + D`（ADR-0003 第 9 条）。
+//! 下表是推导结果，尚待 ADR-0003 第 12 条的独立解码验证：
+//!
+//! | 环节 | 采样数 | 依据 |
+//! | --- | --- | --- |
+//! | MDCT 重叠，首块覆盖 `[−2048, 2048)` | 2048 | `mdct` 模块的重建测试 |
+//! | 帧对齐，23.4375 fps | 352 | `TS103190-1:v1.4.1:5.6.2` 表 188 |
+//! | QMF 分析与合成 | 577 | Pseudocode 65、66 与表 D.3 的 QWIN，见本模块测试 |
+//! | 送入 QMF 合成前保留的 6 个时隙 | 384 | `TS103190-1:v1.4.1:5.7.1` |
+//!
+//! 单声道 SIMPLE 同样经过 QMF 分析与合成（`TS103190-2:v1.3.1:4.8.3.9`、`TS103190-2:v1.3.1:4.8.7`）。
+//! 输入结束时补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧，`N` 为输入采样数。
+
+use crate::bits::BitWriter;
+use crate::error::{Error, Result};
+use crate::frame::{LongFrameSpectrum, SequenceCounter, write_raw_frame};
+use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
+
+/// 输入采样 `t` 在解码器未裁剪输出中的位置是 `t + M1_DELAY`。组成见模块说明。
+pub const M1_DELAY: u64 = 3361;
+
+/// 首个分析窗相对输入采样 0 的起点：首块覆盖 `[−2048, 2048)`。
+pub const M1_FIRST_WINDOW_START: i64 = -2048;
+
+/// 每帧的输入采样数，即帧之间的跳步。
+const HOP: u64 = 2048;
+
+/// M1 的编码设置。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct M1Config {
+    /// 所有频带共用的比例因子，量化步长为 `2^((scale_factor − 100) / 4)`（固定量化，ADR-0003 第 7 条）。
+    pub scale_factor: u8,
+    /// 单个 `raw_ac4_frame` 的字节上限（ADR-0003 第 7 条）。
+    pub frame_limit_bytes: usize,
+}
+
+/// 编码结果的时间记录（ADR-0002 第 1 条、ADR-0003 第 9 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct M1Record {
+    /// 首个分析窗相对输入采样 0 的起点。
+    pub first_window_start: i64,
+    /// 总延迟 `D`。
+    pub delay: u64,
+    /// 输入采样数 `N`。
+    pub input_samples: u64,
+    /// 写出的帧数。
+    pub frames: u64,
+}
+
+/// M1 编码器。用 [`M1Encoder::push`] 送入 PCM，最后调用 [`M1Encoder::finish`]。
+///
+/// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
+#[derive(Debug)]
+pub struct M1Encoder {
+    config: M1Config,
+    mdct: LongFrameMdct,
+    /// 当前长块的前半，即上一帧的输入。
+    previous: Box<[f64; LONG_BLOCK_LINES]>,
+    /// 当前帧的输入，前 `filled` 个有效。
+    current: Box<[f64; LONG_BLOCK_LINES]>,
+    filled: usize,
+    counter: SequenceCounter,
+    input_samples: u64,
+    frames: u64,
+}
+
+impl M1Encoder {
+    /// 按 `config` 构造编码器。
+    ///
+    /// # Errors
+    ///
+    /// `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
+    pub fn new(config: M1Config) -> Result<Self> {
+        BitWriter::new(config.frame_limit_bytes)?;
+        Ok(Self {
+            config,
+            mdct: LongFrameMdct::new(),
+            previous: Box::new([0.0; LONG_BLOCK_LINES]),
+            current: Box::new([0.0; LONG_BLOCK_LINES]),
+            filled: 0,
+            counter: SequenceCounter::FIRST,
+            input_samples: 0,
+            frames: 0,
+        })
+    }
+
+    /// 已写出的帧数。出错时它就是出错帧的序号。
+    #[must_use]
+    pub const fn frames_written(&self) -> u64 {
+        self.frames
+    }
+
+    /// 送入一段 PCM，返回这段输入完成的帧，可能为空。
+    ///
+    /// # Errors
+    ///
+    /// - 采样不是有限值：[`Error::NonFiniteSample`]。
+    /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_raw_frame`]。
+    pub fn push(&mut self, samples: &[f32]) -> Result<Vec<Vec<u8>>> {
+        let mut frames = Vec::new();
+        let mut rest = samples;
+        while !rest.is_empty() {
+            let room = LONG_BLOCK_LINES.saturating_sub(self.filled);
+            let (head, tail) = rest.split_at(room.min(rest.len()));
+            for (slot, sample) in self.current.iter_mut().skip(self.filled).zip(head) {
+                if !sample.is_finite() {
+                    return Err(Error::NonFiniteSample {
+                        sample: self.input_samples,
+                    });
+                }
+                *slot = f64::from(*sample);
+                self.filled = self.filled.saturating_add(1);
+                self.input_samples = self.input_samples.saturating_add(1);
+            }
+            rest = tail;
+            if self.filled == LONG_BLOCK_LINES {
+                frames.push(self.encode_frame()?);
+            }
+        }
+        Ok(frames)
+    }
+
+    /// 结束输入：补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧。没有输入时不写帧。
+    ///
+    /// # Errors
+    ///
+    /// 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_raw_frame`]。
+    pub fn finish(mut self) -> Result<(Vec<Vec<u8>>, M1Record)> {
+        let needed = if self.input_samples == 0 {
+            0
+        } else {
+            M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
+        };
+        let mut frames = Vec::new();
+        while self.frames < needed {
+            for slot in self.current.iter_mut().skip(self.filled) {
+                *slot = 0.0;
+            }
+            self.filled = LONG_BLOCK_LINES;
+            frames.push(self.encode_frame()?);
+        }
+        let record = M1Record {
+            first_window_start: M1_FIRST_WINDOW_START,
+            delay: M1_DELAY,
+            input_samples: self.input_samples,
+            frames: self.frames,
+        };
+        Ok((frames, record))
+    }
+
+    /// 用上一帧和当前帧的输入组成长块，编码成一帧。
+    fn encode_frame(&mut self) -> Result<Vec<u8>> {
+        let mut block = [0.0; LONG_BLOCK_WINDOW];
+        let (first, second) = block.split_at_mut(LONG_BLOCK_LINES);
+        first.copy_from_slice(self.previous.as_slice());
+        second.copy_from_slice(self.current.as_slice());
+        let lines = self.mdct.forward(&block);
+        let spectrum = LongFrameSpectrum::quantize(&lines, self.config.scale_factor)?;
+        let frame = write_raw_frame(self.counter, &spectrum, self.config.frame_limit_bytes)?;
+        core::mem::swap(&mut self.previous, &mut self.current);
+        self.filled = 0;
+        self.counter = self.counter.next();
+        self.frames = self.frames.saturating_add(1);
+        Ok(frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::asf::tests::{band_range, parse_frame};
+    use crate::mdct::tests::ReferenceDecoder;
+    use crate::tables::QWIN;
+    use core::f64::consts::PI;
+
+    const CONFIG: M1Config = M1Config {
+        scale_factor: 100,
+        frame_limit_bytes: 16_384,
+    };
+
+    fn add(left: usize, right: usize) -> usize {
+        left.checked_add(right).expect("不溢出")
+    }
+
+    fn mul(left: usize, right: usize) -> usize {
+        left.checked_mul(right).expect("不溢出")
+    }
+
+    /// 确定性的测试 PCM：衰减的正弦加伪随机噪声，幅度不超过 0.9。
+    fn pcm(count: usize) -> Vec<f32> {
+        let mut state = 7_u64;
+        (0..count)
+            .map(|index| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let high = u32::try_from(state.wrapping_shr(40)).expect("高 24 位");
+                let noise = f64::from(high) / 16_777_216.0 - 0.5;
+                let time = f64::from(u32::try_from(index).expect("不溢出")) / 48_000.0;
+                let tone = libm::sin(2.0 * PI * 997.0 * time);
+                (0.6 * tone + 0.3 * noise) as f32
+            })
+            .collect()
+    }
+
+    fn encode(samples: &[f32], chunk: usize) -> (Vec<Vec<u8>>, M1Record) {
+        let mut encoder = M1Encoder::new(CONFIG).expect("配置合法");
+        let mut frames = Vec::new();
+        for piece in samples.chunks(chunk) {
+            frames.extend(encoder.push(piece).expect("应能编码"));
+        }
+        let (tail, record) = encoder.finish().expect("应能编码");
+        frames.extend(tail);
+        (frames, record)
+    }
+
+    #[test]
+    fn frames_cover_the_delayed_input() {
+        for (input_samples, frames) in [(0, 0), (1, 2), (735, 2), (736, 3), (4096, 4), (10_000, 7)]
+        {
+            let (encoded, record) = encode(&pcm(input_samples), 1000);
+            assert_eq!(encoded.len(), frames, "{input_samples} 个输入采样");
+            let expected = M1Record {
+                first_window_start: -2048,
+                delay: 3361,
+                input_samples: u64::try_from(input_samples).expect("不溢出"),
+                frames: u64::try_from(frames).expect("不溢出"),
+            };
+            assert_eq!(record, expected);
+            // 解码输出 [0, frames × 2048) 覆盖 [D, D + N)。
+            let covered = mul(frames, 2048);
+            assert!(input_samples == 0 || add(3361, input_samples) <= covered);
+        }
+    }
+
+    /// 每帧与按定义组块后单独编码的结果逐字节相同：第 i 帧的长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`。
+    #[test]
+    fn frames_follow_the_block_layout() {
+        let input = pcm(5000);
+        let (encoded, record) = encode(&input, 4096);
+        let frames = usize::try_from(record.frames).expect("不溢出");
+        let padded: Vec<f64> = core::iter::repeat_n(0.0, 2048)
+            .chain(input.iter().map(|&sample| f64::from(sample)))
+            .chain(core::iter::repeat_n(0.0, mul(frames, 2048)))
+            .collect();
+        let mdct = LongFrameMdct::new();
+        let mut counter = SequenceCounter::FIRST;
+        for (index, frame) in encoded.iter().enumerate() {
+            let start = mul(index, 2048);
+            let block: [f64; LONG_BLOCK_WINDOW] = padded
+                .get(start..add(start, LONG_BLOCK_WINDOW))
+                .expect("块范围")
+                .try_into()
+                .expect("一块 4096 个采样");
+            let spectrum = LongFrameSpectrum::quantize(&mdct.forward(&block), CONFIG.scale_factor)
+                .expect("应能编码");
+            let expected =
+                write_raw_frame(counter, &spectrum, CONFIG.frame_limit_bytes).expect("帧应放得下");
+            assert_eq!(*frame, expected, "第 {index} 帧");
+            counter = counter.next();
+        }
+    }
+
+    /// 整段送入与任意切分送入的结果逐位相同（ADR-0002 第 6 条）。
+    #[test]
+    fn output_does_not_depend_on_chunking() {
+        let input = pcm(9000);
+        let whole = encode(&input, input.len());
+        for chunk in [1, 7, 2047, 2048, 2049, 5000] {
+            assert_eq!(encode(&input, chunk), whole, "片段长度 {chunk}");
+        }
+    }
+
+    #[test]
+    fn rejects_non_finite_samples_with_their_position() {
+        let mut input = pcm(3000);
+        *input.get_mut(2500).expect("采样序号") = f32::NAN;
+        let mut encoder = M1Encoder::new(CONFIG).expect("配置合法");
+        assert_eq!(
+            encoder
+                .push(input.get(..2000).expect("片段"))
+                .map(|frames| frames.len()),
+            Ok(0)
+        );
+        assert_eq!(
+            encoder.push(input.get(2000..).expect("片段")),
+            Err(Error::NonFiniteSample { sample: 2500 })
+        );
+    }
+
+    #[test]
+    fn reports_the_frame_whose_spectrum_does_not_fit() {
+        // 比例因子 0 的步长为 2^-25，满幅正弦的谱线远超 8191 的量化上限。
+        let config = M1Config {
+            scale_factor: 0,
+            ..CONFIG
+        };
+        let mut encoder = M1Encoder::new(config).expect("配置合法");
+        let result = encoder.push(&pcm(2048));
+        assert!(matches!(
+            result,
+            Err(Error::QuantizedLineOutOfRange {
+                scale_factor: 0,
+                ..
+            })
+        ));
+        assert_eq!(encoder.frames_written(), 0);
+        // 帧长上限同样作用于每一帧。
+        let config = M1Config {
+            frame_limit_bytes: 32,
+            ..CONFIG
+        };
+        let mut encoder = M1Encoder::new(config).expect("配置合法");
+        assert!(matches!(
+            encoder.push(&pcm(2048)),
+            Err(Error::CapacityExceeded { .. })
+        ));
+    }
+
+    /// 用按规范语法写的读取器解出各帧，按 `TS103190-1:v1.4.1:5.1.3.2` 重建谱线，再经 Pseudocode 60–64 的 IMDCT
+    /// 与重叠相加，输出比输入晚 2048 个采样；帧对齐和 QMF 通路只再增加延迟，见 `qmf_path_delays_by_961_samples`。
+    /// 这是同源的一致性检查。20 dB 的门限只用于发现缩放、分块或符号错误，不是 ADR-0003 第 12 条的音频门限。
+    #[test]
+    fn decoded_pcm_follows_the_input_after_the_mdct_delay() {
+        let input = pcm(6000);
+        let (frames, _) = encode(&input, input.len());
+        let mut decoder = ReferenceDecoder::new();
+        let mut output = Vec::new();
+        for frame in &frames {
+            let (_, decoded) = parse_frame(frame);
+            let mut lines = [0.0; LONG_BLOCK_LINES];
+            for (band, scale) in decoded.scale_factors.iter().enumerate() {
+                let Some(scale) = scale else { continue };
+                let exponent = f64::from(i32::try_from(*scale).expect("比例因子")) - 100.0;
+                let gain = libm::pow(2.0, 0.25 * exponent);
+                let range = band_range(band);
+                let targets = lines.get_mut(range.clone()).expect("谱线范围");
+                let values = decoded.quantized.get(range).expect("谱线范围");
+                for (line, value) in targets.iter_mut().zip(values) {
+                    let magnitude = libm::pow(f64::from(value.unsigned_abs()), 4.0 / 3.0);
+                    *line = gain * f64::from(value.signum()) * magnitude;
+                }
+            }
+            output.extend(decoder.decode(&lines));
+        }
+        let delayed = output
+            .get(2048..add(2048, input.len()))
+            .expect("输出覆盖 [2048, 2048 + N)");
+        let signal: f64 = input.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
+        let error: f64 = delayed
+            .iter()
+            .zip(&input)
+            .map(|(y, &x)| (y - f64::from(x)) * (y - f64::from(x)))
+            .sum();
+        let snr = 10.0 * libm::log10(signal / error);
+        assert!(snr > 20.0, "{snr} dB");
+    }
+
+    /// 按 Pseudocode 65、66 的 QMF 分析与合成，中间保留 `history` 个时隙，返回输出。
+    fn qmf_round_trip(input: &[f64], history: usize) -> Vec<f64> {
+        let window = |n: usize| *QWIN.get(n).expect("窗系数");
+        let to_f64 = |value: usize| f64::from(u32::try_from(value).expect("不溢出"));
+        // 分析用 exp(j·π/128·(sb + 0.5)·(2n − 1))，合成用 exp(j·π/128·(sb + 0.5)·(2n − 255))。
+        let phase = |sb: usize, offset: f64, n: usize| {
+            let angle = PI / 128.0 * (to_f64(sb) + 0.5) * (2.0 * to_f64(n) - offset);
+            (libm::cos(angle), libm::sin(angle))
+        };
+        let analysis_phase: Vec<Vec<(f64, f64)>> = (0..64)
+            .map(|sb| (0..128).map(|n| phase(sb, 1.0, n)).collect())
+            .collect();
+        let synthesis_phase: Vec<Vec<(f64, f64)>> = (0..128)
+            .map(|n| (0..64).map(|sb| phase(sb, 255.0, n)).collect())
+            .collect();
+        let mut analysis = vec![0.0; 640];
+        let mut synthesis = vec![0.0; 1280];
+        let mut delay_line: Vec<Vec<(f64, f64)>> = vec![vec![(0.0, 0.0); 64]; history];
+        let mut output = Vec::with_capacity(input.len());
+        let (slots, rest) = input.as_chunks::<64>();
+        assert!(rest.is_empty(), "输入应为整数个时隙");
+        for slot in slots {
+            // 移入 64 个新采样，最新的在最前（Pseudocode 65）。
+            analysis.rotate_right(64);
+            for (target, sample) in analysis.iter_mut().zip(slot.iter().rev()) {
+                *target = *sample;
+            }
+            let u: Vec<f64> = (0..128)
+                .map(|n| {
+                    (0..5)
+                        .map(|k| {
+                            let index = add(n, mul(k, 128));
+                            at(&analysis, index) * window(index)
+                        })
+                        .sum()
+                })
+                .collect();
+            let subbands: Vec<(f64, f64)> = analysis_phase
+                .iter()
+                .map(|row| {
+                    u.iter()
+                        .zip(row)
+                        .fold((0.0, 0.0), |(re, im), (value, (c, s))| {
+                            (re + value * c, im + value * s)
+                        })
+                })
+                .collect();
+            delay_line.push(subbands);
+            let delayed = delay_line.remove(0);
+            // Pseudocode 66：取实部并除以 64。
+            synthesis.rotate_right(128);
+            for (target, row) in synthesis.iter_mut().zip(&synthesis_phase) {
+                *target = delayed
+                    .iter()
+                    .zip(row)
+                    .fold(0.0, |total, ((re, im), (c, s))| {
+                        total + (re * c - im * s) / 64.0
+                    });
+            }
+            let mut g = vec![0.0; 640];
+            for n in 0..5 {
+                for sb in 0..64 {
+                    *g.get_mut(add(mul(128, n), sb)).expect("下标") =
+                        at(&synthesis, add(mul(256, n), sb));
+                    *g.get_mut(add(add(mul(128, n), 64), sb)).expect("下标") =
+                        at(&synthesis, add(add(mul(256, n), 192), sb));
+                }
+            }
+            for sb in 0..64 {
+                let sample = (0..10)
+                    .map(|n| {
+                        let index = add(mul(64, n), sb);
+                        at(&g, index) * window(index)
+                    })
+                    .sum();
+                output.push(sample);
+            }
+        }
+        output
+    }
+
+    fn at(values: &[f64], index: usize) -> f64 {
+        *values.get(index).expect("下标在范围内")
+    }
+
+    /// QMF 分析与合成本身延迟 577 个采样，加上 6 个时隙的历史共 961 个，与脉冲位置无关。
+    #[test]
+    fn qmf_path_delays_by_961_samples() {
+        for (position, history, delay) in [(0, 0, 577), (63, 0, 577), (1000, 6, 961), (64, 6, 961)]
+        {
+            let mut input = vec![0.0; mul(64, 40)];
+            *input.get_mut(position).expect("采样序号") = 1.0;
+            let output = qmf_round_trip(&input, history);
+            let (peak, value) = output
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+                .expect("输出非空");
+            assert_eq!(peak, add(position, delay), "脉冲位于 {position}");
+            assert!((value - 1.0).abs() < 1e-4, "峰值 {value}");
+            let others = output
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != peak)
+                .map(|(_, sample)| sample.abs())
+                .fold(0.0, f64::max);
+            assert!(others < 1e-3, "其余采样 {others}");
+        }
+        // D 由 MDCT 的 2048、帧对齐的 352 与 QMF 通路的 961 组成。
+        assert_eq!(M1_DELAY, 2048 + 352 + 961);
+    }
+}

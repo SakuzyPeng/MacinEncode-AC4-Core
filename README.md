@@ -2,7 +2,7 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装，并有与解码器 IMDCT 配对的长帧 MDCT。开启 `spec-tables` feature 后，能用统一的比例因子把一个长帧的谱线量化并做 Huffman 编码。尚未实现编码 API，不能编码 PCM。**
+**当前状态：能写出 ADR-0003 中 M1 配置的帧语法，以及带 CRC 的同步帧和 MP4 两种封装，并有与解码器 IMDCT 配对的长帧 MDCT。开启 `spec-tables` feature 后，能把 48 kHz 单声道 PCM 编成 M1 码流。编码延迟 D = 3361 是推导值，码流尚未通过 ADR-0003 第 12 条的独立解码验收。**
 
 ## 项目目标
 
@@ -72,7 +72,20 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspac
 ```
 
 这组测试核对编进来的码表出自当前 MANIFEST，并用按规范语法写的测试读取器读回编码后的帧。
-读回只证明读写一致，不能代替独立解码验收。
+另按 Pseudocode 65、66 和 QWIN 测得 QMF 通路的延迟，并把编码器的码流经测试读取器和规范 IMDCT 还原成 PCM。
+这些都是同源检查，只证明读写一致，不能代替独立解码验收。
+
+以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
+`.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 是所有频带共用的比例因子，缺省为 100，即量化步长为 1；
+量化值超出范围时报错，不自动放宽。
+
+```bash
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
+```
+
+例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
+同步帧没有编辑信息，未裁剪的解码输出中输入采样 `t` 位于 `t + D`。`D` 的组成见 `encoder` 模块的说明，
+需按 ADR-0003 第 12 条的脉冲用例用独立解码器验证。
 
 以下命令将全零谱结构验收样本写入已有目录 `OUT_DIR`。遇到同名文件或写入错误时，例程保留原文件，并清理本次新建的输出。
 
@@ -87,8 +100,8 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装、长帧 MDCT 和
-  ASF 谱编码（`spec-tables` feature），尚无编码 API；`examples/` 下是写出结构验收样本的例程。
+- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装、长帧 MDCT，以及
+  依赖码表的 ASF 谱编码和 M1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本和编码 WAV 的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。

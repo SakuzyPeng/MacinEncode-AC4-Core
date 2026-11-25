@@ -1,8 +1,9 @@
 //! 实验性 AC-4 编码核心。
 //!
 //! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，并提供与解码器 IMDCT 配对的长帧 MDCT。
-//! 开启 `spec-tables` feature 后，还能用统一的比例因子把一个长帧的 2048 条谱线量化并做 Huffman 编码；码表在本地由
-//! `tools/gen_spec_tables.py` 生成。还没有编码 API，不能把 PCM 编成码流。公共 API 不作稳定性承诺。
+//! 开启 `spec-tables` feature 后，还能用统一的比例因子把长帧谱线量化并做 Huffman 编码，并由 `encoder` 模块把
+//! 48 kHz 单声道 PCM 编成 M1 码流；码表在本地由 `tools/gen_spec_tables.py` 生成。编码延迟由推导得出，
+//! 尚未经独立解码验证。公共 API 不作稳定性承诺。
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
@@ -20,6 +21,8 @@
 mod asf;
 pub mod bits;
 pub mod crc;
+#[cfg(feature = "spec-tables")]
+pub mod encoder;
 pub mod error;
 pub mod frame;
 pub mod mdct;
@@ -30,6 +33,8 @@ mod tables;
 
 pub use bits::BitWriter;
 pub use crc::Crc16;
+#[cfg(feature = "spec-tables")]
+pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
 pub use error::{Error, Result};
 pub use frame::{FRAME_LENGTH, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter, write_raw_frame};
 pub use mdct::LongFrameMdct;

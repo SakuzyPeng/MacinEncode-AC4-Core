@@ -11,8 +11,6 @@
 //!
 //! 全零谱样本只能检验结构，不能检验编码延迟和音频质量。
 
-use std::fs::{self, File};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -20,6 +18,9 @@ use macinencode_ac4_core::{
     EditWindow, FRAME_LENGTH, LongFrameSpectrum, SequenceCounter, write_mp4, write_raw_frame,
     write_sync_frame,
 };
+
+#[path = "support/outputs.rs"]
+mod outputs;
 
 const USAGE: &str = "usage: m1_silent OUT_DIR [FRAMES] [DELAY]";
 
@@ -100,37 +101,16 @@ fn parse_or<T: std::str::FromStr>(
 
 /// 两个路径都成功新建后才写数据。创建或写入失败时，清理本次取得的文件。
 fn write_outputs(out_dir: &Path, sync: &[u8], mp4: &[u8]) -> Result<(), String> {
-    let outputs = [
+    outputs::write_new_files(&[
         (out_dir.join("m1_silent.ac4"), sync),
         (out_dir.join("m1_silent.mp4"), mp4),
-    ];
-    let mut created = Vec::with_capacity(outputs.len());
-    let result = (|| -> Result<(), String> {
-        for (path, bytes) in &outputs {
-            let file = File::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
-            created.push((path, file, *bytes));
-        }
-        for (path, file, bytes) in &mut created {
-            file.write_all(bytes)
-                .map_err(|e| format!("{}: {e}", path.display()))?;
-        }
-        Ok(())
-    })();
-    if let Err(mut message) = result {
-        for (path, file, _) in created.into_iter().rev() {
-            drop(file);
-            if let Err(e) = fs::remove_file(path) {
-                message.push_str(&format!("\ncould not remove {}: {e}", path.display()));
-            }
-        }
-        return Err(message);
-    }
-    Ok(())
+    ])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn validates_the_edit_before_generating_frames() {
