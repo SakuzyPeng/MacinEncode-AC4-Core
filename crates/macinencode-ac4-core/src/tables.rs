@@ -6,6 +6,7 @@
 //! - `NUM_SFB`、`SFB_OFFSETS`：48 kHz、2048 点变换的频带数和频带偏移（`TS103190-1:v1.4.1` 表 B.1、B.4）；
 //! - `SCALEFAC_CODES`：比例因子码本 `ASF_HCB_SCALEFAC`（表 A.1）；
 //! - `SPECTRUM_CODEBOOKS`：频谱码本 1–11（表 A.2–A.12、A.14、A.15）；
+//! - `QWIN`：局部细化回放用的 QMF 窗（表 D.3）；
 //! - `SOURCES`：生成所用规范文件的 SHA-256，只在测试中编入。
 //!
 //! 生成脚本已核对码表的完整性和一致性。这里的测试再核对一遍编进来的表，并确认它们出自当前的 MANIFEST。

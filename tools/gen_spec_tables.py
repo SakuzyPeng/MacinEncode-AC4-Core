@@ -8,7 +8,7 @@
 - ASF 比例因子码本与 1–11 号频谱码本：码长和码字来自附件 ts_103190_tables.c（表 A.1–A.12）；
 - 各码本的 codebook_length、cb_mod、cb_off（表 A.1–A.12）与 CB_DIM、UNSIGNED_CB（表 A.14、A.15）：来自 PDF 正文；
 - 48 kHz、2048 点变换的比例因子频带偏移：来自 PDF 正文表 B.4，频带数核对表 B.1；
-- QMF 窗 QWIN：来自附件 C 文件（表 D.3），只编入测试，用于核对 QMF 分析与合成的延迟。
+- QMF 窗 QWIN：来自附件 C 文件（表 D.3），用于局部细化回放和 QMF 延迟验证。
 
 PDF 的页码按 MANIFEST 固定的文件取得；文件变了，哈希核对会先失败。
 
@@ -347,8 +347,7 @@ def render(sources, num_sfb, offsets, scalefac, spectrum, qwin) -> str:
     lines += [
         "];",
         "",
-        "/// QMF 窗 QWIN（`TS103190-1:v1.4.1` 表 D.3），供测试核对 QMF 分析与合成的延迟。",
-        "#[cfg(test)]",
+        "/// QMF 分析与合成窗 QWIN（`TS103190-1:v1.4.1` 表 D.3）。",
         f"pub(crate) const QWIN: [f64; {len(qwin)}] = [",
     ]
     lines += [f"    {', '.join(repr(value) for value in qwin[index:index + 6])}," for index in range(0, len(qwin), 6)]

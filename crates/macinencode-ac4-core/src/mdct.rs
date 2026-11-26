@@ -32,9 +32,9 @@ const BESSEL_TERMS: u32 = 60;
 
 /// 复数，只用于 FFT 和旋转因子。
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Complex {
-    re: f64,
-    im: f64,
+pub(crate) struct Complex {
+    pub(crate) re: f64,
+    pub(crate) im: f64,
 }
 
 impl Complex {
@@ -85,7 +85,7 @@ pub struct LongFrameMdct {
     /// Pseudocode 60 中 `xcos1[k] + j·xsin1[k]` 的共轭，`k = 0..N/2`。
     twiddles: Vec<Complex>,
     /// FFT 的 `exp(−2πi t / (N/2))`，`t = 0..N/4`。
-    fft_twiddles: Vec<Complex>,
+    fft: Fft<FFT_POINTS>,
 }
 
 impl Default for LongFrameMdct {
@@ -111,13 +111,10 @@ impl LongFrameMdct {
                 .conj()
             })
             .collect();
-        let fft_twiddles = (0..FFT_POINTS / 2)
-            .map(|t| Complex::from_angle(-2.0 * PI * to_f64(t) / to_f64(FFT_POINTS)))
-            .collect();
         Self {
             window: kbd_left_window(),
             twiddles,
-            fft_twiddles,
+            fft: Fft::new(),
         }
     }
 
@@ -181,7 +178,7 @@ impl LongFrameMdct {
             .collect();
 
         // Pseudocode 61 是不归一化的逆 FFT，转置为正向 FFT；Pseudocode 60 的转置再乘一次共轭旋转因子。
-        let transformed = self.fft(folded);
+        let transformed = self.fft.transform(folded);
         let mut lines = [0.0; LONG_BLOCK_LINES];
         let rotated = || {
             transformed
@@ -199,20 +196,80 @@ impl LongFrameMdct {
         lines
     }
 
-    /// N/2 点复数 FFT，`X[k] = Σ_n x[n] exp(−2πi nk / (N/2))`，不归一化。
-    ///
-    /// Stockham 基 2 频域抽取：每级把前后两半逐对做蝶形，和写到偶数位置、差乘旋转因子写到奇数位置，
-    /// 输出按自然顺序排列。
-    fn fft(&self, mut values: Vec<Complex>) -> Vec<Complex> {
+    /// 单个谱块经 IMDCT 和左右 KBD 窗后的贡献，重叠相加由调用方完成。
+    /// 逆 FFT 使用共轭正变换，展开顺序与 Pseudocode 63 一致（`TS103190-1:v1.4.1:5.5.2`）。
+    #[cfg(feature = "spec-tables")]
+    pub(crate) fn inverse_windowed(&self, lines: &[f64; LONG_BLOCK_LINES]) -> Vec<f64> {
+        let folded = lines
+            .iter()
+            .step_by(2)
+            .zip(lines.iter().rev().step_by(2))
+            .zip(&self.twiddles)
+            .map(|((&even, &odd), t)| Complex { re: odd, im: -even }.times(*t))
+            .collect();
+        let rotated: Vec<_> = self
+            .fft
+            .transform(folded)
+            .into_iter()
+            .zip(&self.twiddles)
+            .map(|(z, t)| z.times(*t).conj())
+            .collect();
+        let (front, back) = rotated.split_at(FFT_POINTS / 2);
+        let first = back
+            .iter()
+            .zip(front.iter().rev())
+            .flat_map(|(b, f)| [b.im, -f.re]);
+        let second = front
+            .iter()
+            .zip(back.iter().rev())
+            .flat_map(|(f, b)| [f.re, -b.im]);
+        let third = back
+            .iter()
+            .zip(front.iter().rev())
+            .flat_map(|(b, f)| [b.re, -f.im]);
+        let fourth = front
+            .iter()
+            .zip(back.iter().rev())
+            .flat_map(|(f, b)| [-f.im, b.re]);
+        first
+            .chain(second)
+            .chain(third)
+            .chain(fourth)
+            .zip(self.window.iter().chain(self.window.iter().rev()))
+            .map(|(v, w)| v * w / to_f64(LONG_BLOCK_LINES))
+            .collect()
+    }
+}
+
+/// 预计算旋转因子的基 2 Stockham 正向 FFT，不归一化。MDCT 和局部细化的频带分析分别使用 1024 和 2048 点。
+#[derive(Debug, Clone)]
+pub(crate) struct Fft<const POINTS: usize> {
+    twiddles: Vec<Complex>,
+}
+
+impl<const POINTS: usize> Fft<POINTS> {
+    pub(crate) fn new() -> Self {
+        const {
+            assert!(POINTS.is_power_of_two());
+        }
+        Self {
+            twiddles: (0..POINTS / 2)
+                .map(|t| Complex::from_angle(-2.0 * PI * to_f64(t) / to_f64(POINTS)))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn transform(&self, mut values: Vec<Complex>) -> Vec<Complex> {
+        assert_eq!(values.len(), POINTS);
         let mut scratch = vec![Complex::ZERO; values.len()];
         let mut stride = 1;
-        while stride < FFT_POINTS {
-            let (lower, upper) = values.split_at(FFT_POINTS / 2);
+        while stride < POINTS {
+            let (lower, upper) = values.split_at(POINTS / 2);
             let pairs = lower
                 .chunks_exact(stride)
                 .zip(upper.chunks_exact(stride))
                 .zip(scratch.chunks_exact_mut(stride.saturating_mul(2)))
-                .zip(self.fft_twiddles.iter().step_by(stride));
+                .zip(self.twiddles.iter().step_by(stride));
             for (((first, second), out), twiddle) in pairs {
                 let (sums, differences) = out.split_at_mut(stride);
                 let butterflies = first.iter().zip(second).zip(sums).zip(differences);
@@ -348,7 +405,7 @@ pub(crate) mod tests {
         let (pairs, rest) = samples.as_chunks::<2>();
         assert!(rest.is_empty());
         let input: Vec<Complex> = pairs.iter().map(|&[re, im]| Complex { re, im }).collect();
-        let fast = mdct.fft(input.clone());
+        let fast = mdct.fft.transform(input.clone());
         // 只核对部分频点，直接求和每点需要 N/2 次复数乘法。
         for k in (0..FFT_POINTS).step_by(37) {
             let direct = input
@@ -520,6 +577,23 @@ pub(crate) mod tests {
                 "采样 {index}: {out} != {expected}"
             );
         }
+    }
+
+    #[cfg(feature = "spec-tables")]
+    #[test]
+    fn inverse_windowed_matches_both_halves_of_the_reference_imdct() {
+        let lines: [f64; N] = noise(73, N).try_into().unwrap();
+        let mut reference = ReferenceDecoder::new();
+        let mut expected = reference.decode(&lines);
+        expected.extend(reference.decode(&[0.0; N]));
+        let actual = LongFrameMdct::new().inverse_windowed(&lines);
+        assert_eq!(actual.len(), expected.len());
+        assert!(
+            actual
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| (a - b).abs() < 1e-12)
+        );
     }
 
     #[test]

@@ -111,13 +111,19 @@ fn reconstruct(magnitude: u16) -> f64 {
 }
 
 /// 逐条量化。出错时报告第一条出错的谱线。
-fn quantize_lines(lines: &[f64; LINES], scale_factor: u8) -> Result<[i16; LINES]> {
+pub(crate) fn quantize_lines(lines: &[f64; LINES], scale_factor: u8) -> Result<[i16; LINES]> {
     let gain = scale_factor_gain(scale_factor);
     let mut quantized = [0_i16; LINES];
     for (line, (value, slot)) in lines.iter().zip(quantized.iter_mut()).enumerate() {
         *slot = quantize_line(*value, gain, line, scale_factor)?;
     }
     Ok(quantized)
+}
+
+/// 局部细化按写入码流的整数重建谱线（`TS103190-1:v1.4.1:5.1.3.1`、`TS103190-1:v1.4.1:5.1.3.2`）。
+pub(crate) fn reconstruct_lines(quantized: &[i16; LINES], scale_factor: u8) -> [f64; LINES] {
+    let gain = scale_factor_gain(scale_factor);
+    quantized.map(|q| reconstruct(q.unsigned_abs()).copysign(f64::from(q)) * gain)
 }
 
 /// 取与 `|value| / gain` 最近的重建幅值，返回带符号的量化值。
@@ -163,7 +169,7 @@ fn band_slices(quantized: &[i16; LINES]) -> Vec<&[i16]> {
 }
 
 /// 编码量化后的谱线。
-fn encode(quantized: &[i16; LINES], scale_factor: u8) -> Result<LongFrameSpectrum> {
+pub(crate) fn encode(quantized: &[i16; LINES], scale_factor: u8) -> Result<LongFrameSpectrum> {
     let bands = band_slices(quantized);
     let Some(last) = bands.iter().rposition(|band| has_data(band)) else {
         return Ok(LongFrameSpectrum::zero(scale_factor));

@@ -75,12 +75,13 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspac
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 缺省为 160。默认用固定比例因子，
-加 `--adaptive` 可按每个长块的谱峰值选择比例因子，此时 `SCALE_FACTOR` 是上限。
+加 `--adaptive` 可按每个长块的谱峰值选择比例因子。`--refine` 在块自适应基础上回放重建信号，对超限跳步的重叠长块试选更细的比例因子。
+两种模式都以 `SCALE_FACTOR` 为上限。使用旧版生成的码表时，先重跑 `python3 tools/gen_spec_tables.py` 以编入 QMF 窗。
 编码器将归一化 PCM 的 1.0 满幅映射为 32768 个 ASF 时域幅度单位。量化值超出范围时返回错误。
 扩展 WAV 支持 PCM 和 IEEE float 的标准子格式，声道位置须为中置或未指定。
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [--adaptive] [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]
 ```
 
 例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
@@ -88,6 +89,11 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 
 噪声脉冲的实验设置为 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
+
+局部细化用 `--refine 136` 或 `--refine 160`，库入口为 `M1Encoder::new_locally_refined(config)`。
+流式输入最多等待四个后续长块，结束时调用 `finish()` 取出尾帧。两档在第二组噪声脉冲上均消除了原有超限，
+码率增加 0.35%。另有一组脉冲在 Librempeg 上仍有一个帧边界用例超限。
+[ADR-0003 流式局部细化](docs/decisions/0003-minimal-encoding-subset.md#流式局部细化)
 
 音频验收（ADR-0003 第 12 条）的测试信号和比较例程不依赖码表。以下命令在已有目录 `OUT_DIR` 下写出 11 个 48 kHz
 单声道 32 位浮点 WAV，已存在的文件不会被覆盖。各平台写出的文件逐字节相同。

@@ -27,6 +27,8 @@ pub mod error;
 pub mod frame;
 pub mod mdct;
 pub mod mp4;
+#[cfg(feature = "spec-tables")]
+mod refinement;
 pub mod syncframe;
 #[cfg(feature = "spec-tables")]
 mod tables;

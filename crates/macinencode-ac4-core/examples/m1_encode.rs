@@ -1,11 +1,12 @@
 //! 把 48 kHz 单声道 WAV 编成 M1 码流，写出同步帧和 MP4 两种封装（ADR-0003）。需要开启 `spec-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [--adaptive] [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与 `INPUT` 同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
-//! `SCALE_FACTOR` 缺省为 160。固定模式把该值用于所有块，`--adaptive` 将其作为逐块选择的上限。WAV 须为单声道 48 kHz，
+//! `SCALE_FACTOR` 缺省为 160。固定模式把该值用于所有块，`--adaptive` 和 `--refine` 将其作为上限。
+//! `--refine` 用有限前视试调重叠长块的比例因子。WAV 须为单声道 48 kHz，
 //! 采样为 16、24、32 位整数或 32 位浮点。PCM 按块读取并流式送入编码器。
 //!
 //! MP4 的编辑列表呈现 `[D, D + N)`。同步帧不带编辑信息，有效区间由打印的 `D` 和 `N` 给出。
@@ -25,7 +26,7 @@ mod wav;
 
 use wav::{Wav, skip};
 
-const USAGE: &str = "usage: m1_encode INPUT.wav OUT_DIR [--adaptive] [SCALE_FACTOR]";
+const USAGE: &str = "usage: m1_encode INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]";
 
 /// 单帧字节上限。ASF 谱数据最坏约 7.3 KB，见 `asf` 模块的测试。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -47,7 +48,7 @@ fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1).peekable();
     let input = PathBuf::from(args.next().ok_or(USAGE)?);
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
-    let adaptive = args.next_if(|text| text == "--adaptive").is_some();
+    let mode = args.next_if(|text| text == "--adaptive" || text == "--refine");
     let scale_factor = match args.next() {
         Some(text) => text
             .to_str()
@@ -74,12 +75,19 @@ fn run() -> Result<(), String> {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
     };
-    let mut encoder = if adaptive {
-        M1Encoder::new_block_adaptive(config)
-    } else {
-        M1Encoder::new(config)
-    }
-    .map_err(|e| e.to_string())?;
+    let mode = mode.as_deref().and_then(|m| m.to_str());
+    let (encoder, scale_label) = match mode {
+        Some("--refine") => (
+            M1Encoder::new_locally_refined(config),
+            "locally refined scale factor ceiling",
+        ),
+        Some("--adaptive") => (
+            M1Encoder::new_block_adaptive(config),
+            "block-adaptive scale factor ceiling",
+        ),
+        _ => (M1Encoder::new(config), "scale factor"),
+    };
+    let mut encoder = encoder.map_err(|e| e.to_string())?;
     let mut raw_frames = Vec::new();
     let mut remaining = wav.data_bytes;
     let mut buffer = vec![0_u8; READ_SAMPLES.saturating_mul(wav.encoding.bytes())];
@@ -90,9 +98,14 @@ fn run() -> Result<(), String> {
             .read_exact(chunk)
             .map_err(|e| format!("{}: data chunk: {e}", input.display()))?;
         let samples = wav.encoding.decode(chunk, |sample| sample as f32);
-        let frames = encoder
-            .push(&samples)
-            .map_err(|e| format!("frame {}: {e}", encoder.frames_written()))?;
+        let frames = encoder.push(&samples).map_err(|e| {
+            let written = encoder.frames_written();
+            if mode == Some("--refine") {
+                format!("after writing {written} frames: {e}")
+            } else {
+                format!("frame {written}: {e}")
+            }
+        })?;
         raw_frames.extend(frames);
         remaining = remaining.saturating_sub(u64::try_from(take).unwrap_or(u64::MAX));
     }
@@ -119,11 +132,6 @@ fn run() -> Result<(), String> {
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
-    let scale_label = if adaptive {
-        "block-adaptive scale factor ceiling"
-    } else {
-        "scale factor"
-    };
     println!(
         "wrote {} frames for {} samples (D = {}, first window at {}, {scale_label} {scale_factor}): {} ({} bytes), {} ({} bytes)",
         record.frames,

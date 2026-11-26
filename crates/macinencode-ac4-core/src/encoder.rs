@@ -3,7 +3,8 @@
 //! PCM 按任意长度的片段流式送入（ADR-0002 第 6 条），输出与切分方式无关。第 i 帧的长块覆盖输入采样
 //! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零。每帧依次经 [`LongFrameMdct`] 变换、
 //! 用块内统一的比例因子量化并编码（[`LongFrameSpectrum::quantize`]），再写成 `raw_ac4_frame`。
-//! [`M1Encoder::new`] 固定比例因子，[`M1Encoder::new_block_adaptive`] 按块的谱峰值选取。
+//! [`M1Encoder::new`] 固定比例因子，[`M1Encoder::new_block_adaptive`] 按块的谱峰值选取，
+//! [`M1Encoder::new_locally_refined`] 用重建误差试调相邻长块。
 //!
 //! 在 ADR-0003 的参考输出设置下，输入采样 `t` 对应未裁剪输出的采样 `t + 3392`。
 //! 下表按采样路径分解这一延迟。
@@ -24,6 +25,7 @@ use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::frame::{LongFrameSpectrum, SequenceCounter, write_raw_frame};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
+use crate::refinement::LocalRefiner;
 
 /// 输入采样 `t` 在 ADR-0003 的参考解码器未裁剪输出中的位置是 `t + M1_DELAY`。
 pub const M1_DELAY: u64 = 3392;
@@ -40,7 +42,7 @@ const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 /// M1 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M1Config {
-    /// 固定模式的比例因子，也是块自适应模式允许的最大比例因子。
+    /// 固定模式的比例因子，也是块自适应与局部细化模式允许的最大比例因子。
     /// 各块的谱增益为 `2^((sf − 100) / 4)` 个 ASF 幅度单位。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限（ADR-0003 第 7 条）。
@@ -66,7 +68,7 @@ pub struct M1Record {
 #[derive(Debug)]
 pub struct M1Encoder {
     config: M1Config,
-    block_adaptive: bool,
+    mode: Quantization,
     mdct: LongFrameMdct,
     /// 当前长块的前半，即上一帧的输入。
     previous: Box<[f64; LONG_BLOCK_LINES]>,
@@ -76,6 +78,13 @@ pub struct M1Encoder {
     counter: SequenceCounter,
     input_samples: u64,
     frames: u64,
+}
+
+#[derive(Debug)]
+enum Quantization {
+    Fixed,
+    BlockAdaptive,
+    LocallyRefined(Box<LocalRefiner>),
 }
 
 impl M1Encoder {
@@ -88,7 +97,7 @@ impl M1Encoder {
         BitWriter::new(config.frame_limit_bytes)?;
         Ok(Self {
             config,
-            block_adaptive: false,
+            mode: Quantization::Fixed,
             mdct: LongFrameMdct::new(),
             previous: Box::new([0.0; LONG_BLOCK_LINES]),
             current: Box::new([0.0; LONG_BLOCK_LINES]),
@@ -108,12 +117,25 @@ impl M1Encoder {
     /// 帧长上限的校验与 [`Self::new`] 相同。
     pub fn new_block_adaptive(config: M1Config) -> Result<Self> {
         Ok(Self {
-            block_adaptive: true,
+            mode: Quantization::BlockAdaptive,
             ..Self::new(config)?
         })
     }
 
-    /// 已写出的帧数。出错时它就是出错帧的序号。
+    /// 实验性局部细化。从块自适应因子开始，按 ADR-0003 的两种带宽模型回放，
+    /// 在量化值和帧长均可表示的范围内试调。最多暂存四个待输出长块，`finish` 排空。
+    /// 前视只影响交付原始帧的时间，码流的采样时间线和编辑窗口与其他模式相同。
+    ///
+    /// # Errors
+    ///
+    /// 帧长上限的校验与 [`Self::new`] 相同。
+    pub fn new_locally_refined(config: M1Config) -> Result<Self> {
+        let mut encoder = Self::new(config)?;
+        encoder.mode = Quantization::LocallyRefined(Box::new(LocalRefiner::new(config)));
+        Ok(encoder)
+    }
+
+    /// 已写出的原始帧数。局部细化的前视块在实际交付时计数。
     #[must_use]
     pub const fn frames_written(&self) -> u64 {
         self.frames
@@ -143,7 +165,7 @@ impl M1Encoder {
             }
             rest = tail;
             if self.filled == LONG_BLOCK_LINES {
-                frames.push(self.encode_frame()?);
+                frames.extend(self.encode_frame(LONG_BLOCK_LINES)?);
             }
         }
         Ok(frames)
@@ -161,12 +183,22 @@ impl M1Encoder {
             M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
         let mut frames = Vec::new();
-        while self.frames < needed {
+        let pending = match &self.mode {
+            Quantization::LocallyRefined(refiner) => refiner.pending() as u64,
+            _ => 0,
+        };
+        for _ in self.frames.saturating_add(pending)..needed {
+            let valid = self.filled;
             for slot in self.current.iter_mut().skip(self.filled) {
                 *slot = 0.0;
             }
-            self.filled = LONG_BLOCK_LINES;
-            frames.push(self.encode_frame()?);
+            frames.extend(self.encode_frame(valid)?);
+        }
+        if let Quantization::LocallyRefined(refiner) = &mut self.mode {
+            while refiner.pending() > 0 {
+                frames.push(refiner.emit(&self.mdct)?);
+                self.frames = self.frames.saturating_add(1);
+            }
         }
         let record = M1Record {
             first_window_start: M1_FIRST_WINDOW_START,
@@ -178,29 +210,40 @@ impl M1Encoder {
     }
 
     /// 用上一帧和当前帧的输入组成长块，编码成一帧。
-    fn encode_frame(&mut self) -> Result<Vec<u8>> {
+    fn encode_frame(&mut self, valid: usize) -> Result<Option<Vec<u8>>> {
         let mut block = [0.0; LONG_BLOCK_WINDOW];
         let (first, second) = block.split_at_mut(LONG_BLOCK_LINES);
         first.copy_from_slice(self.previous.as_slice());
         second.copy_from_slice(self.current.as_slice());
         let lines = self.mdct.forward(&block);
-        let sf = if self.block_adaptive {
-            block_scale_factor(&lines, self.config.scale_factor)
-        } else {
-            self.config.scale_factor
+        let frame = match &mut self.mode {
+            Quantization::LocallyRefined(refiner) => {
+                refiner.push(&self.mdct, lines, &self.current, valid, self.counter)?
+            }
+            mode => {
+                let sf = if matches!(mode, Quantization::BlockAdaptive) {
+                    block_scale_factor(&lines, self.config.scale_factor)
+                } else {
+                    self.config.scale_factor
+                };
+                let spectrum = LongFrameSpectrum::quantize(&lines, sf)?;
+                Some(write_raw_frame(
+                    self.counter,
+                    &spectrum,
+                    self.config.frame_limit_bytes,
+                )?)
+            }
         };
-        let spectrum = LongFrameSpectrum::quantize(&lines, sf)?;
-        let frame = write_raw_frame(self.counter, &spectrum, self.config.frame_limit_bytes)?;
         core::mem::swap(&mut self.previous, &mut self.current);
         self.filled = 0;
         self.counter = self.counter.next();
-        self.frames = self.frames.saturating_add(1);
+        self.frames = self.frames.saturating_add(u64::from(frame.is_some()));
         Ok(frame)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::asf::tests::{band_range, parse_frame};
     use crate::mdct::tests::ReferenceDecoder;
@@ -347,6 +390,104 @@ mod tests {
         assert_eq!(scales.get(5), Some(&None), "排空尾帧");
     }
 
+    /// 第 4 个输出跳步只在最后 67 个采样起音。第 5 个长块的精度决定起音前的量化噪声。
+    fn late_onset() -> Vec<f32> {
+        let mut input = vec![0.0; 8 * 2048 + 317];
+        let mut state = 7_u32;
+        for sample in input.iter_mut().skip(4 * 2048 + 1981).take(1200) {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let high = u16::try_from(state >> 16).expect("高 16 位");
+            *sample = (f32::from(high) - 32768.0) / 131072.0;
+        }
+        input
+    }
+
+    #[test]
+    fn refinement_changes_the_overlapping_block_and_is_chunk_independent() {
+        let input = late_onset();
+        let cfg = M1Config {
+            scale_factor: 136,
+            ..CONFIG
+        };
+        let baseline = encode_with(M1Encoder::new_block_adaptive(cfg).unwrap(), &input, 2048);
+        let refined = || M1Encoder::new_locally_refined(cfg).unwrap();
+        let (frames, record) = encode_with(refined(), &input, input.len());
+        assert_eq!(record, baseline.1);
+        let changed: Vec<_> = frames
+            .iter()
+            .zip(&baseline.0)
+            .enumerate()
+            .filter_map(|(i, (a, b))| (a != b).then_some(i))
+            .collect();
+        assert_eq!(changed, [5]);
+        let (_, decoded) = parse_frame(frames.get(5).unwrap());
+        assert_eq!(
+            decoded.scale_factors.into_iter().flatten().next(),
+            Some(131)
+        );
+        // 这一同步帧序列经 ADR-0003 的两台独立解码器复测，第 4 跳的频带误差均通过。
+        let mut hash = Sha256::new();
+        for frame in &frames {
+            hash.update(write_sync_frame(frame).unwrap());
+        }
+        assert_eq!(
+            format!("{:x}", hash.finalize()),
+            "a48380362bcbc9150a2c9f866336e6b80f82f660e1f8c071b850f5c8d862aacf"
+        );
+        assert_eq!(encode_with(refined(), &input, 317), (frames, record));
+    }
+
+    #[test]
+    fn refinement_obeys_the_raw_frame_budget() {
+        let input = late_onset();
+        let cfg = M1Config {
+            scale_factor: 136,
+            ..CONFIG
+        };
+        let (base, _) = encode_with(M1Encoder::new_block_adaptive(cfg).unwrap(), &input, 2048);
+        let limit = base.iter().map(Vec::len).max().unwrap();
+        let bounded = M1Config {
+            frame_limit_bytes: limit,
+            ..cfg
+        };
+        let (frames, _) = encode_with(
+            M1Encoder::new_locally_refined(bounded).unwrap(),
+            &input,
+            2048,
+        );
+        assert!(frames.iter().all(|f| f.len() <= limit));
+        assert_eq!(frames.get(5), base.get(5));
+        let mut too_small = M1Encoder::new_locally_refined(M1Config {
+            frame_limit_bytes: 1,
+            ..cfg
+        })
+        .unwrap();
+        assert!(matches!(
+            too_small.push(&[0.0; 2048]),
+            Err(Error::CapacityExceeded { .. })
+        ));
+    }
+
+    #[test]
+    fn refinement_delivers_in_order_and_drains_only_the_required_frames() {
+        let mut encoder = M1Encoder::new_locally_refined(CONFIG).unwrap();
+        assert!(encoder.push(&[0.0; 4 * 2048]).unwrap().is_empty());
+        assert_eq!(encoder.frames_written(), 0);
+        assert_eq!(encoder.push(&[0.0; 2048]).unwrap().len(), 1);
+        assert_eq!(encoder.frames_written(), 1);
+        let (tail, record) = encoder.finish().unwrap();
+        assert_eq!((tail.len(), record.frames), (6, 7));
+        for (n, expected) in [(0, 0), (1, 2), (704, 2), (705, 3), (2049, 3)] {
+            let mut encoder = M1Encoder::new_locally_refined(CONFIG).unwrap();
+            assert!(encoder.push(&vec![0.0; n]).unwrap().is_empty());
+            let (frames, record) = encoder.finish().unwrap();
+            assert_eq!(
+                (frames.len(), record.frames, record.input_samples),
+                (expected, expected as u64, n as u64)
+            );
+        }
+    }
+
     /// ADR-0003 实测向量。输入末采样为 i16 的 26213，两个封装的哈希固定电平、帧顺序和编辑区间。
     #[test]
     fn reproduces_the_reference_decoded_boundary_impulse() {
@@ -395,7 +536,11 @@ mod tests {
     #[test]
     fn reports_the_frame_whose_spectrum_does_not_fit() {
         let input = pcm(2048);
-        for new_encoder in [M1Encoder::new, M1Encoder::new_block_adaptive] {
+        for new_encoder in [
+            M1Encoder::new,
+            M1Encoder::new_block_adaptive,
+            M1Encoder::new_locally_refined,
+        ] {
             // 比例因子 0 的步长为 2^-25，该块的谱峰超出 8191。
             let mut encoder = new_encoder(M1Config {
                 scale_factor: 0,
@@ -464,7 +609,7 @@ mod tests {
     }
 
     /// 按 Pseudocode 65、66 的 QMF 分析与合成，中间保留 `history` 个时隙，返回输出。
-    fn qmf_round_trip(input: &[f64], history: usize) -> Vec<f64> {
+    pub(crate) fn qmf_round_trip(input: &[f64], history: usize, bands: usize) -> Vec<f64> {
         let window = |n: usize| *QWIN.get(n).expect("窗系数");
         let to_f64 = |value: usize| f64::from(u32::try_from(value).expect("不溢出"));
         // 分析用 exp(j·π/128·(sb + 0.5)·(2n − 1))，合成用 exp(j·π/128·(sb + 0.5)·(2n − 255))。
@@ -518,6 +663,7 @@ mod tests {
                 *target = delayed
                     .iter()
                     .zip(row)
+                    .take(bands)
                     .fold(0.0, |total, ((re, im), (c, s))| {
                         total + (re * c - im * s) / 64.0
                     });
@@ -555,7 +701,7 @@ mod tests {
         {
             let mut input = vec![0.0; mul(64, 40)];
             *input.get_mut(position).expect("采样序号") = 1.0;
-            let output = qmf_round_trip(&input, history);
+            let output = qmf_round_trip(&input, history, 64);
             let (peak, value) = output
                 .iter()
                 .enumerate()
