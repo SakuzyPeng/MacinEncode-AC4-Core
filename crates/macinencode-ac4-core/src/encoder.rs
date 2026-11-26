@@ -2,7 +2,8 @@
 //!
 //! PCM 按任意长度的片段流式送入（ADR-0002 第 6 条），输出与切分方式无关。第 i 帧的长块覆盖输入采样
 //! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零。每帧依次经 [`LongFrameMdct`] 变换、
-//! 用统一的比例因子量化并编码（[`LongFrameSpectrum::quantize`]），再写成 `raw_ac4_frame`。
+//! 用块内统一的比例因子量化并编码（[`LongFrameSpectrum::quantize`]），再写成 `raw_ac4_frame`。
+//! [`M1Encoder::new`] 固定比例因子，[`M1Encoder::new_block_adaptive`] 按块的谱峰值选取。
 //!
 //! 在 ADR-0003 的参考输出设置下，输入采样 `t` 对应未裁剪输出的采样 `t + 3392`。
 //! 下表按采样路径分解这一延迟。
@@ -18,6 +19,7 @@
 //! 单声道 SIMPLE 同样经过 QMF 分析与合成（`TS103190-2:v1.3.1:4.8.3.9`、`TS103190-2:v1.3.1:4.8.7`）。
 //! 输入结束时补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧，`N` 为输入采样数。
 
+use crate::asf::block_scale_factor;
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::frame::{LongFrameSpectrum, SequenceCounter, write_raw_frame};
@@ -38,7 +40,8 @@ const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 /// M1 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M1Config {
-    /// 写入码流并用于所有频带的比例因子，谱增益为 `2^((scale_factor − 100) / 4)` 个 ASF 幅度单位。
+    /// 固定模式的比例因子，也是块自适应模式允许的最大比例因子。
+    /// 各块的谱增益为 `2^((sf − 100) / 4)` 个 ASF 幅度单位。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限（ADR-0003 第 7 条）。
     pub frame_limit_bytes: usize,
@@ -63,6 +66,7 @@ pub struct M1Record {
 #[derive(Debug)]
 pub struct M1Encoder {
     config: M1Config,
+    block_adaptive: bool,
     mdct: LongFrameMdct,
     /// 当前长块的前半，即上一帧的输入。
     previous: Box<[f64; LONG_BLOCK_LINES]>,
@@ -84,6 +88,7 @@ impl M1Encoder {
         BitWriter::new(config.frame_limit_bytes)?;
         Ok(Self {
             config,
+            block_adaptive: false,
             mdct: LongFrameMdct::new(),
             previous: Box::new([0.0; LONG_BLOCK_LINES]),
             current: Box::new([0.0; LONG_BLOCK_LINES]),
@@ -91,6 +96,20 @@ impl M1Encoder {
             counter: SequenceCounter::FIRST,
             input_samples: 0,
             frames: 0,
+        })
+    }
+
+    /// 实验性块自适应量化。每个非零长块在 `min(100, scale_factor)..=scale_factor` 中
+    /// 选取使量化峰值不超过 128 的最小比例因子。若无解则使用配置上限，量化值仍须在
+    /// ASF 允许的 8191 以内。全零长块沿用配置的比例因子。
+    ///
+    /// # Errors
+    ///
+    /// 帧长上限的校验与 [`Self::new`] 相同。
+    pub fn new_block_adaptive(config: M1Config) -> Result<Self> {
+        Ok(Self {
+            block_adaptive: true,
+            ..Self::new(config)?
         })
     }
 
@@ -165,7 +184,12 @@ impl M1Encoder {
         first.copy_from_slice(self.previous.as_slice());
         second.copy_from_slice(self.current.as_slice());
         let lines = self.mdct.forward(&block);
-        let spectrum = LongFrameSpectrum::quantize(&lines, self.config.scale_factor)?;
+        let sf = if self.block_adaptive {
+            block_scale_factor(&lines, self.config.scale_factor)
+        } else {
+            self.config.scale_factor
+        };
+        let spectrum = LongFrameSpectrum::quantize(&lines, sf)?;
         let frame = write_raw_frame(self.counter, &spectrum, self.config.frame_limit_bytes)?;
         core::mem::swap(&mut self.previous, &mut self.current);
         self.filled = 0;
@@ -216,7 +240,14 @@ mod tests {
     }
 
     fn encode(samples: &[f32], chunk: usize) -> (Vec<Vec<u8>>, M1Record) {
-        let mut encoder = M1Encoder::new(CONFIG).expect("配置合法");
+        encode_with(M1Encoder::new(CONFIG).expect("配置合法"), samples, chunk)
+    }
+
+    fn encode_with(
+        mut encoder: M1Encoder,
+        samples: &[f32],
+        chunk: usize,
+    ) -> (Vec<Vec<u8>>, M1Record) {
         let mut frames = Vec::new();
         for piece in samples.chunks(chunk) {
             frames.extend(encoder.push(piece).expect("应能编码"));
@@ -283,6 +314,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn block_adaptation_uses_the_overlapping_block_including_the_tail() {
+        let quiet = 1.0 / 4096.0;
+        let mut input = vec![0.0; 7169];
+        *input.get_mut(2047).expect("前块末采样") = 0.75;
+        *input.last_mut().expect("末块采样") = quiet;
+        let adaptive = || M1Encoder::new_block_adaptive(CONFIG).expect("配置合法");
+        let (frames, record) = encode_with(adaptive(), &input, input.len());
+        let (split, split_record) = encode_with(adaptive(), &input, 317);
+        assert_eq!(split, frames);
+        assert_eq!(split_record, record);
+        assert_eq!(record, encode(&input, 317).1);
+
+        let scales: Vec<_> = frames
+            .iter()
+            .map(|frame| {
+                let (_, decoded) = parse_frame(frame);
+                let mut scales = decoded.scale_factors.into_iter().flatten();
+                let first = scales.next();
+                assert!(
+                    scales.all(|sf| Some(sf) == first),
+                    "一个块内各非零频带共用比例因子"
+                );
+                first
+            })
+            .collect();
+        assert!(scales.get(1).copied().flatten().expect("强脉冲") > 100);
+        assert_eq!(scales.get(2), Some(&None), "相邻两跳均静音");
+        assert_eq!(scales.get(3), Some(&Some(100)), "末采样进入补零长块");
+        assert_eq!(scales.get(4), Some(&Some(100)), "重叠尾部仍含末采样");
+        assert_eq!(scales.get(5), Some(&None), "排空尾帧");
+    }
+
     /// ADR-0003 实测向量。输入末采样为 i16 的 26213，两个封装的哈希固定电平、帧顺序和编辑区间。
     #[test]
     fn reproduces_the_reference_decoded_boundary_impulse() {
@@ -330,31 +394,34 @@ mod tests {
 
     #[test]
     fn reports_the_frame_whose_spectrum_does_not_fit() {
-        // 比例因子 0 的步长为 2^-25，满幅正弦的谱线远超 8191 的量化上限。
-        let config = M1Config {
-            scale_factor: 0,
-            ..CONFIG
-        };
-        let mut encoder = M1Encoder::new(config).expect("配置合法");
-        let result = encoder.push(&pcm(2048));
-        assert!(matches!(
-            result,
-            Err(Error::QuantizedLineOutOfRange {
+        let input = pcm(2048);
+        for new_encoder in [M1Encoder::new, M1Encoder::new_block_adaptive] {
+            // 比例因子 0 的步长为 2^-25，该块的谱峰超出 8191。
+            let mut encoder = new_encoder(M1Config {
                 scale_factor: 0,
-                ..
+                ..CONFIG
             })
-        ));
-        assert_eq!(encoder.frames_written(), 0);
-        // 帧长上限同样作用于每一帧。
-        let config = M1Config {
-            frame_limit_bytes: 32,
-            ..CONFIG
-        };
-        let mut encoder = M1Encoder::new(config).expect("配置合法");
-        assert!(matches!(
-            encoder.push(&pcm(2048)),
-            Err(Error::CapacityExceeded { .. })
-        ));
+            .expect("配置合法");
+            assert!(matches!(
+                encoder.push(&input),
+                Err(Error::QuantizedLineOutOfRange {
+                    scale_factor: 0,
+                    ..
+                })
+            ));
+            assert_eq!(encoder.frames_written(), 0);
+
+            let mut encoder = new_encoder(M1Config {
+                frame_limit_bytes: 32,
+                ..CONFIG
+            })
+            .expect("配置合法");
+            assert!(matches!(
+                encoder.push(&input),
+                Err(Error::CapacityExceeded { .. })
+            ));
+            assert_eq!(encoder.frames_written(), 0);
+        }
     }
 
     /// 用按规范语法写的读取器解出各帧，按 `TS103190-1:v1.4.1:5.1.3.2` 重建谱线，再经 Pseudocode 60–64 的 IMDCT

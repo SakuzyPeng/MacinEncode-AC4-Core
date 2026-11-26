@@ -2,7 +2,7 @@
 //! `TS103190-1:v1.4.1:5.1.3`）。
 //!
 //! 输入是希望解码器在 `TS103190-1:v1.4.1:5.1.3.2` 中重建出的 `scaled_spec`：一个长帧的 2048 条谱线，
-//! 随后送入 IMDCT（`TS103190-1:v1.4.1:5.5.2`）。M1 对所有频带使用同一个比例因子，做固定量化
+//! 随后送入 IMDCT（`TS103190-1:v1.4.1:5.5.2`）。M1 在一个长块内对所有频带使用同一个比例因子
 //! （ADR-0003 第 7 条）。下列取舍都是工程选择，不含感知模型：
 //!
 //! - 量化：每条谱线取与 `|x| / g` 最近的重建幅值 `|q|^(4/3)`，其中 `g = 2^((sf − 100) / 4)`。
@@ -23,6 +23,11 @@ const LINES: usize = 2048;
 
 /// 量化值绝对值的上限（`TS103190-1:v1.4.1:5.1.3.1`）。
 const MAX_MAGNITUDE: u16 = 8191;
+
+/// 块自适应试验的峰值量化目标。ASF 本身仍允许量化到 8191。
+const BLOCK_PEAK_TARGET: u16 = 128;
+/// 步长为 1 个 ASF 幅度单位。对微弱块停止继续细化的工程选择。
+const BLOCK_SCALE_FLOOR: u8 = 100;
 
 /// 码本号 0–11（`TS103190-1:v1.4.1:4.3.6.3.1`）。码本 0 表示频带内谱线全为零，不传谱数据。
 const CODEBOOK_COUNT: usize = 12;
@@ -68,6 +73,30 @@ impl LongFrameSpectrum {
         let quantized = quantize_lines(lines, scale_factor)?;
         encode(&quantized, scale_factor)
     }
+}
+
+/// 在允许的比例因子内，选取使峰值量化到目标范围的最小值。若到达上限仍高于目标，
+/// 使用上限，实际谱线的可表示性与帧长仍由原有量化器和写帧器检查。
+pub(crate) fn block_scale_factor(lines: &[f64; LINES], ceiling: u8) -> u8 {
+    let peak = lines.iter().map(|value| value.abs()).fold(0.0, f64::max);
+    if peak == 0.0 {
+        return ceiling;
+    }
+    let lower_level = reconstruct(BLOCK_PEAK_TARGET);
+    let upper_level = reconstruct(BLOCK_PEAK_TARGET + 1);
+    let mut low = BLOCK_SCALE_FLOOR.min(ceiling);
+    let mut high = ceiling;
+    while low < high {
+        let mid = low.midpoint(high);
+        let value = peak / scale_factor_gain(mid);
+        // 与 quantize_line 的最近重建幅值规则一致，恰落在中点时取较小幅值。
+        if value - lower_level > upper_level - value {
+            low = mid.saturating_add(1);
+        } else {
+            high = mid;
+        }
+    }
+    low
 }
 
 /// 比例因子 `sf` 的增益 `2^((sf − 100) / 4)`，即量化步长（`TS103190-1:v1.4.1:5.1.3.2`）。
@@ -811,6 +840,27 @@ pub(crate) mod tests {
             LongFrameSpectrum::quantize(&lines, 100),
             Ok(LongFrameSpectrum::zero(100))
         );
+    }
+
+    #[test]
+    fn block_scale_follows_the_peak_up_to_the_configured_ceiling() {
+        let mut lines = [0.0; LINES];
+        assert_eq!(block_scale_factor(&lines, 160), 160);
+        *lines.last_mut().expect("末条谱线") = -0.25;
+        assert_eq!(block_scale_factor(&lines, 160), 100);
+        assert_eq!(block_scale_factor(&lines, 90), 90);
+
+        let midpoint = (reconstruct(128) + reconstruct(129)) / 2.0;
+        let edge = midpoint * scale_factor_gain(120);
+        let mut select = |peak: f64, ceiling| {
+            *lines.last_mut().expect("末条谱线") = -peak;
+            block_scale_factor(&lines, ceiling)
+        };
+        assert_eq!(select(edge * (1.0 - 1e-12), 160), 120);
+        assert_eq!(select(edge * (1.0 + 1e-12), 160), 121);
+        assert_eq!(select(edge * 2.0 * (1.0 - 1e-12), 160), 124);
+        assert_eq!(select(edge, 112), 112);
+        assert_eq!(select(f64::MAX, 255), 255);
     }
 
     #[test]
