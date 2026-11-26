@@ -1,17 +1,21 @@
 //! 按预定采样坐标比较参考解码器的输出与编码输入（ADR-0003 第 12 条音频层）。
 //!
 //! ```bash
-//! cargo run --locked --release --example m1_compare -- INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
+//! cargo run --locked --release --example m1_compare -- [--band-limit HZ] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
 //! ```
 //!
 //! `INPUT.wav` 须为 48 kHz 单声道，`DECODED.wav` 须为 48 kHz，声道数不限。参考信号 `r[t]` 是输入采样 `t`
 //! 乘以 `GAIN`（缺省为 1），与解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t` 比较，不做互相关搜索。
 //! 未裁剪的同步帧解码取 `OFFSET = D`，按 `elst` 呈现的 MP4 取 0。
 //!
+//! `--band-limit HZ` 让频带能量误差只统计上边界不超过 `HZ` 的频带，用于只在部分频段内判定的解码器。
+//! 频带是否入选仍按全部频带的带内总能量判断，SNR 与静音检查不受影响。
+//!
 //! 第 k 帧是输入采样 `[2048k, 2048k + 2048)`。例程逐帧打印参考与误差的均方电平、SNR 和 1/3 倍频程频带能量误差的
 //! 范围，再打印汇总。输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。指标定义见 ADR-0003 的“M1 音频验收方法”。
 
 use core::f64::consts::TAU;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -20,7 +24,8 @@ use std::process::ExitCode;
 #[path = "support/wav.rs"]
 mod wav;
 
-const USAGE: &str = "usage: m1_compare INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";
+const USAGE: &str =
+    "usage: m1_compare [--band-limit HZ] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";
 
 const SAMPLE_RATE: u32 = 48_000;
 /// 分析帧长，等于 M1 的帧长。
@@ -41,9 +46,44 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = std::env::args_os().skip(1);
-    let input_path = PathBuf::from(args.next().ok_or(USAGE)?);
-    let decoded_path = PathBuf::from(args.next().ok_or(USAGE)?);
+    let options = parse_args(std::env::args_os().skip(1))?;
+    compare_files(
+        &options.input,
+        &options.decoded,
+        options.offset,
+        options.channel,
+        options.gain,
+        options.band_limit,
+    )
+}
+
+/// 命令行参数。
+#[derive(Debug, Clone, PartialEq)]
+struct Options {
+    input: PathBuf,
+    decoded: PathBuf,
+    offset: u64,
+    channel: u16,
+    gain: f64,
+    /// 频带误差只统计上边界不超过该频率（Hz）的频带。
+    band_limit: Option<f64>,
+}
+
+fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
+    let mut args = args.into_iter().peekable();
+    let band_limit = match args.next_if(|arg| arg == "--band-limit") {
+        Some(_) => Some(
+            args.next()
+                .ok_or(USAGE)?
+                .to_str()
+                .and_then(|text| text.parse::<f64>().ok())
+                .filter(|hz| hz.is_finite() && *hz > 0.0)
+                .ok_or("--band-limit must be a positive frequency in Hz")?,
+        ),
+        None => None,
+    };
+    let input = PathBuf::from(args.next().ok_or(USAGE)?);
+    let decoded = PathBuf::from(args.next().ok_or(USAGE)?);
     let offset = args
         .next()
         .ok_or(USAGE)?
@@ -67,7 +107,14 @@ fn run() -> Result<(), String> {
     if args.next().is_some() {
         return Err(USAGE.to_owned());
     }
-    compare_files(&input_path, &decoded_path, offset, channel, gain)
+    Ok(Options {
+        input,
+        decoded,
+        offset,
+        channel,
+        gain,
+        band_limit,
+    })
 }
 
 fn compare_files(
@@ -76,6 +123,7 @@ fn compare_files(
     offset: u64,
     channel: u16,
     gain: f64,
+    band_limit: Option<f64>,
 ) -> Result<(), String> {
     let input_error = |e: String| format!("{}: {e}", input_path.display());
     let decoded_error = |e: String| format!("{}: {e}", decoded_path.display());
@@ -116,7 +164,7 @@ fn compare_files(
     let output = decoded
         .read_window(offset, length, channel)
         .map_err(decoded_error)?;
-    let analysis = Analysis::new();
+    let analysis = Analysis::new(band_limit);
     let frames = analysis.compare(&reference, &output.selected);
     let summary = Summary::new(&frames, &reference, &output.selected);
 
@@ -137,6 +185,12 @@ fn compare_files(
         "unmeasured bands (no FFT bins), center Hz: {}",
         analysis.unmeasured_bands()
     );
+    if let Some(limit) = band_limit {
+        println!(
+            "bands not judged (upper edge above {limit} Hz), center Hz: {}",
+            analysis.excluded_bands()
+        );
+    }
     println!("frame    ref_db    err_db    snr_db  band_min  band_max");
     for (index, frame) in frames.iter().enumerate() {
         let (low, high) = frame
@@ -318,6 +372,8 @@ struct Analysis {
     bands: Vec<Band>,
     /// FFT 频点 0…1024 所属的频带。频点频率 f 满足下边界 ≤ f < 上边界时属于该频带。
     bins: Vec<Option<usize>>,
+    /// 频带误差只统计上边界不超过该频率（Hz）的频带；`None` 表示全部统计。
+    band_limit: Option<f64>,
 }
 
 /// 一帧的比较结果。
@@ -344,7 +400,7 @@ impl FrameReport {
 }
 
 impl Analysis {
-    fn new() -> Self {
+    fn new(band_limit: Option<f64>) -> Self {
         let window = (0..FRAME)
             .map(|n| 0.5 - 0.5 * libm::cos(TAU * n as f64 / FRAME as f64))
             .collect();
@@ -361,7 +417,25 @@ impl Analysis {
             window,
             bands,
             bins,
+            band_limit,
         }
+    }
+
+    /// 该频带的误差是否参与统计。
+    fn judged(&self, band: usize) -> bool {
+        self.band_limit
+            .is_none_or(|limit| self.bands.get(band).is_some_and(|band| band.upper <= limit))
+    }
+
+    /// 因上边界超过 `band_limit` 而不统计误差的频带。
+    fn excluded_bands(&self) -> String {
+        self.bands
+            .iter()
+            .enumerate()
+            .filter(|&(index, _)| !self.judged(index))
+            .map(|(_, band)| format!("{:.2}", band.center))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// 无 FFT 频点的频带与参考能量低于门限的频带分别报告。
@@ -391,10 +465,13 @@ impl Analysis {
                 let energies = self.band_energies(reference, output);
                 let total: f64 = energies.iter().map(|&(energy, _)| energy).sum();
                 let floor = total * libm::pow(10.0, BAND_FLOOR_DB / 10.0);
+                // 入选门限按全部频带的带内总能量计算，再跳过不统计的频带。
                 let band_errors = energies
                     .iter()
                     .enumerate()
-                    .filter(|&(_, &(energy, _))| energy > 0.0 && energy >= floor)
+                    .filter(|&(band, &(energy, _))| {
+                        energy > 0.0 && energy >= floor && self.judged(band)
+                    })
                     .map(|(band, &(energy, decoded))| (band, power_db(decoded / energy)))
                     .collect();
                 FrameReport {
@@ -670,7 +747,7 @@ mod tests {
         }
         // 频点间隔 23.4375 Hz。80 Hz 频带（70.8–89.1 Hz）内没有频点，
         // 1 kHz 频带（891.3–1122.0 Hz）含第 39 至 47 个频点。
-        let analysis = Analysis::new();
+        let analysis = Analysis::new(None);
         let count = |band: usize| analysis.bins.iter().filter(|&&b| b == Some(band)).count();
         assert_eq!(count(6), 0);
         assert_eq!(count(17), 9);
@@ -680,7 +757,7 @@ mod tests {
     #[test]
     fn identical_signals_have_unbounded_snr_and_no_band_error() {
         let reference = two_tones(5000);
-        let analysis = Analysis::new();
+        let analysis = Analysis::new(None);
         let frames = analysis.compare(&reference, &reference);
         assert_eq!(frames.len(), 3);
         for frame in &frames {
@@ -697,7 +774,7 @@ mod tests {
     fn a_scaled_output_gives_the_expected_snr_and_band_error() {
         let reference = two_tones(4096);
         let output: Vec<f64> = reference.iter().map(|x| 1.01 * x).collect();
-        let analysis = Analysis::new();
+        let analysis = Analysis::new(None);
         let frames = analysis.compare(&reference, &output);
         let summary = Summary::new(&frames, &reference, &output);
         // 误差为 0.01 × r，SNR 为 40 dB；各频带能量误差为 20 log10(1.01)。
@@ -718,7 +795,7 @@ mod tests {
         let output: Vec<f64> = (0..2048)
             .map(|t| 0.25 * libm::sin(TAU * 997.0 * t as f64 / 48_000.0))
             .collect();
-        let analysis = Analysis::new();
+        let analysis = Analysis::new(None);
         let frame = analysis.compare(&reference, &output).remove(0);
         let band = analysis
             .bands
@@ -755,12 +832,12 @@ mod tests {
         frames[0][2] = 1;
         frames[3][0] = -1;
         write_output(frames);
-        assert_eq!(compare_files(&input, &decoded, 1, 2, 1.0), Ok(()));
+        assert_eq!(compare_files(&input, &decoded, 1, 2, 1.0, None), Ok(()));
         for channel in [0, 2] {
             let mut leaking = frames;
             *leaking[2].get_mut(channel).unwrap() = 1;
             write_output(leaking);
-            let error = compare_files(&input, &decoded, 1, 2, 1.0).unwrap_err();
+            let error = compare_files(&input, &decoded, 1, 2, 1.0, None).unwrap_err();
             assert!(
                 error.contains("1 nonzero samples across all channels"),
                 "{error}"
@@ -784,7 +861,7 @@ mod tests {
         write(&decoded, 2, &[0.0; 6]);
         for nonfinite in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             write(&input, 1, &[0.5, nonfinite]);
-            let error = compare_files(&input, &decoded, 1, 0, 1.0).unwrap_err();
+            let error = compare_files(&input, &decoded, 1, 0, 1.0, None).unwrap_err();
             assert!(
                 error.contains("reference.wav: non-finite PCM at sample 1, channel 0"),
                 "{error}"
@@ -796,7 +873,7 @@ mod tests {
             ([0.0, 0.0, 0.5, 0.0, 0.5, f32::INFINITY], 1),
         ] {
             write(&decoded, 2, &samples);
-            let error = compare_files(&input, &decoded, 1, 0, 1.0).unwrap_err();
+            let error = compare_files(&input, &decoded, 1, 0, 1.0, None).unwrap_err();
             assert!(
                 error.contains(&format!(
                     "decoded.wav: non-finite PCM at sample 2, channel {channel}"
@@ -809,7 +886,7 @@ mod tests {
             2,
             &[f32::NAN, 0.0, 0.5, 0.0, 0.5, 0.0, f32::INFINITY, 0.0],
         );
-        assert_eq!(compare_files(&input, &decoded, 1, 0, 1.0), Ok(()));
+        assert_eq!(compare_files(&input, &decoded, 1, 0, 1.0, None), Ok(()));
     }
 
     #[test]
@@ -819,7 +896,7 @@ mod tests {
         let pcm = (1_073_741_825_i32).to_le_bytes();
         std::fs::write(&path, wav::tests::wav_file(1, 1, SAMPLE_RATE, 32, &pcm)).unwrap();
         let output = WavFile::open(&path).unwrap().read_window(0, 1, 0).unwrap();
-        let frames = Analysis::new().compare(&[0.5], &output.selected);
+        let frames = Analysis::new(None).compare(&[0.5], &output.selected);
         let snr = Summary::new(&frames, &[0.5], &output.selected)
             .overall_snr_db
             .unwrap();
@@ -850,5 +927,88 @@ mod tests {
         assert!(read(7, 4, 1).is_err_and(|e| e.contains("exceeds")));
         assert!(read(7, 3, 3).is_err_and(|e| e.contains("out of range")));
         assert!(read(u64::MAX, 3, 1).is_err_and(|e| e.contains("exceeds")));
+    }
+
+    /// 997 Hz 与 19 kHz 两个正弦组成的一帧。
+    fn low_and_high_tones(low: f64, high: f64) -> Vec<f64> {
+        (0..2048)
+            .map(|t| {
+                let t = t as f64 / 48_000.0;
+                low * libm::sin(TAU * 997.0 * t) + high * libm::sin(TAU * 19_000.0 * t)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn band_limit_skips_upper_bands_but_keeps_them_in_the_energy_floor() {
+        let top = third_octave_bands()
+            .len()
+            .checked_sub(1)
+            .expect("至少一个频带");
+        // 输出缺少 19 kHz 分量，相当于只在 18 kHz 以下可信的解码器。
+        let reference = low_and_high_tones(0.25, 0.25);
+        let output = low_and_high_tones(0.25, 0.0);
+        let full = Analysis::new(None).compare(&reference, &output).remove(0);
+        let limited_analysis = Analysis::new(Some(18_000.0));
+        let limited = limited_analysis.compare(&reference, &output).remove(0);
+        let top_error = full
+            .band_errors
+            .iter()
+            .find(|&&(band, _)| band == top)
+            .map(|&(_, error)| error)
+            .expect("不设上限时顶频带入选");
+        assert!(top_error < -60.0, "{top_error} dB");
+        let expected: Vec<_> = full
+            .band_errors
+            .iter()
+            .copied()
+            .filter(|&(band, _)| band != top)
+            .collect();
+        assert!(!expected.is_empty());
+        assert_eq!(limited.band_errors, expected);
+        assert_eq!(limited.snr_db, full.snr_db);
+        assert_eq!(limited_analysis.excluded_bands(), "19952.62");
+        assert_eq!(Analysis::new(None).excluded_bands(), "");
+
+        // 能量几乎全在不统计的频带时，低频带仍按全部频带的总能量判断是否入选：
+        // 997 Hz 比 19 kHz 低 40 dB，低于 −30 dB 的入选门限。
+        let reference = low_and_high_tones(0.0025, 0.25);
+        let frame = limited_analysis.compare(&reference, &reference).remove(0);
+        assert!(frame.band_errors.is_empty(), "{:?}", frame.band_errors);
+    }
+
+    #[test]
+    fn parses_the_optional_band_limit_before_the_positional_arguments() {
+        let parse = |args: &[&str]| parse_args(args.iter().map(|arg| OsString::from(*arg)));
+        let plain = parse(&["in.wav", "out.wav", "2625", "0"]).expect("不设上限");
+        assert_eq!(plain.band_limit, None);
+        assert_eq!((plain.offset, plain.channel, plain.gain), (2625, 0, 1.0));
+        let limited = parse(&[
+            "--band-limit",
+            "18000",
+            "in.wav",
+            "out.wav",
+            "0",
+            "2",
+            "0.5",
+        ])
+        .expect("设频带上限");
+        assert_eq!(limited.band_limit, Some(18_000.0));
+        assert_eq!(
+            (limited.input, limited.decoded, limited.gain),
+            (PathBuf::from("in.wav"), PathBuf::from("out.wav"), 0.5)
+        );
+        for bad in ["0", "-1", "NaN", "inf", "18 kHz"] {
+            assert!(
+                parse(&["--band-limit", bad, "in.wav", "out.wav", "0", "2"])
+                    .is_err_and(|e| e.contains("--band-limit")),
+                "{bad}"
+            );
+        }
+        assert!(parse(&["--band-limit"]).is_err_and(|e| e.starts_with("usage")));
+        assert!(
+            parse(&["in.wav", "out.wav", "0", "2", "1", "--band-limit"])
+                .is_err_and(|e| e.starts_with("usage"))
+        );
     }
 }
