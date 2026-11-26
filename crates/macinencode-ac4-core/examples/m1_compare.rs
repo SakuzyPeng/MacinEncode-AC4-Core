@@ -1,15 +1,15 @@
 //! 按预定采样坐标比较参考解码器的输出与编码输入（ADR-0003 第 12 条音频层）。
 //!
 //! ```bash
-//! cargo run --locked --release --example m1_compare -- [--band-limit HZ] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
+//! cargo run --locked --release --example m1_compare -- [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
 //! ```
 //!
 //! `INPUT.wav` 须为 48 kHz 单声道，`DECODED.wav` 须为 48 kHz，声道数不限。参考信号 `r[t]` 是输入采样 `t`
 //! 乘以 `GAIN`（缺省为 1），与解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t` 比较，不做互相关搜索。
-//! 未裁剪的同步帧解码取 `OFFSET = D`，按 `elst` 呈现的 MP4 取 0。
+//! Dolby Reference Player 的 MP4 取偏移 0，未裁剪同步帧取 3392。Librempeg 验收使用未裁剪同步帧，取 2625。
 //!
-//! `--band-limit HZ` 让频带能量误差只统计上边界不超过 `HZ` 的频带，用于只在部分频段内判定的解码器。
-//! 频带是否入选仍按全部频带的带内总能量判断，SNR 与静音检查不受影响。
+//! `--band-limit HZ` 只统计上边界不超过该值的频带误差，并额外报告该频率以下的波形 SNR。
+//! `--pcm16-metrics` 读取原生浮点解码输出，按原始采样检查数字静音，按 16 位 PCM 精度测量电平和误差。
 //!
 //! 第 k 帧是输入采样 `[2048k, 2048k + 2048)`。例程逐帧打印参考与误差的均方电平、SNR 和 1/3 倍频程频带能量误差的
 //! 范围，再打印汇总。输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。指标定义见 ADR-0003 的“M1 音频验收方法”。
@@ -24,8 +24,7 @@ use std::process::ExitCode;
 #[path = "support/wav.rs"]
 mod wav;
 
-const USAGE: &str =
-    "usage: m1_compare [--band-limit HZ] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";
+const USAGE: &str = "usage: m1_compare [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";
 
 const SAMPLE_RATE: u32 = 48_000;
 /// 分析帧长，等于 M1 的帧长。
@@ -47,14 +46,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let options = parse_args(std::env::args_os().skip(1))?;
-    compare_files(
-        &options.input,
-        &options.decoded,
-        options.offset,
-        options.channel,
-        options.gain,
-        options.band_limit,
-    )
+    compare_files(&options)
 }
 
 /// 命令行参数。
@@ -67,21 +59,29 @@ struct Options {
     gain: f64,
     /// 频带误差只统计上边界不超过该频率（Hz）的频带。
     band_limit: Option<f64>,
+    pcm16_metrics: bool,
 }
 
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
     let mut args = args.into_iter().peekable();
-    let band_limit = match args.next_if(|arg| arg == "--band-limit") {
-        Some(_) => Some(
-            args.next()
-                .ok_or(USAGE)?
-                .to_str()
-                .and_then(|text| text.parse::<f64>().ok())
-                .filter(|hz| hz.is_finite() && *hz > 0.0)
-                .ok_or("--band-limit must be a positive frequency in Hz")?,
-        ),
-        None => None,
-    };
+    let mut band_limit = None;
+    let mut pcm16_metrics = false;
+    loop {
+        if args.next_if(|arg| arg == "--band-limit").is_some() {
+            band_limit = Some(
+                args.next()
+                    .ok_or(USAGE)?
+                    .to_str()
+                    .and_then(|text| text.parse::<f64>().ok())
+                    .filter(|hz| hz.is_finite() && *hz > 0.0)
+                    .ok_or("--band-limit must be a positive frequency in Hz")?,
+            );
+        } else if args.next_if(|arg| arg == "--pcm16-metrics").is_some() {
+            pcm16_metrics = true;
+        } else {
+            break;
+        }
+    }
     let input = PathBuf::from(args.next().ok_or(USAGE)?);
     let decoded = PathBuf::from(args.next().ok_or(USAGE)?);
     let offset = args
@@ -114,17 +114,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Options, Strin
         channel,
         gain,
         band_limit,
+        pcm16_metrics,
     })
 }
 
-fn compare_files(
-    input_path: &Path,
-    decoded_path: &Path,
-    offset: u64,
-    channel: u16,
-    gain: f64,
-    band_limit: Option<f64>,
-) -> Result<(), String> {
+fn compare_files(options: &Options) -> Result<(), String> {
+    let (input_path, decoded_path) = (&options.input, &options.decoded);
+    let (offset, channel, gain) = (options.offset, options.channel, options.gain);
     let input_error = |e: String| format!("{}: {e}", input_path.display());
     let decoded_error = |e: String| format!("{}: {e}", decoded_path.display());
     let input = WavFile::open(input_path).map_err(input_error)?;
@@ -140,7 +136,9 @@ fn compare_files(
     if length == 0 {
         return Err(format!("{}: no samples to compare", input_path.display()));
     }
-    let input = input.read_window(0, length, 0).map_err(input_error)?;
+    let input = input
+        .read_window(0, length, 0, false)
+        .map_err(input_error)?;
     let silent = input.nonzero == 0;
     let mut reference = input.selected;
     for (index, sample) in reference.iter_mut().enumerate() {
@@ -153,6 +151,11 @@ fn compare_files(
     }
     let decoded = WavFile::open(decoded_path).map_err(decoded_error)?;
     let header = decoded.header;
+    if options.pcm16_metrics && header.encoding != wav::Encoding::Float32 {
+        return Err(decoded_error(
+            "--pcm16-metrics requires the original float32 WAV".to_owned(),
+        ));
+    }
     if header.sample_rate != SAMPLE_RATE {
         return Err(format!(
             "{}: expected 48000 Hz, found {} Hz",
@@ -162,9 +165,9 @@ fn compare_files(
     }
     let available = decoded.frames();
     let output = decoded
-        .read_window(offset, length, channel)
+        .read_window(offset, length, channel, options.pcm16_metrics)
         .map_err(decoded_error)?;
-    let analysis = Analysis::new(band_limit);
+    let analysis = Analysis::new(options.band_limit);
     let frames = analysis.compare(&reference, &output.selected);
     let summary = Summary::new(&frames, &reference, &output.selected);
 
@@ -185,7 +188,10 @@ fn compare_files(
         "unmeasured bands (no FFT bins), center Hz: {}",
         analysis.unmeasured_bands()
     );
-    if let Some(limit) = band_limit {
+    if options.pcm16_metrics {
+        println!("decoded metrics: PCM16, digital silence checked on original float32 samples");
+    }
+    if let Some(limit) = options.band_limit {
         println!(
             "bands not judged (upper edge above {limit} Hz), center Hz: {}",
             analysis.excluded_bands()
@@ -200,7 +206,7 @@ fn compare_files(
             "{index:>5} {:>9} {:>9} {:>9} {:>9} {:>9}",
             show(Some(frame.reference_db)),
             show(Some(frame.error_db)),
-            show(frame.snr_db),
+            show(frame.fullband.snr_db()),
             show(low),
             show(high)
         );
@@ -263,6 +269,7 @@ impl WavFile {
         offset: u64,
         length: u64,
         channel: u16,
+        pcm16_metrics: bool,
     ) -> Result<WindowSamples, String> {
         let channels = self.header.channels;
         if channel >= channels {
@@ -326,6 +333,14 @@ impl WavFile {
                         return Err(format!("non-finite PCM at sample {t}, channel {index}"));
                     }
                     output.nonzero = output.nonzero.saturating_add(u64::from(sample != 0.0));
+                    let sample = if pcm16_metrics {
+                        (sample * 32_768.0)
+                            .round_ties_even()
+                            .clamp(f64::from(i16::MIN), f64::from(i16::MAX))
+                            / 32_768.0
+                    } else {
+                        sample
+                    };
                     if index == usize::from(channel) {
                         output.selected.push(sample);
                     } else {
@@ -383,8 +398,8 @@ struct FrameReport {
     reference_db: f64,
     /// 误差 `y − r` 的均方电平。
     error_db: f64,
-    /// 参考帧为数字静音时没有 SNR。
-    snr_db: Option<f64>,
+    fullband: SnrEnergy,
+    passband: Option<SnrEnergy>,
     /// 达到统计门限的频带序号及其能量误差 `10 log10(E_y / E_r)`。
     band_errors: Vec<(usize, f64)>,
 }
@@ -477,8 +492,13 @@ impl Analysis {
                 FrameReport {
                     reference_db: power_db(reference_power / samples),
                     error_db: power_db(error_power / samples),
-                    snr_db: (reference_power > 0.0)
-                        .then(|| power_db(reference_power / error_power)),
+                    fullband: SnrEnergy {
+                        reference: reference_power,
+                        error: error_power,
+                    },
+                    passband: self
+                        .band_limit
+                        .map(|hz| passband_energy(reference, output, hz)),
                     band_errors,
                 }
             })
@@ -487,15 +507,8 @@ impl Analysis {
 
     /// 两路信号加窗后的各频带能量，依次为参考和输出。
     fn band_energies(&self, reference: &[f64], output: &[f64]) -> Vec<(f64, f64)> {
-        let spectrum = |signal: &[f64]| {
-            let windowed: Vec<Complex> = self
-                .window
-                .iter()
-                .zip(signal.iter().chain(core::iter::repeat(&0.0)))
-                .map(|(w, x)| Complex { re: w * x, im: 0.0 })
-                .collect();
-            fft(&windowed)
-        };
+        let spectrum =
+            |signal: &[f64]| real_spectrum(self.window.iter().zip(signal).map(|(w, x)| w * x));
         let (reference, output) = (spectrum(reference), spectrum(output));
         let mut energies = vec![(0.0, 0.0); self.bands.len()];
         for ((band, r), y) in self.bins.iter().zip(&reference).zip(&output) {
@@ -506,6 +519,43 @@ impl Analysis {
         }
         energies
     }
+}
+
+/// 2048 点实信号 FFT。末帧补零，所有帧使用同一归一化。
+fn real_spectrum(samples: impl Iterator<Item = f64>) -> Vec<Complex> {
+    let mut input = vec![Complex { re: 0.0, im: 0.0 }; FRAME];
+    for (slot, sample) in input.iter_mut().zip(samples) {
+        slot.re = sample;
+    }
+    fft(&input)
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+struct SnrEnergy {
+    reference: f64,
+    error: f64,
+}
+
+impl SnrEnergy {
+    fn snr_db(self) -> Option<f64> {
+        (self.reference > 0.0).then(|| power_db(self.reference / self.error))
+    }
+}
+
+/// 矩形窗保留帧首尾的波形误差。实谱内点有一对共轭频点，直流和 Nyquist 各计一次。
+fn passband_energy(reference: &[f64], output: &[f64], limit_hz: f64) -> SnrEnergy {
+    let signal = real_spectrum(reference.iter().copied());
+    let residual = real_spectrum(output.iter().zip(reference).map(|(y, r)| y - r));
+    let mut energy = SnrEnergy::default();
+    for (k, (r, e)) in signal.iter().zip(&residual).take(FRAME / 2 + 1).enumerate() {
+        if k as f64 * BIN_HZ >= limit_hz {
+            break;
+        }
+        let weight = if k == 0 || k == FRAME / 2 { 1.0 } else { 2.0 };
+        energy.reference += weight * r.norm_sqr();
+        energy.error += weight * e.norm_sqr();
+    }
+    energy
 }
 
 /// 功率比的分贝数。
@@ -532,6 +582,57 @@ struct SnrStats {
     max: AtFrame,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct SnrSummary {
+    overall_db: Option<f64>,
+    frames: Option<SnrStats>,
+}
+
+impl SnrSummary {
+    fn new(energies: impl Iterator<Item = SnrEnergy>) -> Self {
+        let mut total = SnrEnergy::default();
+        let mut snrs = Vec::new();
+        for (frame, energy) in energies.enumerate() {
+            total.reference += energy.reference;
+            total.error += energy.error;
+            if let Some(value) = energy.snr_db() {
+                snrs.push(AtFrame { frame, value });
+            }
+        }
+        snrs.sort_by(|a, b| a.value.total_cmp(&b.value));
+        let frames = snrs.first().zip(snrs.last()).and_then(|(&min, &max)| {
+            snrs.get(snrs.len().saturating_sub(1) / 2)
+                .map(|median| SnrStats {
+                    min,
+                    median: median.value,
+                    max,
+                })
+        });
+        Self {
+            overall_db: total.snr_db(),
+            frames,
+        }
+    }
+
+    fn render(&self, prefix: &str) -> String {
+        let mut text = self.overall_db.map_or_else(
+            || format!("{prefix}overall SNR: none (zero reference power)\n"),
+            |snr| format!("{prefix}overall SNR: {} dB\n", show(Some(snr))),
+        );
+        if let Some(SnrStats { min, median, max }) = self.frames {
+            text.push_str(&format!(
+                "{prefix}frame SNR: min {} dB (frame {}), median {} dB, max {} dB (frame {})\n",
+                show(Some(min.value)),
+                min.frame,
+                show(Some(median)),
+                show(Some(max.value)),
+                max.frame
+            ));
+        }
+        text
+    }
+}
+
 /// 某一帧某一频带的能量误差。
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct BandError {
@@ -543,9 +644,8 @@ struct BandError {
 /// 全部帧的汇总。
 #[derive(Debug, Clone, PartialEq)]
 struct Summary {
-    /// 整个区间的 SNR，参考全为零时没有。
-    overall_snr_db: Option<f64>,
-    frame_snr: Option<SnrStats>,
+    fullband_snr: SnrSummary,
+    passband_snr: Option<SnrSummary>,
     /// 所有统计频带中能量误差的最小值和最大值。
     band_error: Option<(BandError, BandError)>,
     reference_peak: f64,
@@ -555,26 +655,9 @@ struct Summary {
 
 impl Summary {
     fn new(frames: &[FrameReport], reference: &[f64], output: &[f64]) -> Self {
-        let reference_power: f64 = reference.iter().map(|x| x * x).sum();
-        let error_power: f64 = reference
-            .iter()
-            .zip(output)
-            .map(|(x, y)| (y - x) * (y - x))
-            .sum();
-        let mut snrs: Vec<AtFrame> = frames
-            .iter()
-            .enumerate()
-            .filter_map(|(frame, report)| report.snr_db.map(|value| AtFrame { frame, value }))
-            .collect();
-        snrs.sort_by(|a, b| a.value.total_cmp(&b.value));
-        let frame_snr = snrs.first().zip(snrs.last()).and_then(|(&min, &max)| {
-            snrs.get(snrs.len().saturating_sub(1) / 2)
-                .map(|median| SnrStats {
-                    min,
-                    median: median.value,
-                    max,
-                })
-        });
+        let fullband_snr = SnrSummary::new(frames.iter().map(|frame| frame.fullband));
+        let mut passband = frames.iter().filter_map(|frame| frame.passband).peekable();
+        let passband_snr = passband.peek().is_some().then(|| SnrSummary::new(passband));
         let mut band_error: Option<(BandError, BandError)> = None;
         for (frame, report) in frames.iter().enumerate() {
             for &(band, value) in &report.band_errors {
@@ -598,9 +681,8 @@ impl Summary {
                 }
             });
         Self {
-            overall_snr_db: (reference_power > 0.0)
-                .then(|| power_db(reference_power / error_power)),
-            frame_snr,
+            fullband_snr,
+            passband_snr,
             band_error,
             reference_peak: reference.iter().map(|x| x.abs()).fold(0.0, f64::max),
             output_peak,
@@ -614,25 +696,14 @@ impl Summary {
                 |band| format!("{:.0} Hz band", band.center),
             )
         };
-        let mut text = String::new();
+        let mut text = self.fullband_snr.render("");
+        if let Some(snr) = &self.passband_snr {
+            text.push_str(&snr.render("passband "));
+        }
         let mut line = |line: String| {
             text.push_str(&line);
             text.push('\n');
         };
-        line(self.overall_snr_db.map_or_else(
-            || "overall SNR: none (zero reference power)".to_owned(),
-            |snr| format!("overall SNR: {} dB", show(Some(snr))),
-        ));
-        if let Some(SnrStats { min, median, max }) = self.frame_snr {
-            line(format!(
-                "frame SNR: min {} dB (frame {}), median {} dB, max {} dB (frame {})",
-                show(Some(min.value)),
-                min.frame,
-                show(Some(median)),
-                show(Some(max.value)),
-                max.frame
-            ));
-        }
         if let Some((low, high)) = self.band_error {
             line(format!(
                 "band energy error: min {} dB (frame {}, {}), max {} dB (frame {}, {})",
@@ -699,6 +770,18 @@ fn fft(input: &[Complex]) -> Vec<Complex> {
 mod tests {
     use super::*;
 
+    fn window_options(input: &Path, decoded: &Path, offset: u64, channel: u16) -> Options {
+        Options {
+            input: input.into(),
+            decoded: decoded.into(),
+            offset,
+            channel,
+            gain: 1.0,
+            band_limit: None,
+            pcm16_metrics: false,
+        }
+    }
+
     /// 两个正弦之和，频率不在频点上。
     fn two_tones(samples: usize) -> Vec<f64> {
         (0..samples)
@@ -761,13 +844,13 @@ mod tests {
         let frames = analysis.compare(&reference, &reference);
         assert_eq!(frames.len(), 3);
         for frame in &frames {
-            assert_eq!(frame.snr_db, Some(f64::INFINITY));
+            assert_eq!(frame.fullband.snr_db(), Some(f64::INFINITY));
             assert_eq!(frame.error_db, f64::NEG_INFINITY);
             assert!(!frame.band_errors.is_empty());
             assert!(frame.band_errors.iter().all(|&(_, error)| error == 0.0));
         }
         let summary = Summary::new(&frames, &reference, &reference);
-        assert_eq!(summary.overall_snr_db, Some(f64::INFINITY));
+        assert_eq!(summary.fullband_snr.overall_db, Some(f64::INFINITY));
     }
 
     #[test]
@@ -778,9 +861,9 @@ mod tests {
         let frames = analysis.compare(&reference, &output);
         let summary = Summary::new(&frames, &reference, &output);
         // 误差为 0.01 × r，SNR 为 40 dB；各频带能量误差为 20 log10(1.01)。
-        let snr = summary.overall_snr_db.expect("SNR");
+        let snr = summary.fullband_snr.overall_db.expect("SNR");
         assert!((snr - 40.0).abs() < 1e-9);
-        let stats = summary.frame_snr.expect("逐帧 SNR");
+        let stats = summary.fullband_snr.frames.expect("逐帧 SNR");
         for value in [stats.min.value, stats.median, stats.max.value] {
             assert!((value - 40.0).abs() < 1e-9);
         }
@@ -832,17 +915,81 @@ mod tests {
         frames[0][2] = 1;
         frames[3][0] = -1;
         write_output(frames);
-        assert_eq!(compare_files(&input, &decoded, 1, 2, 1.0, None), Ok(()));
+        assert_eq!(
+            compare_files(&window_options(&input, &decoded, 1, 2)),
+            Ok(())
+        );
         for channel in [0, 2] {
             let mut leaking = frames;
             *leaking[2].get_mut(channel).unwrap() = 1;
             write_output(leaking);
-            let error = compare_files(&input, &decoded, 1, 2, 1.0, None).unwrap_err();
+            let error = compare_files(&window_options(&input, &decoded, 1, 2)).unwrap_err();
             assert!(
                 error.contains("1 nonzero samples across all channels"),
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn pcm16_metrics_preserve_native_float_silence_and_round_ties_to_even() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("silent.wav");
+        let decoded = dir.path().join("float.wav");
+        std::fs::write(&input, wav::tests::wav_file(1, 1, SAMPLE_RATE, 16, &[0; 2])).unwrap();
+        let mut options = window_options(&input, &decoded, 1, 1);
+        options.pcm16_metrics = true;
+        let write = |channels, samples: &[f32]| {
+            let data: Vec<_> = samples
+                .iter()
+                .flat_map(|sample| sample.to_le_bytes())
+                .collect();
+            std::fs::write(
+                &decoded,
+                wav::tests::wav_file(3, channels, SAMPLE_RATE, 32, &data),
+            )
+            .unwrap();
+        };
+        let tiny = 0.25_f32 / 32_768.0;
+        write(2, &[tiny, tiny, 0.0, -0.0]);
+        assert_eq!(compare_files(&options), Ok(()));
+        for leaked in [[tiny, 0.0], [0.0, -tiny]] {
+            write(2, &[tiny, tiny, leaked[0], leaked[1]]);
+            assert!(
+                compare_files(&options)
+                    .unwrap_err()
+                    .contains("1 nonzero samples")
+            );
+        }
+        write(2, &[0.0, 0.0, f32::NAN, 0.0]);
+        assert!(
+            compare_files(&options)
+                .unwrap_err()
+                .contains("non-finite PCM at sample 1, channel 0")
+        );
+        let lsb = 1.0 / 32_768.0;
+        write(1, &[0.5 * lsb, -1.5 * lsb, 2.5 * lsb, 1.0, -1.5]);
+        let window = WavFile::open(&decoded)
+            .unwrap()
+            .read_window(0, 5, 0, true)
+            .unwrap();
+        assert_eq!(window.nonzero, 5);
+        assert_eq!(
+            window.selected,
+            [
+                0.0,
+                -2.0 / 32_768.0,
+                2.0 / 32_768.0,
+                32_767.0 / 32_768.0,
+                -1.0
+            ]
+        );
+        options.decoded = input;
+        assert!(
+            compare_files(&options)
+                .unwrap_err()
+                .contains("original float32 WAV")
+        );
     }
 
     #[test]
@@ -861,7 +1008,7 @@ mod tests {
         write(&decoded, 2, &[0.0; 6]);
         for nonfinite in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             write(&input, 1, &[0.5, nonfinite]);
-            let error = compare_files(&input, &decoded, 1, 0, 1.0, None).unwrap_err();
+            let error = compare_files(&window_options(&input, &decoded, 1, 0)).unwrap_err();
             assert!(
                 error.contains("reference.wav: non-finite PCM at sample 1, channel 0"),
                 "{error}"
@@ -873,7 +1020,7 @@ mod tests {
             ([0.0, 0.0, 0.5, 0.0, 0.5, f32::INFINITY], 1),
         ] {
             write(&decoded, 2, &samples);
-            let error = compare_files(&input, &decoded, 1, 0, 1.0, None).unwrap_err();
+            let error = compare_files(&window_options(&input, &decoded, 1, 0)).unwrap_err();
             assert!(
                 error.contains(&format!(
                     "decoded.wav: non-finite PCM at sample 2, channel {channel}"
@@ -886,7 +1033,10 @@ mod tests {
             2,
             &[f32::NAN, 0.0, 0.5, 0.0, 0.5, 0.0, f32::INFINITY, 0.0],
         );
-        assert_eq!(compare_files(&input, &decoded, 1, 0, 1.0, None), Ok(()));
+        assert_eq!(
+            compare_files(&window_options(&input, &decoded, 1, 0)),
+            Ok(())
+        );
     }
 
     #[test]
@@ -895,10 +1045,14 @@ mod tests {
         let path = dir.path().join("one-lsb.wav");
         let pcm = (1_073_741_825_i32).to_le_bytes();
         std::fs::write(&path, wav::tests::wav_file(1, 1, SAMPLE_RATE, 32, &pcm)).unwrap();
-        let output = WavFile::open(&path).unwrap().read_window(0, 1, 0).unwrap();
+        let output = WavFile::open(&path)
+            .unwrap()
+            .read_window(0, 1, 0, false)
+            .unwrap();
         let frames = Analysis::new(None).compare(&[0.5], &output.selected);
         let snr = Summary::new(&frames, &[0.5], &output.selected)
-            .overall_snr_db
+            .fullband_snr
+            .overall_db
             .unwrap();
         assert!((snr - 180.617_997_398_389).abs() < 1e-10, "{snr}");
     }
@@ -919,7 +1073,7 @@ mod tests {
         let read = |offset, length, channel| {
             WavFile::open(&path)
                 .unwrap()
-                .read_window(offset, length, channel)
+                .read_window(offset, length, channel, false)
         };
         let output = read(7, 3, 1).expect("区间");
         assert_eq!(output.selected, vec![-7.0 / 16.0, -0.5, -9.0 / 16.0]);
@@ -966,7 +1120,7 @@ mod tests {
             .collect();
         assert!(!expected.is_empty());
         assert_eq!(limited.band_errors, expected);
-        assert_eq!(limited.snr_db, full.snr_db);
+        assert_eq!(limited.fullband, full.fullband);
         assert_eq!(limited_analysis.excluded_bands(), "19952.62");
         assert_eq!(Analysis::new(None).excluded_bands(), "");
 
@@ -978,10 +1132,67 @@ mod tests {
     }
 
     #[test]
+    fn passband_snr_detects_a_sample_delay_and_excludes_the_cutoff_bin() {
+        let tone = |hz, n| libm::cos(TAU * hz * n / f64::from(SAMPLE_RATE));
+        let reference: Vec<_> = (0..FRAME)
+            .map(|n| tone(6000.0, n as f64) + tone(18_000.0, n as f64))
+            .collect();
+        let aligned: Vec<_> = (0..FRAME).map(|n| tone(6000.0, n as f64)).collect();
+        let delayed: Vec<_> = (0..FRAME).map(|n| tone(6000.0, n as f64 - 1.0)).collect();
+        assert!(
+            passband_energy(&reference, &aligned, 18_000.0)
+                .snr_db()
+                .unwrap()
+                > 220.0
+        );
+        let expected = -20.0 * libm::log10(2.0 * libm::sin(TAU / 16.0));
+        let actual = passband_energy(&reference, &delayed, 18_000.0)
+            .snr_db()
+            .unwrap();
+        assert!((expected - actual).abs() < 1e-9, "{actual}");
+    }
+
+    #[test]
+    fn full_spectrum_snr_matches_time_domain_for_dc_nyquist_and_a_partial_frame() {
+        let mut reference = vec![0.0; FRAME];
+        reference.extend((0..FRAME).map(|n| if n % 2 == 0 { 0.75 } else { -0.25 }));
+        reference.push(0.5);
+        let mut output = reference.clone();
+        *output.first_mut().unwrap() = 0.25;
+        *output.get_mut(FRAME).unwrap() = 0.0;
+        *output.last_mut().unwrap() = 0.0;
+        let reports = Analysis::new(Some(25_000.0)).compare(&reference, &output);
+        let summary = Summary::new(&reports, &reference, &output);
+        let band = summary.passband_snr.unwrap();
+        let expected = power_db(
+            reference.iter().map(|x| x * x).sum::<f64>() / (0.25 * 0.25 + 0.75 * 0.75 + 0.5 * 0.5),
+        );
+        assert!((band.overall_db.unwrap() - expected).abs() < 1e-10);
+        let stats = band.frames.unwrap();
+        assert_eq!(
+            (stats.min.frame, stats.min.value, stats.median),
+            (2, 0.0, 0.0)
+        );
+        assert!((stats.max.value - summary.fullband_snr.frames.unwrap().max.value).abs() < 1e-10);
+        let silent = passband_energy(&[0.0], &[0.0], 18_000.0);
+        assert_eq!(silent.snr_db(), None);
+    }
+
+    #[test]
     fn parses_the_optional_band_limit_before_the_positional_arguments() {
         let parse = |args: &[&str]| parse_args(args.iter().map(|arg| OsString::from(*arg)));
         let plain = parse(&["in.wav", "out.wav", "2625", "0"]).expect("不设上限");
         assert_eq!(plain.band_limit, None);
+        assert!(!plain.pcm16_metrics);
+        for flags in [
+            ["--pcm16-metrics", "--band-limit", "18000"],
+            ["--band-limit", "18000", "--pcm16-metrics"],
+        ] {
+            let arguments = [flags.as_slice(), &["in.wav", "out.wav", "0", "2"]].concat();
+            let options = parse(&arguments).unwrap();
+            assert!(options.pcm16_metrics);
+            assert_eq!(options.band_limit, Some(18_000.0));
+        }
         assert_eq!((plain.offset, plain.channel, plain.gain), (2625, 0, 1.0));
         let limited = parse(&[
             "--band-limit",

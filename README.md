@@ -84,7 +84,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 ```
 
 例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
-同步帧没有编辑信息。在 ADR-0003 的参考输出设置下，输入采样 `t` 的脉冲峰值位于未裁剪输出的 `t + 3392`。
+同步帧没有编辑信息。在 ADR-0003 的 Dolby Reference Player 设置下，输入采样 `t` 的脉冲峰值位于未裁剪输出的 `t + 3392`。
 
 噪声脉冲的实验设置为 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
@@ -96,20 +96,24 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 cargo run --locked --release --example m1_signals -- OUT_DIR
 ```
 
-以下命令可直接读取 Dolby Reference Player 导出的 RF64 WAV，也支持普通 RIFF WAV。
-解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t`，
-对应输入采样 `t` 乘以 `GAIN`（缺省为 1），不做互相关搜索。按 `elst` 呈现的 MP4 取 `OFFSET = 0`；
-未裁剪的同步帧在 Dolby Reference Player 上取 `OFFSET = 3392`，在 Librempeg 上取 2625。
-例程打印逐帧 SNR、1/3 倍频程频带能量误差，并列出 2048 点 FFT 无频点的频带。
-`--band-limit HZ` 让频带误差只统计上边界不超过 `HZ` 的频带，频带是否入选仍按全部频带的能量判断。
-按 ADR-0003 的现行口径，Dolby Reference Player 的输出加 `--band-limit 18000`，Librempeg 的输出判定全频带。
-输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。遇到非有限采样时，错误信息给出文件、采样位置和声道。
+比较例程可读取 RIFF 或 RF64 WAV。输入采样 `t` 乘以 `GAIN`（缺省为 1），对应解码输出第 `CHANNEL` 个声道
+（从 0 起算）的采样 `OFFSET + t`。按下表使用实测偏移。
+
+| 解码器和封装 | 解码输出 | OFFSET | CHANNEL | 比较选项 |
+| --- | --- | ---: | ---: | --- |
+| Dolby Reference Player，MP4 按编辑列表呈现 | 5.1 PCM16，中置 | 0 | 2 | `--band-limit 18000` |
+| Dolby Reference Player，未裁剪同步帧 | 5.1 PCM16，中置 | 3392 | 2 | `--band-limit 18000` |
+| Librempeg，未裁剪同步帧 | 原生单声道 float32 WAV | 2625 | 0 | `--pcm16-metrics` |
+
+例程报告全带 SNR、1/3 倍频程能量误差和无 FFT 频点的频带。`--band-limit HZ` 另报告该频率以下的波形 SNR，
+并只统计上边界不超过该频率的频带误差。`--pcm16-metrics` 在浮点原样上检查全声道数字静音，再按 16 位 PCM
+精度计算音质指标。静音窗口中任一非零采样都会使比较失败。
 
 ```bash
-cargo run --locked --release --example m1_compare -- [--band-limit HZ] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
+cargo run --locked --release --example m1_compare -- [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
 ```
 
-信号、编解码设置和指标定义见 ADR-0003 的"M1 音频验收方法"。
+采样对齐、解码命令和信噪比门限见 [ADR-0003 音频验收方法](docs/decisions/0003-minimal-encoding-subset.md#m1-音频验收方法)。
 
 以下命令将全零谱结构验收样本写入已有目录 `OUT_DIR`。遇到同名文件或写入错误时，例程保留原文件，并清理本次新建的输出。
 
