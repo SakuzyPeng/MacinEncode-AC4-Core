@@ -98,12 +98,15 @@ cargo run --locked --release --example m1_signals -- OUT_DIR
 
 以下命令可直接读取 Dolby Reference Player 导出的 RF64 WAV，也支持普通 RIFF WAV。
 解码输出第 `CHANNEL` 个声道（从 0 起算）的采样 `OFFSET + t`，
-对应输入采样 `t` 乘以 `GAIN`（缺省为 1），不做互相关搜索。按 `elst` 呈现的 MP4 取 `OFFSET = 0`，
-未裁剪的同步帧取 `OFFSET = 3392`。例程打印逐帧 SNR、1/3 倍频程频带能量误差，并列出 2048 点 FFT 无频点的频带。
+对应输入采样 `t` 乘以 `GAIN`（缺省为 1），不做互相关搜索。按 `elst` 呈现的 MP4 取 `OFFSET = 0`；
+未裁剪的同步帧在 Dolby Reference Player 上取 `OFFSET = 3392`，在 Librempeg 上取 2625。
+例程打印逐帧 SNR、1/3 倍频程频带能量误差，并列出 2048 点 FFT 无频点的频带。
+`--band-limit HZ` 让频带误差只统计上边界不超过 `HZ` 的频带，频带是否入选仍按全部频带的能量判断。
+按 ADR-0003 的现行口径，Dolby Reference Player 的输出加 `--band-limit 18000`，Librempeg 的输出判定全频带。
 输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。遇到非有限采样时，错误信息给出文件、采样位置和声道。
 
 ```bash
-cargo run --locked --release --example m1_compare -- INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
+cargo run --locked --release --example m1_compare -- [--band-limit HZ] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
 ```
 
 信号、编解码设置和指标定义见 ADR-0003 的"M1 音频验收方法"。
