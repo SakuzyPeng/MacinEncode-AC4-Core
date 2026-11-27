@@ -117,6 +117,15 @@ impl M2Encoder {
         self.frames
     }
 
+    /// 在已知输入长度时提前校验事件起点。流式输入结束时还会按实收采样数校验。
+    ///
+    /// # Errors
+    ///
+    /// 事件起点超出输入范围时返回 [`Error::Metadata`]，详见 [`ObjectSchedule::check_events_within`]。
+    pub fn check_events_within(&self, input_samples: u64) -> Result<()> {
+        self.schedule.check_events_within(input_samples)
+    }
+
     /// 送入一段归一化 PCM（1.0 为数字满幅），每个对象一段，长度相同。返回这段输入完成的帧，可能为空。
     ///
     /// # Errors
@@ -173,7 +182,7 @@ impl M2Encoder {
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_object_frame`]。
     pub fn finish(mut self) -> Result<(Vec<Vec<u8>>, M2Record)> {
-        self.schedule.check_events_within(self.input_samples)?;
+        self.check_events_within(self.input_samples)?;
         let needed = if self.input_samples == 0 {
             0
         } else {

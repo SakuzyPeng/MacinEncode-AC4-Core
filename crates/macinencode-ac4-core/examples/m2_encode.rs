@@ -16,7 +16,7 @@
 //! position -1 1 0                 # 初值，输入房间坐标 X 右、Y 前、Z 上，可写分数 a/b
 //! gain 0                          # 初值，dB，-inf 为静音；缺省 0
 //! event 18944 0 position 1 1 0    # 事件：起点、时长（采样）、属性和目标
-//! event 20000 512 gain -inf
+//! event 19999 512 gain -inf
 //! ```
 //!
 //! `ramps r` 按 ICLForge 实测的约定写增益渐变（`R = d`），`ramps r+1` 按 TS 103 448 伪代码 19 写（`R = d − 1`），
@@ -118,6 +118,9 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     };
     let mut encoder = M2Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
     let total = inputs.first().map_or(0, |(wav, _, _)| samples_of(wav));
+    encoder
+        .check_events_within(total)
+        .map_err(|e| e.to_string())?;
     let mut raw_frames = Vec::new();
     let mut done = 0_u64;
     while done < total {
@@ -370,7 +373,7 @@ object right.wav
 position 1 1 0
 gain -6
 event 18944 0 position -16/31 1 0
-event 20000 512 gain -inf
+event 19999 512 gain -inf
 ";
 
     #[test]
@@ -397,11 +400,13 @@ event 20000 512 gain -inf
         assert_eq!(
             right.metadata.gain_db.events,
             [Event {
-                sample: 20_000,
+                sample: 19_999,
                 duration: 512,
                 target: f64::NEG_INFINITY
             }]
         );
+        let metadata: Vec<_> = scene.objects.into_iter().map(|obj| obj.metadata).collect();
+        macinencode_ac4_core::ObjectSchedule::new(&metadata, scene.ramps).expect("示例事件可排块");
     }
 
     #[test]
@@ -470,16 +475,15 @@ event 20000 512 gain -inf
         let mp4 = std::fs::read(dir.path().join("two.mp4")).expect("MP4");
         assert!(mp4.windows(4).any(|w| w == b"dac4"));
 
-        // 事件起点超出输入时，在写文件前报告。
+        // WAV 标头已给出长度。越界事件应先于 PCM 中的 NaN 被报告。
+        let bad_pcm = wav_file(3, 1, 48_000, 32, &f32::NAN.to_le_bytes());
+        std::fs::write(dir.path().join("bad.wav"), bad_pcm).expect("写入 WAV");
         let late = dir.path().join("late.txt");
-        std::fs::write(
-            &late,
-            "object left.wav\nposition 0 1 0\nevent 3000 0 gain -6\n",
-        )
-        .expect("写入场景");
+        std::fs::write(&late, "object bad.wav\nposition 0 1 0\nevent 1 0 gain -6\n")
+            .expect("写入场景");
         let args = [late.into_os_string(), dir.path().as_os_str().to_owned()];
         let message = run(args.into_iter()).expect_err("事件在输入之外");
-        assert!(message.contains("object 0 at sample 3000"), "{message}");
+        assert!(message.contains("object 0 at sample 1"), "{message}");
         assert!(!dir.path().join("late.ac4").exists());
 
         // 采样数不同的 WAV。
