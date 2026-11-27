@@ -1,7 +1,10 @@
-//! M1 配置的 `raw_ac4_frame` 写出。
+//! M1 与 M2 配置的 `raw_ac4_frame` 写出。
 //!
-//! 字段取值逐项来自 ADR-0003 第 2–6 条：bitstream_version 2，单 presentation，一个声道式子流组，单声道 SIMPLE，
+//! M1 的字段取值逐项来自 ADR-0003 第 2–6 条：bitstream_version 2，单 presentation，一个声道式子流组，单声道 SIMPLE，
 //! 每帧都是 I 帧。每帧有两个子流：子流 0 是音频子流，子流 1 是 presentation 子流。
+//!
+//! M2 按 ADR-0004 第 2–8 条把子流组改为直接编码的动态对象：每个对象一个单声道音频子流，与 M1 的音频子流逐字节相同，
+//! 其后依次是 OAMD 子流和 presentation 子流。帧结构、presentation 和 EMDF 的其余字段与 M1 相同。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
 //!
 //! 谱数据由 [`LongFrameSpectrum`] 给出，其中已是编码好的位，写帧时不查码表。
@@ -11,6 +14,7 @@
 
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
+use crate::oamd::{OamdFrame, write_oamd_substream};
 
 /// 每帧对应的输入采样数：48 kHz 下 `frame_rate_index = 13` 的帧长（`TS103190-1:v1.4.1:4.3.3.2.6` 表 83）。
 pub const FRAME_LENGTH: u32 = 2048;
@@ -26,12 +30,35 @@ const FS_INDEX: u64 = 1;
 const FRAME_RATE_INDEX: u64 = 13;
 /// `dialnorm_bits = 124`，即 −31 dBFS（`TS103190-1:v1.4.1:4.3.12.2.1`）。取值是 ADR-0003 第 5 条的工程选择。
 const DIALNORM_BITS: u64 = 124;
-/// 音频子流在 `substream_index_table` 中的序号。
-const AUDIO_SUBSTREAM_INDEX: u64 = 0;
-/// presentation 子流在 `substream_index_table` 中的序号。
-const PRESENTATION_SUBSTREAM_INDEX: u64 = 1;
-/// 每帧的子流数。
-const SUBSTREAM_COUNT: u64 = 2;
+/// M2 一帧可载的对象数（ADR-0004 第 1 条）。
+pub const MAX_OBJECTS: usize = 2;
+
+/// 子流组的组成。子流在 `substream_index_table` 中依次是音频子流、OAMD 子流（仅 M2）和 presentation 子流。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    /// M1：一个声道式的单声道子流（ADR-0003 第 2 条）。
+    Mono,
+    /// M2：1 或 2 个各载一个动态对象的单声道子流（ADR-0004 第 2 条）。
+    Objects(usize),
+}
+
+impl Layout {
+    /// 音频子流数。
+    const fn audio_substreams(self) -> usize {
+        match self {
+            Self::Mono => 1,
+            Self::Objects(objects) => objects,
+        }
+    }
+
+    /// presentation 子流的序号，排在音频子流和 OAMD 子流之后。
+    const fn presentation_index(self) -> usize {
+        match self {
+            Self::Mono => 1,
+            Self::Objects(objects) => objects.saturating_add(1),
+        }
+    }
+}
 
 /// `sequence_counter` 的取值（`TS103190-1:v1.4.1:4.3.3.2.2`）。
 ///
@@ -141,16 +168,63 @@ pub fn write_raw_frame(
     spectrum: &LongFrameSpectrum,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
-    let audio = audio_substream(spectrum, limit_bytes)?;
-    let presentation = presentation_substream(limit_bytes)?;
+    let substreams = [
+        audio_substream(spectrum, limit_bytes)?,
+        presentation_substream(Layout::Mono, limit_bytes)?,
+    ];
+    assemble(sequence_counter, Layout::Mono, &substreams, limit_bytes)
+}
+
+/// 写出一帧 M2 的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
+///
+/// `spectra` 按对象顺序给出每个对象本体的谱，`oamd` 是这一帧的 OAMD，其中每块的对象顺序与 `spectra` 相同。
+/// 帧内依次是 `ac4_toc`、各对象的音频子流、OAMD 子流和 presentation 子流，不写 `fill_area`。
+///
+/// # Errors
+///
+/// - 对象数不是 1 或 2：[`Error::UnsupportedObjectCount`]。
+/// - `oamd` 每块的对象数与 `spectra` 不同：[`Error::ObjectSubstreamMismatch`]。
+/// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
+/// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
+pub fn write_object_frame(
+    sequence_counter: SequenceCounter,
+    spectra: &[LongFrameSpectrum],
+    oamd: &OamdFrame,
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
+    let objects = spectra.len();
+    if objects == 0 || objects > MAX_OBJECTS {
+        return Err(Error::UnsupportedObjectCount { objects });
+    }
+    if oamd.objects() != objects {
+        return Err(Error::ObjectSubstreamMismatch {
+            substreams: objects,
+            oamd_objects: oamd.objects(),
+        });
+    }
+    let layout = Layout::Objects(objects);
+    let mut substreams = Vec::with_capacity(objects.saturating_add(2));
+    for spectrum in spectra {
+        substreams.push(audio_substream(spectrum, limit_bytes)?);
+    }
+    substreams.push(write_oamd_substream(oamd, limit_bytes)?);
+    substreams.push(presentation_substream(layout, limit_bytes)?);
+    assemble(sequence_counter, layout, &substreams, limit_bytes)
+}
+
+/// 写出 TOC，再按序号接上各子流。
+fn assemble(
+    sequence_counter: SequenceCounter,
+    layout: Layout,
+    substreams: &[Vec<u8>],
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
+    let sizes: Vec<usize> = substreams.iter().map(Vec::len).collect();
     let mut frame = BitWriter::new(limit_bytes)?;
-    write_toc(
-        &mut frame,
-        sequence_counter,
-        [audio.len(), presentation.len()],
-    )?;
-    frame.write_bytes(&audio)?;
-    frame.write_bytes(&presentation)?;
+    write_toc(&mut frame, sequence_counter, layout, &sizes)?;
+    for substream in substreams {
+        frame.write_bytes(substream)?;
+    }
     frame.finish()
 }
 
@@ -158,7 +232,8 @@ pub fn write_raw_frame(
 fn write_toc(
     w: &mut BitWriter,
     sequence_counter: SequenceCounter,
-    substream_sizes: [usize; 2],
+    layout: Layout,
+    substream_sizes: &[usize],
 ) -> Result<()> {
     w.write_bits(BITSTREAM_VERSION, 2)?;
     w.write_bits(u64::from(sequence_counter.value()), 10)?;
@@ -169,21 +244,26 @@ fn write_toc(
     w.write_bool(true)?; // b_single_presentation
     w.write_bool(false)?; // b_payload_base
     w.write_bool(false)?; // b_program_id，bitstream_version > 1 时出现
-    write_presentation_v1_info(w)?;
+    write_presentation_v1_info(w, layout)?;
     // total_n_substream_groups = 1（`TS103190-2:v1.3.1:6.3.2.1.8`）。
-    write_substream_group_info(w)?;
+    write_substream_group_info(w, layout)?;
     write_substream_index_table(w, substream_sizes)?;
     w.byte_align();
     Ok(())
 }
 
 /// `ac4_presentation_v1_info`（`TS103190-2:v1.3.1:6.2.1.3`），含 `ac4_presentation_substream_info`。
-fn write_presentation_v1_info(w: &mut BitWriter) -> Result<()> {
+fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_single_substream_group
     // presentation_version() = 1：b_tmp 依次为 1、0（`TS103190-1:v1.4.1:4.2.3.3`）。
     w.write_bool(true)?;
     w.write_bool(false)?;
-    w.write_bits(0, 3)?; // md_compat = 0（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）
+    // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
+    let md_compat = match layout {
+        Layout::Mono => 0,
+        Layout::Objects(_) => 1,
+    };
+    w.write_bits(md_compat, 3)?;
     w.write_bool(false)?; // b_presentation_id
     // frame_rate_multiply_info() 与 frame_rate_fractions_info() 在 frame_rate_index = 13 时没有位
     // （`TS103190-1:v1.4.1:4.2.3.4`、`TS103190-2:v1.3.1:6.2.1.4`）。
@@ -195,7 +275,7 @@ fn write_presentation_v1_info(w: &mut BitWriter) -> Result<()> {
     // ac4_presentation_substream_info()（`TS103190-2:v1.3.1:6.2.1.12`）
     w.write_bool(false)?; // b_alternative
     w.write_bool(true)?; // b_pres_ndot
-    w.write_bits(PRESENTATION_SUBSTREAM_INDEX, 2)?;
+    write_substream_index(w, layout.presentation_index())?;
     Ok(())
 }
 
@@ -213,25 +293,82 @@ fn write_emdf_info(w: &mut BitWriter) -> Result<()> {
     Ok(())
 }
 
-/// `ac4_substream_group_info`（`TS103190-2:v1.3.1:6.2.1.6`），含 `ac4_substream_info_chan`（6.2.1.8）。
-fn write_substream_group_info(w: &mut BitWriter) -> Result<()> {
+/// `ac4_substream_group_info`（`TS103190-2:v1.3.1:6.2.1.6`）。
+///
+/// M1 写 `ac4_substream_info_chan`（6.2.1.8）。M2 写 `oamd_substream_info`（6.2.1.13）和每个对象的
+/// `ac4_substream_info_obj`（6.2.1.11）；这一分支没有 `sus_ver` 位，由 `ac4_substream_info_obj` 末尾置 1。
+fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_substreams_present
     w.write_bool(false)?; // b_hsf_ext
-    w.write_bool(true)?; // b_single_substream
-    w.write_bool(true)?; // b_channel_coded；bitstream_version = 2 时 sus_ver = 1，没有 sus_ver 位
-    w.write_bits(0, 1)?; // channel_mode = 0b0，单声道（`TS103190-2:v1.3.1:6.3.2.7.2` 表 56）
-    w.write_bool(false)?; // b_sf_multiplier，fs_index = 1 时出现
-    w.write_bool(false)?; // b_bitrate_info
-    w.write_bool(true)?; // b_audio_ndot，frame_rate_factor = 1
-    w.write_bits(AUDIO_SUBSTREAM_INDEX, 2)?; // substream_index，b_substreams_present = 1 时出现
+    match layout {
+        Layout::Mono => {
+            w.write_bool(true)?; // b_single_substream
+            w.write_bool(true)?; // b_channel_coded；bitstream_version = 2 时 sus_ver = 1，没有 sus_ver 位
+            w.write_bits(0, 1)?; // channel_mode = 0b0，单声道（`TS103190-2:v1.3.1:6.3.2.7.2` 表 56）
+            w.write_bool(false)?; // b_sf_multiplier，fs_index = 1 时出现
+            w.write_bool(false)?; // b_bitrate_info
+            w.write_bool(true)?; // b_audio_ndot，frame_rate_factor = 1
+            write_substream_index(w, 0)?; // substream_index，b_substreams_present = 1 时出现
+        }
+        Layout::Objects(objects) => {
+            if objects == 1 {
+                w.write_bool(true)?; // b_single_substream
+            } else {
+                w.write_bool(false)?; // b_single_substream
+                let minus2 = u64::try_from(objects.saturating_sub(2)).unwrap_or(u64::MAX);
+                w.write_bits(minus2, 2)?; // n_lf_substreams_minus2
+            }
+            w.write_bool(false)?; // b_channel_coded
+            w.write_bool(true)?; // b_oamd_substream
+            // oamd_substream_info()：OAMD 子流排在音频子流之后。
+            w.write_bool(true)?; // b_oamd_ndot
+            write_substream_index(w, layout.audio_substreams())?;
+            for index in 0..objects {
+                w.write_bool(false)?; // b_ajoc
+                // ac4_substream_info_obj()：一个动态对象（表 60），无 LFE。
+                w.write_bits(1, 3)?; // n_objects_code
+                w.write_bool(true)?; // b_dynamic_objects
+                w.write_bool(false)?; // b_lfe
+                w.write_bool(false)?; // b_sf_multiplier，fs_index = 1 时出现
+                w.write_bool(false)?; // b_bitrate_info
+                w.write_bool(true)?; // b_audio_ndot，frame_rate_factor = 1
+                write_substream_index(w, index)?;
+            }
+        }
+    }
     w.write_bool(false)?; // b_content_type
     Ok(())
 }
 
-/// `substream_index_table`（`TS103190-1:v1.4.1:4.2.3.11`）。`n_substreams = 2` 时 `b_size_present` 推定为 1，没有位。
-fn write_substream_index_table(w: &mut BitWriter, substream_sizes: [usize; 2]) -> Result<()> {
-    w.write_bits(SUBSTREAM_COUNT, 2)?;
-    for size in substream_sizes {
+/// 2 位的 `substream_index`，取 3 时后接 `variable_bits(2)`（`TS103190-2:v1.3.1:6.2.1.8`–`TS103190-2:v1.3.1:6.2.1.13`）。
+fn write_substream_index(w: &mut BitWriter, index: usize) -> Result<()> {
+    let index = u64::try_from(index).unwrap_or(u64::MAX);
+    match index.checked_sub(3) {
+        None => w.write_bits(index, 2),
+        Some(extension) => {
+            w.write_bits(3, 2)?;
+            w.write_variable_bits(extension, 2)
+        }
+    }
+}
+
+/// `substream_index_table`（`TS103190-1:v1.4.1:4.2.3.11`）。
+///
+/// 子流数为 0 时写作 `4 + variable_bits(2)`，所以 4 个子流写成 `00` 后接值为零的扩展。
+/// M1 和 M2 都有 2 个以上子流，`b_size_present` 推定为 1，没有位。
+fn write_substream_index_table(w: &mut BitWriter, substream_sizes: &[usize]) -> Result<()> {
+    let count = u64::try_from(substream_sizes.len()).unwrap_or(u64::MAX);
+    match count.checked_sub(4) {
+        None => w.write_bits(count, 2)?,
+        Some(extension) => {
+            w.write_bits(0, 2)?;
+            w.write_variable_bits(extension, 2)?;
+        }
+    }
+    if count == 1 {
+        w.write_bool(true)?; // b_size_present
+    }
+    for &size in substream_sizes {
         let (low, high) = split_length(size, 10);
         w.write_bool(high != 0)?; // b_more_bits 在 substream_size 之前
         w.write_bits(low, 10)?;
@@ -300,7 +437,7 @@ fn write_metadata(w: &mut BitWriter) -> Result<()> {
 }
 
 /// `ac4_presentation_substream`（`TS103190-2:v1.3.1:6.2.2.3`），`b_alternative = 0`。
-fn presentation_substream(limit_bytes: usize) -> Result<Vec<u8>> {
+fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(limit_bytes)?;
     w.write_bool(false)?; // b_additional_data
     w.write_bits(DIALNORM_BITS, 7)?;
@@ -317,8 +454,13 @@ fn presentation_substream(limit_bytes: usize) -> Result<Vec<u8>> {
     w.append(&drc)?;
     // n_substream_groups = 1，没有组增益。
     w.write_bool(false)?; // b_associated
-    // pres_ch_mode = 0、pres_ch_mode_core = −1 时，custom_dmx_data() 和 loud_corr() 都没有位
+    // M1 的 pres_ch_mode = 0、pres_ch_mode_core = −1，custom_dmx_data() 和 loud_corr() 都没有位
     // （`TS103190-2:v1.3.1:6.2.9.1`、`TS103190-2:v1.3.1:6.2.9.2`）。
+    // M2 的两者都是 −1（`TS103190-2:v1.3.1:6.3.3.1.27`、`TS103190-2:v1.3.1:6.3.3.1.28`）：custom_dmx_data() 仍没有位，
+    // loud_corr() 因 b_objects = 1 只写 b_obj_loud_corr。
+    if let Layout::Objects(_) = layout {
+        w.write_bool(false)?; // b_obj_loud_corr
+    }
     w.byte_align();
     w.finish()
 }
@@ -422,6 +564,131 @@ pub(crate) mod tests {
             write_raw_frame(SequenceCounter::FIRST, &spectrum, 21),
             Err(Error::CapacityExceeded { .. })
         ));
+    }
+
+    mod objects {
+        use super::*;
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, ObjectGain};
+
+        fn one_block(objects: Vec<crate::oamd::ObjectProperties>) -> OamdFrame {
+            OamdFrame::new(0, vec![OamdBlock::new(0, 0, objects).expect("块合法")]).expect("帧合法")
+        }
+
+        /// 以下字节取自测试外按语法表独立编写的 Python 位级原型；原型同时复现了上面的 M1 正例。
+        #[test]
+        fn single_object_frame_matches_the_prototype() {
+            let oamd = one_block(vec![props(ObjectGain::UNITY, at(15, 0, 0))]);
+            let frame = write_object_frame(
+                SequenceCounter::FIRST,
+                &[LongFrameSpectrum::zero(100)],
+                &oamd,
+                64,
+            )
+            .expect("应放得下");
+            // TOC 14 字节、音频子流 7 字节、OAMD 子流 5 字节、presentation 子流 3 字节。
+            let expected = hex("80077310080003568c4601c02803 00062032000020 c88027810c 7c0400");
+            assert_eq!(frame, expected);
+            // 音频子流与 M1 的逐字节相同；b_obj_loud_corr = 0 落在 presentation 子流原有的对齐位里。
+            let m1 = hex(SILENT_RAW_FRAME);
+            assert_eq!(frame.get(14..21), m1.get(12..19));
+            assert_eq!(frame.get(26..), m1.get(19..));
+        }
+
+        #[test]
+        fn two_object_frame_matches_the_prototype() {
+            let first = props(ObjectGain::UNITY, at(0, 0, 0));
+            let second = props(ObjectGain::SILENT, at(62, 0, 0));
+            let oamd = OamdFrame::new(
+                0,
+                vec![
+                    OamdBlock::new(0, 0, vec![first, second]).expect("块合法"),
+                    OamdBlock::new(16, 512, vec![second, first]).expect("块合法"),
+                ],
+            )
+            .expect("帧合法");
+            let spectra = [LongFrameSpectrum::zero(100), LongFrameSpectrum::zero(100)];
+            let frame =
+                write_object_frame(SequenceCounter::FIRST, &spectra, &oamd, 128).expect("应放得下");
+            let expected = hex(concat!(
+                "800773100800038838620c5000380702000c",
+                "00062032000020",
+                "00062032000020",
+                "c90020a0010c10f808617c043100010c",
+                "7c0400",
+            ));
+            assert_eq!(frame, expected);
+        }
+
+        /// 双对象时 presentation 子流的序号 3 和子流总数 4 都要用 `variable_bits(2)` 扩展（ADR-0004 第 2 条）。
+        #[test]
+        fn index_three_and_four_substreams_use_the_extension() {
+            let mut index = BitWriter::new(1).expect("上限合法");
+            write_substream_index(&mut index, 3).expect("放得下");
+            assert_eq!(index.bit_string(), "11000");
+            let mut small = BitWriter::new(1).expect("上限合法");
+            write_substream_index(&mut small, 2).expect("放得下");
+            assert_eq!(small.bit_string(), "10");
+            let mut table = BitWriter::new(16).expect("上限合法");
+            write_substream_index_table(&mut table, &[1, 1, 1, 1]).expect("放得下");
+            let bits = table.bit_string();
+            assert_eq!(bits.get(..5), Some("00000"));
+            // 每个子流：b_more_bits = 0 和 10 位长度 1。
+            assert_eq!(bits.get(5..), Some("00000000001".repeat(4).as_str()));
+        }
+
+        #[test]
+        fn sequence_counter_and_toc_match_m1_outside_the_object_fields() {
+            let oamd = one_block(vec![props(ObjectGain::UNITY, at(15, 0, 0))]);
+            let m2 = write_object_frame(
+                SequenceCounter::new(SequenceCounter::MAX).expect("合法"),
+                &[LongFrameSpectrum::zero(100)],
+                &oamd,
+                64,
+            )
+            .expect("应放得下");
+            let m1 = silent_frame(SequenceCounter::MAX);
+            // 前 3 字节只含 bitstream_version、sequence_counter 和帧率等字段，第 4 字节起才有 md_compat。
+            assert_eq!(m2.get(..3), m1.get(..3));
+        }
+
+        #[test]
+        fn object_counts_are_checked() {
+            let one = one_block(vec![props(ObjectGain::UNITY, at(0, 0, 0))]);
+            let spectrum = LongFrameSpectrum::zero(100);
+            assert_eq!(
+                write_object_frame(SequenceCounter::FIRST, &[], &one, 64),
+                Err(Error::UnsupportedObjectCount { objects: 0 })
+            );
+            let three = [spectrum.clone(), spectrum.clone(), spectrum.clone()];
+            assert_eq!(
+                write_object_frame(SequenceCounter::FIRST, &three, &one, 64),
+                Err(Error::UnsupportedObjectCount { objects: 3 })
+            );
+            assert_eq!(
+                write_object_frame(
+                    SequenceCounter::FIRST,
+                    &[spectrum.clone(), spectrum],
+                    &one,
+                    64
+                ),
+                Err(Error::ObjectSubstreamMismatch {
+                    substreams: 2,
+                    oamd_objects: 1
+                })
+            );
+        }
+
+        #[test]
+        fn object_frame_limit_is_enforced() {
+            let oamd = one_block(vec![props(ObjectGain::UNITY, at(15, 0, 0))]);
+            let spectra = [LongFrameSpectrum::zero(100)];
+            assert!(write_object_frame(SequenceCounter::FIRST, &spectra, &oamd, 29).is_ok());
+            assert!(matches!(
+                write_object_frame(SequenceCounter::FIRST, &spectra, &oamd, 28),
+                Err(Error::CapacityExceeded { .. })
+            ));
+        }
     }
 
     #[test]

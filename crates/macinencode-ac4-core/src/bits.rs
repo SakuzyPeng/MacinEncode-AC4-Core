@@ -189,6 +189,12 @@ impl BitWriter {
         }
     }
 
+    /// 已写入的位，按写入顺序写成 `0`、`1` 字符串。只用于测试比对字段布局。
+    #[cfg(test)]
+    pub(crate) fn bit_string(&self) -> String {
+        self.bits().map(|bit| if bit { '1' } else { '0' }).collect()
+    }
+
     /// 按写入顺序逐位给出已写入的内容。
     fn bits(&self) -> impl Iterator<Item = bool> + '_ {
         self.bytes

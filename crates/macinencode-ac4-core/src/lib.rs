@@ -1,13 +1,15 @@
 //! 实验性 AC-4 编码核心。
 //!
 //! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，并提供与解码器 IMDCT 配对的长帧 MDCT。
+//! ADR-0004 的 M2 配置另有直接编码对象的帧语法和 OAMD 子流。
 //! 开启 `spec-tables` feature 后，还能用统一的比例因子把长帧谱线量化并做 Huffman 编码，并由 `encoder` 模块把
 //! 48 kHz 单声道 PCM 编成 M1 码流。码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
 //! 实测的 3392 个采样延迟、正弦电平和静音结果。公共 API 不作稳定性承诺。
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
-//! - [`frame`]：M1 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
+//! - [`frame`]：M1 和 M2 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
+//! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
 //! - [`mp4`]：非分片单轨 MP4 封装，含 `dac4` 和编辑列表。
@@ -27,6 +29,7 @@ pub mod error;
 pub mod frame;
 pub mod mdct;
 pub mod mp4;
+pub mod oamd;
 #[cfg(feature = "spec-tables")]
 mod refinement;
 pub mod syncframe;
@@ -38,7 +41,11 @@ pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]
 pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
 pub use error::{Error, Result};
-pub use frame::{FRAME_LENGTH, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter, write_raw_frame};
+pub use frame::{
+    FRAME_LENGTH, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter, write_object_frame,
+    write_raw_frame,
+};
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_mp4};
+pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 pub use syncframe::write_sync_frame;

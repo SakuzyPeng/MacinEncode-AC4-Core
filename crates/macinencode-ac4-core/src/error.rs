@@ -50,6 +50,23 @@ pub enum Error {
     NonFiniteSpectralLine { line: usize },
     /// 在比例因子 `scale_factor` 下，谱线 `line` 的量化值绝对值会超过 8191（`TS103190-1:v1.4.1:5.1.3.1`）。
     QuantizedLineOutOfRange { line: usize, scale_factor: u8 },
+    /// OAMD 字段取值超出可编码范围；`field` 是字段名（`TS103190-2:v1.3.1:6.2.8`）。
+    OamdFieldOutOfRange { field: &'static str, value: i64 },
+    /// 第 `block` 个更新块（从 0 起算）的偏移因子没有大于前一块。
+    OamdBlocksOutOfOrder { block: usize },
+    /// 第 `block` 个更新块的对象数为 `found`，与其余块的 `expected` 不同。
+    OamdObjectCountMismatch {
+        block: usize,
+        expected: usize,
+        found: usize,
+    },
+    /// 直接编码对象的子集 M2 只支持 1 或 2 个对象（ADR-0004 第 1 条）。
+    UnsupportedObjectCount { objects: usize },
+    /// 音频子流数与 OAMD 每块的对象数不同。
+    ObjectSubstreamMismatch {
+        substreams: usize,
+        oamd_objects: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -114,6 +131,31 @@ impl fmt::Display for Error {
             Self::QuantizedLineOutOfRange { line, scale_factor } => write!(
                 f,
                 "spectral line {line} needs a quantized magnitude above 8191 at scale factor {scale_factor}"
+            ),
+            Self::OamdFieldOutOfRange { field, value } => {
+                write!(f, "the OAMD field {field} cannot hold {value}")
+            }
+            Self::OamdBlocksOutOfOrder { block } => write!(
+                f,
+                "OAMD block {block} does not start after the previous block"
+            ),
+            Self::OamdObjectCountMismatch {
+                block,
+                expected,
+                found,
+            } => write!(
+                f,
+                "OAMD block {block} describes {found} objects instead of {expected}"
+            ),
+            Self::UnsupportedObjectCount { objects } => {
+                write!(f, "{objects} objects are outside the supported 1 or 2")
+            }
+            Self::ObjectSubstreamMismatch {
+                substreams,
+                oamd_objects,
+            } => write!(
+                f,
+                "{substreams} object substreams do not match {oamd_objects} objects in the OAMD"
             ),
         }
     }

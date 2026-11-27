@@ -1,0 +1,659 @@
+//! M2 的 OAMD 子流（`TS103190-2:v1.3.1:6.2.2.4`、`TS103190-2:v1.3.1:6.2.8`），取值见 ADR-0004 第 4–6 条。
+//!
+//! 每帧都写公共数据和定时数据，动态数据为 `oamd_dyndata_multi`。对象属性只有增益和标准精度的绝对位置。
+//! 每个块写出全部属性，不用复用和差分编码。OAMD 子流信息写 `b_oamd_ndot = 1`，所以每帧都是 OAMD 的 I 帧，
+//! 每个对象的第 0 块不做差分（`TS103190-2:v1.3.1:6.2.8.4`、`TS103190-2:v1.3.1:6.2.8.5`）。
+//!
+//! 本模块只描述并写出一帧的块，不决定块放在哪里。输入时间线到块的映射见 ADR-0004 第 6 条。
+
+use crate::bits::BitWriter;
+use crate::error::{Error, Result};
+
+/// 每份定时数据最多的更新块数：`num_obj_info_blocks` 占 3 位（`TS103190-2:v1.3.1:6.2.8.2`）。
+pub const MAX_OAMD_BLOCKS: usize = 7;
+
+/// `sample_offset` 的最大值，即 5 位的 `oa_sample_offset`（`TS103190-2:v1.3.1:6.3.9.3.5`）。
+pub const MAX_SAMPLE_OFFSET: u8 = 31;
+
+/// `block_offset_factor` 的最大值，字段占 6 位（`TS103190-2:v1.3.1:6.2.8.2`）。
+pub const MAX_BLOCK_OFFSET_FACTOR: u8 = 63;
+
+/// `ramp_duration` 的最大值（`TS103190-2:v1.3.1:6.3.9.3.8`）。
+pub const MAX_RAMP_DURATION: u16 = 2047;
+
+/// 更新块的帧内采样为 `sample_offset + 32 × block_offset_factor`（`TS103190-2:v1.3.1:5.9.2`）。
+pub const BLOCK_OFFSET_UNIT: u16 = 32;
+
+/// 对象增益（`TS103190-2:v1.3.1:6.3.9.7`，表 100–102）。
+///
+/// 0 dB 只能用缺省基本信息表示，`object_gain_value` 覆盖 +15…+1 dB 和 −1…−49 dB，静音用 `object_gain_code = 0b10`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectGain(GainCode);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GainCode {
+    Unity,
+    Decibels(i8),
+    Silent,
+}
+
+impl ObjectGain {
+    /// 0 dB。
+    pub const UNITY: Self = Self(GainCode::Unity);
+
+    /// 静音（−∞ dB）。
+    pub const SILENT: Self = Self(GainCode::Silent);
+
+    /// 整数 dB 增益，范围 −49 到 +15。
+    ///
+    /// # Errors
+    ///
+    /// 超出范围时返回 [`Error::OamdFieldOutOfRange`]。
+    pub const fn from_db(db: i8) -> Result<Self> {
+        match db {
+            0 => Ok(Self::UNITY),
+            -49..=15 => Ok(Self(GainCode::Decibels(db))),
+            _ => Err(Error::OamdFieldOutOfRange {
+                field: "object_gain",
+                value: db as i64,
+            }),
+        }
+    }
+
+    /// 增益的 dB 值，静音时为 `None`。
+    #[must_use]
+    pub const fn db(self) -> Option<i8> {
+        match self.0 {
+            GainCode::Unity => Some(0),
+            GainCode::Decibels(db) => Some(db),
+            GainCode::Silent => None,
+        }
+    }
+
+    /// 渲染器使用的线性倍率 `10^(object_gain / 20)`（`TS103448:v1.1.1:5.4`），静音为 0。
+    #[must_use]
+    pub fn linear(self) -> f64 {
+        match self.0 {
+            GainCode::Unity => 1.0,
+            GainCode::Decibels(db) => libm::pow(10.0, f64::from(db) / 20.0),
+            GainCode::Silent => 0.0,
+        }
+    }
+}
+
+/// 标准精度的 AC-4 房间坐标（`TS103190-2:v1.3.1:6.3.9.8.4.5`–`TS103190-2:v1.3.1:6.3.9.8.4.8`）。
+///
+/// 坐标值为 `X = x / 62`、`Y = y / 62`、`Z = z / 15`。原点在房间左前角、主屏幕高度，X 向右、Y 向后。
+/// `z = 0` 时写 `pos3D_Z_sign = 1`，这是工程选择，与 ADR-0004 手工样本相同。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectPosition {
+    x: u8,
+    y: u8,
+    z: i8,
+}
+
+impl ObjectPosition {
+    /// X、Y 的码值上限：`pos3D_X`、`pos3D_Y` 在 62 处截断。
+    pub const MAX_XY: u8 = 62;
+
+    /// Z 码值的绝对值上限：`pos3D_Z` 在 15 处截断。
+    pub const MAX_Z: u8 = 15;
+
+    /// 按码值构造位置。
+    ///
+    /// # Errors
+    ///
+    /// `x`、`y` 超过 62 或 `|z|` 超过 15 时返回 [`Error::OamdFieldOutOfRange`]。
+    pub const fn new(x: u8, y: u8, z: i8) -> Result<Self> {
+        if x > Self::MAX_XY {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "pos3D_X",
+                value: x as i64,
+            });
+        }
+        if y > Self::MAX_XY {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "pos3D_Y",
+                value: y as i64,
+            });
+        }
+        if z.unsigned_abs() > Self::MAX_Z {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "pos3D_Z",
+                value: z as i64,
+            });
+        }
+        Ok(Self { x, y, z })
+    }
+
+    /// `pos3D_X`。
+    #[must_use]
+    pub const fn x(self) -> u8 {
+        self.x
+    }
+
+    /// `pos3D_Y`。
+    #[must_use]
+    pub const fn y(self) -> u8 {
+        self.y
+    }
+
+    /// 带符号的 `pos3D_Z`。
+    #[must_use]
+    pub const fn z(self) -> i8 {
+        self.z
+    }
+}
+
+/// 一个对象在一个更新块中的属性。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectProperties {
+    /// 对象增益。
+    pub gain: ObjectGain,
+    /// 绝对位置。
+    pub position: ObjectPosition,
+}
+
+/// 一个更新块：生效位置、过渡时长和组内每个对象的目标属性。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OamdBlock {
+    block_offset_factor: u8,
+    ramp_duration: u16,
+    objects: Vec<ObjectProperties>,
+}
+
+impl OamdBlock {
+    /// 构造更新块。`objects` 按对象本体在音频子流中出现的顺序排列（`TS103190-2:v1.3.1:6.3.9.5`）。
+    ///
+    /// # Errors
+    ///
+    /// - `block_offset_factor` 超过 63 或 `ramp_duration` 超过 2047：[`Error::OamdFieldOutOfRange`]。
+    /// - `objects` 为空：[`Error::OamdObjectCountMismatch`]。
+    pub fn new(
+        block_offset_factor: u8,
+        ramp_duration: u16,
+        objects: Vec<ObjectProperties>,
+    ) -> Result<Self> {
+        if block_offset_factor > MAX_BLOCK_OFFSET_FACTOR {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "block_offset_factor",
+                value: i64::from(block_offset_factor),
+            });
+        }
+        if ramp_duration > MAX_RAMP_DURATION {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "ramp_duration",
+                value: i64::from(ramp_duration),
+            });
+        }
+        if objects.is_empty() {
+            return Err(Error::OamdObjectCountMismatch {
+                block: 0,
+                expected: 1,
+                found: 0,
+            });
+        }
+        Ok(Self {
+            block_offset_factor,
+            ramp_duration,
+            objects,
+        })
+    }
+
+    /// `block_offset_factor`。
+    #[must_use]
+    pub const fn block_offset_factor(&self) -> u8 {
+        self.block_offset_factor
+    }
+
+    /// `ramp_duration`。
+    #[must_use]
+    pub const fn ramp_duration(&self) -> u16 {
+        self.ramp_duration
+    }
+
+    /// 各对象的目标属性。
+    #[must_use]
+    pub fn objects(&self) -> &[ObjectProperties] {
+        &self.objects
+    }
+}
+
+/// 一帧的 OAMD：共用的 `sample_offset` 和 1–7 个更新块。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OamdFrame {
+    sample_offset: u8,
+    blocks: Vec<OamdBlock>,
+}
+
+impl OamdFrame {
+    /// 构造一帧的 OAMD。I 帧至少要有一块（`TS103190-2:v1.3.1:6.3.9.3.6`），M2 每帧都是 I 帧。
+    /// 渲染器按块的顺序逐个等待生效采样（`TS103448:v1.1.1:5.5`），所以偏移因子须严格递增。
+    ///
+    /// # Errors
+    ///
+    /// - `sample_offset` 超过 31 或块数不在 1–7 内：[`Error::OamdFieldOutOfRange`]。
+    /// - 偏移因子没有严格递增：[`Error::OamdBlocksOutOfOrder`]。
+    /// - 各块的对象数不同：[`Error::OamdObjectCountMismatch`]。
+    pub fn new(sample_offset: u8, blocks: Vec<OamdBlock>) -> Result<Self> {
+        if sample_offset > MAX_SAMPLE_OFFSET {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "sample_offset",
+                value: i64::from(sample_offset),
+            });
+        }
+        if blocks.is_empty() || blocks.len() > MAX_OAMD_BLOCKS {
+            return Err(Error::OamdFieldOutOfRange {
+                field: "num_obj_info_blocks",
+                value: i64::try_from(blocks.len()).unwrap_or(i64::MAX),
+            });
+        }
+        let mut previous: Option<u8> = None;
+        let mut expected = None;
+        for (index, block) in blocks.iter().enumerate() {
+            if previous.is_some_and(|factor| factor >= block.block_offset_factor) {
+                return Err(Error::OamdBlocksOutOfOrder { block: index });
+            }
+            previous = Some(block.block_offset_factor);
+            let found = block.objects.len();
+            match expected {
+                None => expected = Some(found),
+                Some(expected) if expected != found => {
+                    return Err(Error::OamdObjectCountMismatch {
+                        block: index,
+                        expected,
+                        found,
+                    });
+                }
+                Some(_) => {}
+            }
+        }
+        Ok(Self {
+            sample_offset,
+            blocks,
+        })
+    }
+
+    /// 全帧共用的 `sample_offset`。
+    #[must_use]
+    pub const fn sample_offset(&self) -> u8 {
+        self.sample_offset
+    }
+
+    /// 更新块。
+    #[must_use]
+    pub fn blocks(&self) -> &[OamdBlock] {
+        &self.blocks
+    }
+
+    /// 每块的对象数。
+    #[must_use]
+    pub fn objects(&self) -> usize {
+        self.blocks.first().map_or(0, |block| block.objects.len())
+    }
+}
+
+/// 写出 `oamd_substream`，结尾已字节对齐。
+pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Result<Vec<u8>> {
+    let mut w = BitWriter::new(limit_bytes)?;
+    w.write_bool(true)?; // b_oamd_common_data_present
+    // oamd_common_data()（`TS103190-2:v1.3.1:6.2.8.1`、`TS103190-2:v1.3.1:6.3.9.2`）
+    w.write_bool(true)?; // b_default_screen_size_ratio
+    w.write_bool(false)?; // b_bed_object_chan_distribute
+    w.write_bool(false)?; // b_additional_data
+    w.write_bool(true)?; // b_oamd_timing_present
+    write_timing_data(&mut w, frame)?;
+    // oamd_dyndata_multi()：逐个对象写出它在各块的属性。b_alternative = 0 时才出现。
+    for object in 0..frame.objects() {
+        for (index, block) in frame.blocks.iter().enumerate() {
+            let properties = block
+                .objects
+                .get(object)
+                .ok_or(Error::OamdObjectCountMismatch {
+                    block: index,
+                    expected: frame.objects(),
+                    found: block.objects.len(),
+                })?;
+            // b_iframe = b_oamd_ndot = 1，所以 b_no_delta 只在第 0 块为真。
+            write_object_info_block(&mut w, *properties, index == 0)?;
+        }
+    }
+    w.byte_align();
+    w.finish()
+}
+
+/// `oamd_timing_data`（`TS103190-2:v1.3.1:6.2.8.2`）。
+fn write_timing_data(w: &mut BitWriter, frame: &OamdFrame) -> Result<()> {
+    // oa_sample_offset_type 与 oa_sample_offset_code 取最短的写法（表 92、93）。
+    match frame.sample_offset {
+        0 => w.write_bits(0b0, 1)?,
+        16 => {
+            w.write_bits(0b10, 2)?;
+            w.write_bits(0b0, 1)?;
+        }
+        8 => {
+            w.write_bits(0b10, 2)?;
+            w.write_bits(0b10, 2)?;
+        }
+        24 => {
+            w.write_bits(0b10, 2)?;
+            w.write_bits(0b11, 2)?;
+        }
+        offset => {
+            w.write_bits(0b11, 2)?;
+            w.write_bits(u64::from(offset), 5)?;
+        }
+    }
+    let count = u64::try_from(frame.blocks.len()).map_err(|_| Error::OamdFieldOutOfRange {
+        field: "num_obj_info_blocks",
+        value: i64::MAX,
+    })?;
+    w.write_bits(count, 3)?; // num_obj_info_blocks
+    for block in &frame.blocks {
+        w.write_bits(u64::from(block.block_offset_factor), 6)?;
+        write_ramp_duration(w, block.ramp_duration)?;
+    }
+    Ok(())
+}
+
+/// `ramp_duration_code` 及其后的显式时长（表 94）。
+///
+/// 表 95 按 ADR-0003 第 10 条属于规范派生表，不编入源码；11 位显式值能表示 0–2047 的全部时长。
+fn write_ramp_duration(w: &mut BitWriter, ramp_duration: u16) -> Result<()> {
+    match ramp_duration {
+        0 => w.write_bits(0b00, 2),
+        512 => w.write_bits(0b01, 2),
+        1536 => w.write_bits(0b10, 2),
+        samples => {
+            w.write_bits(0b11, 2)?;
+            w.write_bool(false)?; // b_use_ramp_table
+            w.write_bits(u64::from(samples), 11)
+        }
+    }
+}
+
+/// `object_info_block(b_no_delta, b_dynamic_object = 1)`（`TS103190-2:v1.3.1:6.2.8.5`）。
+fn write_object_info_block(
+    w: &mut BitWriter,
+    properties: ObjectProperties,
+    no_delta: bool,
+) -> Result<()> {
+    w.write_bool(false)?; // b_object_not_active
+    if !no_delta {
+        w.write_bool(false)?; // b_basic_info_reuse
+    }
+    write_object_basic_info(w, properties.gain)?;
+    if !no_delta {
+        w.write_bool(false)?; // b_render_info_reuse
+        w.write_bool(false)?; // b_render_info_partial_reuse
+    }
+    write_object_render_info(w, properties.position, no_delta)?;
+    w.write_bool(false)?; // b_add_table_data
+    Ok(())
+}
+
+/// `object_basic_info`（`TS103190-2:v1.3.1:6.2.8.6`），优先级取缺省值。
+fn write_object_basic_info(w: &mut BitWriter, gain: ObjectGain) -> Result<()> {
+    match gain.0 {
+        GainCode::Unity => w.write_bool(true), // b_default_basic_info_md
+        GainCode::Decibels(db) => {
+            w.write_bool(false)?; // b_default_basic_info_md
+            w.write_bits(0b0, 1)?; // basic_info_md：非缺省增益、缺省优先级
+            w.write_bits(0b0, 1)?; // object_gain_code：由 object_gain_value 给出
+            // 表 102：0…14 表示 15 − v dB，15…63 表示 14 − v dB。
+            let base: i16 = if db > 0 { 15 } else { 14 };
+            let value = base
+                .checked_sub(i16::from(db))
+                .and_then(|value| u64::try_from(value).ok())
+                .ok_or(Error::OamdFieldOutOfRange {
+                    field: "object_gain",
+                    value: i64::from(db),
+                })?;
+            w.write_bits(value, 6)
+        }
+        GainCode::Silent => {
+            w.write_bool(false)?; // b_default_basic_info_md
+            w.write_bits(0b0, 1)?; // basic_info_md
+            w.write_bits(0b10, 2) // object_gain_code：−∞
+        }
+    }
+}
+
+/// `object_render_info(ALL_NEW, b_no_delta)`（`TS103190-2:v1.3.1:6.2.8.7`）：位置之外的属性组写缺省。
+fn write_object_render_info(
+    w: &mut BitWriter,
+    position: ObjectPosition,
+    no_delta: bool,
+) -> Result<()> {
+    // ALL_NEW 时三个属性组都出现，没有掩码位。
+    if !no_delta {
+        w.write_bool(false)?; // b_diff_pos_coding
+    }
+    w.write_bits(u64::from(position.x), 6)?; // pos3D_X
+    w.write_bits(u64::from(position.y), 6)?; // pos3D_Y
+    w.write_bool(position.z >= 0)?; // pos3D_Z_sign
+    w.write_bits(u64::from(position.z.unsigned_abs()), 4)?; // pos3D_Z
+    w.write_bool(true)?; // b_grouped_zone_defaults
+    w.write_bool(true)?; // b_grouped_other_defaults
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::frame::tests::hex;
+
+    pub(crate) fn at(x: u8, y: u8, z: i8) -> ObjectPosition {
+        ObjectPosition::new(x, y, z).expect("码值在范围内")
+    }
+
+    pub(crate) fn props(gain: ObjectGain, position: ObjectPosition) -> ObjectProperties {
+        ObjectProperties { gain, position }
+    }
+
+    fn bits_of(write: impl FnOnce(&mut BitWriter) -> Result<()>) -> String {
+        let mut w = BitWriter::new(64).expect("上限合法");
+        write(&mut w).expect("应能写出");
+        w.bit_string()
+    }
+
+    fn concat(parts: &[&str]) -> String {
+        parts.concat()
+    }
+
+    #[test]
+    fn gain_codes_follow_tables_100_to_102() {
+        let gain = |db| ObjectGain::from_db(db).expect("范围内");
+        assert_eq!(
+            bits_of(|w| write_object_basic_info(w, ObjectGain::UNITY)),
+            "1"
+        );
+        assert_eq!(
+            bits_of(|w| write_object_basic_info(w, ObjectGain::SILENT)),
+            "0010"
+        );
+        // +15 dB → 0，+1 dB → 14，−1 dB → 15，−49 dB → 63。
+        assert_eq!(
+            bits_of(|w| write_object_basic_info(w, gain(15))),
+            "000000000"
+        );
+        assert_eq!(
+            bits_of(|w| write_object_basic_info(w, gain(1))),
+            "000001110"
+        );
+        assert_eq!(
+            bits_of(|w| write_object_basic_info(w, gain(-1))),
+            "000001111"
+        );
+        assert_eq!(
+            bits_of(|w| write_object_basic_info(w, gain(-49))),
+            "000111111"
+        );
+        assert_eq!(gain(0), ObjectGain::UNITY);
+        assert_eq!(
+            ObjectGain::from_db(16),
+            Err(Error::OamdFieldOutOfRange {
+                field: "object_gain",
+                value: 16
+            })
+        );
+        assert!(ObjectGain::from_db(-50).is_err());
+    }
+
+    #[test]
+    fn gain_converts_to_the_renderer_factor() {
+        assert_eq!(ObjectGain::UNITY.linear(), 1.0);
+        assert_eq!(ObjectGain::SILENT.linear(), 0.0);
+        let minus_twenty = ObjectGain::from_db(-20).expect("范围内");
+        assert!((minus_twenty.linear() - 0.1).abs() < 1e-15);
+        assert_eq!(minus_twenty.db(), Some(-20));
+        assert_eq!(ObjectGain::SILENT.db(), None);
+    }
+
+    #[test]
+    fn positions_are_absolute_standard_precision() {
+        // 第 0 块：6 + 6 + 1 + 4 位坐标，再接两组缺省。
+        assert_eq!(
+            bits_of(|w| write_object_render_info(w, at(15, 0, 0), true)),
+            concat(&["001111", "000000", "1", "0000", "11"])
+        );
+        // 其后的块先写 b_diff_pos_coding = 0；Z 为负时符号位为 0。
+        assert_eq!(
+            bits_of(|w| write_object_render_info(w, at(62, 31, -15), false)),
+            concat(&["0", "111110", "011111", "0", "1111", "11"])
+        );
+        assert!(ObjectPosition::new(63, 0, 0).is_err());
+        assert!(ObjectPosition::new(0, 63, 0).is_err());
+        assert!(ObjectPosition::new(0, 0, 16).is_err());
+        assert!(ObjectPosition::new(0, 0, -16).is_err());
+    }
+
+    #[test]
+    fn sample_offsets_and_ramp_durations_use_the_shortest_codes() {
+        let frame = |offset, ramp| {
+            let block = OamdBlock::new(0, ramp, vec![props(ObjectGain::UNITY, at(0, 0, 0))])
+                .expect("块合法");
+            OamdFrame::new(offset, vec![block]).expect("帧合法")
+        };
+        // 每项依次是 sample_offset 的写法、块数 001、偏移因子 000000 和时长。
+        let cases = [
+            (0, 0, concat(&["0", "001", "000000", "00"])),
+            (16, 512, concat(&["10", "0", "001", "000000", "01"])),
+            (8, 1536, concat(&["10", "10", "001", "000000", "10"])),
+            (
+                24,
+                3,
+                concat(&["10", "11", "001", "000000", "11", "0", "00000000011"]),
+            ),
+            (
+                1,
+                2047,
+                concat(&["11", "00001", "001", "000000", "11", "0", "11111111111"]),
+            ),
+            (
+                31,
+                32,
+                concat(&["11", "11111", "001", "000000", "11", "0", "00000100000"]),
+            ),
+        ];
+        for (offset, ramp, expected) in cases {
+            assert_eq!(
+                bits_of(|w| write_timing_data(w, &frame(offset, ramp))),
+                expected,
+                "sample_offset {offset}，ramp_duration {ramp}"
+            );
+        }
+    }
+
+    /// 字节取自测试外按语法表独立编写的 Python 位级原型，原型同时复现了 ADR-0003 的 M1 正例。
+    #[test]
+    fn single_object_substream_matches_the_prototype() {
+        // 公共数据 4 位、定时 13 位、第 0 块 22 位，共 39 位，补齐到 5 字节。
+        let block =
+            OamdBlock::new(0, 0, vec![props(ObjectGain::UNITY, at(15, 0, 0))]).expect("块合法");
+        let frame = OamdFrame::new(0, vec![block]).expect("帧合法");
+        assert_eq!(
+            write_oamd_substream(&frame, 16).expect("应能写出"),
+            hex("c8 80 27 81 0c")
+        );
+    }
+
+    #[test]
+    fn dynamic_data_is_object_major_and_only_block_zero_skips_delta_flags() {
+        let first = props(ObjectGain::UNITY, at(0, 0, 0));
+        let second = props(ObjectGain::SILENT, at(62, 0, 0));
+        let blocks = vec![
+            OamdBlock::new(0, 0, vec![first, second]).expect("块合法"),
+            OamdBlock::new(16, 512, vec![second, first]).expect("块合法"),
+        ];
+        let frame = OamdFrame::new(0, blocks).expect("帧合法");
+        let bytes = write_oamd_substream(&frame, 32).expect("应能写出");
+        assert_eq!(
+            bytes,
+            hex("c9 00 20 a0 01 0c 10 f8 08 61 7c 04 31 00 01 0c")
+        );
+        let block = |gain: &str, x: &str, no_delta: bool| {
+            let (reuse, render) = if no_delta { ("", "") } else { ("0", "000") };
+            concat(&[
+                "0", reuse, gain, render, x, "000000", "1", "0000", "11", "0",
+            ])
+        };
+        let expected = concat(&[
+            "1100",
+            "1",
+            "0",
+            "010",
+            "000000",
+            "00",
+            "010000",
+            "01",
+            &block("1", "000000", true),
+            &block("0010", "111110", false),
+            &block("0010", "111110", true),
+            &block("1", "000000", false),
+        ]);
+        let mut written = BitWriter::new(32).expect("上限合法");
+        written.write_bytes(&bytes).expect("放得下");
+        let written = written.bit_string();
+        assert_eq!(written.get(..expected.len()), Some(expected.as_str()));
+        assert!(
+            written
+                .get(expected.len()..)
+                .is_some_and(|pad| pad.len() < 8 && !pad.contains('1'))
+        );
+    }
+
+    #[test]
+    fn frames_validate_block_layout() {
+        let one = |factor| {
+            OamdBlock::new(factor, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0))]).expect("块合法")
+        };
+        assert!(OamdFrame::new(0, vec![]).is_err());
+        assert!(OamdFrame::new(32, vec![one(0)]).is_err());
+        assert!(OamdFrame::new(31, (0..7).map(one).collect()).is_ok());
+        assert_eq!(
+            OamdFrame::new(0, (0..8).map(one).collect()),
+            Err(Error::OamdFieldOutOfRange {
+                field: "num_obj_info_blocks",
+                value: 8
+            })
+        );
+        assert_eq!(
+            OamdFrame::new(0, vec![one(3), one(3)]),
+            Err(Error::OamdBlocksOutOfOrder { block: 1 })
+        );
+        let two =
+            OamdBlock::new(5, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0)); 2]).expect("块合法");
+        assert_eq!(
+            OamdFrame::new(0, vec![one(0), two]),
+            Err(Error::OamdObjectCountMismatch {
+                block: 1,
+                expected: 1,
+                found: 2
+            })
+        );
+        assert!(OamdBlock::new(64, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0))]).is_err());
+        assert!(OamdBlock::new(0, 2048, vec![props(ObjectGain::UNITY, at(0, 0, 0))]).is_err());
+        assert!(OamdBlock::new(0, 0, vec![]).is_err());
+    }
+}
