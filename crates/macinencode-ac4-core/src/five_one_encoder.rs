@@ -195,14 +195,25 @@ impl FiveOneEncoder {
     ///
     /// - LFE 预检不通过：[`Error::LfeOutOfBand`]。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_five_one_frame`]。
-    pub fn finish(mut self) -> Result<(Vec<Vec<u8>>, FiveOneRecord)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, FiveOneRecord)> {
+        let mut frames = Vec::new();
+        let record = self.finish_into(&mut frames)?;
+        Ok((frames, record))
+    }
+
+    /// 将尾帧追加到 `frames`，成功时返回整次编码的时间记录。
+    /// 若写尾帧失败，已成功追加的帧保留。调用方收集了全部前序帧时，此时的长度就是写帧失败的帧号。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::finish`]。LFE 预检在追加尾帧前完成，超限帧号见 [`Error::LfeOutOfBand`]。
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<FiveOneRecord> {
         self.lfe_check.finish(&self.mdct)?;
         let needed = if self.input_samples == 0 {
             0
         } else {
             M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
-        let mut frames = Vec::new();
         while self.frames < needed {
             for channel in &mut self.channels {
                 for slot in channel.current.iter_mut().skip(self.filled) {
@@ -211,13 +222,12 @@ impl FiveOneEncoder {
             }
             frames.push(self.encode_frame()?);
         }
-        let record = FiveOneRecord {
+        Ok(FiveOneRecord {
             first_window_start: M1_FIRST_WINDOW_START,
             delay: M1_DELAY,
             input_samples: self.input_samples,
             frames: self.frames,
-        };
-        Ok((frames, record))
+        })
     }
 
     /// 用每个声道上一帧和当前帧的输入组成长块，编码成一帧。

@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    EditWindow, FIVE_ONE_CHANNELS, FiveOneConfig, FiveOneEncoder, write_five_one_mp4,
+    EditWindow, Error, FIVE_ONE_CHANNELS, FiveOneConfig, FiveOneEncoder, write_five_one_mp4,
     write_sync_frame,
 };
 
@@ -101,21 +101,18 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         let interleaved = wav.encoding.decode(chunk, |sample| sample as f32);
         let channels = deinterleave(&interleaved);
         let pieces = channels.each_ref().map(Vec::as_slice);
-        let written = encoder.frames_written();
         raw_frames.extend(
             encoder
                 .push(&pieces)
-                .map_err(|e| format!("frame {written}: {e}"))?,
+                .map_err(|e| frame_error(e, encoder.frames_written()))?,
         );
         remaining = remaining.saturating_sub(u64::try_from(take).unwrap_or(u64::MAX));
     }
     skip(&mut reader, wav.data_bytes % 2)
         .map_err(|e| format!("{}: data padding: {e}", input.display()))?;
-    let written = encoder.frames_written();
-    let (tail, record) = encoder
-        .finish()
-        .map_err(|e| format!("after frame {written}: {e}"))?;
-    raw_frames.extend(tail);
+    let record = encoder
+        .finish_into(&mut raw_frames)
+        .map_err(|e| frame_error(e, raw_frames.len()))?;
     if record.input_samples == 0 {
         return Err(format!("{}: no samples to encode", input.display()));
     }
@@ -144,6 +141,13 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         mp4_path.display(),
         mp4.len()
     ))
+}
+
+fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
+    match error {
+        Error::LfeOutOfBand { .. } => error.to_string(),
+        _ => format!("frame {next_frame}: {error}"),
+    }
 }
 
 /// 把交织的六声道采样拆成 L、R、C、LFE、Ls、Rs 六路。
@@ -277,17 +281,52 @@ mod tests {
         let mp4 = std::fs::read(dir.path().join("mix.mp4")).expect("MP4");
         assert!(mp4.windows(4).any(|w| w == b"dac4"));
 
-        // LFE 含 997 Hz 时在第 0 帧拒绝，不写任何文件。
+        // 第二批输入从第 4 帧开始，LFE 在第 5 帧才出现 997 Hz。
         let loud = dir.path().join("loud.wav");
-        std::fs::write(
-            &loud,
-            wav_file(1, 6, 48_000, 16, &five_one_pcm(3000, 997.0)),
-        )
-        .expect("写入 WAV");
+        let mut pcm = vec![0; 10_240 * 6 * 2];
+        pcm.extend(five_one_pcm(2048, 997.0));
+        std::fs::write(&loud, wav_file(1, 6, 48_000, 16, &pcm)).expect("写入 WAV");
         let args = [loud.into_os_string(), dir.path().as_os_str().to_owned()];
         let message = run(args.into_iter()).expect_err("LFE 带外");
-        assert!(message.contains("LFE input of frame 0"), "{message}");
+        assert!(
+            message.starts_with("the LFE input of frame 5 "),
+            "{message}"
+        );
         assert!(!dir.path().join("loud.ac4").exists());
         assert!(!dir.path().join("loud.mp4").exists());
+    }
+
+    #[test]
+    fn reports_the_failing_payload_frame_in_a_batch_and_during_drain() {
+        for (samples, positions, centre, expected_frame, expected_bytes) in [
+            (8192, [4800, 4813, 4826], 0.001803_f32, 2, 8193),
+            (2047, [2010, 2023, 2036], 0.5, 1, 9029),
+        ] {
+            let mut pcm = vec![[0.0_f32; FIVE_ONE_CHANNELS]; samples];
+            for (channel, (position, value)) in
+                positions.into_iter().zip([0.5, 0.5, centre]).enumerate()
+            {
+                let frame = pcm.get_mut(position).expect("脉冲在输入范围内");
+                *frame.get_mut(channel).expect("前三个声道") = value;
+            }
+            let data: Vec<u8> = pcm
+                .iter()
+                .flatten()
+                .flat_map(|sample| sample.to_le_bytes())
+                .collect();
+            let dir = tempfile::tempdir().expect("临时目录");
+            let input = dir.path().join("pulses.wav");
+            std::fs::write(&input, wav_file(3, 6, 48_000, 32, &data)).expect("写入 WAV");
+            let args = [input.into_os_string(), dir.path().as_os_str().to_owned()];
+            let message = run(args.into_iter()).expect_err("载荷超限");
+            assert!(
+                message.starts_with(&format!(
+                    "frame {expected_frame}: 5.1 substreams total {expected_bytes} bytes"
+                )),
+                "{message}"
+            );
+            assert!(!dir.path().join("pulses.ac4").exists());
+            assert!(!dir.path().join("pulses.mp4").exists());
+        }
     }
 }
