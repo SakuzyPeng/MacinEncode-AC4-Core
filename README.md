@@ -2,7 +2,10 @@
 
 独立的实验性 AC-4 编码器项目 · Rust 2024 · MSRV 1.98 · 禁用 unsafe
 
-**开启 `spec-tables` 后，可将 48 kHz 单声道 PCM 实验性地编码为 M1 同步帧和 MP4。Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边界脉冲，实测未裁剪延迟为 3392 个采样。完整音质验收仍待完成。** [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
+**开启 `spec-tables` 后，可将 48 kHz 单声道 PCM 实验性地编码为 M1 同步帧和 MP4。**
+Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边界脉冲，实测未裁剪延迟为 3392 个采样。
+在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
+扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
 ## 项目目标
 
@@ -91,8 +94,9 @@ M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
 
 局部细化用 `--refine 136` 或 `--refine 160`，库入口为 `M1Encoder::new_locally_refined(config)`。
-流式输入最多等待四个后续长块，结束时调用 `finish()` 取出尾帧。两档在第二组噪声脉冲上均消除了原有超限，
-码率增加 0.35%。另有一组脉冲在 Librempeg 上仍有一个帧边界用例超限。
+流式输入最多等待四个后续长块，结束时调用 `finish()` 取出尾帧。块自适应两档在第二组噪声脉冲上均有超限
+（Dolby Reference Player 有 2 帧，Librempeg 有 1 帧）。局部细化消除了这些超限，码率增加 0.35%。
+另有一组脉冲在 Librempeg 上仍有一个帧边界用例超限。
 [ADR-0003 流式局部细化](docs/decisions/0003-minimal-encoding-subset.md#流式局部细化)
 
 音频验收（ADR-0003 第 12 条）的测试信号和比较例程不依赖码表。以下命令在已有目录 `OUT_DIR` 下写出 11 个 48 kHz

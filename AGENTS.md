@@ -3,7 +3,8 @@
 ## 项目范围
 
 本仓库是独立的实验性 AC-4 编码器项目。当前能写出 M1 帧语法及其同步帧和 MP4 封装；开启 `spec-tables` 后，能把 48 kHz
-单声道 PCM 编成实验性 M1 码流。ADR-0003 记录了独立解码的正弦电平、数字静音和采样对齐结果。完整音质验收仍待完成。
+单声道 PCM 编成实验性 M1 码流。块自适应上限 160 和 136 在 Dolby Reference Player 和 Librempeg 上均通过
+M1 音频验收的 11 个标准信号。扩展瞬态用例仍有频带误差超限，见 ADR-0003。
 首条路线为不含对象聚类的受限 A-JOC 编码；对象聚类由可选上游提供，并在独立项目中研究。
 范围依据见 `docs/decisions/0001-independent-encoder-boundary.md`。
 
