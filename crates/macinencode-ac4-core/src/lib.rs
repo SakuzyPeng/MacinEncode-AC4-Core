@@ -12,7 +12,7 @@
 //! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
-//! - [`mp4`]：非分片单轨 MP4 封装，含 `dac4` 和编辑列表。
+//! - [`mp4`]：非分片单轨 MP4 封装，含 M1 与 M2 的 `dac4` 和编辑列表。
 //! - [`error`]：结构化错误。
 //!
 //! 对象聚类属于可选的上游场景处理，不是编码器的前置依赖。
@@ -46,6 +46,6 @@ pub use frame::{
     write_raw_frame,
 };
 pub use mdct::LongFrameMdct;
-pub use mp4::{EditWindow, write_mp4};
+pub use mp4::{EditWindow, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 pub use syncframe::write_sync_frame;
