@@ -9,6 +9,8 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 9 个场景已用 MediaInfoLib、FFmpeg 和测试外的位级原型完成结构层复核，并在 Dolby Reference Player 上复测了两种封装及跨帧增益的随机访问。完整的独立解码验收仍在进行。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
 
+**声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过，尚待独立解码验收。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -53,9 +55,10 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-目前的测试覆盖 bit writer、CRC、M1 与 M2 帧语法、OAMD、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
-以及按规范 IMDCT 伪代码重建 MDCT 的输入。M2 的帧和 `dac4` 与测试外的位级原型逐字节一致；元数据排块用独立的逐采样参考轨迹
-和两种步数约定的渲染模拟核对。例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
+目前的测试覆盖 bit writer、CRC、M1、M2 与声道式 5.1 帧语法、OAMD、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
+以及按规范 IMDCT 伪代码重建 MDCT 的输入。M2 和 5.1 的帧与 `dac4` 均与测试外的位级原型逐字节一致；元数据排块用独立的逐采样参考轨迹
+和两种步数约定的渲染模拟核对。5.1 的全带声道与同一 PCM 的 M1 编码逐帧对照，LFE 预检用测试外 numpy 程序给出的功率参考值核对。
+例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
 CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
 
 ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
@@ -108,6 +111,15 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 库入口为 `M2Encoder::new(config, objects)`，排块可单独用 `ObjectSchedule` 取得每帧的 OAMD。
 截取对象码流时从全局 I 帧开始。MP4 的同步样本表给出这些入口，跨帧渐变所需的前序元数据从最近入口解码取得。
 
+以下命令把 48 kHz 六声道 WAV 编成 ADR-0005 的声道式 5.1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的 `.ac4` 和 `.mp4`。
+声道依次为 L、R、C、LFE、Ls、Rs，WAVEFORMATEXTENSIBLE 的声道掩码可为 0x3F、0x60F 或未指定。每个声道按块自适应比例因子量化，
+`SCALE_FACTOR` 为上限，缺省为 160。LFE 须预先低通到前 7 个比例因子带（约 328 Hz）以内，否则编码前报告首个超限帧和两个功率值。
+例程另打印 MIME codecs `ac-4.02.01.01`。库入口为 `FiveOneEncoder::new(config)`。
+
+```bash
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example five_one_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
+```
+
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
 
@@ -156,9 +168,9 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 与 M2 帧语法、OAMD、对象元数据排块、两种封装、
-  长帧 MDCT，以及依赖码表的 ASF 谱编码和 M1、M2 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、
-  编码 WAV 和对象场景、生成音频验收信号和比较解码输出的例程。
+- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1、M2 与声道式 5.1 帧语法、OAMD、对象元数据排块、两种封装、
+  长帧 MDCT，以及依赖码表的 ASF 谱编码和 M1、M2、5.1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、
+  编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
