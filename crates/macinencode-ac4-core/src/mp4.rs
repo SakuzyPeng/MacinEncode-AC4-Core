@@ -1,14 +1,15 @@
-//! M1 与 M2 的 ISO BMFF（MP4）封装（`TS103190-2:v1.3.1:E`，ADR-0003 第 8 条、ADR-0004 第 8 条）。
+//! M1、M2 与声道式 5.1 的 ISO BMFF（MP4）封装（`TS103190-2:v1.3.1:E`，ADR-0003 第 8 条、ADR-0004 第 8 条、
+//! ADR-0005 第 6 条）。
 //!
 //! 写出非分片的单轨文件，依次是 `ftyp`、`moov` 和 `mdat`。每个 sample 是一个 `raw_ac4_frame`，
-//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。M1 全部为同步样本。M2 含依赖帧时，`stss` 列出每个全局 I 帧
+//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。M1 和 5.1 全部为同步样本。M2 含依赖帧时，`stss` 列出每个全局 I 帧
 //! （`TS103190-2:v1.3.1:E.2`）。movie 与 media 的时间刻度都是 48000，每个 sample 时长 2048（表 E.1）。
 //!
 //! `elst` 只有一条速率为 1 的编辑：`media_time = D`、`segment_duration = N`，播放时呈现媒体时间轴上的
 //! `[D, D + N)`。`D` 是编码延迟，`N` 是输入采样数，都由编码结果给出（ADR-0003 第 8、9 条）。
 //! 调用方负责让首帧的 `sequence_counter` 为 0（`TS103190-2:v1.3.1:E.2`）。
 //!
-//! M2 的 `dac4` 描述直接编码的对象，`channelcount` 写 2。
+//! M2 的 `dac4` 描述直接编码的对象，`channelcount` 写 2。5.1 的 `dac4` 描述一个声道式 5.1 子流，`channelcount` 写 6。
 //!
 //! 所有盒都用 32 位大小和版本 0。数值放不下时返回 [`Error::ContainerFieldOverflow`]，不写 64 位字段。
 
@@ -35,6 +36,11 @@ const LANGUAGE_UND: u16 = 0x55C4;
 /// （`TS103190-2:v1.3.1:E.10.3` 伪代码 E.3；表 G.1 中对应 CICP 1）。
 const CHANNEL_GROUPS_C_ONLY: u64 = 0b10;
 
+/// 5.1 的声道组：L/R（序号 0）、C（1）、Ls/Rs（2）和 LFE（6），数值的第 i 位对应序号 i。
+/// 伪代码 E.3 对 `2 ≤ pres_ch_mode ≤ 10` 只置序号 0、1、2；ADR-0005 第 6 条按表 A.27 和 E.10.2 的写入说明加置 LFE 的序号 6，
+/// 列为待核对项。
+const CHANNEL_GROUPS_FIVE_ONE: u64 = 0b100_0111;
+
 /// 样本条目描述的码流配置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StreamConfig {
@@ -42,6 +48,8 @@ enum StreamConfig {
     Mono,
     /// M2：1 或 2 个直接编码的动态对象。
     Objects(usize),
+    /// ADR-0005：一个声道式 5.1 子流。
+    FiveOne,
 }
 
 /// 写出 M1 的 MP4 文件。`raw_frames` 是按顺序排列的 `raw_ac4_frame`。
@@ -75,6 +83,15 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
     write_track(raw_frames, edit, StreamConfig::Objects(objects))
 }
 
+/// 写出 ADR-0005 声道式 5.1 的 MP4 文件：`raw_frames` 是 [`crate::write_five_one_frame`] 写出的帧，全部为同步样本。
+///
+/// # Errors
+///
+/// 同 [`write_mp4`]。
+pub fn write_five_one_mp4<F: AsRef<[u8]>>(raw_frames: &[F], edit: EditWindow) -> Result<Vec<u8>> {
+    write_track(raw_frames, edit, StreamConfig::FiveOne)
+}
+
 fn write_track<F: AsRef<[u8]>>(
     raw_frames: &[F],
     edit: EditWindow,
@@ -105,7 +122,7 @@ fn write_track<F: AsRef<[u8]>>(
     let samples: Vec<_> = raw_frames.iter().map(AsRef::as_ref).collect();
     let mdat_size = mdat_size(samples.iter().map(|sample| sample.len()))?;
     let stss = match config {
-        StreamConfig::Mono => Vec::new(),
+        StreamConfig::Mono | StreamConfig::FiveOne => Vec::new(),
         StreamConfig::Objects(_) => object_sync_sample_box(&samples)?,
     };
     let track = Track {
@@ -363,10 +380,11 @@ fn stsd(config: StreamConfig) -> Result<Vec<u8>> {
     push_u16(&mut entry, 1); // data_reference_index
     entry.extend_from_slice(&[0; 8]); // AudioSampleEntry.reserved
     // channelcount（表 E.3，解码端忽略）：M1 写首个 presentation 的输出声道数 1。M2 的对象可渲染到多种布局，
-    // 按 ADR-0004 第 8 条采用 Dolby 对 AC-4 复用器给出的固定值 2。
+    // 按 ADR-0004 第 8 条采用 Dolby 对 AC-4 复用器给出的固定值 2。5.1 按表 E.3 的建议写 6（ADR-0005 第 6 条）。
     let channelcount = match config {
         StreamConfig::Mono => 1,
         StreamConfig::Objects(_) => 2,
+        StreamConfig::FiveOne => 6,
     };
     push_u16(&mut entry, channelcount);
     push_u16(&mut entry, 16); // samplesize（表 E.3）
@@ -414,13 +432,14 @@ fn ac4_dsi_v1(config: StreamConfig) -> Result<Vec<u8>> {
 /// `ac4_presentation_v1_dsi`（`TS103190-2:v1.3.1:E.10.1`），含 `ac4_substream_group_dsi`（E.11.1）。
 ///
 /// M2 的字段取值见 ADR-0004 第 8 条：`md_compat = 1`，presentation 不是声道式的，不写声道模式和声道组；
-/// 子流组的 `n_substreams` 等于音频子流数，每个子流只含动态对象。
+/// 子流组的 `n_substreams` 等于音频子流数，每个子流只含动态对象。5.1 见 ADR-0005 第 6 条：`md_compat = 1`，
+/// 声道模式 5.1，presentation 与唯一子流的声道组相同。
 fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(32)?;
     w.write_bits(0x1F, 5)?; // presentation_config_v1：b_single_substream_group = 1
     let md_compat = match config {
         StreamConfig::Mono => 0,
-        StreamConfig::Objects(_) => 1,
+        StreamConfig::Objects(_) | StreamConfig::FiveOne => 1,
     };
     w.write_bits(md_compat, 3)?; // md_compat，与 TOC 相同
     w.write_bool(false)?; // b_presentation_id
@@ -435,10 +454,17 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
             w.write_bits(0, 6)?; // reserved_zero
             w.write_bits(CHANNEL_GROUPS_C_ONLY, 18)?; // presentation_v1_channel_groups
         }
+        StreamConfig::FiveOne => {
+            w.write_bool(true)?; // b_presentation_channel_coded
+            // dsi_presentation_ch_mode = pres_ch_mode = 4；只有 11–14 才另写后方声道和顶层声道对。
+            w.write_bits(4, 5)?;
+            w.write_bits(0, 6)?; // reserved_zero
+            w.write_bits(CHANNEL_GROUPS_FIVE_ONE, 18)?; // presentation_v1_channel_groups
+        }
         StreamConfig::Objects(_) => w.write_bool(false)?, // b_presentation_channel_coded
     }
     // b_presentation_core_differs：E.10.2 的字面规则在 pres_ch_mode_core = −1 时为 true，
-    // ADR-0003 第 8 条暂按字面写，并列为待核对，M2 同样如此。随后 b_presentation_core_channel_coded = 0。
+    // ADR-0003 第 8 条暂按字面写，并列为待核对，M2 和 5.1 同样如此。随后 b_presentation_core_channel_coded = 0。
     w.write_bool(true)?;
     w.write_bool(false)?;
     w.write_bool(false)?; // b_presentation_filter
@@ -446,13 +472,18 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
     w.write_bool(true)?; // b_substreams_present
     w.write_bool(false)?; // b_hsf_ext
     match config {
-        StreamConfig::Mono => {
+        StreamConfig::Mono | StreamConfig::FiveOne => {
+            let groups = if config == StreamConfig::FiveOne {
+                CHANNEL_GROUPS_FIVE_ONE
+            } else {
+                CHANNEL_GROUPS_C_ONLY
+            };
             w.write_bool(true)?; // b_channel_coded
             w.write_bits(1, 8)?; // n_substreams
             w.write_bits(0, 2)?; // dsi_sf_multiplier（`TS103190-1:v1.4.1` 表 E.5d）
             w.write_bool(false)?; // b_substream_bitrate_indicator
             w.write_bits(0, 6)?; // reserved_zero
-            w.write_bits(CHANNEL_GROUPS_C_ONLY, 18)?; // dsi_substream_channel_groups
+            w.write_bits(groups, 18)?; // dsi_substream_channel_groups
         }
         StreamConfig::Objects(objects) => {
             w.write_bool(false)?; // b_channel_coded
@@ -890,5 +921,52 @@ mod tests {
                 field: "elst media_time"
             })
         );
+    }
+
+    /// 测试外的 Python 位级原型给出的 5.1 `ac4_dsi_v1`，原型同时复现了 `EXPECTED_DSI`。
+    const EXPECTED_FIVE_ONE_DSI: &str = "20ba01600000001fffffffe0010ef9000009000011e501000008e000";
+
+    fn five_one_frames(count: usize) -> Vec<Vec<u8>> {
+        let spectra = [100; 6].map(LongFrameSpectrum::zero);
+        let mut counter = SequenceCounter::FIRST;
+        (0..count)
+            .map(|_| {
+                let frame =
+                    crate::frame::write_five_one_frame(counter, &spectra, 64).expect("帧应放得下");
+                counter = counter.next();
+                frame
+            })
+            .collect()
+    }
+
+    #[test]
+    fn five_one_dsi_matches_the_bit_level_derivation() {
+        let dsi = ac4_dsi_v1(StreamConfig::FiveOne).expect("DSI 应放得下");
+        assert_eq!(dsi, hex(EXPECTED_FIVE_ONE_DSI));
+        // 与 M1 只差 md_compat、声道模式和两处声道组，长度相同。
+        assert_eq!(dsi.len(), hex(EXPECTED_DSI).len());
+    }
+
+    #[test]
+    fn five_one_track_has_six_channels_and_no_sync_table() {
+        let frames = five_one_frames(3);
+        let edit = EditWindow {
+            delay: 3392,
+            samples: 1000,
+        };
+        let file = write_five_one_mp4(&frames, edit).expect("文件应能写出");
+        let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+        assert!(boxes(stbl).iter().all(|(kind, _)| kind != b"stss"));
+        let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
+        assert_eq!(be_u16(entry, 16), 6); // channelcount（ADR-0005 第 6 条）
+        assert_eq!(be_u16(entry, 18), 16); // samplesize
+        let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
+        assert_eq!(dac4, hex(EXPECTED_FIVE_ONE_DSI));
+        assert_eq!(child(&file, b"mdat"), frames.concat().as_slice());
+
+        // 同一组帧按 M1 的样本条目封装，盒的结构和总长都相同。
+        let m1 = write_mp4(&frames, edit).expect("文件应能写出");
+        assert_eq!(file.len(), m1.len());
+        assert_eq!(boxes(&m1).len(), boxes(&file).len());
     }
 }
