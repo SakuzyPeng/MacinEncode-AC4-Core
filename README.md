@@ -5,7 +5,10 @@
 **开启 `spec-tables` 后，可将 48 kHz 单声道 PCM 实验性地编码为 M1 同步帧和 MP4。**
 Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边界脉冲，实测未裁剪延迟为 3392 个采样。
 在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
-扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
+M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
+
+**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 编码器产出的码流已通过结构自查和交叉解析，
+仍待 Dolby Reference Player 与 ICLForge 的独立解码验收。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
 
 ## 项目目标
 
@@ -51,8 +54,9 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-目前的测试覆盖 bit writer、CRC、M1 帧语法、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
-以及按规范 IMDCT 伪代码重建 MDCT 的输入。例程的测试覆盖 WAV 读取、音频验收信号的 SHA-256 和比较指标。
+目前的测试覆盖 bit writer、CRC、M1 与 M2 帧语法、OAMD、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
+以及按规范 IMDCT 伪代码重建 MDCT 的输入。M2 的帧和 `dac4` 与测试外的位级原型逐字节一致；元数据排块用独立的逐采样参考轨迹
+和两种步数约定的渲染模拟核对。例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
 CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
 
 ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
@@ -89,6 +93,20 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 
 例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
 同步帧没有编辑信息。在 ADR-0003 的 Dolby Reference Player 设置下，输入采样 `t` 的脉冲峰值位于未裁剪输出的 `t + 3392`。
+
+以下命令按场景文件把 1 或 2 路 48 kHz 单声道 WAV 编成 M2 直接编码对象码流，在已有目录 `OUT_DIR` 下写出与场景文件同名的
+`.ac4` 和 `.mp4`。各 WAV 的采样数须相同。对象本体按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。
+
+```bash
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example m2_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+```
+
+场景文件每行一条指令，`#` 之后为注释。`object PATH` 开始一个对象，路径相对场景文件所在目录；`position X Y Z` 和
+`gain DB` 给初值；`event SAMPLE DURATION position X Y Z` 或 `event SAMPLE DURATION gain DB` 给事件。坐标为 ADR-0002 第 5 条的
+输入房间坐标，可写分数 `a/b`；增益以 dB 计，`-inf` 为静音。位置只接受跳变。增益缺省只接受跳变，`ramps r` 按 ICLForge 实测的
+约定、`ramps r+1` 按 TS 103 448 伪代码 19 写渐变。能力范围见 [ADR-0004 第 9 条](docs/decisions/0004-direct-object-subset.md#决策)，
+无法表达的元数据在编码前报告对象序号、事件起点和原因。例程另打印帧原点 `Δ = −2048` 和 MIME codecs `ac-4.02.01.01`。
+库入口为 `M2Encoder::new(config, objects)`，排块可单独用 `ObjectSchedule` 取得每帧的 OAMD。
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
@@ -138,9 +156,9 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 帧语法、两种封装、长帧 MDCT，以及
-  依赖码表的 ASF 谱编码和 M1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、编码 WAV、
-  生成音频验收信号和比较解码输出的例程。
+- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1 与 M2 帧语法、OAMD、对象元数据排块、两种封装、
+  长帧 MDCT，以及依赖码表的 ASF 谱编码和 M1、M2 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、
+  编码 WAV 和对象场景、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `.github/workflows/`：格式、Clippy 和测试入口。
