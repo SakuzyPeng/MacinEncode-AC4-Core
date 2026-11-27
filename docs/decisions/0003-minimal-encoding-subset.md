@@ -275,8 +275,9 @@ MP4 复用同一组 raw 帧，按第 8 条写入 `dac4`。Dolby Reference Player
   对两份 12 帧正例均报告码流版本 2、一个 presentation 和一个音频子流。
 - **同步帧 CRC。** 用 FFmpeg 8.0.1 的 libavutil 60.8.100 独立逐帧复算。调用 `av_crc` 时选择 `AV_CRC_16_ANSI`、
   初值 0，数据从 `frame_size` 起到该帧的 `crc_word` 末尾止，1,520 帧余数均为零（`TS103190-1:v1.4.1:G.4.2`）。
-  在 336 字节的结构正例中，仅翻转字节偏移 195 的最低位，复算恰好检出第 7 帧的 CRC 错误。DRP 的 `--print-info`
-  在这个反例上仍显示 `CRC errors: No`，表中采用逐帧余数计数。MP4 承载的 raw 帧没有同步帧 CRC。
+  在 336 字节的结构正例中，仅翻转字节偏移 195 的最低位，即第 6 帧（从 0 起算）`crc_word` 的低字节，复算恰好检出这一帧的
+  CRC 错误。DRP 的 `--print-info` 在这个反例上仍显示 `CRC errors: No`，表中采用逐帧余数计数。
+  MP4 承载的 raw 帧没有同步帧 CRC。
   [FFmpeg CRC 接口](https://ffmpeg.org/doxygen/8.0/group__lavu__crc32.html)
 
 逐文件解码计数、TOC 版本检查和两种封装的 SHA-256 保存在本地
