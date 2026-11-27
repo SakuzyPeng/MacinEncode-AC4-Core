@@ -294,6 +294,11 @@ impl ObjectSchedule {
                 (None, Some((cut, cause))) if cut <= end => (cut, Some(cause)),
                 (None, _) => break,
             };
+            // 后续事件可以取代早先安排的拆块点。只检查实际选中的点。
+            if grid_residue(sample, start) != residue {
+                let cause = cause.expect("事件和第 0 块已对齐，偏离网格的点来自拆块");
+                return Err(cause.error(MetadataIssue::TrajectoryNotRepresentable));
+            }
             if blocks.len() >= MAX_OAMD_BLOCKS {
                 let cause = cause.expect("第 0 块之后的块都由事件或拆块点引起");
                 return Err(cause.error(MetadataIssue::TooManyBlocks));
@@ -309,12 +314,6 @@ impl ObjectSchedule {
                     .expect("偏移因子和过渡时长已校验"),
             );
             split = planned.split;
-            if let Some((cut, cause)) = split
-                && cut <= end
-                && grid_residue(cut, start) != residue
-            {
-                return Err(cause.error(MetadataIssue::TrajectoryNotRepresentable));
-            }
         }
         let sample_offset = u8::try_from(residue).expect("网格余数小于 32");
         let frame = OamdFrame::new(sample_offset, blocks).expect("块数、偏移和顺序已在排块时校验");
@@ -451,13 +450,12 @@ struct Curves {
     positions: Vec<PositionMove>,
 }
 
-/// 增益的一次变化：在 `(base, end]` 上从 `from` 线性走到 `to`，生效到 `until` 为止（被后续事件打断时提前结束）。
+/// 增益在 `(base, end]` 上从 `from` 线性走到 `to`，下一次变化生效时取代这条曲线。
 /// 跳变写成 `base = t − 1`、`end = t`，渐变写成 `base = t`、`end = t + d`。
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct GainMove {
     base: i64,
     end: i64,
-    until: i64,
     from: f64,
     to: f64,
     target: ObjectGain,
@@ -514,12 +512,16 @@ impl Curves {
             let to = position_code(event.target)
                 .ok_or_else(|| cause.error(MetadataIssue::PositionOffGrid))?;
             let at = sample_coordinate(event.sample);
-            positions.retain(|moved| moved.at < at);
-            positions.push(PositionMove {
-                at,
-                to,
-                event: event.sample,
-            });
+            if positions.last().is_some_and(|moved| moved.at == at) {
+                positions.pop();
+            }
+            if to != positions.last().map_or(initial_position, |moved| moved.to) {
+                positions.push(PositionMove {
+                    at,
+                    to,
+                    event: event.sample,
+                });
+            }
         }
 
         let initial_gain = gain_code(metadata.gain_db.initial).ok_or(Error::Metadata {
@@ -542,28 +544,38 @@ impl Curves {
             };
             check_event(event.sample, event.duration, previous, cause)?;
             previous = event.sample;
-            if event.duration != 0 && ramps == GainRamps::Reject {
-                return Err(cause.error(MetadataIssue::GainTransition));
+            let duration = sample_coordinate(event.duration);
+            if duration > 0 {
+                if ramps == GainRamps::Reject {
+                    return Err(cause.error(MetadataIssue::GainTransition));
+                }
+                if ramps.ramp_duration(duration).is_none() {
+                    return Err(cause.error(MetadataIssue::RampTooLong));
+                }
             }
             let target =
                 gain_code(event.target).ok_or_else(|| cause.error(MetadataIssue::GainOffGrid))?;
             let t = sample_coordinate(event.sample);
-            let duration = sample_coordinate(event.duration);
             // 跳变改写 t 起的取值，渐变从 t 的实际值出发、改写 t 之后的取值。
             let (base, end) = if duration == 0 {
                 (t.saturating_sub(1), t)
             } else {
                 (t, t.saturating_add(duration))
             };
-            let from = curves.gain_value(base);
-            curves.gains.retain(|moved| moved.base < base);
-            if let Some(last) = curves.gains.last_mut() {
-                last.until = last.until.min(base);
+            while curves.gains.last().is_some_and(|moved| moved.base >= base) {
+                curves.gains.pop();
             }
+            let last = curves.gains.last();
+            // 跳变可恰好落在旧渐变的自然终点。目标已经达到并保持时无需新块。
+            if last.map_or(target == initial_gain, |moved| {
+                moved.target == target && moved.end <= t
+            }) {
+                continue;
+            }
+            let from = last.map_or_else(|| initial_gain.linear(), |moved| moved.value(base));
             curves.gains.push(GainMove {
                 base,
                 end,
-                until: i64::MAX,
                 from,
                 to: target.linear(),
                 target,
@@ -591,58 +603,43 @@ impl Curves {
             }
             previous = Some(moved);
         }
-        let mut position = self.initial_position;
         for moved in &self.positions {
-            if moved.to != position {
-                starts.push((
-                    moved.at,
-                    Cause {
-                        object: self.object,
-                        sample: moved.event,
-                    },
-                ));
-            }
-            position = moved.to;
+            starts.push((
+                moved.at,
+                Cause {
+                    object: self.object,
+                    sample: moved.event,
+                },
+            ));
         }
         starts
     }
 
     /// 截至采样 `sample` 起作用的最后一次增益变化。
     fn active_gain(&self, sample: i64) -> Option<&GainMove> {
-        self.gains.iter().rev().find(|moved| moved.base < sample)
+        let count = self.gains.partition_point(|moved| moved.base < sample);
+        self.gains.get(..count)?.last()
     }
 
-    /// 输入增益轨迹在采样 `sample` 的线性值。
-    fn gain_value(&self, sample: i64) -> f64 {
-        self.active_gain(sample).map_or_else(
-            || self.initial_gain.linear(),
-            |moved| moved.value(sample.min(moved.until)),
-        )
+    /// 在采样 `sample` 或之前最后一次实际改变位置的事件。
+    fn active_position(&self, sample: i64) -> Option<&PositionMove> {
+        let count = self.positions.partition_point(|moved| moved.at <= sample);
+        self.positions.get(..count)?.last()
     }
 
     /// 输入位置轨迹在采样 `sample` 的值。
     fn position(&self, sample: i64) -> ObjectPosition {
-        self.positions
-            .iter()
-            .rev()
-            .find(|moved| moved.at <= sample)
+        self.active_position(sample)
             .map_or(self.initial_position, |moved| moved.to)
     }
 
     /// 在采样 `sample` 生效的块对这个对象的需求。
     fn need(&self, sample: i64) -> Need {
-        let position = self.position(sample);
-        let position_jump = (position != self.position(sample.saturating_sub(1))).then(|| {
-            let event = self
-                .positions
-                .iter()
-                .rev()
-                .find(|moved| moved.at <= sample)
-                .map_or(0, |moved| moved.event);
-            Cause {
-                object: self.object,
-                sample: event,
-            }
+        let moved = self.active_position(sample);
+        let position = moved.map_or(self.initial_position, |moved| moved.to);
+        let position_jump = moved.filter(|moved| moved.at == sample).map(|moved| Cause {
+            object: self.object,
+            sample: moved.event,
         });
         let gain = match self.active_gain(sample) {
             Some(moved) if moved.changes() && sample <= moved.end => GainNeed::Ramp {
@@ -654,7 +651,7 @@ impl Curves {
                     sample: moved.event,
                 },
             },
-            _ => GainNeed::Hold(self.held_gain(sample)),
+            other => GainNeed::Hold(other.map_or(self.initial_gain, |moved| moved.target)),
         };
         Need {
             gain,
@@ -1227,6 +1224,61 @@ mod tests {
             issue(ObjectSchedule::new(&objects, GainRamps::RPlusOneSteps)),
             (0, 63, MetadataIssue::TrajectoryNotRepresentable)
         );
+    }
+
+    #[test]
+    fn an_earlier_event_can_cancel_an_off_grid_split() {
+        for ramps in [GainRamps::RSteps, GainRamps::RPlusOneSteps] {
+            let objects =
+                [50, 500].map(|d| object(SILENT, vec![ramp(63, d, 0.0), jump(96, SILENT)]));
+            let schedule = assert_renders(&objects, ramps, 2100);
+            let frame = schedule.frame(1);
+            assert_eq!(frame.block_samples().collect::<Vec<_>>(), [0, 64, 96]);
+            assert_eq!(
+                layout(&frame).get(1).map(|block| &block.2),
+                Some(&vec![Some(0), Some(-20)])
+            );
+
+            let uninterrupted = [50, 500].map(|d| object(SILENT, vec![ramp(63, d, 0.0)]));
+            assert_eq!(
+                issue(ObjectSchedule::new(&uninterrupted, ramps)),
+                (1, 63, MetadataIssue::TrajectoryNotRepresentable)
+            );
+        }
+    }
+
+    #[test]
+    fn restating_a_natural_endpoint_preserves_the_schedule() {
+        for ramps in [GainRamps::RSteps, GainRamps::RPlusOneSteps] {
+            let original = object(SILENT, vec![ramp(63, 50, 0.0)]);
+            let mut restated = original.clone();
+            restated
+                .gain_db
+                .events
+                .extend([jump(113, -6.0), jump(113, 0.0)]);
+            let expected = assert_renders(&[original], ramps, 2100);
+            let observed = assert_renders(&[restated], ramps, 2100);
+            assert_eq!(expected.frame(1), observed.frame(1));
+            assert_eq!(
+                observed.check_events_within(113),
+                Err(Error::Metadata {
+                    object: 0,
+                    sample: 113,
+                    issue: MetadataIssue::EventAfterInput
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn the_duration_limit_applies_before_splitting_or_coalescing_events() {
+        for ramps in [GainRamps::RSteps, GainRamps::RPlusOneSteps] {
+            let mut objects = [224, 2240].map(|d| object(SILENT, vec![ramp(1999, d, 0.0)]));
+            let expected = (1, 1999, MetadataIssue::RampTooLong);
+            assert_eq!(issue(ObjectSchedule::new(&objects, ramps)), expected);
+            objects[1].gain_db.events.push(jump(1999, SILENT));
+            assert_eq!(issue(ObjectSchedule::new(&objects, ramps)), expected);
+        }
     }
 
     #[test]
