@@ -3,7 +3,8 @@
 //! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，并提供与解码器 IMDCT 配对的长帧 MDCT。
 //! ADR-0004 的 M2 配置另有直接编码对象的帧语法和 OAMD 子流。
 //! 开启 `spec-tables` feature 后，还能用统一的比例因子把长帧谱线量化并做 Huffman 编码，并由 `encoder` 模块把
-//! 48 kHz 单声道 PCM 编成 M1 码流。码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
+//! 48 kHz 单声道 PCM 编成 M1 码流，由 `object_encoder` 模块把 1 或 2 个对象编成 M2 码流。
+//! 码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
 //! 实测的 3392 个采样延迟、正弦电平和静音结果。公共 API 不作稳定性承诺。
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
@@ -32,6 +33,8 @@ pub mod mdct;
 pub mod mp4;
 pub mod oamd;
 #[cfg(feature = "spec-tables")]
+pub mod object_encoder;
+#[cfg(feature = "spec-tables")]
 mod refinement;
 pub mod scene;
 pub mod syncframe;
@@ -50,6 +53,8 @@ pub use frame::{
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
+#[cfg(feature = "spec-tables")]
+pub use object_encoder::{M2Config, M2Encoder, M2Record};
 pub use scene::{
     Event, FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule, RoomPosition, Timeline,
 };

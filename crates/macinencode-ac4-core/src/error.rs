@@ -76,6 +76,8 @@ pub enum Error {
     },
     /// 送入的 PCM 片段数与对象数不同，或各对象的片段长度不同。
     ObjectInputMismatch { objects: usize, slices: usize },
+    /// 第 `object` 个对象（从 0 起算）的输入采样 `sample` 不是有限值。
+    NonFiniteObjectSample { object: usize, sample: u64 },
 }
 
 /// 元数据无法编码的原因（ADR-0004 第 5、6 条）。
@@ -220,6 +222,9 @@ impl fmt::Display for Error {
                 f,
                 "{slices} PCM slices of equal length are needed, one for each of {objects} objects"
             ),
+            Self::NonFiniteObjectSample { object, sample } => {
+                write!(f, "sample {sample} of object {object} is not finite")
+            }
         }
     }
 }
