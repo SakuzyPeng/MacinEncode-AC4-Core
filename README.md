@@ -9,7 +9,7 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 9 个场景已用 MediaInfoLib、FFmpeg 和测试外的位级原型完成结构层复核，并在 Dolby Reference Player 上复测了两种封装及跨帧增益的随机访问。完整的独立解码验收仍在进行。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
 
-**声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过，尚待独立解码验收。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
+**声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过。Dolby Reference Player 与 Librempeg 已复测六声道脉冲，完整的独立解码验收仍在进行。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
 
 ## 项目目标
 
@@ -115,6 +115,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 声道依次为 L、R、C、LFE、Ls、Rs，WAVEFORMATEXTENSIBLE 的声道掩码可为 0x3F、0x60F 或未指定。每个声道按块自适应比例因子量化，
 `SCALE_FACTOR` 为上限，缺省为 160。LFE 须预先低通到前 7 个比例因子带（约 328 Hz）以内，否则报告首个超限帧和两个功率值，不写输出文件。
 音频与 presentation 子流每帧合计最多 8192 字节。超出这个参考播放器实测上限时，编码返回错误，例程不会写出部分文件。
+打印的 `D = 3392` 是整轨的 MP4 裁剪量。ADR-0005 的脉冲在 DRP 上解码时，五个全带声道准确对齐，LFE 的首个最大幅度采样提前 3 个采样。
 例程另打印 MIME codecs `ac-4.02.01.01`。库入口为 `FiveOneEncoder::new(config)`。
 
 ```bash

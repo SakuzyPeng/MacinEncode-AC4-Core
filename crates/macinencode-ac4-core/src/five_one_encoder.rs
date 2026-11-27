@@ -3,7 +3,7 @@
 //! 输入依次是 L、R、C、LFE、Ls、Rs（ADR-0005 第 7 条）。每个声道沿用 M1 的单声道路径：第 i 帧的长块覆盖输入
 //! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零，按块自适应比例因子量化，上限为配置的比例因子。
 //! 同一 PCM 下，各全带声道的 `sf_info` 和 `sf_data` 与 [`crate::M1Encoder::new_block_adaptive`] 写出的逐位相同，
-//! 帧数和延迟 `D` 也与 M1 相同。
+//! 帧数和 MP4 轨道的裁剪量 `D` 也与 M1 相同。
 //!
 //! LFE 按 ADR-0005 第 4 条处理：
 //!
@@ -62,7 +62,8 @@ pub struct FiveOneConfig {
 pub struct FiveOneRecord {
     /// 首个分析窗相对输入采样 0 的起点，与 M1 相同。
     pub first_window_start: i64,
-    /// 各声道的总延迟 `D`，与 M1 相同。
+    /// MP4 编辑列表采用的轨道裁剪量 `D`，以 48 kHz 采样计。各声道共用该时间原点。
+    /// 独立解码后的 LFE 脉冲峰位随解码器而异，实测见 ADR-0005。
     pub delay: u64,
     /// 每个声道的输入采样数 `N`。
     pub input_samples: u64,
