@@ -82,6 +82,9 @@ pub enum Error {
     ObjectInputMismatch { objects: usize, slices: usize },
     /// 第 `object` 个对象（从 0 起算）的输入采样 `sample` 不是有限值。
     NonFiniteObjectSample { object: usize, sample: u64 },
+    /// 5.1 的 LFE 谱用了 `max_sfb` 个比例因子带，超过 `sf_info_lfe` 能表示的 7 个
+    /// （`TS103190-1:v1.4.1:4.2.7.2`，ADR-0005 第 4 条）。
+    LfeBandsOutOfRange { max_sfb: u8 },
 }
 
 /// 元数据无法编码的原因（ADR-0004 第 5、6 条）。
@@ -235,6 +238,10 @@ impl fmt::Display for Error {
             Self::NonFiniteObjectSample { object, sample } => {
                 write!(f, "sample {sample} of object {object} is not finite")
             }
+            Self::LfeBandsOutOfRange { max_sfb } => write!(
+                f,
+                "the LFE spectrum uses {max_sfb} scale factor bands, more than the 7 of sf_info_lfe"
+            ),
         }
     }
 }

@@ -5,6 +5,9 @@
 //!
 //! M2 按 ADR-0004 第 2–8 条把子流组改为直接编码的动态对象：每个对象一个单声道音频子流，与 M1 的音频子流逐字节相同，
 //! 其后依次是 OAMD 子流和 presentation 子流。帧结构、presentation 和 EMDF 的其余字段与 M1 相同。
+//!
+//! ADR-0005 的声道式 5.1 沿用 M1 的两个子流，音频子流改为 SIMPLE 模式的 `5_X_channel_element`：五个全带声道
+//! 各自写 M1 的 ASF 长帧语法，LFE 写 `sf_info_lfe`。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
 //!
 //! 谱数据由 [`LongFrameSpectrum`] 给出，其中已是编码好的位，写帧时不查码表。
@@ -33,6 +36,13 @@ const DIALNORM_BITS: u64 = 124;
 /// M2 一帧可载的对象数（ADR-0004 第 1 条）。
 pub const MAX_OBJECTS: usize = 2;
 
+/// 5.1 的声道数。声道依次是 L、R、C、LFE、Ls、Rs，与 WAVE 的 5.1 声道顺序一致（ADR-0005 第 7 条）。
+pub const FIVE_ONE_CHANNELS: usize = 6;
+
+/// LFE 的 `max_sfb[0]` 上限：`sf_info_lfe` 中该字段占 `n_msfbl_bits = 3` 位
+/// （`TS103190-1:v1.4.1:4.2.7.2` 表 35、`TS103190-1:v1.4.1:4.3.6.2.1` 表 106）。
+pub const LFE_MAX_SFB: u8 = 7;
+
 /// 子流组的组成。子流在 `substream_index_table` 中依次是音频子流、OAMD 子流（仅 M2）和 presentation 子流。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Layout {
@@ -40,13 +50,15 @@ enum Layout {
     Mono,
     /// M2：1 或 2 个各载一个动态对象的单声道子流（ADR-0004 第 2 条）。
     Objects { count: usize, oamd_ndot: bool },
+    /// ADR-0005：一个声道式的 5.1 子流。
+    FiveOne,
 }
 
 impl Layout {
     /// 音频子流数。
     const fn audio_substreams(self) -> usize {
         match self {
-            Self::Mono => 1,
+            Self::Mono | Self::FiveOne => 1,
             Self::Objects { count, .. } => count,
         }
     }
@@ -54,10 +66,19 @@ impl Layout {
     /// presentation 子流的序号，排在音频子流和 OAMD 子流之后。
     const fn presentation_index(self) -> usize {
         match self {
-            Self::Mono => 1,
+            Self::Mono | Self::FiveOne => 1,
             Self::Objects { count, .. } => count.saturating_add(1),
         }
     }
+}
+
+/// 音频子流 `audio_data_chan` 中的声道元素。
+#[derive(Debug, Clone, Copy)]
+enum AudioElement<'a> {
+    /// M1 和 M2 的 `single_channel_element`。
+    Mono(&'a LongFrameSpectrum),
+    /// ADR-0005 的 `5_X_channel_element`，谱依次是 L、R、C、LFE、Ls、Rs。
+    FiveOne(&'a [LongFrameSpectrum; FIVE_ONE_CHANNELS]),
 }
 
 /// `sequence_counter` 的取值（`TS103190-1:v1.4.1:4.3.3.2.2`）。
@@ -133,7 +154,8 @@ impl LongFrameSpectrum {
     }
 
     /// ASF 编码的结果，由 `asf` 模块构造。`max_sfb` 在 1–63 内，两段位串的含义见各字段。
-    #[cfg(feature = "spec-tables")]
+    /// 不开启码表时，测试用它构造合成的位串，检查写帧器拷贝各段的位置。
+    #[cfg(any(test, feature = "spec-tables"))]
     pub(crate) const fn from_coded(
         max_sfb: u8,
         reference_scale_factor: u8,
@@ -169,10 +191,38 @@ pub fn write_raw_frame(
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
     let substreams = [
-        audio_substream(spectrum, limit_bytes)?,
+        audio_substream(AudioElement::Mono(spectrum), limit_bytes)?,
         presentation_substream(Layout::Mono, limit_bytes)?,
     ];
     assemble(sequence_counter, Layout::Mono, &substreams, limit_bytes)
+}
+
+/// 写出一帧 ADR-0005 声道式 5.1 的 `raw_ac4_frame`，总长不超过 `limit_bytes`。
+///
+/// `spectra` 依次是 L、R、C、LFE、Ls、Rs 的谱。帧内依次是 `ac4_toc`、音频子流和 presentation 子流，
+/// 不写 `fill_area`。每帧都是 I 帧。
+///
+/// # Errors
+///
+/// - LFE 谱的 `max_sfb` 超过 [`LFE_MAX_SFB`]：[`Error::LfeBandsOutOfRange`]。
+/// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
+/// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
+pub fn write_five_one_frame(
+    sequence_counter: SequenceCounter,
+    spectra: &[LongFrameSpectrum; FIVE_ONE_CHANNELS],
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
+    let [_, _, _, lfe, _, _] = spectra;
+    if lfe.max_sfb > LFE_MAX_SFB {
+        return Err(Error::LfeBandsOutOfRange {
+            max_sfb: lfe.max_sfb,
+        });
+    }
+    let substreams = [
+        audio_substream(AudioElement::FiveOne(spectra), limit_bytes)?,
+        presentation_substream(Layout::FiveOne, limit_bytes)?,
+    ];
+    assemble(sequence_counter, Layout::FiveOne, &substreams, limit_bytes)
 }
 
 /// 写出一帧 M2 的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
@@ -213,7 +263,7 @@ pub fn write_object_frame(
     };
     let mut substreams = Vec::with_capacity(objects.saturating_add(2));
     for spectrum in spectra {
-        substreams.push(audio_substream(spectrum, limit_bytes)?);
+        substreams.push(audio_substream(AudioElement::Mono(spectrum), limit_bytes)?);
     }
     substreams.push(write_oamd_substream(oamd, limit_bytes)?);
     substreams.push(presentation_substream(layout, limit_bytes)?);
@@ -250,7 +300,7 @@ fn write_toc(
     w.write_bits(FRAME_RATE_INDEX, 4)?;
     // 音频和 presentation 子流始终独立（`TS103190-2:v1.3.1:6.3.2.1.3`）。
     let independent = match layout {
-        Layout::Mono => true,
+        Layout::Mono | Layout::FiveOne => true,
         Layout::Objects { oamd_ndot, .. } => oamd_ndot,
     };
     w.write_bool(independent)?; // b_iframe_global
@@ -286,9 +336,10 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?;
     w.write_bool(false)?;
     // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
+    // 5.1 有 5 个 track（不计 mono_data 中置 b_lfe 的 LFE），超过 md_compat = 0 的 2 个，取 1。
     let md_compat = match layout {
         Layout::Mono => 0,
-        Layout::Objects { .. } => 1,
+        Layout::Objects { .. } | Layout::FiveOne => 1,
     };
     w.write_bits(md_compat, 3)?;
     w.write_bool(false)?; // b_presentation_id
@@ -322,16 +373,22 @@ fn write_emdf_info(w: &mut BitWriter) -> Result<()> {
 
 /// `ac4_substream_group_info`（`TS103190-2:v1.3.1:6.2.1.6`）。
 ///
-/// M1 写 `ac4_substream_info_chan`（6.2.1.8）。M2 写 `oamd_substream_info`（6.2.1.13）和每个对象的
+/// M1 和 5.1 写 `ac4_substream_info_chan`（6.2.1.8）。M2 写 `oamd_substream_info`（6.2.1.13）和每个对象的
 /// `ac4_substream_info_obj`（6.2.1.11）；这一分支没有 `sus_ver` 位，由 `ac4_substream_info_obj` 末尾置 1。
 fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_substreams_present
     w.write_bool(false)?; // b_hsf_ext
     match layout {
-        Layout::Mono => {
+        Layout::Mono | Layout::FiveOne => {
             w.write_bool(true)?; // b_single_substream
             w.write_bool(true)?; // b_channel_coded；bitstream_version = 2 时 sus_ver = 1，没有 sus_ver 位
-            w.write_bits(0, 1)?; // channel_mode = 0b0，单声道（`TS103190-2:v1.3.1:6.3.2.7.2` 表 56）
+            // channel_mode（`TS103190-2:v1.3.1:6.3.2.7.2` 表 56）：单声道 0b0，5.1 为 0b1110。
+            // 两者都不需要 b_4_back_channels_present、top_channels_present 或 add_ch_base。
+            if layout == Layout::FiveOne {
+                w.write_bits(0b1110, 4)?;
+            } else {
+                w.write_bits(0, 1)?;
+            }
             w.write_bool(false)?; // b_sf_multiplier，fs_index = 1 时出现
             w.write_bool(false)?; // b_bitrate_info
             w.write_bool(true)?; // b_audio_ndot，frame_rate_factor = 1
@@ -410,11 +467,14 @@ fn write_substream_index_table(w: &mut BitWriter, substream_sizes: &[usize]) -> 
 }
 
 /// 音频子流 `ac4_substream`（`TS103190-2:v1.3.1:6.2.2.2`）。
-fn audio_substream(spectrum: &LongFrameSpectrum, limit_bytes: usize) -> Result<Vec<u8>> {
+fn audio_substream(element: AudioElement<'_>, limit_bytes: usize) -> Result<Vec<u8>> {
     // audio_size 计入 audio_data 及其后的 fill_bits 和对齐位（`TS103190-1:v1.4.1:4.3.4.1`）。
     // audio_size 字段占 16 + 8k 位，audio_data 因此从字节边界开始，单独对齐后的字节数就是 audio_size。
     let mut audio = BitWriter::new(limit_bytes)?;
-    write_single_channel_element(&mut audio, spectrum)?;
+    match element {
+        AudioElement::Mono(spectrum) => write_single_channel_element(&mut audio, spectrum)?,
+        AudioElement::FiveOne(spectra) => write_five_x_channel_element(&mut audio, spectra)?,
+    }
     audio.byte_align();
     let (low, high) = split_length(whole_bytes(&audio), 15);
     let mut substream = BitWriter::new(limit_bytes)?;
@@ -432,17 +492,61 @@ fn audio_substream(spectrum: &LongFrameSpectrum, limit_bytes: usize) -> Result<V
 /// `audio_data_chan(mono)` 的 `single_channel_element`（`TS103190-1:v1.4.1:4.2.6.1`）。
 fn write_single_channel_element(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> {
     w.write_bits(0, 1)?; // mono_codec_mode = SIMPLE；SIMPLE 没有 aspx_config()
-    // mono_data(0)（`TS103190-1:v1.4.1:4.2.6.2`）
+    write_mono_data(w, spectrum)
+}
+
+/// `audio_data_chan(5.1)` 的 `5_X_channel_element(1, b_iframe)`（`TS103190-1:v1.4.1:4.2.6.6`，ADR-0005 第 3 条）。
+/// `spectra` 依次是 L、R、C、LFE、Ls、Rs。
+fn write_five_x_channel_element(
+    w: &mut BitWriter,
+    spectra: &[LongFrameSpectrum; FIVE_ONE_CHANNELS],
+) -> Result<()> {
+    let [left, right, centre, lfe, left_surround, right_surround] = spectra;
+    // 5_X_codec_mode = SIMPLE（`TS103190-1:v1.4.1:4.3.5.6` 表 97）；SIMPLE 没有 aspx_config()，I 帧与否不改变元素内容。
+    w.write_bits(0, 3)?;
+    // b_has_lfe = 1：LFE 的 mono_data(1)，spec_frontend 隐含为 ASF（`TS103190-1:v1.4.1:4.2.6.2` 表 21）。
+    write_sf_info_lfe(w, lfe)?;
+    write_sf_data(w, lfe)?;
+    w.write_bits(0, 2)?; // coding_config = 0
+    // 2ch_mode = 0：两个 two_channel_data 依次载 [L, R] 和 [Ls, Rs]，mono_data 载 C
+    // （`TS103190-1:v1.4.1:5.3.4.3.1` 表 180）。
+    w.write_bits(0, 1)?;
+    for (first, second) in [(left, right), (left_surround, right_surround)] {
+        // two_channel_data()（`TS103190-1:v1.4.1:4.2.6.7` 表 26）：不做 MDCT 立体声处理时 ASF 前端由语法指定，
+        // 两个声道依次写 sf_info，再依次写 sf_data。
+        w.write_bool(false)?; // b_enable_mdct_stereo_proc
+        write_sf_info(w, first)?;
+        write_sf_info(w, second)?;
+        write_sf_data(w, first)?;
+        write_sf_data(w, second)?;
+    }
+    write_mono_data(w, centre)
+}
+
+/// `mono_data(0)`（`TS103190-1:v1.4.1:4.2.6.2`）：一位 `spec_frontend`，再写 `sf_info` 和 `sf_data`。
+fn write_mono_data(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> {
     w.write_bits(0, 1)?; // spec_frontend = ASF
-    // sf_info(ASF, 0, 0)：asf_transform_info() 与 asf_psy_info()
+    write_sf_info(w, spectrum)?;
+    write_sf_data(w, spectrum)
+}
+
+/// `sf_info(ASF, 0, 0)`（`TS103190-1:v1.4.1:4.2.7.1`）：`asf_transform_info()` 与 `asf_psy_info()`。
+fn write_sf_info(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> {
     w.write_bool(true)?; // b_long_frame，frame_len_base = 2048 ≥ 1536
-    w.write_bits(u64::from(spectrum.max_sfb), 6)?; // max_sfb[0]，n_msfb_bits = 6（表 106）。长帧没有分组位
-    // sf_data(ASF)（`TS103190-1:v1.4.1:4.2.7.3`）。max_sfb = 0 时前两段没有位。
+    w.write_bits(u64::from(spectrum.max_sfb), 6) // max_sfb[0]，n_msfb_bits = 6（表 106）。长帧没有分组位
+}
+
+/// `sf_info_lfe()`（`TS103190-1:v1.4.1:4.2.7.2`）：固定长帧，`max_sfb[0]` 占 `n_msfbl_bits = 3` 位（表 106）。
+fn write_sf_info_lfe(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> {
+    w.write_bits(u64::from(spectrum.max_sfb), 3)
+}
+
+/// `sf_data(ASF)`（`TS103190-1:v1.4.1:4.2.7.3`）。max_sfb = 0 时前两段没有位。
+fn write_sf_data(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> {
     w.append(&spectrum.sections_and_lines)?; // asf_section_data() 与 asf_spectral_data()
     w.write_bits(u64::from(spectrum.reference_scale_factor), 8)?; // asf_scalefac_data()
     w.append(&spectrum.scale_factor_deltas)?;
-    w.write_bool(false)?; // asf_snf_data()：b_snf_data_exists
-    Ok(())
+    w.write_bool(false) // asf_snf_data()：b_snf_data_exists
 }
 
 /// 音频子流的 `metadata`（`TS103190-2:v1.3.1:6.2.7.1`），`sus_ver = 1`、`b_alternative = 0`、`b_ajoc = 0`。
@@ -488,8 +592,17 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
     // （`TS103190-2:v1.3.1:6.2.9.1`、`TS103190-2:v1.3.1:6.2.9.2`）。
     // M2 的两者都是 −1（`TS103190-2:v1.3.1:6.3.3.1.27`、`TS103190-2:v1.3.1:6.3.3.1.28`）：custom_dmx_data() 仍没有位，
     // loud_corr() 因 b_objects = 1 只写 b_obj_loud_corr。
-    if let Layout::Objects { .. } = layout {
-        w.write_bool(false)?; // b_obj_loud_corr
+    // 5.1 的 pres_ch_mode = 4、pres_ch_mode_core = −1（表 71 的其他情形，ADR-0005 第 5 条）：custom_dmx_data() 中
+    // bs_ch_config = −1，只因 pres_ch_mode ≥ 3 写 b_stereo_dmx_coeff；loud_corr() 中 b_objects = 0，
+    // 只因 pres_ch_mode > 1 写两个下混响度补偿标志。
+    match layout {
+        Layout::Mono => {}
+        Layout::Objects { .. } => w.write_bool(false)?, // b_obj_loud_corr
+        Layout::FiveOne => {
+            w.write_bool(false)?; // b_stereo_dmx_coeff
+            w.write_bool(false)?; // b_loro_loud_comp
+            w.write_bool(false)?; // b_ltrt_loud_comp
+        }
     }
     w.byte_align();
     w.finish()
@@ -716,6 +829,95 @@ pub(crate) mod tests {
             assert!(write_object_frame(SequenceCounter::FIRST, &spectra, &oamd, 29).is_ok());
             assert!(matches!(
                 write_object_frame(SequenceCounter::FIRST, &spectra, &oamd, 28),
+                Err(Error::CapacityExceeded { .. })
+            ));
+        }
+    }
+
+    mod five_one {
+        use super::*;
+
+        /// 合成谱：两段位串原样拷入，只用来检查写帧器拷贝各段的位置和 `max_sfb` 的位宽，不是可解码的谱数据。
+        fn synthetic(
+            max_sfb: u8,
+            reference: u8,
+            sections: &str,
+            deltas: &str,
+        ) -> LongFrameSpectrum {
+            let bits = |text: &str| {
+                let mut w = BitWriter::new(8).expect("上限合法");
+                for bit in text.bytes() {
+                    w.write_bool(bit == b'1').expect("放得下");
+                }
+                w
+            };
+            LongFrameSpectrum::from_coded(max_sfb, reference, bits(sections), bits(deltas))
+        }
+
+        /// L、R、C、LFE、Ls、Rs 各用不同的 `reference_scale_factor`，从字节里能看出声道顺序。
+        fn ordered_zero_spectra() -> [LongFrameSpectrum; FIVE_ONE_CHANNELS] {
+            [101, 102, 103, 104, 105, 106].map(LongFrameSpectrum::zero)
+        }
+
+        /// 以下字节取自测试外按语法表独立编写的 Python 位级原型，原型同时复现了 M1 正例帧和 M1 的 `dac4`。
+        #[test]
+        fn zero_spectra_follow_the_element_order() {
+            let frame = write_five_one_frame(SequenceCounter::FIRST, &ordered_zero_spectra(), 64)
+                .expect("应放得下");
+            // TOC 12 字节、音频子流 17 字节、presentation 子流 3 字节。presentation 子流多出的三位落在原有的对齐位里。
+            let expected =
+                hex("80077310080002df11011006 001a01a01020329988101a4d4406700020 7c0400");
+            assert_eq!(frame, expected);
+            assert_eq!(frame.get(29..), hex(SILENT_RAW_FRAME).get(19..));
+        }
+
+        #[test]
+        fn synthetic_spectra_match_the_prototype() {
+            let zero = LongFrameSpectrum::zero(100);
+            let spectra = [
+                synthetic(3, 80, "111", "1"),
+                zero.clone(),
+                synthetic(5, 90, "1011001110", "0110"),
+                synthetic(7, 120, "110100", "01"),
+                zero.clone(),
+                zero,
+            ];
+            let counter = SequenceCounter::new(SequenceCounter::MAX).expect("合法");
+            let frame = write_five_one_frame(counter, &spectra, 64).expect("应放得下");
+            let expected =
+                hex("bfc77310080002df1101400600201f478410e0750990810190c845b3969800207c0400");
+            assert_eq!(frame, expected);
+        }
+
+        /// 同一合成谱在 M1 中写成 `single_channel_element`，与原型一致。5.1 的 C 声道多了前面的元素，
+        /// 但 `spec_frontend` 和其后的位相同。
+        #[test]
+        fn m1_frame_with_a_nonzero_spectrum_matches_the_prototype() {
+            let spectrum = synthetic(5, 90, "1011001110", "0110");
+            let frame = write_raw_frame(SequenceCounter::FIRST, &spectrum, 64).expect("应放得下");
+            assert_eq!(frame, hex("80077300080002d888040030000822d9cb4c00207c0400"));
+        }
+
+        #[test]
+        fn lfe_bands_are_limited_to_seven() {
+            let mut spectra = ordered_zero_spectra();
+            let [_, _, _, lfe, _, _] = &mut spectra;
+            *lfe = synthetic(7, 100, "", "");
+            assert!(write_five_one_frame(SequenceCounter::FIRST, &spectra, 64).is_ok());
+            let [_, _, _, lfe, _, _] = &mut spectra;
+            *lfe = synthetic(8, 100, "", "");
+            assert_eq!(
+                write_five_one_frame(SequenceCounter::FIRST, &spectra, 64),
+                Err(Error::LfeBandsOutOfRange { max_sfb: 8 })
+            );
+        }
+
+        #[test]
+        fn five_one_frame_limit_is_enforced() {
+            let spectra = ordered_zero_spectra();
+            assert!(write_five_one_frame(SequenceCounter::FIRST, &spectra, 32).is_ok());
+            assert!(matches!(
+                write_five_one_frame(SequenceCounter::FIRST, &spectra, 31),
                 Err(Error::CapacityExceeded { .. })
             ));
         }
