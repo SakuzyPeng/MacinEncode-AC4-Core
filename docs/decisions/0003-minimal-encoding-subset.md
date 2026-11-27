@@ -199,6 +199,8 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
         presentation 和音频子流的声道掩码均为 `0x000002`（仅 C），与 TOC 的单声道配置相符
         （`TS103190-2:v1.3.1:E.6`、`TS103190-2:v1.3.1:E.10`、`TS103190-2:v1.3.1:E.11`）。
         仅将 `dac4` 中的 `presentation_version` 改为 136 时，字段检查必须失败。
+      - **M1 结构层通过。** 同步帧和 MP4 各实际解码 1,520 帧，全部 TOC 读回码流版本 2，同步帧 CRC 错误为 0。
+        [逐帧复核记录](#m1-结构层逐帧复核)
     - **时间**：
       - 取 `N = 2049`，分别在输入采样 0、2047、2048 放置单个正脉冲，每个位置 `t` 独立编码。用编码结果报告的 `D` 检查 Dolby Reference Player 的两种封装输出。
       - 同步帧解码关闭首端延迟裁剪。未裁剪 PCM 须覆盖 `[D, D + N)`，脉冲峰值位于 `t + D`。
@@ -240,8 +242,45 @@ MP4 复用同一组 raw 帧，按第 8 条写入 `dac4`。Dolby Reference Player
 两份文件的 movie 和 media timescale 均为 48000。Bento4 对两份文件均读回 `elst.media_time = 1000`、
 `segment_duration = 2049`。沿用上述设置，Dolby Reference Player 对两份文件都导出了每声道 2050 个采样。
 第 12 条仍要求呈现 2049 个采样，这一采样的差异留待时间验收定位。
-时间验收改用编码器码流和实测延迟 `D = 3392` 后，三个 2049 采样的 MP4 均恰好呈现 2049 个采样，见下一节。
+时间验收改用编码器码流和实测延迟 `D = 3392` 后，三个 2049 采样的 MP4 均恰好呈现 2049 个采样。
+[M1 编码器的电平和时间实测](#m1-编码器的电平和时间实测)
 `D = 1000` 时多出 1 个采样的原因仍未定位。
+
+### M1 结构层逐帧复核
+
+在提交 `3a4be38` 上，用 `m1_silent OUT_DIR 12 0` 重建上述结构正例，两种封装包含同一组 12 帧。
+同步帧与上文的 336 字节正例逐字节相同，MP4 共 929 字节，SHA-256 为 `71ceaab02cfbddcf6353e90b4c13a7672c8a3d8e5586bec432692ad13931e783`。
+再用 `m1_signals` 和 `m1_encode INPUT.wav OUT_DIR --adaptive C` 重建 11 个标准信号在上限 136 和 160 下的两种封装，
+分别与块自适应音频验收所用文件作逐字节核对。下表的写入帧数取自例程输出，实解数取自独立解码器的输入流统计。
+
+| 配置 | 文件对数 | 每种封装写入帧数 | 同步帧实解 | MP4 实解 | 每种封装读回版本 2 的 TOC 数 | 同步帧 CRC 错误 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 全零谱结构正例 | 1 | 12 | 12 | 12 | 12 | 0 |
+| 块自适应上限 136 | 11 | 754 | 754 | 754 | 754 | 0 |
+| 块自适应上限 160 | 11 | 754 | 754 | 754 | 754 | 0 |
+| 合计 | 23 | 1,520 | 1,520 | 1,520 | 1,520 | 0 |
+
+- **实际解码。** Librempeg `4b7d0bf` 对全部 46 份文件均报告 0 次解码错误，每份的 `frames decoded` 等于写入数。
+  MP4 结构检查使用 `-ignore_editlist 1`，使解码器处理轨道的全部原始帧。按编辑列表裁剪后的呈现时长另见时间验收。
+  [Librempeg 固定版本](https://github.com/librempeg/librempeg/blob/4b7d0bf3002244073c8f7cbd0de6ecea464c83f2/libavcodec/ac4dec.c)
+
+  ```bash
+  librempeg -nostdin -v verbose -xerror -f ac4 -i INPUT.ac4 -map 0:a:0 -c:a pcm_f32le -f f32le pipe:1 >/dev/null
+  librempeg -nostdin -v verbose -xerror -ignore_editlist 1 -i INPUT.mp4 -map 0:a:0 -c:a pcm_f32le -f f32le pipe:1 >/dev/null
+  ```
+
+- **码流版本。** MediaInfoLib 26.01 的 `mediainfo --Details=1 --ParseSpeed=1.0` 在两种封装的每个 TOC 中均读回两位的
+  `bitstream_version = 2`，每份的 `sequence_counter` 从 0 连续到末帧。MP4 的 `dac4` 另读回七位的码流版本 2、
+  presentation 版本 1、`md_compat = 0` 和两个仅置 C 的声道掩码。Dolby Reference Player 4.3.0.19350 的 `--print-info`
+  对两份 12 帧正例均报告码流版本 2、一个 presentation 和一个音频子流。
+- **同步帧 CRC。** 用 FFmpeg 8.0.1 的 libavutil 60.8.100 独立逐帧复算。调用 `av_crc` 时选择 `AV_CRC_16_ANSI`、
+  初值 0，数据从 `frame_size` 起到该帧的 `crc_word` 末尾止，1,520 帧余数均为零（`TS103190-1:v1.4.1:G.4.2`）。
+  在 336 字节的结构正例中，仅翻转字节偏移 195 的最低位，复算恰好检出第 7 帧的 CRC 错误。DRP 的 `--print-info`
+  在这个反例上仍显示 `CRC errors: No`，表中采用逐帧余数计数。MP4 承载的 raw 帧没有同步帧 CRC。
+  [FFmpeg CRC 接口](https://ffmpeg.org/doxygen/8.0/group__lavu__crc32.html)
+
+逐文件解码计数、TOC 版本检查和两种封装的 SHA-256 保存在本地
+`artifacts/m1-structure-m2-channelcount-20261126/m1-results.json`。
 
 ## M1 编码器的电平和时间实测
 
@@ -661,7 +700,7 @@ DRP 全频带历史口径下两档各通过 8/11。
   - ASF 长帧编码（依赖码表，本地运行）；
   - 独立解码验收。
 - **进入 M2 的条件**：
-  - M1 四层验收全部通过并留有记录。
+  - M1 的结构、时间、音频和确定性四层验收均已通过并留有记录。[结构层逐帧复核](#m1-结构层逐帧复核)
   - 读完 OAMD 相关条款（`TS103190-2:v1.3.1:5.9`、`TS103190-2:v1.3.1:6.2.8`、`TS103190-2:v1.3.1:6.3.9`），
     确定控制数据延迟对 OAMD 时序的影响。M2 在对象本体所在的编码帧写入 OAMD，解码器承担 QMF 控制延迟。
     输入时间线上的帧原点和增益过渡的起始采样仍待能够分辨一采样偏移的独立验收，见 [ADR-0004](0004-direct-object-subset.md) 第 6、7 条。
