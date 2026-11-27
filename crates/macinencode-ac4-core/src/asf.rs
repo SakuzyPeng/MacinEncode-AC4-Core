@@ -410,7 +410,7 @@ fn write_section_header(w: &mut BitWriter, codebook: u8, bands: usize) -> Result
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::frame::{SequenceCounter, write_raw_frame};
+    use crate::frame::{FIVE_ONE_CHANNELS, SequenceCounter, write_five_one_frame, write_raw_frame};
     use crate::tables::NUM_SFB;
 
     fn add(left: usize, right: usize) -> usize {
@@ -562,9 +562,9 @@ pub(crate) mod tests {
     }
 
     /// 按 `TS103190-1:v1.4.1:4.2.8` 读回的长帧谱数据。
-    #[derive(Debug)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
     pub(crate) struct Decoded {
-        max_sfb: usize,
+        pub(crate) max_sfb: usize,
         /// 各分段的码本号与频带数。
         sections: Vec<(u8, usize)>,
         pub(crate) quantized: Vec<i16>,
@@ -582,10 +582,24 @@ pub(crate) mod tests {
     /// 读 `single_channel_element` 中 `mono_codec_mode` 到 `asf_snf_data()` 的部分。
     fn decode_audio_data(reader: &mut Reader<'_>) -> Decoded {
         assert!(!reader.bit(), "mono_codec_mode 应为 SIMPLE");
-        assert!(!reader.bit(), "spec_frontend 应为 ASF");
-        assert!(reader.bit(), "b_long_frame 应为 1");
-        let max_sfb = reader.size(6);
+        decode_mono_data(reader)
+    }
 
+    /// 读 `mono_data(0)`：`spec_frontend`、`sf_info(ASF, 0, 0)` 和 `sf_data(ASF)`。
+    fn decode_mono_data(reader: &mut Reader<'_>) -> Decoded {
+        assert!(!reader.bit(), "spec_frontend 应为 ASF");
+        let max_sfb = decode_sf_info(reader);
+        decode_sf_data(reader, max_sfb)
+    }
+
+    /// 读长帧的 `sf_info(ASF, 0, 0)`，返回 `max_sfb[0]`。
+    fn decode_sf_info(reader: &mut Reader<'_>) -> usize {
+        assert!(reader.bit(), "b_long_frame 应为 1");
+        reader.size(6)
+    }
+
+    /// 读 `sf_data(ASF)`：`asf_section_data()` 到 `asf_snf_data()`。
+    fn decode_sf_data(reader: &mut Reader<'_>, max_sfb: usize) -> Decoded {
         // asf_section_data()
         let mut sections = Vec::new();
         let mut covered = 0;
@@ -717,6 +731,77 @@ pub(crate) mod tests {
             "metadata 与 presentation 子流"
         );
         (audio_bytes, decoded)
+    }
+
+    /// 5.1 的 TOC 在 `substream_index_table` 之前固定占 71 位：比 M1 多出 `channel_mode` 的 3 位。
+    const FIVE_ONE_TOC_FIXED_BITS: usize = 71;
+
+    /// 按 `TS103190-1:v1.4.1:4.2.6.6` 读回一帧 5.1，返回 L、R、C、LFE、Ls、Rs 的谱数据。
+    /// TOC 的固定部分以及音频数据之后的部分都与全零谱帧相同，子流长度与实际一致。
+    pub(crate) fn parse_five_one_frame(frame: &[u8]) -> [Decoded; FIVE_ONE_CHANNELS] {
+        let zero = [0; FIVE_ONE_CHANNELS].map(LongFrameSpectrum::zero);
+        let silent =
+            write_five_one_frame(SequenceCounter::FIRST, &zero, 64).expect("全零谱帧应放得下");
+        let mut reader = Reader::new(frame);
+        let mut reference = Reader::new(&silent);
+        for position in 0..FIVE_ONE_TOC_FIXED_BITS {
+            let (bit, expected) = (reader.bit(), reference.bit());
+            if !(2..12).contains(&position) {
+                assert_eq!(bit, expected, "TOC 的固定部分");
+            }
+        }
+        assert_eq!(reader.bits(2), 2, "n_substreams");
+        let mut sizes = [0_usize; 2];
+        for size in &mut sizes {
+            let more = reader.bit();
+            let mut value = reader.bits(10);
+            if more {
+                let high = reader.variable_bits(2).checked_shl(10).expect("不溢出");
+                value = value.checked_add(high).expect("不溢出");
+            }
+            *size = usize::try_from(value).expect("不溢出");
+        }
+        reader.align();
+        let [audio_bytes, presentation_bytes] = sizes;
+        assert_eq!(
+            add(add(reader.byte_position(), audio_bytes), presentation_bytes),
+            frame.len()
+        );
+        let mut audio_size = reader.bits(15);
+        if reader.bit() {
+            let high = reader.variable_bits(7).checked_shl(15).expect("不溢出");
+            audio_size = audio_size.checked_add(high).expect("不溢出");
+        }
+        let data_start = reader.byte_position();
+        assert_eq!(reader.bits(3), 0, "5_X_codec_mode 应为 SIMPLE");
+        let lfe_bands = reader.size(3); // sf_info_lfe 的 max_sfb[0]
+        let lfe = decode_sf_data(&mut reader, lfe_bands);
+        assert_eq!(reader.bits(2), 0, "coding_config 应为 0");
+        assert!(!reader.bit(), "2ch_mode 应为 0");
+        let mut pairs = Vec::new();
+        for _ in 0..2 {
+            assert!(!reader.bit(), "b_enable_mdct_stereo_proc 应为 0");
+            let first_bands = decode_sf_info(&mut reader);
+            let second_bands = decode_sf_info(&mut reader);
+            let first = decode_sf_data(&mut reader, first_bands);
+            let second = decode_sf_data(&mut reader, second_bands);
+            pairs.push((first, second));
+        }
+        let centre = decode_mono_data(&mut reader);
+        reader.align();
+        let audio_size = usize::try_from(audio_size).expect("不溢出");
+        assert_eq!(sub(reader.byte_position(), data_start), audio_size);
+        let tail = silent
+            .len()
+            .checked_sub(sub(frame.len(), reader.byte_position()));
+        assert_eq!(
+            frame.get(reader.byte_position()..),
+            tail.and_then(|start| silent.get(start..)),
+            "metadata 与 presentation 子流"
+        );
+        let [(left, right), (left_surround, right_surround)]: [(Decoded, Decoded); 2] =
+            pairs.try_into().expect("两个 two_channel_data");
+        [left, right, centre, lfe, left_surround, right_surround]
     }
 
     /// 确定性的伪随机数（64 位线性同余），只用于构造测试谱。

@@ -85,6 +85,46 @@ pub enum Error {
     /// 5.1 的 LFE 谱用了 `max_sfb` 个比例因子带，超过 `sf_info_lfe` 能表示的 7 个
     /// （`TS103190-1:v1.4.1:4.2.7.2`，ADR-0005 第 4 条）。
     LfeBandsOutOfRange { max_sfb: u8 },
+    /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
+    /// 第 0 路有 `expected` 个。
+    ChannelInputMismatch {
+        channel: usize,
+        samples: usize,
+        expected: usize,
+    },
+    /// 5.1 第 `channel` 路（从 0 起算）的输入采样 `sample` 不是有限值。
+    NonFiniteChannelSample { channel: usize, sample: u64 },
+    /// 第 `frame` 帧的分析窗内，LFE 输入在可传输的前 7 个比例因子带以外的功率超限（ADR-0005 第 4 条）。
+    /// `power` 是全带功率，`out_of_band` 是带外功率，都按满幅为 1 的 PCM 计。
+    LfeOutOfBand {
+        frame: u64,
+        power: Power,
+        out_of_band: Power,
+    },
+}
+
+/// 预检报告的功率值。按位保存和比较，使 [`Error`] 保持 `Eq`。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Power(u64);
+
+impl Power {
+    /// 保存一个功率值。
+    #[must_use]
+    pub const fn new(value: f64) -> Self {
+        Self(value.to_bits())
+    }
+
+    /// 功率值。
+    #[must_use]
+    pub const fn value(self) -> f64 {
+        f64::from_bits(self.0)
+    }
+}
+
+impl fmt::Debug for Power {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:e}", self.value())
+    }
 }
 
 /// 元数据无法编码的原因（ADR-0004 第 5、6 条）。
@@ -241,6 +281,28 @@ impl fmt::Display for Error {
             Self::LfeBandsOutOfRange { max_sfb } => write!(
                 f,
                 "the LFE spectrum uses {max_sfb} scale factor bands, more than the 7 of sf_info_lfe"
+            ),
+            Self::ChannelInputMismatch {
+                channel,
+                samples,
+                expected,
+            } => write!(
+                f,
+                "5.1 channel {channel} has {samples} samples, but channel 0 has {expected}"
+            ),
+            Self::NonFiniteChannelSample { channel, sample } => {
+                write!(f, "sample {sample} of 5.1 channel {channel} is not finite")
+            }
+            Self::LfeOutOfBand {
+                frame,
+                power,
+                out_of_band,
+            } => write!(
+                f,
+                "the LFE input of frame {frame} has {:e} of its {:e} power above the 7 transmittable scale factor bands; \
+                 low-pass it before encoding",
+                out_of_band.value(),
+                power.value()
             ),
         }
     }

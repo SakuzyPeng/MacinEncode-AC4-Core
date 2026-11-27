@@ -3,7 +3,8 @@
 //! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，并提供与解码器 IMDCT 配对的长帧 MDCT。
 //! ADR-0004 的 M2 配置另有直接编码对象的帧语法和 OAMD 子流，ADR-0005 另有声道式 5.1 的帧语法。
 //! 开启 `spec-tables` feature 后，还能用统一的比例因子把长帧谱线量化并做 Huffman 编码，并由 `encoder` 模块把
-//! 48 kHz 单声道 PCM 编成 M1 码流，由 `object_encoder` 模块把 1 或 2 个对象编成 M2 码流。
+//! 48 kHz 单声道 PCM 编成 M1 码流，由 `object_encoder` 模块把 1 或 2 个对象编成 M2 码流，由 `five_one_encoder`
+//! 模块把六路 PCM 编成声道式 5.1 码流。
 //! 码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
 //! 实测的 3392 个采样延迟、正弦电平和静音结果。公共 API 不作稳定性承诺。
 //!
@@ -28,6 +29,8 @@ pub mod crc;
 #[cfg(feature = "spec-tables")]
 pub mod encoder;
 pub mod error;
+#[cfg(feature = "spec-tables")]
+pub mod five_one_encoder;
 pub mod frame;
 pub mod mdct;
 pub mod mp4;
@@ -45,7 +48,9 @@ pub use bits::BitWriter;
 pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]
 pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
-pub use error::{Error, MetadataIssue, Result};
+pub use error::{Error, MetadataIssue, Power, Result};
+#[cfg(feature = "spec-tables")]
+pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
 pub use frame::{
     FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter,
     write_five_one_frame, write_object_frame, write_raw_frame,
