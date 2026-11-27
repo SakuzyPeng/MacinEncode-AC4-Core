@@ -36,6 +36,11 @@ required-features = ["spec-tables"]
 test = true
 
 [[example]]
+name = "five_one_encode"
+required-features = ["spec-tables"]
+test = true
+
+[[example]]
 name = "m1_signals"
 test = true
 
