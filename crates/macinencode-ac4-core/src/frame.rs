@@ -39,6 +39,10 @@ pub const MAX_OBJECTS: usize = 2;
 /// 5.1 的声道数。声道依次是 L、R、C、LFE、Ls、Rs，与 WAVE 的 5.1 声道顺序一致（ADR-0005 第 7 条）。
 pub const FIVE_ONE_CHANNELS: usize = 6;
 
+/// ADR-0005 的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值。
+/// 计入音频与 presentation 子流的全部字节，TOC 单独计入调用方的整帧上限。
+const FIVE_ONE_PAYLOAD_LIMIT_BYTES: usize = 8192;
+
 /// LFE 的 `max_sfb[0]` 上限：`sf_info_lfe` 中该字段占 `n_msfbl_bits = 3` 位
 /// （`TS103190-1:v1.4.1:4.2.7.2` 表 35、`TS103190-1:v1.4.1:4.3.6.2.1` 表 106）。
 pub const LFE_MAX_SFB: u8 = 7;
@@ -205,6 +209,7 @@ pub fn write_raw_frame(
 /// # Errors
 ///
 /// - LFE 谱的 `max_sfb` 超过 [`LFE_MAX_SFB`]：[`Error::LfeBandsOutOfRange`]。
+/// - 两个子流合计超过 8192 字节：[`Error::FiveOnePayloadTooLarge`]。
 /// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
 /// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
 pub fn write_five_one_frame(
@@ -218,11 +223,21 @@ pub fn write_five_one_frame(
             max_sfb: lfe.max_sfb,
         });
     }
-    let substreams = [
-        audio_substream(AudioElement::FiveOne(spectra), limit_bytes)?,
-        presentation_substream(Layout::FiveOne, limit_bytes)?,
-    ];
-    assemble(sequence_counter, Layout::FiveOne, &substreams, limit_bytes)
+    let audio = audio_substream(AudioElement::FiveOne(spectra), limit_bytes)?;
+    let presentation = presentation_substream(Layout::FiveOne, limit_bytes)?;
+    let bytes = audio.len().saturating_add(presentation.len());
+    if bytes > FIVE_ONE_PAYLOAD_LIMIT_BYTES {
+        return Err(Error::FiveOnePayloadTooLarge {
+            bytes,
+            limit_bytes: FIVE_ONE_PAYLOAD_LIMIT_BYTES,
+        });
+    }
+    assemble(
+        sequence_counter,
+        Layout::FiveOne,
+        &[audio, presentation],
+        limit_bytes,
+    )
 }
 
 /// 写出一帧 M2 的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
@@ -920,6 +935,28 @@ pub(crate) mod tests {
                 write_five_one_frame(SequenceCounter::FIRST, &spectra, 31),
                 Err(Error::CapacityExceeded { .. })
             ));
+        }
+
+        #[test]
+        fn five_one_payload_limit_counts_both_substreams_and_excludes_toc() {
+            // 全零谱的两个子流共 20 字节。在一个声道的合成谱中加入整字节，单独改变载荷长度。
+            let frame_with_extra_bytes = |count| {
+                let mut spectra = ordered_zero_spectra();
+                let [left, ..] = &mut spectra;
+                let mut sections = BitWriter::new(count)?;
+                sections.write_bytes(&vec![0; count])?;
+                *left = LongFrameSpectrum::from_coded(1, 100, sections, BitWriter::empty());
+                write_five_one_frame(SequenceCounter::FIRST, &spectra, 16_384)
+            };
+            let frame = frame_with_extra_bytes(8172).expect("8192 字节载荷应能编码");
+            assert_eq!(frame.len(), 8205); // 含 13 字节 TOC
+            assert_eq!(
+                frame_with_extra_bytes(8173),
+                Err(Error::FiveOnePayloadTooLarge {
+                    bytes: 8193,
+                    limit_bytes: 8192,
+                })
+            );
         }
     }
 

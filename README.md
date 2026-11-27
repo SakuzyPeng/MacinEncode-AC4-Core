@@ -114,6 +114,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 以下命令把 48 kHz 六声道 WAV 编成 ADR-0005 的声道式 5.1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的 `.ac4` 和 `.mp4`。
 声道依次为 L、R、C、LFE、Ls、Rs，WAVEFORMATEXTENSIBLE 的声道掩码可为 0x3F、0x60F 或未指定。每个声道按块自适应比例因子量化，
 `SCALE_FACTOR` 为上限，缺省为 160。LFE 须预先低通到前 7 个比例因子带（约 328 Hz）以内，否则报告首个超限帧和两个功率值，不写输出文件。
+音频与 presentation 子流每帧合计最多 8192 字节。超出这个参考播放器实测上限时，编码返回错误，例程不会写出部分文件。
 例程另打印 MIME codecs `ac-4.02.01.01`。库入口为 `FiveOneEncoder::new(config)`。
 
 ```bash

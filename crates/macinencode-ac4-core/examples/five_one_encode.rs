@@ -32,7 +32,7 @@ use wav::{Wav, skip};
 
 const USAGE: &str = "usage: five_one_encode INPUT.wav OUT_DIR [SCALE_FACTOR]";
 
-/// 单帧字节上限。单声道 ASF 谱数据最坏约 7.3 KB，六个声道仍在这个上限以内。
+/// 含 TOC 的整帧字节上限。写帧器另按 ADR-0005 限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 65_536;
 
 /// 每次读取的采样帧数，每帧含六个声道的采样。
