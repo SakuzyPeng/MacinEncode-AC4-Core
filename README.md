@@ -87,7 +87,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 例程打印帧数、输入采样数 `N`、延迟 `D` 和首个分析窗的起点（−2048）。MP4 的编辑列表呈现 `[D, D + N)`；
 同步帧没有编辑信息。在 ADR-0003 的 Dolby Reference Player 设置下，输入采样 `t` 的脉冲峰值位于未裁剪输出的 `t + 3392`。
 
-噪声脉冲的实验设置为 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
+M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
 
 局部细化用 `--refine 136` 或 `--refine 160`，库入口为 `M1Encoder::new_locally_refined(config)`。
