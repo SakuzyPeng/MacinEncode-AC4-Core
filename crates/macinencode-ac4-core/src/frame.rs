@@ -39,7 +39,7 @@ enum Layout {
     /// M1：一个声道式的单声道子流（ADR-0003 第 2 条）。
     Mono,
     /// M2：1 或 2 个各载一个动态对象的单声道子流（ADR-0004 第 2 条）。
-    Objects(usize),
+    Objects { count: usize, oamd_ndot: bool },
 }
 
 impl Layout {
@@ -47,7 +47,7 @@ impl Layout {
     const fn audio_substreams(self) -> usize {
         match self {
             Self::Mono => 1,
-            Self::Objects(objects) => objects,
+            Self::Objects { count, .. } => count,
         }
     }
 
@@ -55,7 +55,7 @@ impl Layout {
     const fn presentation_index(self) -> usize {
         match self {
             Self::Mono => 1,
-            Self::Objects(objects) => objects.saturating_add(1),
+            Self::Objects { count, .. } => count.saturating_add(1),
         }
     }
 }
@@ -184,6 +184,7 @@ pub fn write_raw_frame(
 ///
 /// - 对象数不是 1 或 2：[`Error::UnsupportedObjectCount`]。
 /// - `oamd` 每块的对象数与 `spectra` 不同：[`Error::ObjectSubstreamMismatch`]。
+/// - 序号 0 的首帧需要前帧元数据：[`Error::FirstFrameNeedsPreroll`]。
 /// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
 /// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
 pub fn write_object_frame(
@@ -202,7 +203,14 @@ pub fn write_object_frame(
             oamd_objects: oamd.objects(),
         });
     }
-    let layout = Layout::Objects(objects);
+    let oamd_ndot = oamd.is_independent();
+    if sequence_counter == SequenceCounter::FIRST && !oamd_ndot {
+        return Err(Error::FirstFrameNeedsPreroll);
+    }
+    let layout = Layout::Objects {
+        count: objects,
+        oamd_ndot,
+    };
     let mut substreams = Vec::with_capacity(objects.saturating_add(2));
     for spectrum in spectra {
         substreams.push(audio_substream(spectrum, limit_bytes)?);
@@ -240,7 +248,12 @@ fn write_toc(
     w.write_bool(false)?; // b_wait_frames
     w.write_bits(FS_INDEX, 1)?;
     w.write_bits(FRAME_RATE_INDEX, 4)?;
-    w.write_bool(true)?; // b_iframe_global
+    // 音频和 presentation 子流始终独立（`TS103190-2:v1.3.1:6.3.2.1.3`）。
+    let independent = match layout {
+        Layout::Mono => true,
+        Layout::Objects { oamd_ndot, .. } => oamd_ndot,
+    };
+    w.write_bool(independent)?; // b_iframe_global
     w.write_bool(true)?; // b_single_presentation
     w.write_bool(false)?; // b_payload_base
     w.write_bool(false)?; // b_program_id，bitstream_version > 1 时出现
@@ -252,6 +265,20 @@ fn write_toc(
     Ok(())
 }
 
+/// 读回本配置 TOC 中的同步标志（`TS103190-2:v1.3.1:6.2.1.1`）。
+/// 版本 2 的 10 位序号后依次是 b_wait_frames、fs_index、4 位帧率索引和 b_iframe_global。
+pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
+    let &[version_seq, seq_rate, flags, ..] = raw else {
+        return None;
+    };
+    let rate_index = ((seq_rate & 0b11) << 2) | (flags >> 6);
+    let fixed_header = u64::from(version_seq >> 6) == BITSTREAM_VERSION
+        && seq_rate & 0x08 == 0
+        && u64::from((seq_rate >> 2) & 1) == FS_INDEX
+        && u64::from(rate_index) == FRAME_RATE_INDEX;
+    fixed_header.then_some(flags & 0x20 != 0)
+}
+
 /// `ac4_presentation_v1_info`（`TS103190-2:v1.3.1:6.2.1.3`），含 `ac4_presentation_substream_info`。
 fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_single_substream_group
@@ -261,7 +288,7 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
     let md_compat = match layout {
         Layout::Mono => 0,
-        Layout::Objects(_) => 1,
+        Layout::Objects { .. } => 1,
     };
     w.write_bits(md_compat, 3)?;
     w.write_bool(false)?; // b_presentation_id
@@ -310,7 +337,10 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             w.write_bool(true)?; // b_audio_ndot，frame_rate_factor = 1
             write_substream_index(w, 0)?; // substream_index，b_substreams_present = 1 时出现
         }
-        Layout::Objects(objects) => {
+        Layout::Objects {
+            count: objects,
+            oamd_ndot,
+        } => {
             if objects == 1 {
                 w.write_bool(true)?; // b_single_substream
             } else {
@@ -321,7 +351,7 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             w.write_bool(false)?; // b_channel_coded
             w.write_bool(true)?; // b_oamd_substream
             // oamd_substream_info()：OAMD 子流排在音频子流之后。
-            w.write_bool(true)?; // b_oamd_ndot
+            w.write_bool(oamd_ndot)?;
             write_substream_index(w, layout.audio_substreams())?;
             for index in 0..objects {
                 w.write_bool(false)?; // b_ajoc
@@ -458,7 +488,7 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
     // （`TS103190-2:v1.3.1:6.2.9.1`、`TS103190-2:v1.3.1:6.2.9.2`）。
     // M2 的两者都是 −1（`TS103190-2:v1.3.1:6.3.3.1.27`、`TS103190-2:v1.3.1:6.3.3.1.28`）：custom_dmx_data() 仍没有位，
     // loud_corr() 因 b_objects = 1 只写 b_obj_loud_corr。
-    if let Layout::Objects(_) = layout {
+    if let Layout::Objects { .. } = layout {
         w.write_bool(false)?; // b_obj_loud_corr
     }
     w.byte_align();

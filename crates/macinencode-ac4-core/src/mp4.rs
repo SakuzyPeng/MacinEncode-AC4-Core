@@ -1,20 +1,20 @@
 //! M1 与 M2 的 ISO BMFF（MP4）封装（`TS103190-2:v1.3.1:E`，ADR-0003 第 8 条、ADR-0004 第 8 条）。
 //!
 //! 写出非分片的单轨文件，依次是 `ftyp`、`moov` 和 `mdat`。每个 sample 是一个 `raw_ac4_frame`，
-//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。M1 的每帧都是 I 帧，即同步样本，所以不写 `stss`
+//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。M1 全部为同步样本。M2 含依赖帧时，`stss` 列出每个全局 I 帧
 //! （`TS103190-2:v1.3.1:E.2`）。movie 与 media 的时间刻度都是 48000，每个 sample 时长 2048（表 E.1）。
 //!
 //! `elst` 只有一条速率为 1 的编辑：`media_time = D`、`segment_duration = N`，播放时呈现媒体时间轴上的
 //! `[D, D + N)`。`D` 是编码延迟，`N` 是输入采样数，都由编码结果给出（ADR-0003 第 8、9 条）。
 //! 调用方负责让首帧的 `sequence_counter` 为 0（`TS103190-2:v1.3.1:E.2`）。
 //!
-//! M1 与 M2 只在样本条目上不同：M2 的 `dac4` 描述直接编码的对象，`channelcount` 写 2。
+//! M2 的 `dac4` 描述直接编码的对象，`channelcount` 写 2。
 //!
 //! 所有盒都用 32 位大小和版本 0。数值放不下时返回 [`Error::ContainerFieldOverflow`]，不写 64 位字段。
 
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
-use crate::frame::{FRAME_LENGTH, MAX_OBJECTS, SAMPLE_RATE};
+use crate::frame::{FRAME_LENGTH, MAX_OBJECTS, SAMPLE_RATE, toc_sync_flag};
 
 /// 一条编辑的呈现区间，单位为 48 kHz 采样。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +62,7 @@ pub fn write_mp4<F: AsRef<[u8]>>(raw_frames: &[F], edit: EditWindow) -> Result<V
 /// # Errors
 ///
 /// - `objects` 不是 1 或 2：[`Error::UnsupportedObjectCount`]。
+/// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_object_mp4<F: AsRef<[u8]>>(
     raw_frames: &[F],
@@ -96,17 +97,26 @@ fn write_track<F: AsRef<[u8]>>(
             media_samples,
         });
     }
+    let media_duration = u32_field(media_samples, "mdhd duration")?;
+    let segment_duration = u32_field(edit.samples, "elst segment_duration")?;
+    let media_time = i32::try_from(edit.delay).map_err(|_| Error::ContainerFieldOverflow {
+        field: "elst media_time",
+    })?;
+    let samples: Vec<_> = raw_frames.iter().map(AsRef::as_ref).collect();
+    let mdat_size = mdat_size(samples.iter().map(|sample| sample.len()))?;
+    let stss = match config {
+        StreamConfig::Mono => Vec::new(),
+        StreamConfig::Objects(_) => object_sync_sample_box(&samples)?,
+    };
     let track = Track {
         config,
         frame_count,
-        media_duration: u32_field(media_samples, "mdhd duration")?,
-        segment_duration: u32_field(edit.samples, "elst segment_duration")?,
-        media_time: i32::try_from(edit.delay).map_err(|_| Error::ContainerFieldOverflow {
-            field: "elst media_time",
-        })?,
-        samples: raw_frames.iter().map(AsRef::as_ref).collect(),
+        media_duration,
+        segment_duration,
+        media_time,
+        samples,
+        stss,
     };
-    let mdat_size = mdat_size(track.samples.iter().map(|sample| sample.len()))?;
     let ftyp = ftyp()?;
     // stco 的大小与偏移值无关，先用 0 量出 moov 的长度，再写入真实偏移。
     let prefix_len =
@@ -140,6 +150,27 @@ fn write_track<F: AsRef<[u8]>>(
     Ok(file)
 }
 
+/// 按实际 TOC 的 `b_iframe_global` 列出全部同步样本（`TS103190-2:v1.3.1:E.2`、E.3）。
+fn object_sync_sample_box(samples: &[&[u8]]) -> Result<Vec<u8>> {
+    let mut entries = Vec::new();
+    for (index, sample) in samples.iter().enumerate() {
+        if toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })? {
+            entries.push(u32_field(index.saturating_add(1), "stss sample_number")?);
+        } else if index == 0 {
+            return Err(Error::FirstFrameNeedsPreroll);
+        }
+    }
+    if entries.len() == samples.len() {
+        return Ok(Vec::new());
+    }
+    let mut body = Vec::new();
+    push_u32(&mut body, u32_field(entries.len(), "stss entry_count")?);
+    for number in entries {
+        push_u32(&mut body, number);
+    }
+    full_boxed(*b"stss", 0, &body)
+}
+
 /// 在复制第一帧前核对每个样本和整个 mdat 的长度，盒头占 8 字节。
 fn mdat_size(sample_sizes: impl Iterator<Item = usize>) -> Result<u32> {
     let mut total = 8_u32;
@@ -159,6 +190,7 @@ fn mdat_size(sample_sizes: impl Iterator<Item = usize>) -> Result<u32> {
 struct Track<'a> {
     config: StreamConfig,
     samples: Vec<&'a [u8]>,
+    stss: Vec<u8>,
     frame_count: u32,
     media_duration: u32,
     segment_duration: u32,
@@ -288,7 +320,9 @@ impl Track<'_> {
         push_u32(&mut stco, chunk_offset);
         let stco = full_boxed(*b"stco", 0, &stco)?;
 
-        boxed(*b"stbl", &[stsd, stts, stsc, stsz, stco].concat())
+        let mut body = [stsd, stts, stsc, stsz, stco].concat();
+        body.extend_from_slice(&self.stss);
+        boxed(*b"stbl", &body)
     }
 }
 
@@ -688,6 +722,7 @@ mod tests {
         };
         let file = write_object_mp4(&frames, edit, 1).expect("文件应能写出");
         let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+        assert!(boxes(stbl).iter().all(|(kind, _)| kind != b"stss"));
         let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
         assert_eq!(be_u16(entry, 16), 2); // channelcount（ADR-0004 第 8 条）
         assert_eq!(be_u16(entry, 18), 16); // samplesize
@@ -700,6 +735,53 @@ mod tests {
         assert_eq!(file.len().checked_add(6), Some(m1.len()));
         assert_eq!(boxes(&m1).len(), boxes(&file).len());
         assert_eq!(child(&m1, b"mdat"), child(&file, b"mdat"));
+    }
+
+    #[test]
+    fn object_tracks_index_only_independent_frames() {
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, OamdFrame, ObjectGain};
+        let spectra = [LongFrameSpectrum::zero(100)];
+        let object = props(ObjectGain::UNITY, at(0, 0, 0));
+        let mut counter = SequenceCounter::FIRST;
+        let mut frames = Vec::new();
+        for (offset, factor, ramp) in [(0, 0, 0), (1, 0, 0), (0, 0, 64), (0, 1, 0), (0, 0, 0)] {
+            let block = OamdBlock::new(factor, ramp, vec![object]).expect("块合法");
+            let oamd = OamdFrame::new(offset, vec![block]).expect("帧合法");
+            if !oamd.is_independent() {
+                assert_eq!(
+                    crate::write_object_frame(SequenceCounter::FIRST, &spectra, &oamd, 64),
+                    Err(Error::FirstFrameNeedsPreroll)
+                );
+            }
+            frames.push(crate::write_object_frame(counter, &spectra, &oamd, 64).expect("应可写帧"));
+            counter = counter.next();
+        }
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        let file = write_object_mp4(&frames, edit, 1).expect("应能封装");
+        let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+        assert_eq!(
+            child(stbl, b"stss"),
+            hex("00000000 00000002 00000001 00000005")
+        );
+        let offset = be_u32(child(stbl, b"stco"), 8) as usize;
+        assert_eq!(file.get(offset..), Some(frames.concat().as_slice()));
+        assert_eq!(
+            write_object_mp4(frames.get(1..).unwrap(), edit, 1),
+            Err(Error::FirstFrameNeedsPreroll)
+        );
+        frames.truncate(1);
+        for invalid in [vec![0x80, 0x07], vec![0x80, 0x0f, 0x73]] {
+            frames.push(invalid);
+            assert_eq!(
+                write_object_mp4(&frames, edit, 1),
+                Err(Error::InvalidObjectToc { index: 1 })
+            );
+            frames.pop();
+        }
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! M2 的 OAMD 子流（`TS103190-2:v1.3.1:6.2.2.4`、`TS103190-2:v1.3.1:6.2.8`），取值见 ADR-0004 第 4–6 条。
 //!
 //! 每帧都写公共数据和定时数据，动态数据为 `oamd_dyndata_multi`。对象属性只有增益和标准精度的绝对位置。
-//! 每个块写出全部属性，不用复用和差分编码。OAMD 子流信息写 `b_oamd_ndot = 1`，所以每帧都是 OAMD 的 I 帧，
-//! 每个对象的第 0 块不做差分（`TS103190-2:v1.3.1:6.2.8.4`、`TS103190-2:v1.3.1:6.2.8.5`）。
+//! 每个块写出全部属性。帧首立即建立全部对象状态时写 `b_oamd_ndot = 1`，各对象第 0 块省去复用和差分标志
+//! （`TS103190-2:v1.3.1:6.2.8.4`、`TS103190-2:v1.3.1:6.2.8.5`）。
 //!
 //! 本模块只描述并写出一帧的块，不决定块放在哪里。输入时间线到块的映射见 ADR-0004 第 6 条。
 
@@ -227,7 +227,7 @@ pub struct OamdFrame {
 }
 
 impl OamdFrame {
-    /// 构造一帧的 OAMD。I 帧至少要有一块（`TS103190-2:v1.3.1:6.3.9.3.6`），M2 每帧都是 I 帧。
+    /// 构造一帧的 OAMD。M2 每帧都发送至少一块，满足 I 帧的块数要求（`TS103190-2:v1.3.1:6.3.9.3.6`）。
     /// 渲染器按块的顺序逐个等待生效采样（`TS103448:v1.1.1:5.5`），所以偏移因子须严格递增。
     ///
     /// # Errors
@@ -286,6 +286,16 @@ impl OamdFrame {
         &self.blocks
     }
 
+    /// 在第一个采样立即建立全部对象的增益和位置，可作为无前序元数据的起播点（ADR-0004 第 6 条）。
+    #[must_use]
+    pub fn is_independent(&self) -> bool {
+        self.sample_offset == 0
+            && self
+                .blocks
+                .first()
+                .is_some_and(|first| first.block_offset_factor == 0 && first.ramp_duration == 0)
+    }
+
     /// 各块在帧内的生效采样 `sample_offset + 32 × block_offset_factor`（`TS103190-2:v1.3.1:5.9.2`），不超过 2047。
     pub fn block_samples(&self) -> impl Iterator<Item = u16> + '_ {
         self.blocks.iter().map(|block| {
@@ -313,6 +323,7 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
     w.write_bool(true)?; // b_oamd_timing_present
     write_timing_data(&mut w, frame)?;
     // oamd_dyndata_multi()：逐个对象写出它在各块的属性。b_alternative = 0 时才出现。
+    let independent = frame.is_independent();
     for object in 0..frame.objects() {
         for (index, block) in frame.blocks.iter().enumerate() {
             let properties = block
@@ -323,8 +334,8 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
                     expected: frame.objects(),
                     found: block.objects.len(),
                 })?;
-            // b_iframe = b_oamd_ndot = 1，所以 b_no_delta 只在第 0 块为真。
-            write_object_info_block(&mut w, *properties, index == 0)?;
+            // b_no_delta = b_oamd_ndot && b == 0（`TS103190-2:v1.3.1:6.2.8.4`）。
+            write_object_info_block(&mut w, *properties, independent && index == 0)?;
         }
     }
     w.byte_align();
@@ -628,6 +639,25 @@ pub(crate) mod tests {
         assert!(
             written
                 .get(expected.len()..)
+                .is_some_and(|pad| pad.len() < 8 && !pad.contains('1'))
+        );
+    }
+
+    #[test]
+    fn a_dependent_first_block_writes_the_reuse_and_position_flags() {
+        let block = OamdBlock::new(0, 512, vec![props(ObjectGain::UNITY, at(15, 0, 0))]).unwrap();
+        let frame = OamdFrame::new(0, vec![block]).unwrap();
+        assert!(!frame.is_independent());
+        let bytes = write_oamd_substream(&frame, 16).unwrap();
+        let bits = bits_of(|w| w.write_bytes(&bytes));
+        let expected = concat(&[
+            "1100", "1", "0", "001", "000000", "01", // 公共、定时（R = 512）
+            "0", "0", "1", "00", "0", // active、基本信息、渲染复用、绝对位置
+            "001111", "000000", "1", "0000", "11", "0",
+        ]);
+        assert!(bits.starts_with(&expected));
+        assert!(
+            bits.get(expected.len()..)
                 .is_some_and(|pad| pad.len() < 8 && !pad.contains('1'))
         );
     }

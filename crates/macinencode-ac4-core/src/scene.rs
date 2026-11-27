@@ -891,6 +891,20 @@ mod tests {
         ramps: GainRamps,
         len: u64,
     ) -> (Vec<f64>, Vec<ObjectPosition>) {
+        render_from(schedule, object, ramps, len, 0)
+    }
+
+    fn render_from(
+        schedule: &ObjectSchedule,
+        object: usize,
+        ramps: GainRamps,
+        len: u64,
+        first_frame: u64,
+    ) -> (Vec<f64>, Vec<ObjectPosition>) {
+        assert!(
+            schedule.frame(first_frame).is_independent(),
+            "冷启动需要独立帧"
+        );
         let mut gain = 0.0;
         let mut delta = 0.0;
         let mut remaining = 0_u32;
@@ -898,7 +912,7 @@ mod tests {
         let mut gains = Vec::new();
         let mut positions = Vec::new();
         let frames = len.div_ceil(2048).saturating_add(1);
-        for k in 0..=frames {
+        for k in first_frame..=frames {
             let frame = schedule.frame(k);
             let start = frame_start(k);
             for u in 0..2048_i64 {
@@ -1169,6 +1183,35 @@ mod tests {
                 [(0, steps(552), vec![Some(-6)])]
             );
             assert_eq!(layout(&schedule.frame(3)), [(0, 0, vec![Some(-6)])]);
+        }
+    }
+
+    #[test]
+    fn seeking_a_cross_frame_ramp_recovers_its_distinct_starting_gain() {
+        for ramps in [GainRamps::RPlusOneSteps, GainRamps::RSteps] {
+            for db in [-6.0, -12.0] {
+                let metadata = object(db, vec![ramp(6142, 2047, 0.0)]);
+                let schedule =
+                    ObjectSchedule::new(core::slice::from_ref(&metadata), ramps).unwrap();
+                let access: Vec<_> = (0..=5)
+                    .map(|k| schedule.frame(k).is_independent())
+                    .collect();
+                assert_eq!(access, [true, true, true, false, false, true]);
+                let expected = reference_gain(&metadata.gain_db, 9000);
+                // 第 4 帧只给终值和剩余步数。其前的最近入口是第 2 帧，下一入口是第 5 帧。
+                for entry in [2, 5] {
+                    let (actual, _) = render_from(&schedule, 0, ramps, 9000, entry);
+                    let start = usize::try_from(frame_start(entry)).unwrap();
+                    let reference = expected.get(start..).unwrap();
+                    assert_eq!(actual.len(), reference.len());
+                    assert!(
+                        actual
+                            .iter()
+                            .zip(reference)
+                            .all(|(a, b)| (a - b).abs() < 1e-9)
+                    );
+                }
+            }
         }
     }
 

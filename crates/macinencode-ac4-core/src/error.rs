@@ -34,6 +34,10 @@ pub enum Error {
     SyncFrameTooLarge { bytes: usize },
     /// MP4 轨道没有任何帧。
     EmptyTrack,
+    /// M2 码流或轨道的首帧必须能独立建立对象状态。
+    FirstFrameNeedsPreroll,
+    /// 第 `index` 个样本的 TOC 头过短或不符合 M2，无法读取同步标志。
+    InvalidObjectToc { index: usize },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
         delay: u64,
@@ -161,6 +165,12 @@ impl fmt::Display for Error {
                 write!(f, "MP4 sample {index} contains an empty raw frame")
             }
             Self::EmptyRawFrame { index: None } => write!(f, "the raw frame is empty"),
+            Self::FirstFrameNeedsPreroll => {
+                f.write_str("the first object frame requires preceding metadata")
+            }
+            Self::InvalidObjectToc { index } => {
+                write!(f, "sample {index} has no supported M2 TOC header")
+            }
             Self::SyncFrameTooLarge { bytes } => write!(
                 f,
                 "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"

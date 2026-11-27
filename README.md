@@ -7,8 +7,7 @@ Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边
 在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
 M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
-**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 编码器产出的码流已通过结构自查和交叉解析，
-仍待 Dolby Reference Player 与 ICLForge 的独立解码验收。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
+**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 已通过结构自查和交叉解析，并在 Dolby Reference Player 上复测了两种封装及跨帧增益的随机访问。完整的独立解码验收仍在进行。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
 
 ## 项目目标
 
@@ -107,6 +106,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 约定、`ramps r+1` 按 TS 103 448 伪代码 19 写渐变。能力范围见 [ADR-0004 第 9 条](docs/decisions/0004-direct-object-subset.md#决策)，
 无法表达的元数据在编码前报告对象序号、事件起点和原因。例程另打印帧原点 `Δ = −2048` 和 MIME codecs `ac-4.02.01.01`。
 库入口为 `M2Encoder::new(config, objects)`，排块可单独用 `ObjectSchedule` 取得每帧的 OAMD。
+截取对象码流时从全局 I 帧开始。MP4 的同步样本表给出这些入口，跨帧渐变所需的前序元数据从最近入口解码取得。
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
