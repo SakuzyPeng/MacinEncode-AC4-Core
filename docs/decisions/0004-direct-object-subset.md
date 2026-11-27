@@ -395,13 +395,22 @@ event 18943 320 gain 0
 - **交叉解析。** MacinDecode-AC4-Core `15f2975` 读回全部更新，没有诊断。
   - `offsets` 的五个帧依次读回 `sample_offset` 8、16、24、13、31，增益码值为 17（−3 dB）和 23（−9 dB）。
   - `blocks-7` 第 10 帧读回 7 块，`pair-r1` 读回 `R = 31` 和 287。
-- **变异检查。** 每项只改一处。同步帧改动后重算 CRC，所以检出只能来自字段检查。
-  - 单对象首帧的 presentation 索引从 2 改为 1，指向 OAMD：两种封装中，Python 读取器和 MediaInfoLib 都报告索引错配。
-    MediaInfoLib 还把 OAMD 载荷当作 presentation 子流解析。
+- **变异检查。** 每项改一个字段，改动同步帧载荷后重算 CRC。
+  - 在 `single` 首帧把 presentation 索引从 2 改为 1，指向 OAMD。两种封装的 MediaInfoLib 跟踪均读到 50 个 TOC。
+    首帧的 presentation、OAMD、音频索引从 `(2, 1, 0)` 变为 `(1, 1, 0)`。MediaInfoLib 将索引 1 的 OAMD
+    载荷按 presentation 解析，给出长度诊断 `Size is wrong`。索引错配由外部字段检查检出，判据为上述三项依次等于 `(2, 1, 0)`。
   - 单、双对象 MP4 的 `dac4` 中 `md_compat` 改为 0：MediaInfoLib 读回 0，字段检查失败。
   - 第 6 帧的 `crc_word` 翻转一位（这一项不重算 CRC）：libavutil 只检出该帧，MediaInfoLib 跳过该帧，只读回 49 个 TOC。
   - 第 5 帧的 `b_iframe_global` 改为 0：检出该帧的标志错误，并检出对应 MP4 样本与同步帧不同。
   - 第 20 个 MP4 样本的音频子流改一个字节：检出该样本与同步帧不同。
+
+复跑首帧索引检查时，用上文的 `single.txt` 和 `m2_encode` 的上限 160 生成 `single.ac4`、`single.mp4`。
+用带 MediaInfoLib 24.12 的 `pymediainfo==7.0.1` 运行以下命令。脚本核对原件哈希，在临时目录生成两种变异文件，
+对原件和变异件分别读取首帧索引。
+
+```bash
+python3 tools/check_m2_presentation_index.py OUT_DIR
+```
 
 | 文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
@@ -421,7 +430,7 @@ event 18943 320 gain 0
 | `seek-12.mp4` | 3,564 | `6bcece43cc53daba5901161e65740991f6f4e226fe1cc68b69b3cc6eebea096e` |
 
 `single`、`pair` 四份文件的 SHA-256 与上文表中一致。表中哈希在 Linux x86_64 上得到。
-场景文件、逐帧结果、变异记录和检查脚本保存在本地 `artifacts/m2-structure-20261127/`。
+原始场景文件、逐帧结果、变异记录和其余实验脚本保存在本地 `artifacts/m2-structure-20261127/`。
 这些检查只覆盖写入侧、封装和语法。DRP 实解两种封装的处理帧数和解析错误仍待记录。
 
 ## 后续验收
