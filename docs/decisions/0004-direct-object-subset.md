@@ -353,6 +353,77 @@ event 18943 320 gain 0
 按 `D = 3392` 及截去的 4096 个采样对齐，输入区间 `[6144, 8190)` 内两个初值的六声道 PCM16 各自逐值相同。
 上文 `single`、`pair` 四份文件的 SHA-256 仍与表中一致，DRP 解出的 MP4 PCM16 均逐值等于同步帧解码后的编辑区间。
 
+### 结构层复核
+
+在提交 `abfe22b` 上，用上文的 `a.wav`、`b.wav` 和块自适应上限 160 编码 9 个场景，每份 50 帧、98,304 个采样。
+`single`、`pair` 和随机访问复测的 `seek-6`、`seek-12` 沿用上文场景，其余 5 个见下表。未注明时，`a` 固定在左前 `(−1, 1, 0)`，
+`b` 固定在右前 `(1, 1, 0)`，增益初值为 0 dB。依赖帧按第 6 条手算，帧号从 0 起，`u` 为帧内采样。
+
+| 场景 | 对象 | 事件 | 依赖帧 |
+| --- | ---: | --- | --- |
+| `fixed` | 1 | 固定在正前方 `(0, 1, 0)`，无事件 | 无 |
+| `pair-r1` | 2 | 同 `pair`，改用 `ramps r+1` | 无 |
+| `jumps-64-96` | 2 | 两路在第 10 帧的 `u = 64`、`96`（采样 18496、18528）各跳变到 −6 dB | 无 |
+| `blocks-7` | 1 | 第 10 帧 `u = 32, 64, …, 192`（采样 18464 起每 32 个）交替跳变到 −6 和 0 dB，计入第 0 块共 7 块 | 无 |
+| `offsets` | 1 | 第 12、14、16、18、20 帧的 `u = 8, 16, 24, 13, 31`（采样 22536、26640、30744、34829、38943）交替跳变到 −3 和 −9 dB | 12、14、16、18、20 |
+
+`seek-6`、`seek-12` 的依赖帧为 3、4。另把 `jumps-64-96` 中 `b` 的事件移到采样 18497，以及在 `blocks-7` 后再加采样 18656 的跳变。
+这两份场景都在编码前分别返回 `object 1 at sample 18497: the update does not share the 32-sample grid of its frame`
+和 `object 0 at sample 18656: the frame needs more than 7 update blocks`。
+
+以下读取方式都与编码器不共享代码。Python 读取器和位级原型是另写的，按规范语法表实现。
+
+- **TOC 与子流表。** Python 读取器按 6.2.1 和 Part 1 4.2.3 的语法表逐帧读取两种封装，共 900 个 TOC。每帧均符合以下预期：
+  - 码流版本 2，`sequence_counter` 等于帧号；
+  - 一个 presentation，`md_compat = 1`，子流组 `b_channel_coded = 0`；
+  - 对象数和第 2 条的各索引正确，这些索引恰好是 0 到子流总数减 1 的排列；
+  - `b_iframe_global` 和 `b_oamd_ndot` 恰在依赖帧为 0。
+- **MediaInfoLib。** 用 pymediainfo 7.0.1 自带的 MediaInfoLib 24.12，以 `Details = 1`、`ParseSpeed = 1.0` 读取两种封装。
+  - 每个 TOC 读回码流版本 2，`sequence_counter` 从 0 连续到 49，`b_iframe_global` 同上。
+  - 首帧读回第 2 条的对象与索引字段。presentation、OAMD 和音频载荷都位于第 2 条的索引上。
+    双对象的 presentation 索引读作两位的 3 加三位的 0，子流总数读作两段 0。
+  - MP4 的 `ac-4` 样本条目读回 `channelcount = 2`。`dac4` 读回第 8 条的各字段，与首帧 TOC 一致。
+- **同步帧 CRC。** 用 FFmpeg 6.1.1 的 libavutil 58.29.100，按 ADR-0003 的方法复算，450 帧余数均为零。
+- **MP4 解复用。** 同版本的 `ffprobe` 每份读回 50 个包，包数据逐一等于同步帧中的 raw 帧，只有依赖帧不带关键帧标志。
+  前 49 个包时长为 2048，末包按编辑列表截为 1344。
+- **音频子流。** 每个对象的音频子流逐帧等于同一 WAV 经 `m1_encode --adaptive 160` 得到的 M1 音频子流。9 个场景共 600 个子流，没有差异。
+- **OAMD 子流。** 按第 6 条手算每帧的 `sample_offset`、块位置、`R` 和各对象目标，用测试外的位级原型写出预期 OAMD。
+  - 450 帧共 466 个块，与编码器输出逐字节相同。
+  - 原型只增加一处：依赖帧的第 0 块也写复用和位置差分标志（6.2.8.4）。
+  - 以下任一手算值改错时，比对都在对应帧失败：`pair` 第 10 帧的 `R = 32` 改为 31，`offsets` 第 18 帧的偏移改为 12，
+    或把 `seek-6` 第 4 帧当作独立帧。
+- **交叉解析。** MacinDecode-AC4-Core `15f2975` 读回全部更新，没有诊断。
+  - `offsets` 的五个帧依次读回 `sample_offset` 8、16、24、13、31，增益码值为 17（−3 dB）和 23（−9 dB）。
+  - `blocks-7` 第 10 帧读回 7 块，`pair-r1` 读回 `R = 31` 和 287。
+- **变异检查。** 每项只改一处。同步帧改动后重算 CRC，所以检出只能来自字段检查。
+  - 单对象首帧的 presentation 索引从 2 改为 1，指向 OAMD：两种封装中，Python 读取器和 MediaInfoLib 都报告索引错配。
+    MediaInfoLib 还把 OAMD 载荷当作 presentation 子流解析。
+  - 单、双对象 MP4 的 `dac4` 中 `md_compat` 改为 0：MediaInfoLib 读回 0，字段检查失败。
+  - 第 6 帧的 `crc_word` 翻转一位（这一项不重算 CRC）：libavutil 只检出该帧，MediaInfoLib 跳过该帧，只读回 49 个 TOC。
+  - 第 5 帧的 `b_iframe_global` 改为 0：检出该帧的标志错误，并检出对应 MP4 样本与同步帧不同。
+  - 第 20 个 MP4 样本的音频子流改一个字节：检出该样本与同步帧不同。
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `fixed.ac4` | 2,832 | `17ba991f784b9eab74e6fc7271a1b87261b004fe45136a213aa08e35c45fff57` |
+| `fixed.mp4` | 3,343 | `b248b0f2b0a18114aac8d519bca331758c64b8f17f59e1e7d88a26a2b41032ca` |
+| `pair-r1.ac4` | 5,111 | `f047d10b9f848d2807e68fc78c9a8d8fcd1b1b43987be951539d00c044dc61c2` |
+| `pair-r1.mp4` | 5,623 | `b617fcef21fd6ad9af8a78cb6386407092d737ce554d7c3daee9e3cea4713b1e` |
+| `jumps-64-96.ac4` | 5,177 | `ea60b927681a522d9c2e2360cd66923648b2ee1db9d8291bcc38fe8d1ade9f78` |
+| `jumps-64-96.mp4` | 5,689 | `0d5637fcde6900dacb68ed98b06a6f50c03b53deb0af0a474b13ff7622ed8c8b` |
+| `blocks-7.ac4` | 2,861 | `2ceffa802f2f5620344aaf9d20ec22a9ffd46c7b2c54d1ac48000ffc8d2d6e55` |
+| `blocks-7.mp4` | 3,372 | `7e225baca9763ae093a125e76e9f607055800fdb363f3563f4ebcd130ded7ef9` |
+| `offsets.ac4` | 2,877 | `73dd2f23b1f94b60cbdd4f913a6166217fa3dfeaf95416ea62d68579b068927c` |
+| `offsets.mp4` | 3,584 | `4041cd34d5804135b4011fa72784d3baadd1e3047f91cdbccd390aca1128a51f` |
+| `seek-6.ac4` | 2,845 | `729750ce27676ad09312d2a767ae18d877dcdf11950957b537be2391d10f44f5` |
+| `seek-6.mp4` | 3,564 | `c9a854c267256b4906081bf1eee35ceb8f2c974e2193222cb763ae0389eeabf1` |
+| `seek-12.ac4` | 2,845 | `f8cd325248fefb433a523418813c69f25d8f4d921b0c4bf2b5f8ee7dca06ce4f` |
+| `seek-12.mp4` | 3,564 | `6bcece43cc53daba5901161e65740991f6f4e226fe1cc68b69b3cc6eebea096e` |
+
+`single`、`pair` 四份文件的 SHA-256 与上文表中一致。表中哈希在 Linux x86_64 上得到。
+场景文件、逐帧结果、变异记录和检查脚本保存在本地 `artifacts/m2-structure-20261127/`。
+这些检查只覆盖写入侧、封装和语法。DRP 实解两种封装的处理帧数和解析错误仍待记录。
+
 ## 后续验收
 
 M2 沿用 ADR-0003 第 12 条的四层验收，以下为新增或改动：
@@ -365,6 +436,7 @@ M2 沿用 ADR-0003 第 12 条的四层验收，以下为新增或改动：
     与 TOC 对照 `md_compat = 1`、`b_presentation_channel_coded = 0` 和子流组成标志。
     只把 `md_compat` 改为 0 时，字段检查必须失败。
   - 单对象码流的音频子流与同一输入的 M1 音频子流逐字节相同。
+  - 以上三项已在[结构层复核](#结构层复核)中对编码器产出的 9 个场景完成。DRP 实解两种封装的处理帧数和解析错误仍待记录。
 - **时间**：
   - 本体：沿用 M1 的 2049 采样脉冲用例，以单对象固定位置渲染，确认本体延迟。
   - 帧原点用同一观测点上的对象 PCM 和实际生效的元数据测定。先用已知位置的脉冲标定输入到该点的延迟 `D_obs`。

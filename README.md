@@ -7,7 +7,7 @@ Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边
 在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
 M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
-**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 已通过结构自查和交叉解析，并在 Dolby Reference Player 上复测了两种封装及跨帧增益的随机访问。完整的独立解码验收仍在进行。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
+**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 9 个场景已用 MediaInfoLib、FFmpeg 和测试外的位级原型完成结构层复核，并在 Dolby Reference Player 上复测了两种封装及跨帧增益的随机访问。完整的独立解码验收仍在进行。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
 
 ## 项目目标
 
