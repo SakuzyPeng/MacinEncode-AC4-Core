@@ -117,7 +117,8 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
        - 非分片单轨；`mdhd` 的 timescale 为 48000，sample_delta 为 2048（表 E.1）。
        - 每个 sample 是一个 `raw_ac4_frame`，不带同步帧头（`TS103190-2:v1.3.1:E.3`）。
        - 所有 sample 都是同步样本，所以不写 `stss`（`TS103190-2:v1.3.1:E.2`）。
-     - `AC4SampleEntry`（`ac-4`）：channelcount = 1，samplesize = 16，samplerate = 48000（表 E.3）。
+     - `AC4SampleEntry`（`ac-4`）按 ADR-0006 选用 `channelcount = 2`，`samplesize = 16`，`samplerate = 48000`。
+       既有 M1 验收样本写的是 1。[ADR-0006 的取值依据与实现状态](0006-mp4-channel-signaling.md)
      - `dac4` 中的 `ac4_dsi_v1`（`TS103190-2:v1.3.1:E.6`）：
        - `ac4_dsi_version = 1`、`bitstream_version = 2`、`fs_index = 1`、`frame_rate_index = 13`、`n_presentations = 1`、
          `b_program_id = 0`。唯一的 presentation 条目在 `pres_bytes` 前写 8 位的 `presentation_version = 1`。
@@ -136,9 +137,7 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
      - `ac4_substream_group_dsi`（`TS103190-2:v1.3.1:E.11`）：`n_substreams = 1`、`dsi_sf_multiplier = 0`
        （`TS103190-1:v1.4.1` 表 E.5d），`dsi_substream_channel_groups` 同样只置 C。
      - MIME codecs 写 `ac-4.02.01.00`（`TS103190-2:v1.3.1:E.13`）。
-     - `b_presentation_core_differs` 有歧义。`TS103190-2:v1.3.1:E.10.2` 按字面规定 `pres_ch_mode_core` 为 −1 时写 true，
-       单声道正是这种情况，但这与字段含义"允许核心解码或完整解码"相反。M1 暂按字面写 true，
-       `b_presentation_core_channel_coded = 0`，列为待核对。
+     - `b_presentation_core_differs` 按 ADR-0006 的互操作决定取 0，随后写 `b_presentation_filter`。
      - 设输入为 `N` 个采样，第 9 条定义的总延迟为 `D` 个采样。M1 选用 48000 的 movie timescale，
        与 media timescale 相同。`elst` 写一条速率为 1 的编辑，`media_time = D`、`segment_duration = N`，
        在播放时呈现媒体时间轴上的 `[D, D + N)`。在普通 MP4 使用编辑列表是工程选择，机制见 `TS103190-2:v1.3.1:H.1.4.2`。
@@ -566,7 +565,7 @@ Dolby Reference Player 4.3.0.19350 沿用上节参数，将每份码流分别解
 为估计截止频率，在对齐的输入和输出上用 256 点周期 Hann 窗测能量比，输入乘以上述声道预期增益。
 窗中心每次前进 16 个采样，在相邻窗中心之间按 dB 线性插值，用扫频瞬时频率 `f(t) = 20 × 1000^(t / 393216)` Hz 换算交点。
 八次解码的 −3 dB 点均约为 17.96 kHz，−6 dB 点均约为 18.00 kHz。
-同步帧已复现 MP4 的截止，切换输出布局也得到同一截止。第 8 条中 `b_presentation_core_differs` 的规范取值仍待核对。
+同步帧已复现 MP4 的截止，切换输出布局也得到同一截止。
 本地记录保存在 `artifacts/m1-sweep-cutoff-20261125/`。
 
 ### 18 kHz 截止的码流与 QMF 对照
@@ -716,7 +715,6 @@ DRP 全频带历史口径下两档各通过 8/11。
 
 ## 未决问题
 
-- `b_presentation_core_differs` 的取值，见第 8 条。
 - 两个子流的顺序在解码器实现上有没有约束。
 - 固定的 dialnorm 在各解码器上会触发怎样的响度处理。
 - `TS103190-2:v1.3.1:C` 示例中的 `version=02.01.03` 被说明为 bitstream_version = 1，与字段值 02 不一致。

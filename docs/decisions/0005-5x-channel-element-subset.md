@@ -73,15 +73,11 @@ A-JOC 码流的声道元素只能由支持 A-JOC 的解码器读出。ADR-0003 �
    （`TS103190-1:v1.4.1:G.2`、`TS103190-2:v1.3.1:C`、`TS103190-2:v1.3.1:E.13`）。
    MP4 样本条目及 `dac4` 按以下取值（`TS103190-2:v1.3.1:E.10.1`、`TS103190-2:v1.3.1:E.11.1`）。
    - `md_compat = 1`，`b_presentation_channel_coded = 1`，`dsi_presentation_ch_mode = 4`。
-   - `presentation_v1_channel_groups` 置 L/R（组 0）、C（组 1）、Ls/Rs（组 2）和 LFE（组 6）。
-     伪代码 E.3 在 `2 ≤ pres_ch_mode ≤ 10` 时只置组 0、1、2，没有置 LFE 所在的组 6。该字段的写入说明要求按原始内容中实际存在的
-     声道组逐个置位，表 A.27 把 LFE 列为组 6（`TS103190-2:v1.3.1:E.10.2`、`TS103190-2:v1.3.1:E.10.3`）。本子集按表 A.27 置组 6，
-     列为待核对项。
-   - `b_presentation_core_differs` 按 E.10.2 的字面规则在 `pres_ch_mode_core = −1` 时为 true，与 M1、M2 同一待核对项。
+   - `presentation_v1_channel_groups = 0x000047`，置 L/R（组 0）、C（组 1）、Ls/Rs（组 2）和 LFE（组 6）。
+   - `b_presentation_core_differs = 0`，随后写 `b_presentation_filter`。
    - `ac4_substream_group_dsi` 写 `b_channel_coded = 1`、`n_substreams = 1`、`dsi_sf_multiplier = 0`、
      `b_substream_bitrate_indicator = 0`，`dsi_substream_channel_groups` 与 presentation 的声道组相同。
-   - `channelcount` 按表 E.3 的建议写首个 presentation 的输出声道数 6（`TS103190-2:v1.3.1:E.4`）。是否改用 Dolby 的固定值 2，
-     与 M1 的 `channelcount` 一并决定。
+   - `AC4SampleEntry.channelcount = 2`。三个字段的依据、互操作偏离及实现进度见 [ADR-0006](0006-mp4-channel-signaling.md)。
 
 7. **输入与时间。**
    - 输入为 6 路 48 kHz PCM，按 L、R、C、LFE、Ls、Rs 排列，与 WAVE 的 5.1 声道顺序一致，属于工程选择。
@@ -150,8 +146,7 @@ A-JOC 码流的声道元素只能由支持 A-JOC 的解码器读出。ADR-0003 �
   - 同版本的 `ffprobe` 读出 6 声道、48 kHz。MP4 的包数据逐一等于同步帧中的 raw 帧，每个包都带关键帧标志。
   - MediaInfoLib 24.12 在两种封装中读回每个 TOC 的版本和序号，首帧的 `channel_mode` 读作 4 位的 5.1。
     MP4 读回 `channelcount = 6`、`dsi_presentation_ch_mode = 4`。presentation 和子流的 24 位声道字段（6 位保留位加 18 个声道组）
-    都读作 `0x000047`，并解读为 L R C LFE Ls Rs。MediaInfoLib 也把组 6 读作 LFE，但这只是另一个实现的读法，
-    第 6 条的待核对项仍须用独立解码器或外部码流核对。
+    都读作 `0x000047`，并解读为 L R C LFE Ls Rs。后续从外部 5.1 码流读回了相同的掩码。[ADR-0006 外部码流与复测](0006-mp4-channel-signaling.md#外部码流与复测)
   - MacinDecode-AC4-Core `15f2975` 的 `macinac4 trace` 和 `inspect` 只作交叉验证。8 份文件的 TOC、拓扑和音频子流都没有解析失败，
     MP4 的 `dac4` 与首个 TOC 的字段比对一致，声道组读回 0、1、2、6，问题列表为空。
 
@@ -217,6 +212,4 @@ macOS arm64 上复现了结构自查表中的 Linux 哈希。
 
 ## 未决问题
 
-- 伪代码 E.3 与表 A.27 对 LFE 声道组的分歧，需用独立解码器或外部码流的 `dac4` 核对。
-- `b_presentation_core_differs` 的取值，同 ADR-0003 第 8 条。
-- 5.1 的 `channelcount` 取 6 还是 2，与 M1 一并决定。
+- DRP 的 LFE 首个峰值比输入提前 3 个采样，其来源仍待核对。[六声道脉冲的时间复测](#六声道脉冲的时间复测)

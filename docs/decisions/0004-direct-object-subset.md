@@ -162,8 +162,8 @@ M2 沿用 M1 的帧结构、presentation 子流和单声道 ASF 路径，不同�
    - MP4 沿用 ADR-0003 第 8 条，`dac4` 中以下不同（`TS103190-2:v1.3.1:E.10`、`TS103190-2:v1.3.1:E.11`）：
      - `md_compat = 1`；`b_presentation_channel_coded = 0`，不写声道模式和声道组；MIME codecs 写 `ac-4.02.01.01`
        （`TS103190-2:v1.3.1:E.13`）。
-     - `b_presentation_core_differs = 1`、`b_presentation_core_channel_coded = 0`。E.10.2 按字面在 `pres_ch_mode_core` 为 −1
-       时要求 true，与 M1 是同一个待核对项。
+     - `b_presentation_core_differs` 按互操作决定取 0，随后写 `b_presentation_filter`。此取值与表 E.11 的字面编码规则有分歧。
+       [ADR-0006 的取值依据与实现状态](0006-mp4-channel-signaling.md)
      - `ac4_substream_group_dsi`：`b_channel_coded = 0`；`n_substreams` 等于音频子流数（E.11.2）；每个子流写
        `dsi_sf_multiplier = 0`、`b_substream_bitrate_indicator = 0`、`b_ajoc = 0`、`b_substream_contains_dynamic_objects = 1`，
        bed、ISF 两个标志和保留位为 0。
@@ -382,7 +382,7 @@ event 18943 320 gain 0
   - 每个 TOC 读回码流版本 2，`sequence_counter` 从 0 连续到 49，`b_iframe_global` 同上。
   - 首帧读回第 2 条的对象与索引字段。presentation、OAMD 和音频载荷都位于第 2 条的索引上。
     双对象的 presentation 索引读作两位的 3 加三位的 0，子流总数读作两段 0。
-  - MP4 的 `ac-4` 样本条目读回 `channelcount = 2`。`dac4` 读回第 8 条的各字段，与首帧 TOC 一致。
+  - MP4 的 `ac-4` 样本条目读回 `channelcount = 2`。当时的 `dac4` 写 `b_presentation_core_differs = 1`。与首帧 TOC 对照的字段均一致。
 - **同步帧 CRC。** 用 FFmpeg 6.1.1 的 libavutil 58.29.100，按 ADR-0003 的方法复算，450 帧余数均为零。
 - **MP4 解复用。** 同版本的 `ffprobe` 每份读回 50 个包，包数据逐一等于同步帧中的 raw 帧，只有依赖帧不带关键帧标志。
   前 49 个包时长为 2048，末包按编辑列表截为 1344。
@@ -471,7 +471,6 @@ M2 沿用 ADR-0003 第 12 条的四层验收，以下为新增或改动：
 ## 未决问题
 
 - DRP 的原始直接对象元数据与本体 PCM 之间的整数帧原点、跨播放器一致的增益过渡，以及从各个 I 帧起播时实际可用的预卷。
-- `b_presentation_core_differs` 的取值，同 ADR-0003 第 8 条。
 - 6.2.1.11 与表 60 在 `n_objects_code = 5` 和 LFE 计数上的分歧。支持 LFE 或 7 个对象前须核对。
 - 表 95 的 2048 与过渡时长范围 [0, 2047] 的冲突。M2 不用表 95，日后用表时须核对。
 - ADR-0002 的未决项中，bed 的表示、尺寸精度和经参考渲染验证的过渡形式仍未决。diffuse 没有对应字段，M2 按第 5 条拒绝非零值。
