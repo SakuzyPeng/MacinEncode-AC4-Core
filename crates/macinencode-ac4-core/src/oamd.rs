@@ -286,6 +286,15 @@ impl OamdFrame {
         &self.blocks
     }
 
+    /// 各块在帧内的生效采样 `sample_offset + 32 × block_offset_factor`（`TS103190-2:v1.3.1:5.9.2`），不超过 2047。
+    pub fn block_samples(&self) -> impl Iterator<Item = u16> + '_ {
+        self.blocks.iter().map(|block| {
+            u16::from(block.block_offset_factor)
+                .saturating_mul(BLOCK_OFFSET_UNIT)
+                .saturating_add(u16::from(self.sample_offset))
+        })
+    }
+
     /// 每块的对象数。
     #[must_use]
     pub fn objects(&self) -> usize {

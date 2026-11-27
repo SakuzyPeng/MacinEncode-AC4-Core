@@ -10,6 +10,7 @@
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
 //! - [`frame`]：M1 和 M2 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
 //! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
+//! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
 //! - [`mp4`]：非分片单轨 MP4 封装，含 M1 与 M2 的 `dac4` 和编辑列表。
@@ -32,6 +33,7 @@ pub mod mp4;
 pub mod oamd;
 #[cfg(feature = "spec-tables")]
 mod refinement;
+pub mod scene;
 pub mod syncframe;
 #[cfg(feature = "spec-tables")]
 mod tables;
@@ -40,7 +42,7 @@ pub use bits::BitWriter;
 pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]
 pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
-pub use error::{Error, Result};
+pub use error::{Error, MetadataIssue, Result};
 pub use frame::{
     FRAME_LENGTH, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter, write_object_frame,
     write_raw_frame,
@@ -48,4 +50,7 @@ pub use frame::{
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
+pub use scene::{
+    Event, FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule, RoomPosition, Timeline,
+};
 pub use syncframe::write_sync_frame;

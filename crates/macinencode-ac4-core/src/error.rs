@@ -67,6 +67,60 @@ pub enum Error {
         substreams: usize,
         oamd_objects: usize,
     },
+    /// 第 `object` 个对象（从 0 起算）在输入采样 `sample` 的元数据无法按能力描述编码（ADR-0002 第 4 条）。
+    /// `sample` 是引起问题的事件起点；初值的问题记为 0。
+    Metadata {
+        object: usize,
+        sample: u64,
+        issue: MetadataIssue,
+    },
+    /// 送入的 PCM 片段数与对象数不同，或各对象的片段长度不同。
+    ObjectInputMismatch { objects: usize, slices: usize },
+}
+
+/// 元数据无法编码的原因（ADR-0004 第 5、6 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MetadataIssue {
+    /// 坐标不在 AC-4 标准精度网格上，或超出 `[−1, 1]`。
+    PositionOffGrid,
+    /// 增益不是 −49 到 +15 的整数 dB，也不是静音。
+    GainOffGrid,
+    /// 位置过渡的时长大于 0。渲染器在端点的扬声器增益之间插值，不保留几何轨迹。
+    PositionTransition,
+    /// 增益过渡的时长大于 0，而编码设置只接受跳变。
+    GainTransition,
+    /// 事件没有按采样非降序排列。
+    EventsOutOfOrder,
+    /// 更新块的生效采样与同一帧的其他块不在同一个 32 采样网格上。
+    UpdateOffGrid,
+    /// 一帧需要的更新块超过 7 个。
+    TooManyBlocks,
+    /// 过渡的步数超出单块可编码的范围，或事件终点超出采样上限。
+    RampTooLong,
+    /// 找不到能保持输入轨迹的块安排，例如共用块的中间值无法精确编码。
+    TrajectoryNotRepresentable,
+    /// 事件起点不在输入采样范围内。
+    EventAfterInput,
+}
+
+impl fmt::Display for MetadataIssue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::PositionOffGrid => "the position is not on the AC-4 standard-precision grid",
+            Self::GainOffGrid => "the gain is not a whole dB from -49 to +15 or silence",
+            Self::PositionTransition => {
+                "position transitions longer than 0 samples are not supported"
+            }
+            Self::GainTransition => "gain ramps are not enabled",
+            Self::EventsOutOfOrder => "events are not in sample order",
+            Self::UpdateOffGrid => "the update does not share the 32-sample grid of its frame",
+            Self::TooManyBlocks => "the frame needs more than 7 update blocks",
+            Self::RampTooLong => "the transition is too long for one block",
+            Self::TrajectoryNotRepresentable => "no block arrangement keeps the input trajectory",
+            Self::EventAfterInput => "the event starts after the end of the input",
+        })
+    }
 }
 
 impl fmt::Display for Error {
@@ -156,6 +210,15 @@ impl fmt::Display for Error {
             } => write!(
                 f,
                 "{substreams} object substreams do not match {oamd_objects} objects in the OAMD"
+            ),
+            Self::Metadata {
+                object,
+                sample,
+                issue,
+            } => write!(f, "object {object} at sample {sample}: {issue}"),
+            Self::ObjectInputMismatch { objects, slices } => write!(
+                f,
+                "{slices} PCM slices of equal length are needed, one for each of {objects} objects"
             ),
         }
     }
