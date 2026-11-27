@@ -154,8 +154,10 @@ M2 沿用 M1 的帧结构、presentation 子流和单声道 ASF 路径，不同�
      - `ac4_substream_group_dsi`：`b_channel_coded = 0`；`n_substreams` 等于音频子流数（E.11.2）；每个子流写
        `dsi_sf_multiplier = 0`、`b_substream_bitrate_indicator = 0`、`b_ajoc = 0`、`b_substream_contains_dynamic_objects = 1`，
        bed、ISF 两个标志和保留位为 0。
-     - `AC4SampleEntry` 的 `channelcount` 按表 E.3 应写首个 presentation 的输出声道数，解码器忽略该字段。
-       对象 presentation 的输出声道数取决于渲染布局，M2 的取值待核对。
+     - `AC4SampleEntry.channelcount = 2`（16 位），单对象和双对象取值相同。`TS103190-2:v1.3.1:E.4` 表 E.3
+       建议写首个 presentation 的输出声道数，并要求解码端忽略此字段。M2 的动态对象可渲染到多种布局，
+       因此采用 Dolby 对 AC-4 复用器给出的固定值 2。对象组成由 TOC 和 `dac4` 描述，播放端选择渲染布局。
+       [ETSI 表 E.3](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319002/01.03.01_60/ts_10319002v010301p.pdf#page=223) · [Dolby AC-4 Online Delivery Kit 1.6 的 MP4 字段取值](https://ott.dolby.com/OnDelKits/AC-4_Online_Delivery_Kit_1.6/Documentation/Dolby_AC4_spec/help_files/topics/c_signaling_ac4_in_iso.html)
    - 对象本体与 M1 走同一路径，预期输入采样 `t` 仍在 DRP 未裁剪输出的 `t + 3392` 处（ADR-0003 第 9 条），由时间验收确认。
 
 ## 直接对象同步帧实测
@@ -199,6 +201,19 @@ drp --out-ch-config 5.1 --volume 1 --ac4dec-out-ref-level -31 \
 ADR-0003 固定的 Librempeg 版本在码流版本 2、首组 `channel_coded = 0` 时直接返回 `AVERROR_PATCHWELCOME`。
 该版无法承担 M2 对象解码或渲染验收。[Librempeg `4b7d0bf` 的对象分支](https://github.com/librempeg/librempeg/blob/4b7d0bf3002244073c8f7cbd0de6ecea464c83f2/libavcodec/ac4dec.c#L6854-L6857)
 
+## 对象 MP4 的 channelcount 对照
+
+沿用上文 24 帧素材，单对象固定在左前（997 Hz），双对象再加右前（5000 Hz）。分别用 GPAC 26.02 的
+`MP4Box -add INPUT.ac4 -new OUTPUT.mp4` 封装。Bento4 1.6.0.0 的 `mp4dump --verbosity 3` 显示这两份文件的
+`ac-4` 样本条目均写了 `channel_count = 1`。各复制一份，只将该 16 位字段从 `0x0001` 改为 `0x0002`。
+逐字节比较确认每份副本只改变了该字段的低字节。MediaInfoLib 26.01 读回 `b_presentation_channel_coded = 0`，
+组内分别为一条、两条带动态对象的音频子流。
+
+DRP 4.3.0.19350 沿用上文设置，分别指定 2.0 和 5.1 渲染。单、双对象与两种布局的四组对照，每个声道均输出
+49,120 个采样，每组两种字段值的 PCM16 逐采样相同。两种布局均能在左声道识别 997 Hz，双对象时右声道可识别 5000 Hz。
+双对象 5.1 输出的交错小端 PCM16 的 SHA-256 为 `bbcfa646568cc7acf1fdaf0319bcbd80a74bd11efc22c6c7e5ceba9f8f063358`。
+逐组 PCM 哈希保存在本地 `artifacts/m1-structure-m2-channelcount-20261126/m2-results.json`。
+
 ## 后续验收
 
 M2 沿用 ADR-0003 第 12 条的四层验收，以下为新增或改动：
@@ -207,7 +222,8 @@ M2 沿用 ADR-0003 第 12 条的四层验收，以下为新增或改动：
   - 独立解析器分别读取两种封装，核对处理帧数、逐帧解析错误、同步帧 CRC 错误、码流版本 2、一个 presentation、
     `b_channel_coded = 0` 的子流组和对象数。逐一按第 2 条的索引解析音频、OAMD 和 presentation 载荷，
     双对象时另核对子流总数和 presentation 索引的扩展。把 presentation 索引改指 OAMD 后，字段检查须能检出错配。
-  - 用独立 MP4 解析器读取 `dac4`，与 TOC 对照 `md_compat = 1`、`b_presentation_channel_coded = 0` 和子流组成标志。
+  - 用独立 MP4 解析器从 `ac-4` 样本条目读回 `channelcount = 2`，再读取 `dac4`，
+    与 TOC 对照 `md_compat = 1`、`b_presentation_channel_coded = 0` 和子流组成标志。
     只把 `md_compat` 改为 0 时，字段检查必须失败。
   - 单对象码流的音频子流与同一输入的 M1 音频子流逐字节相同。
 - **时间**：
@@ -235,7 +251,6 @@ M2 沿用 ADR-0003 第 12 条的四层验收，以下为新增或改动：
 
 - 第 6 条的整数帧原点 `Δ`、固定位置增益过渡的逐采样映射，以及从各个 I 帧起播时实际可用的预卷。
 - `b_presentation_core_differs` 的取值，同 ADR-0003 第 8 条。
-- 对象 presentation 的 `channelcount`。
 - 6.2.1.11 与表 60 在 `n_objects_code = 5` 和 LFE 计数上的分歧。支持 LFE 或 7 个对象前须核对。
 - 表 95 的 2048 与过渡时长范围 [0, 2047] 的冲突。
 - DRP 以外能独立渲染直接编码对象的参考。
