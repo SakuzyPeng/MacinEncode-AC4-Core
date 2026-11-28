@@ -7,7 +7,7 @@ Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边
 在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
 M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
-**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 9 个场景已用 MediaInfoLib、FFmpeg 和测试外的位级原型完成结构层复核，并在 Dolby Reference Player 上复测了两种封装及跨帧增益的随机访问。完整的独立解码验收仍在进行。 [ADR-0004](docs/decisions/0004-direct-object-subset.md)
+**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 九个场景已通过结构验收。固定正前对象的 11 个标准信号在 DRP 默认模式和 ICLForge 上均通过 136、160 两档音频门限，82 个用例的两种封装跨平台逐字节相同。前角坐标已核对。DRP 显式 `objects` 模式直接播放短片的首尾偏差已在独立编码载荷上复现。跨播放器逐采样增益仍待验收。 [ADR-0004 独立解码验收](docs/decisions/0004-direct-object-subset.md#编码器输出的独立解码验收)
 
 **声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过。Dolby Reference Player 与 Librempeg 已复测六声道脉冲，完整的独立解码验收仍在进行。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
 
