@@ -714,6 +714,7 @@ DRP 全频带历史口径下两档各通过 8/11。
     实现多声道元素，并接入 A-JOC 码本（附件 `ts_103190_tables_part2.c`）。
     声道元素先按 [ADR-0005](0005-5x-channel-element-subset.md) 的声道式 5.1 子集单独验收。
     码本与 `ajoc_huff_data` 的写法按 [ADR-0007](0007-ajoc-parameter-codebooks.md) 接入，尚未用于码流。
+  - M3 的码流配置、编码端处理和验收方法见 [ADR-0008](0008-restricted-ajoc-subset.md)（Proposed），满足以上条件后实现。
 
 ## 未决问题
 
