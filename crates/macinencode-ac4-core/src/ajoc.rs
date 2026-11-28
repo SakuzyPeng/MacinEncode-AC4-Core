@@ -474,7 +474,8 @@ mod tests {
     /// 一个用例的差分方式与位长。
     type Outcome = (AjocDiffType, usize);
 
-    /// 测试外原型（`TS103190-2:v1.3.1:6.2.5.5`、伪代码 16、27 与附件 C 文件）给出的结果。
+    /// 测试外原型 `tools/check_ajoc_huffman.py` 给出的结果。原型只按 `TS103190-2:v1.3.1:6.2.5.5`、伪代码 16、27
+    /// 与附件 C 文件编写。
     /// 依次为矩阵与量化方式的标签、单带码长相同的 (值, 参考)，以及各用例的差分方式与位长。
     const EXPECTED: [(&str, (u8, u8), [Outcome; 7]); 4] = {
         use AjocDiffType::{Frequency as F, Time as T};

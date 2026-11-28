@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""复跑 ADR-0007 的 A-JOC Huffman 独立原型。
+
+只按 TS 103 190-2 V1.3.1 的 6.2.5.5、伪代码 16、伪代码 27 和附件 ts_103190_tables_part2.c 编写，
+不读 Rust 代码，也不用 tools/gen_spec_tables.py 的输出。附件按 spec/MANIFEST.json 的字节数和 SHA-256 核对。
+
+对每种矩阵与量化方式按固定公式构造 7 个用例，写出 ajoc_huff_data 的位串：隐式频率差分（b_dfonly）不写 diff_type，
+显式频率差分写 0，择优时取总码长较短者，码长相同时取频率差分。打印各用例的差分方式（F 为频率、T 为时间）和位长，
+以及全部 "标签-用例:位串\\n" 依次相接后的 SHA-256。结果应与 crates/macinencode-ac4-core/src/ajoc.rs 的
+EXPECTED、EXPECTED_SHA256 相同。
+
+用法：
+
+    python3 tools/check_ajoc_huffman.py [--spec-dir DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+ATTACHMENT_ID = "TS103190-2:v1.3.1:attachment"
+C_FILE = "ts_103190_tables_part2.c"
+
+# 伪代码 16 的量化等级数（`TS103190-2:v1.3.1:5.7.3.2`），依 Rust 测试的顺序排列。
+LEVELS = {("DRY", "COARSE"): 51, ("DRY", "FINE"): 101, ("WET", "COARSE"): 21, ("WET", "FINE"): 41}
+
+
+def attachment_source(spec_dir: Path) -> str:
+    manifest = json.loads((spec_dir / "MANIFEST.json").read_text(encoding="utf-8"))
+    entry = next(d for d in manifest["documents"] if d["id"] == ATTACHMENT_ID)
+    data = (spec_dir / entry["file"]).read_bytes()
+    if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        sys.exit(f"{entry['file']} does not match MANIFEST")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return archive.read(C_FILE).decode("ascii")
+
+
+def parse_arrays(source: str) -> dict[str, list[int]]:
+    source = re.sub(r"/\*.*?\*/", " ", source, flags=re.S)
+    source = re.sub(r"//[^\n]*", " ", source)
+    return {
+        name: [int(item, 0) for item in body.split(",") if item.strip()]
+        for name, body in re.findall(r"(\w+)\s*\[\s*\d+\s*\]\s*=\s*\{([^{}]*)\}", source)
+    }
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parent.parent
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--spec-dir", type=Path, default=root / "spec")
+    args = parser.parse_args()
+    arrays = parse_arrays(attachment_source(args.spec_dir))
+
+    def book(kind: str, quant: str, hcb: str) -> list[tuple[int, int]]:
+        # get_ajoc_hcb() 按 AJOC_HCB_<data_type>_<quant_mode>_<hcb_type> 取码本（伪代码 27）。
+        name = f"AJOC_HCB_{kind}_{quant}_{hcb}"
+        return list(zip(arrays[f"{name}_LEN"], arrays[f"{name}_CW"]))
+
+    def word(entry: tuple[int, int]) -> str:
+        length, code = entry
+        return format(code, f"0{length}b")
+
+    def frequency_bits(kind: str, quant: str, values: list[int]) -> str:
+        n = LEVELS[(kind, quant)]
+        f0, df = book(kind, quant, "F0"), book(kind, quant, "DF")
+        # 伪代码 16 的逆：首带为索引本身，其后为 (q[pb] − q[pb − 1]) mod nquant。
+        return word(f0[values[0]]) + "".join(word(df[(b - a) % n]) for a, b in zip(values, values[1:]))
+
+    def time_bits(kind: str, quant: str, values: list[int], reference: list[int]) -> str:
+        n = LEVELS[(kind, quant)]
+        dt = book(kind, quant, "DT")
+        # huff_decode_diff() 返回序号减 cb_off，DT 码本的 cb_off 为 nquant − 1（表 A.5、A.6、A.11、A.12）。
+        return "".join(word(dt[v - r + n - 1]) for v, r in zip(values, reference))
+
+    def encode(kind, quant, values, mode, reference):
+        f = frequency_bits(kind, quant, values)
+        if mode == "implicit":
+            return "F", f
+        if mode == "frequency":
+            return "F", "0" + f
+        t = time_bits(kind, quant, values, reference)
+        return ("T", "1" + t) if len(t) < len(f) else ("F", "0" + f)
+
+    def ramp(bands: int, step: int, start: int, n: int) -> list[int]:
+        return [(start + step * i) % n for i in range(bands)]
+
+    lines = []
+    for kind, quant in LEVELS:
+        n = LEVELS[(kind, quant)]
+        top = n - 1
+        near = ramp(15, 5, 1, n)
+        far = ramp(9, 11, 2, n)
+        extremes = ramp(23, 13, 5, n)
+        extremes[0], extremes[1] = 0, top
+        extremes_reference = list(extremes)
+        extremes_reference[0], extremes_reference[1] = top, 0
+        # 单带码长相同的用例：取字典序最小的 (值, 参考)，两者不同。
+        f0, dt = book(kind, quant, "F0"), book(kind, quant, "DT")
+        tie = next((a, b) for a in range(n) for b in range(n) if a != b and f0[a][0] == dt[a - b + top][0])
+        cases = [
+            ("implicit", ramp(23, 7, 3, n), "implicit", None),
+            ("explicit", [top], "frequency", None),
+            ("wrap", [top, 0, top], "implicit", None),
+            ("near", near, "cheaper", [min(max(v + i % 3 - 1, 0), top) for i, v in enumerate(near)]),
+            ("far", far, "cheaper", [top - v for v in far]),
+            ("extremes", extremes, "cheaper", extremes_reference),
+            ("tie", [tie[0]], "cheaper", [tie[1]]),
+        ]
+        for name, values, mode, reference in cases:
+            chosen, bits = encode(kind, quant, values, mode, reference)
+            label = f"{kind}-{quant}-{name}"
+            note = f"  tie {tie}" if name == "tie" else ""
+            print(f"{label:22} {chosen} {len(bits):4}{note}")
+            lines.append(f"{label}:{bits}\n")
+    print("sha256", hashlib.sha256("".join(lines).encode()).hexdigest())
+
+
+if __name__ == "__main__":
+    main()
