@@ -32,7 +32,7 @@ A-JOC 码流的声道元素只能由支持 A-JOC 的解码器读出。ADR-0003 �
      `b_audio_ndot = 1`、`substream_index = 0`（`TS103190-2:v1.3.1:6.2.1.8`）。
    - 子流 0 为音频子流，子流 1 为 presentation 子流，同 M1。每帧都是 I 帧。
    - 两个子流按字节对齐后的长度合计最多 8192 字节。这个上限来自下文的参考播放器实测。TOC 只计入调用方设置的整帧字节上限。
-     载荷超限时返回 `SubstreamPayloadTooLarge`，报告实际字节数和上限。M2 适用同一上限，见 ADR-0004。
+     载荷超限时返回 `FiveOnePayloadTooLarge`，报告实际字节数和上限。M2 适用同一上限，见 ADR-0004。
 
 3. **5.X 声道元素。** 音频子流的 `audio_data_chan(5.1)` 即 `5_X_channel_element(1, b_iframe)`，依次写出：
    - `5_X_codec_mode = 0`（3 位）。SIMPLE 不写 `aspx_config`，I 帧与否不改变元素内容。

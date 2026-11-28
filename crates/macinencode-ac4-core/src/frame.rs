@@ -210,7 +210,7 @@ pub fn write_raw_frame(
 /// # Errors
 ///
 /// - LFE 谱的 `max_sfb` 超过 [`LFE_MAX_SFB`]：[`Error::LfeBandsOutOfRange`]。
-/// - 两个子流合计超过 8192 字节：[`Error::SubstreamPayloadTooLarge`]。
+/// - 两个子流合计超过 8192 字节：[`Error::FiveOnePayloadTooLarge`]。
 /// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
 /// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
 pub fn write_five_one_frame(
@@ -228,7 +228,12 @@ pub fn write_five_one_frame(
         audio_substream(AudioElement::FiveOne(spectra), limit_bytes)?,
         presentation_substream(Layout::FiveOne, limit_bytes)?,
     ];
-    check_substream_payload(&substreams)?;
+    if let Some(bytes) = oversized_substream_payload(&substreams) {
+        return Err(Error::FiveOnePayloadTooLarge {
+            bytes,
+            limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
+        });
+    }
     assemble(sequence_counter, Layout::FiveOne, &substreams, limit_bytes)
 }
 
@@ -275,22 +280,22 @@ pub fn write_object_frame(
     }
     substreams.push(write_oamd_substream(oamd, limit_bytes)?);
     substreams.push(presentation_substream(layout, limit_bytes)?);
-    check_substream_payload(&substreams)?;
-    assemble(sequence_counter, layout, &substreams, limit_bytes)
-}
-
-/// 检查一帧全部子流的合计字节数不超过 [`SUBSTREAM_PAYLOAD_LIMIT_BYTES`]。
-fn check_substream_payload(substreams: &[Vec<u8>]) -> Result<()> {
-    let bytes = substreams.iter().fold(0_usize, |sum, substream| {
-        sum.saturating_add(substream.len())
-    });
-    if bytes > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
+    if let Some(bytes) = oversized_substream_payload(&substreams) {
         return Err(Error::SubstreamPayloadTooLarge {
             bytes,
             limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
         });
     }
-    Ok(())
+    assemble(sequence_counter, layout, &substreams, limit_bytes)
+}
+
+/// 一帧全部子流的合计字节数超过互操作上限时，返回实际字节数。
+fn oversized_substream_payload(substreams: &[Vec<u8>]) -> Option<usize> {
+    let bytes = substreams
+        .iter()
+        .map(Vec::len)
+        .fold(0, usize::saturating_add);
+    (bytes > SUBSTREAM_PAYLOAD_LIMIT_BYTES).then_some(bytes)
 }
 
 /// 写出 TOC，再按序号接上各子流。
@@ -993,7 +998,7 @@ pub(crate) mod tests {
             assert_eq!(frame.len(), 8205); // 含 13 字节 TOC
             assert_eq!(
                 frame_with_extra_bytes(8173),
-                Err(Error::SubstreamPayloadTooLarge {
+                Err(Error::FiveOnePayloadTooLarge {
                     bytes: 8193,
                     limit_bytes: 8192,
                 })
