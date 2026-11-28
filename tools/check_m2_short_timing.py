@@ -15,6 +15,7 @@ import soundfile as sf
 
 SAMPLES = 2049
 DELAY = 3392
+HOP = 2048
 DRP_OPTIONS = (
     "--print-info", "--out-ch-config", "5.1", "--volume", "1",
     "--ac4dec-out-ref-level", "-31", "--ac4dec-dap-enabled", "false",
@@ -41,34 +42,67 @@ def run(args, directory):
     return process.stdout
 
 
-def check(args, directory, position):
+def encode(encoder, directory, samples):
     source = directory / "pulse.wav"
     scene = directory / "pulse.txt"
-    samples = np.zeros(SAMPLES, dtype=np.int16)
-    samples[position] = 26213
     sf.write(source, samples, 48000, subtype="PCM_16")
     scene.write_text("object pulse.wav\nposition -1 1 0\n", encoding="utf-8")
-    run([args.encoder, scene, directory, "160"], directory)
+    run([encoder, scene, directory, "160"], directory)
+    return scene
+
+
+def decode(drp, media, decoded, mode):
+    options = ["--ac4dec-out-cplx-level", "objects"] if mode == "objects" else []
+    log = run([drp, *DRP_OPTIONS, *options, "--audio-out-file", decoded, media], decoded.parent)
+    if (
+        "EoS detected" not in log
+        or not re.search(r"CRC errors\s*:\s*No\b", log)
+        or re.search(r"\[ERROR\]|failed to parse|parsing error", log, re.I)
+    ):
+        raise RuntimeError(f"{media.name} 解码未正常结束或有解析错误")
+    info = sf.info(decoded)
+    if (info.samplerate, info.channels, info.subtype) != (48000, 6, "PCM_16"):
+        raise ValueError(f"{decoded.name} 输出格式与 48 kHz 六声道 PCM16 不符")
+    pcm, _ = sf.read(decoded, dtype="int16", always_2d=True)
+    return pcm
+
+
+def left_peak(pcm):
+    magnitude = np.abs(pcm[:, 0].astype(np.int32))
+    peak = int(magnitude.max(initial=0))
+    return peak, np.flatnonzero(magnitude == peak) if peak else []
+
+
+def check_preroll(args, directory, samples, position, reference):
+    # 对照保留两个跳步预卷和一个跳步尾部静音，播放器完成渲染后再截取原节目。
+    warm = directory / "preroll"
+    warm.mkdir()
+    lead = 2 * HOP
+    scene = encode(args.encoder, warm, np.pad(samples, (lead, HOP)))
+    pcm = decode(args.drp, scene.with_suffix(".ac4"), warm / "render.wav", args.mode)
+    window = pcm[DELAY + lead:DELAY + lead + SAMPLES]
+    peak, indices = left_peak(reference)
+    if len(reference) != SAMPLES or len(window) != SAMPLES:
+        print(f"预卷对照 {position}，参考 {len(reference)} 个采样，截取 {len(window)} 个采样，FAIL")
+        return False
+    if len(indices) != 1 or indices[0] != position or reference[position, 0] != peak:
+        print(f"预卷对照 {position}，默认模式参考脉冲未出现在预期位置，FAIL")
+        return False
+    differences = int(np.count_nonzero(window != reference))
+    print(f"预卷对照 {position}，六声道相差 {differences} 个 PCM16 值，{'PASS' if differences == 0 else 'FAIL'}")
+    return differences == 0
+
+
+def check(args, directory, position):
+    samples = np.zeros(SAMPLES, dtype=np.int16)
+    samples[position] = 26213
+    scene = encode(args.encoder, directory, samples)
     passed = True
     for extension in ("ac4", "mp4"):
         media = scene.with_suffix("." + extension)
-        decoded = directory / f"{extension}.wav"
-        mode = ["--ac4dec-out-cplx-level", "objects"] if args.mode == "objects" else []
-        log = run([args.drp, *DRP_OPTIONS, *mode, "--audio-out-file", decoded, media], directory)
-        if (
-            "EoS detected" not in log
-            or not re.search(r"CRC errors\s*:\s*No\b", log)
-            or re.search(r"\[ERROR\]|failed to parse|parsing error", log, re.I)
-        ):
-            raise RuntimeError(f"{media.name} 解码未正常结束或有解析错误")
-        info = sf.info(decoded)
-        if (info.samplerate, info.channels, info.subtype) != (48000, 6, "PCM_16"):
-            raise ValueError(f"{decoded.name} 输出格式与 48 kHz 六声道 PCM16 不符")
-        pcm, _ = sf.read(decoded, dtype="int16", always_2d=True)
-        left = pcm[:, 0].astype(np.int32)
-        magnitude = np.abs(left)
-        peak = int(magnitude.max(initial=0))
-        indices = np.flatnonzero(magnitude == peak) if peak else []
+        pcm = decode(args.drp, media, directory / f"{extension}.wav", args.mode)
+        left = pcm[:, 0]
+        peak, indices = left_peak(pcm)
         offset = DELAY if extension == "ac4" else 0
         expected = offset + position
         length_ok = len(left) >= DELAY + SAMPLES if extension == "ac4" else len(left) == SAMPLES
@@ -78,6 +112,11 @@ def check(args, directory, position):
         print(position, extension, len(left), expected, observed, value if value is not None else "—",
               "PASS" if ok else "FAIL", sep="\t")
         passed &= ok
+        if extension == "mp4" and args.preroll_control:
+            reference = pcm if args.mode == "default" else decode(
+                args.drp, media, directory / "default-reference.wav", "default"
+            )
+            passed &= check_preroll(args, directory, samples, position, reference)
     return passed
 
 
@@ -86,6 +125,8 @@ def main():
     parser.add_argument("--encoder", required=True, type=executable, help="开启 spec-tables 的 m2_encode")
     parser.add_argument("--drp", default="drp", type=executable, help="Dolby Reference Player 命令行程序")
     parser.add_argument("--mode", choices=("default", "objects"), default="default")
+    parser.add_argument("--preroll-control", action="store_true",
+                        help="额外比较渲染后裁剪的同步帧与默认模式的原始 MP4")
     args = parser.parse_args()
     print("输入位置\t封装\t每声道采样数\t预期峰位\t实测峰位\t预期位置的 PCM16\t结果")
     passed = True
