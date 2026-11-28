@@ -7,7 +7,9 @@ Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边
 在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
 M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
-**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装，M2 验收已通过。** 九个场景已通过结构验收。固定正前对象的 11 个标准信号在 DRP 默认模式和 ICLForge 上均通过 136、160 两档音频门限，82 个用例的两种封装跨平台逐字节相同。前角坐标已核对，从码流还原的增益轨迹与输入逐采样一致。DRP 显式 `objects` 模式直接播放短片的首尾偏差在独立编码载荷上同样出现，与各播放器的渐变响应一样记为渲染器特性：Part 2 不规定对象渲染器，这些差异不作编码器的验收项。 [ADR-0004 独立解码验收](docs/decisions/0004-direct-object-subset.md#编码器输出的独立解码验收)
+**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装，已通过 ADR-0004 限定的验收。** 九个场景通过结构检查，前角坐标已核对。固定正前对象的 11 个标准信号在 DRP 默认模式和 ICLForge 上均通过 136、160 两档音频门限，82 个用例的两种封装跨平台逐字节相同。
+增益渐变须按编码时选择的步数约定解释。`ramps r+1` 的六个用例按 `R + 1` 回放 OAMD 后与输入逐采样吻合，`ramps r` 的渐变已在 ICLForge 上验证。
+随机访问已核对入口的绝对元数据及指定区间内的 PCM。DRP 显式 `objects` 模式直接播放短片的首尾偏差在独立编码载荷上也有复现。 [ADR-0004 独立解码验收](docs/decisions/0004-direct-object-subset.md#编码器输出的独立解码验收)
 
 **声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过。Dolby Reference Player 与 Librempeg 已复测六声道脉冲，完整的独立解码验收仍在进行。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
 
@@ -116,7 +118,8 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 约定、`ramps r+1` 按 TS 103 448 伪代码 19 写渐变。能力范围见 [ADR-0004 第 9 条](docs/decisions/0004-direct-object-subset.md#决策)，
 无法表达的元数据在编码前报告对象序号、事件起点和原因。例程另打印帧原点 `Δ = −2048` 和 MIME codecs `ac-4.02.01.01`。
 库入口为 `M2Encoder::new(config, objects)`，排块可单独用 `ObjectSchedule` 取得每帧的 OAMD。
-截取对象码流时从全局 I 帧开始。MP4 的同步样本表给出这些入口，跨帧渐变所需的前序元数据从最近入口解码取得。
+截取对象码流时从全局 I 帧开始。混有依赖帧的 MP4 通过同步样本表给出这些入口，跨帧渐变所需的前序元数据从最近入口解码取得。
+需要匹配连续解码的 PCM 时，还须为解码器保留音频预卷。 [ICLForge 冷启动实测](docs/decisions/0004-direct-object-subset.md#i-帧冷启动的元数据与本体)
 
 以下命令把 48 kHz 六声道 WAV 编成 ADR-0005 的声道式 5.1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的 `.ac4` 和 `.mp4`。
 声道依次为 L、R、C、LFE、Ls、Rs，WAVEFORMATEXTENSIBLE 的声道掩码可为 0x3F、0x60F 或未指定。每个声道按块自适应比例因子量化，
