@@ -1,0 +1,257 @@
+{
+  "source_commit": "d8ec245ad1651f494429e3dc727b4d6c9086a478",
+  "decoder": "Dolby Reference Player 4.3.0.19350",
+  "decoder_args": [
+    "--print-info",
+    "--out-ch-config",
+    "5.1",
+    "--volume",
+    "1",
+    "--ac4dec-out-ref-level",
+    "-31",
+    "--ac4dec-dap-enabled",
+    "false",
+    "--ac4dec-drc-enabled",
+    "false",
+    "--ac4dec-limiter-enabled",
+    "false",
+    "--disable-oar",
+    "false",
+    "--oar-limiter-enable",
+    "false",
+    "--ac4dec-drop-delay",
+    "false",
+    "--oar-drop-delay",
+    "false",
+    "--ac4dec-ajoc-core-enabled",
+    "false",
+    "--ac4dec-out-cplx-level",
+    "objects",
+    "--audio-out-file",
+    "OUTPUT.wav",
+    "INPUT.ac4"
+  ],
+  "output": {
+    "rate_hz": 48000,
+    "channels": [
+      "L",
+      "R",
+      "C",
+      "LFE",
+      "Ls",
+      "Rs"
+    ],
+    "format": "PCM16",
+    "crc_errors": false,
+    "eos": true
+  },
+  "ajoc_fixture": {
+    "frames": 26,
+    "first_sequence_counter": 0,
+    "syncword": "AC41",
+    "fs_index": 1,
+    "frame_rate_index": 13,
+    "layout": "ADR-0008 §§2–4. One fullband dynamic object, no LFE, 5.0 SIMPLE core, only C is nonzero. Presentation substream index 1. One point at slot 0 with ramp length 1. No decorrelators. Center OAMD at room code (31,0,0), one block at sample 0, ramp duration 0. Each dry curve uses the same index in all its bands.",
+    "core": "LongFrameMdct::forward (4096 samples per window) and LongFrameSpectrum::quantize with fixed scale. The four silent fullband channels use LongFrameSpectrum::zero(136). Gain and differential controls use constant core MDCT input 1024 ASF units across every 4096-sample window including boundary frames, scale factor 136.",
+    "independence": "All frames independent except frame 12 in both differential streams. There only b_iframe_global and b_audio_ndot are cleared, OAMD writes absolute fields with reuse and position difference flags cleared. The presentation remains independent."
+  },
+  "timing": {
+    "input": "One center impulse at the indicated input sample, 16384 ASF units; all remaining samples and padding are zero. Window for raw frame k begins at (k-1)*2048. Fixed scale factor 126, 23 fine bands. OAMD gain 0 dB. Five dry curves are either index 60 in every frame, or index 50 until zero-based raw frame 12 and 60 thereafter.",
+    "model": "Unit impulse through the 64-band analysis bank and 48 active synthesis bands, total six history slots. Switch at decoded global QMF slot 416. Ratios compare 0 or 6 slots *before* the gate at the same total delay. PCM peak location fixed at input + 3392.",
+    "cases": [
+      {
+        "input_sample": 23552,
+        "streams": {
+          "always": {
+            "file": "23552-always.ac4",
+            "sha256": "d8a7992de2eb5a72bee769448dd51dfc2cd9f1b5a9b77a55bc17313f72b8d5d6",
+            "output_samples": 57344,
+            "center_peak_at": 26944,
+            "center_peak_int16": 12303
+          },
+          "step": {
+            "file": "23552-step.ac4",
+            "sha256": "6ed94f16cffda2bd14db13d7d006b7bd66dc0dacaa823375f2bbd6bf8b5e01bf",
+            "output_samples": 57344,
+            "center_peak_at": 26944,
+            "center_peak_int16": 6319
+          }
+        },
+        "measured_step_over_always": 0.5136145655531171,
+        "predicted_by_pre_gate_slots": {
+          "0": 0.0,
+          "5": 0.006619471658640143,
+          "6": 0.513697348293244,
+          "7": 0.9950898071028663
+        }
+      },
+      {
+        "input_sample": 23744,
+        "streams": {
+          "always": {
+            "file": "23744-always.ac4",
+            "sha256": "1d3cbfe7cf92cf49eaf0e0cd83b2e472b4cab8486d312726c282fa1188a603ff",
+            "output_samples": 57344,
+            "center_peak_at": 27136,
+            "center_peak_int16": 12289
+          },
+          "step": {
+            "file": "23744-step.ac4",
+            "sha256": "173908d99c9e6274adce5fc1a62ecc6f7ee1da9442cbc86dc9eb3363c2d4b308",
+            "output_samples": 57344,
+            "center_peak_at": 27136,
+            "center_peak_int16": 12289
+          }
+        },
+        "measured_step_over_always": 1.0,
+        "predicted_by_pre_gate_slots": {
+          "0": 7.769710232733173e-06,
+          "5": 0.9972744417592995,
+          "6": 0.9999908813413351,
+          "7": 0.999997329722524
+        }
+      }
+    ]
+  },
+  "cross_quantization": {
+    "input": "Static 5.0 core, one fixed center upmix object, nonzero core center, gain 0 dB, one parameter band, no decorrelator. Up to zero-based raw frame 11 all five dry parameters have fine index 51. From frame 12 the target coarse index is 50. Frame 12 is dependent with explicit diff_type. The two streams differ in its dry parameter encoding and the corresponding length and CRC fields. All other raw frames are identical.",
+    "frame_12": {
+      "frequency": {
+        "diff_type": 0,
+        "f0_index": 50,
+        "bits_per_codeword": 16
+      },
+      "time": {
+        "diff_type": 1,
+        "reference_fine_index": 51,
+        "signed_difference": -1,
+        "coarse_dt_codeword_index": 49,
+        "bits_per_codeword": 3
+      }
+    },
+    "streams": [
+      {
+        "stream": "cross-frequency.ac4",
+        "sha256": "1c6e8c2a5a2d3b763f12a0b1059d37a7b235dd08db931c27ae1c43126fc8d267",
+        "pcm_s16le_sha256": "2ba62a07b8f7971815654d12f9b2c8e33c99c952fe31ff02c31b71c90b3d57cb",
+        "sample_rate": 48000,
+        "channels": 6,
+        "samples_per_channel": 57344,
+        "crc_errors": "No",
+        "eos": true
+      },
+      {
+        "stream": "cross-time.ac4",
+        "sha256": "d2aafed37819e38f950db5db5dad66dfa4e437b0597374ce8bed2f2f6de49b37",
+        "pcm_s16le_sha256": "2ba62a07b8f7971815654d12f9b2c8e33c99c952fe31ff02c31b71c90b3d57cb",
+        "sample_rate": 48000,
+        "channels": 6,
+        "samples_per_channel": 57344,
+        "crc_errors": "No",
+        "eos": true
+      }
+    ],
+    "differing_raw_frames": [
+      12
+    ],
+    "max_abs_pcm16_difference": 0
+  },
+  "gain": {
+    "input": "One fixed center object, identical static 5.0 core with C around 1024 PCM16 units, 26 frames, one 23-band dry data point, no decorrelation. For a given OAMD gain g, the object PCM represented by this test case is core / g, so the intended presentation is the same core in all three cases. Each nonzero core channel uses the closest representable reciprocal (or the range limit). Compare rendered center RMS over decoded samples [16384,32768). Unity uses index 60, which itself is +0.00848 dB above exactly 1.0.",
+    "steady_window": [
+      16384,
+      32768
+    ],
+    "baseline": "unity",
+    "results": {
+      "unity": {
+        "file": "gain-unity.ac4",
+        "file_sha256": "0c6190d0ea8e9b0e13154fa6063a01cbf9078a5ce639f628d2549e33e59f9f95",
+        "gain_db": 0,
+        "dry_index": 60,
+        "steady_center_rms_lsb": 1025.8096721119555,
+        "relative_to_unity_db": 0.0
+      },
+      "plus12": {
+        "file": "gain-plus12.ac4",
+        "file_sha256": "f88cc2e7ad3e81ca6368783c593b66bca67a5955cb9140655e958975a0919454",
+        "gain_db": 12,
+        "dry_index": 53,
+        "steady_center_rms_lsb": 1225.023536125939,
+        "relative_to_unity_db": 1.5415528636912412
+      },
+      "minus20": {
+        "file": "gain-minus20.ac4",
+        "file_sha256": "4329614082c8ce8ddc0760d36a75f9a876c8d98b34272feb288ae3b33d2e78b3",
+        "gain_db": -20,
+        "dry_index": 100,
+        "steady_center_rms_lsb": 512.0049094918427,
+        "relative_to_unity_db": -6.035853285317944
+      }
+    }
+  },
+  "object_identity_control": {
+    "encoder_commit": "33e1d80",
+    "encoder": "m2_encode, two direct objects, scale ceiling 160",
+    "input": "Two 49152-sample mono 48 kHz PCM16 WAVs. For frequency f in marker_hz, sample n is round(4096*sin(2*pi*f*n/48000)). Both summed objects are at input position (-1,1,0), 0 dB. In original the two WAVs are assigned in marker order, in swapped the source WAVs are exchanged. Solo i sends object i at input (0,1,0), 0 dB and mutes the other object with OAMD gain -inf.",
+    "marker_hz": [
+      750,
+      4500
+    ],
+    "steady_window": [
+      16384,
+      32768
+    ],
+    "measure": "Untrimmed DRP syncframe output. For each f measure 2*abs(sum(x[n]*exp(-2*pi*i*f*n/48000)))/16384 over the steady window. Use L for the sum and C for solo. PCM hashes include all six interleaved channels in little-endian order over this window.",
+    "results": {
+      "original-sum": {
+        "syncframe_sha256": "f4621ea6b8dbce9051b3ac55e5ecb67d34b6163f761abdd3f77b9fb87a55489f",
+        "steady_pcm_s16le_sha256": "81b2d5e12c80fd44f8b82997c6da0d292bd58d2b4f39aadde2a0f84a14292530",
+        "marker_peak_lsb": [
+          4081.7561899148727,
+          4082.206637574952
+        ]
+      },
+      "original-solo-0": {
+        "syncframe_sha256": "4fd042cec0be4f838c9ff92abc6f2bd9972f813d81661e35eda2ef265abef141",
+        "steady_pcm_s16le_sha256": "e3bf1bc048c90f029c50c97c76a0e757c5be6c2331308ef96603af1034914e61",
+        "marker_peak_lsb": [
+          4081.7694968585643,
+          0.00931238912852378
+        ]
+      },
+      "original-solo-1": {
+        "syncframe_sha256": "b4a0c94d28d956ebeacd06f3455e03c5615db1770de6b79e06fd3c2c72763e7b",
+        "steady_pcm_s16le_sha256": "42b3e10f57434890bdad1057414a9f796260a2734ca527d37b3ca059437f4993",
+        "marker_peak_lsb": [
+          0.015557915254284713,
+          4082.216705455326
+        ]
+      },
+      "swapped-sum": {
+        "syncframe_sha256": "2c515d77ef1810358df300015bba2ffbc0a19e2973bf8351930955cf4d011652",
+        "steady_pcm_s16le_sha256": "81b2d5e12c80fd44f8b82997c6da0d292bd58d2b4f39aadde2a0f84a14292530",
+        "marker_peak_lsb": [
+          4081.7561899148727,
+          4082.206637574952
+        ]
+      },
+      "swapped-solo-0": {
+        "syncframe_sha256": "2e312f130b1551e04184255fbec4eb345d2c8c29c882595e2084659da8e358d3",
+        "steady_pcm_s16le_sha256": "42b3e10f57434890bdad1057414a9f796260a2734ca527d37b3ca059437f4993",
+        "marker_peak_lsb": [
+          0.015557915254284713,
+          4082.216705455326
+        ]
+      },
+      "swapped-solo-1": {
+        "syncframe_sha256": "f7f62035115e981d93e591dd98ee44b1acb2c153520736f1ecc51e5bb3273c67",
+        "steady_pcm_s16le_sha256": "e3bf1bc048c90f029c50c97c76a0e757c5be6c2331308ef96603af1034914e61",
+        "marker_peak_lsb": [
+          4081.7694968585643,
+          0.00931238912852378
+        ]
+      }
+    }
+  }
+}

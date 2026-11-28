@@ -343,7 +343,7 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
 }
 
 /// `oamd_timing_data`（`TS103190-2:v1.3.1:6.2.8.2`）。
-fn write_timing_data(w: &mut BitWriter, frame: &OamdFrame) -> Result<()> {
+pub(super) fn write_timing_data(w: &mut BitWriter, frame: &OamdFrame) -> Result<()> {
     // oa_sample_offset_type 与 oa_sample_offset_code 取最短的写法（表 92、93）。
     match frame.sample_offset {
         0 => w.write_bits(0b0, 1)?,
@@ -393,7 +393,7 @@ fn write_ramp_duration(w: &mut BitWriter, ramp_duration: u16) -> Result<()> {
 }
 
 /// `object_info_block(b_no_delta, b_dynamic_object = 1)`（`TS103190-2:v1.3.1:6.2.8.5`）。
-fn write_object_info_block(
+pub(super) fn write_object_info_block(
     w: &mut BitWriter,
     properties: ObjectProperties,
     no_delta: bool,

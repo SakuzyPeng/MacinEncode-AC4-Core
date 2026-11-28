@@ -84,7 +84,8 @@ cargo test --locked --workspace --all-features
 
 这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
 MP4 的样本条目按 ADR-0006 写出，与当时实测的文件只差 `channelcount` 和 `dac4` 内容。
-A-JOC 参数的 Huffman 编码另与测试外原型 `tools/check_ajoc_huffman.py` 的位长和位串哈希对照（ADR-0007）。
+A-JOC 参数的 Huffman 编码另与测试外原型 `tools/check_ajoc_huffman.py` 对照。两项 feature 同时开启时还会逐字节复现
+九条经 Dolby Reference Player 解码的单对象受控码流，覆盖参数时序、粗细量化切换和对象增益。[ADR-0008 复测方法](docs/decisions/0008-restricted-ajoc-subset.md#单对象受控码流复测)
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 缺省为 160。默认用固定比例因子，
