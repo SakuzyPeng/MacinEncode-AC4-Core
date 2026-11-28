@@ -452,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn finish_into_keeps_the_frames_before_a_failed_tail_frame() {
+    fn finish_into_preserves_the_frames_returned_by_push() {
         // 第 0 帧静音，末采样落在排空的第 1、2 帧。
         let objects = [fixed(LEFT_FRONT, 0.0)];
         let mut input = vec![0.0_f32; 2148];
@@ -477,6 +477,28 @@ mod tests {
             Err(Error::CapacityExceeded { .. })
         ));
         assert_eq!(frames.len(), 1);
+    }
+
+    #[test]
+    fn finish_into_keeps_a_tail_frame_when_the_next_one_fails() {
+        // 输入比一个跳步少一个采样，所有帧都由排空写出。末采样的脉冲使第 1 帧比第 0 帧长。
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let mut input = vec![0.0_f32; 2047];
+        *input.last_mut().expect("输入非空") = 0.5;
+        let (reference, _) = encode(&objects, &[input.clone()], LONG_BLOCK_LINES);
+        let first_tail = reference.first().expect("第 0 帧");
+        let config = M2Config {
+            frame_limit_bytes: first_tail.len(),
+            ..CONFIG
+        };
+        let mut encoder = M2Encoder::new(config, &objects).expect("配置合法");
+        let mut frames = encoder.push(&[&input]).expect("采样合法");
+        assert!(frames.is_empty());
+        assert!(matches!(
+            encoder.finish_into(&mut frames),
+            Err(Error::CapacityExceeded { .. })
+        ));
+        assert_eq!(frames.as_slice(), core::slice::from_ref(first_tail));
     }
 
     #[test]
