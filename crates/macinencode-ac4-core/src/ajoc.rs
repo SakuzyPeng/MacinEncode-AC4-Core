@@ -1,4 +1,4 @@
-//! A-JOC 参数的 Huffman 编码（ADR-0007）。需要开启 `spec-tables`。
+//! A-JOC 参数的 Huffman 编码（ADR-0007）。需要开启 `ajoc-tables`。
 //!
 //! 一组 `ajoc_huff_data` 编码一个上混对象在一个数据点上的一路矩阵系数：dry 系数对应一路下混信号，wet 系数对应
 //! 一个去相关器，每个参数带一个量化索引（`TS103190-2:v1.3.1:6.2.5.5`）。解码端按伪代码 16 还原索引
@@ -7,7 +7,7 @@
 //! - 频率差分：首带用 F0 码本编索引本身，其后各带用 DF 码本编该带与前一带之差对等级数取模的结果；
 //! - 时间差分：各带用 DT 码本编该带与参考之差，码字序号为差值加上 `cb_off`（`TS103190-1:v1.4.1:4.3.10.8.3`）。
 //!
-//! 码本由 `tools/gen_spec_tables.py` 从本地规范文件生成，不提交。开启 `spec-tables` 时，构建读取环境变量
+//! 码本与参数带数映射由 `tools/gen_spec_tables.py --tables ajoc` 从本地 Part 2 规范文件生成。构建读取环境变量
 //! `MACINENCODE_SPEC_TABLES` 所指目录下的 `ajoc_tables.rs`，其中按 `get_ajoc_hcb()` 的命名
 //! （`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）定义 12 本码本，以及只在测试中编入的 `SOURCES`。
 //!
@@ -32,7 +32,7 @@ pub(crate) struct AjocCodebook {
 include!(concat!(
     env!(
         "MACINENCODE_SPEC_TABLES",
-        "the spec-tables feature needs MACINENCODE_SPEC_TABLES: run tools/gen_spec_tables.py and set it to the output directory"
+        "the ajoc-tables feature needs MACINENCODE_SPEC_TABLES: run tools/gen_spec_tables.py --tables ajoc and set it to the output directory"
     ),
     "/ajoc_tables.rs"
 ));
@@ -54,9 +54,6 @@ pub(crate) enum AjocQuantization {
     /// `ajoc_quant_select = 0`。
     Fine,
 }
-
-/// `ajoc_num_bands` 的全部取值，依次对应 `ajoc_num_bands_code` 0–7（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
-pub(crate) const AJOC_NUM_BANDS: [usize; 8] = [23, 15, 12, 9, 7, 5, 3, 1];
 
 /// `diff_type`（`TS103190-2:v1.3.1:6.3.6.5.1` 表 81）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

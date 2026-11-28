@@ -12,6 +12,8 @@ publish = false
 # 编入 tools/gen_spec_tables.py 在本地生成的规范码表，开启 ASF 谱编码（ADR-0003 第 10 条）。
 # 构建前把 MACINENCODE_SPEC_TABLES 设为生成目录。CI 不开启。
 spec-tables = []
+# 从 Part 2 单独生成 A-JOC 参数码表（ADR-0007）。
+ajoc-tables = []
 
 [dependencies]
 # 纯 Rust 的数学函数，各平台结果逐位一致（ADR-0002 第 7 条）。

@@ -34,7 +34,8 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-改动依赖码表的代码时，另在本地生成码表，并开启 `spec-tables` 运行 Clippy 和测试，命令见 README。
+改动依赖码表的代码时，另在本地生成相应部分的码表并运行 Clippy 和测试。ASF 使用 `spec-tables`，
+A-JOC 使用 `ajoc-tables`，命令见 README。
 生成的码表只放在构建目录，不提交。
 
 本机器空间紧张。优先复用已有 `CARGO_TARGET_DIR` 或本机 Cargo 配置，不创建独立大缓存，不复制

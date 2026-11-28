@@ -306,7 +306,7 @@ impl fmt::Display for Error {
             ),
             Self::UnsupportedAjocBandCount { bands } => write!(
                 f,
-                "A-JOC parameters with {bands} bands; ajoc_num_bands is one of 23, 15, 12, 9, 7, 5, 3 and 1"
+                "unsupported A-JOC band count {bands} (TS103190-2:v1.3.1:6.3.6.2.3, table 78)"
             ),
             Self::AjocIndexOutOfRange {
                 band,

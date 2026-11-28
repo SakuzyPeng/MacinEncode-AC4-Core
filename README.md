@@ -61,25 +61,25 @@ cargo test --locked --workspace
 以及按规范 IMDCT 伪代码重建 MDCT 的输入。M2 和 5.1 的帧与 `dac4` 均与测试外的位级原型逐字节一致；元数据排块用独立的逐采样参考轨迹
 和两种步数约定的渲染模拟核对。5.1 的全带声道与同一 PCM 的 M1 编码逐帧对照，LFE 预检用测试外 numpy 程序给出的功率参考值核对。
 例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
-CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
+CI 使用默认 feature。本地可按需验证依赖规范资料的编码路径。
 
-ASF 谱编码和 A-JOC 参数编码依赖规范码表（ADR-0003 第 10 条、ADR-0007）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
-所列文件放进 `spec/`，再运行生成脚本。脚本只读取字节数和 SHA-256 与 MANIFEST 一致的文件，需要 Python 3.9
-或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`。
-脚本在其中写出 `asf_tables.rs` 和 `ajoc_tables.rs`，结束时会打印实际路径。
+把所需部分的规范 PDF 和附件放进 `spec/`。生成脚本按 `spec/MANIFEST.json` 核对字节数与 SHA-256，需要 Python 3.9
+或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`。脚本会打印绝对路径和对应的测试命令。
 
-```bash
-python3 tools/gen_spec_tables.py
-```
+| 用途 | 本地规范文件 | 生成命令 | Cargo feature |
+| --- | --- | --- | --- |
+| M1、M2、声道式 5.1 的 ASF 谱编码 | Part 1 | `python3 tools/gen_spec_tables.py` | `spec-tables` |
+| A-JOC 参数编码 | Part 2 | `python3 tools/gen_spec_tables.py --tables ajoc` | `ajoc-tables` |
+| 同时验证两条路径 | Part 1 和 Part 2 | `python3 tools/gen_spec_tables.py --tables all` | `spec-tables,ajoc-tables` |
 
-把 `MACINENCODE_SPEC_TABLES` 设为该路径，再开启 feature 检查和测试：
-
-```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo clippy --locked --workspace --all-targets --features spec-tables -- -D warnings
-```
+ASF 使用 `asf_tables.rs`，A-JOC 使用 `ajoc_tables.rs`。原有 ASF 码表可继续用于 M1、M2 和 5.1。
+同时验证两者时，可在仓库根目录运行以下命令。
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspace --features spec-tables
+python3 tools/gen_spec_tables.py --tables all
+export MACINENCODE_SPEC_TABLES="$(cd "${CARGO_TARGET_DIR:-target}/spec-tables" && pwd)"
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
 ```
 
 这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
