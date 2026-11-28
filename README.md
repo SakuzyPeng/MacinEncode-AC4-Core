@@ -180,9 +180,10 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
   编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
+- `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
 - `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
 - `docs/decisions/`：项目边界与后续架构决策。
-- `docs/verification/`：ADR 引用的复测记录，含输入参数、逐帧子流长度、解码结果和文件 SHA-256。
+- `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
 - `.github/workflows/`：格式、Clippy 和测试入口。
 
 ## 参考与许可
