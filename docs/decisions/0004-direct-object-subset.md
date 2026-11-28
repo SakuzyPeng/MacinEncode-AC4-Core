@@ -408,8 +408,8 @@ event 18943 320 gain 0
   - 第 20 个 MP4 样本的音频子流改一个字节：检出该样本与同步帧不同。
 
 复跑首帧索引检查时，用上文的 `single.txt` 和 `m2_encode` 的上限 160 生成 `single.ac4`、`single.mp4`。
-用带 MediaInfoLib 24.12 的 `pymediainfo==7.0.1` 运行以下命令。脚本核对原件哈希，在临时目录生成两种变异文件，
-对原件和变异件分别读取首帧索引。
+用带 MediaInfoLib 24.12 的 `pymediainfo==7.0.1` 运行以下命令。脚本接受上文和 ADR-0006 记录的两版 `single.mp4`。
+核对原件哈希后，脚本在临时目录生成两种变异文件，并分别读取原件和变异件的首帧索引。
 
 ```bash
 python3 tools/check_m2_presentation_index.py OUT_DIR

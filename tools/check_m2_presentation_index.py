@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 from pymediainfo import MediaInfo
 
 
-def read_fixture(path: Path, sha256: str) -> bytes:
+def read_fixture(path: Path, *expected_hashes: str) -> bytes:
     data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != sha256:
+    if hashlib.sha256(data).hexdigest() not in expected_hashes:
         raise ValueError(f"{path} 与 ADR-0004 的 single 场景哈希不符")
     return data
 
@@ -53,7 +53,11 @@ def main() -> None:
         directory / "single.ac4", "0a25f2f945f63f05ea4f1bf66c5dacf8bf75171edd30baab3f19948d0a70704f"
     )
     mp4 = read_fixture(
-        directory / "single.mp4", "a5d40ceb471935c39ea16f7b2e8da639fcdf08932a54eb01c9f959835c829366"
+        directory / "single.mp4",
+        # ADR-0004 的历史样本。
+        "a5d40ceb471935c39ea16f7b2e8da639fcdf08932a54eb01c9f959835c829366",
+        # 按 ADR-0006 重新生成的样本。
+        "fa4d1e37bf409e4befb9cca4ce9c1011c9a30344534d2d69af5d7bd02228d8de",
     )
 
     raw_end = 4 + int.from_bytes(sync[2:4], "big")
