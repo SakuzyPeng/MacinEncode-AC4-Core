@@ -62,7 +62,8 @@ M2 的 presentation 和子流组都走对象分支，两个声道组字段各占
   六份同步帧与原记录逐字节相同。把新 MP4 的 `channelcount` 和 `dac4` 内容改回旧值后，六份 MP4 都复现了原记录的哈希。
 - **MediaInfoLib 24.12。** 经 pymediainfo 7.0.1 以 `Details=1` 解析，六份 MP4 都读回 `channelcount = 2` 和
   `b_presentation_core_differs: No`。其后依次是 `b_presentation_filter`、子流组、声道组或对象标志，presentation 末尾有 1 位对齐，
-  解析过程中没有报错。概要信息仍报 M1 为 1 声道、5.1 为 6 声道（L R C LFE Ls Rs）、M2 为 2 个对象，这些取自码流。
+  解析过程中没有报错。概要信息从码流读回 M1 为 1 声道、5.1 为 6 声道（L R C LFE Ls Rs）。
+  M2 的 `single.mp4` 和 `pair.mp4` 的 `NumberOfDynamicObjects` 分别为 1 和 2。
 - **FFmpeg 6.1.1。** `ffprobe` 不解析 `dac4`，声道数取自样本条目，三个子集现在都读作 2 声道。
 - **MacinDecode-AC4-Core `15f2975`。** `macinac4 trace` 只作交叉验证。六份文件都不含核心布局，presentation 末尾有 1 位对齐，
   `dac4` 与首个 TOC 的字段比对一致，各项解析失败数为 0。
@@ -78,4 +79,6 @@ M2 的 presentation 和子流组都走对象分支，两个声道组字段各占
 | ADR-0005 上限 160 的 `pulses.mp4` | 31,488 | `6e30b05d6e32082f0a2ed7655b44ebc8631b464289f1cf8d2e9731b2c12b53cd` |
 | ADR-0005 上限 136 的 `pulses.mp4` | 31,505 | `9a563af94d9dc7b0fcec04c403ee4406df6bbedf7fa2d686ed0f29e268dd6191` |
 
-上节的 DRP 复测覆盖了 5.1 的四种取值组合。M1 和 M2 的新样本条目尚未在 DRP 或 Librempeg 上解码复测。
+在 macOS arm64 上分别用 `2ed09f1` 和 `85e0699` 重建本节的六份 MP4。DRP 4.3.0.19350 按 ADR-0003 的 5.1 设置解码，
+六对输出的采样数及交错小端 PCM16 逐值一致。Librempeg `4b7d0bf` 保留 MP4 编辑列表并输出 32 位浮点 PCM，
+M1 和三份 5.1 样本的前后两版输出在声道数、采样数和 PCM 值上均一致。

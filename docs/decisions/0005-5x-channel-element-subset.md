@@ -164,8 +164,9 @@ A-JOC 码流的声道元素只能由支持 A-JOC 的解码器读出。ADR-0003 �
   | 上限 136 的 `pulses.mp4` | 31,505 | `0f9f203b935fb22b935b00005be2307d718db12b933f24d2660dd182a4e6f118` |
 
   哈希在 Linux x86_64 上得到。两个 WAV 由 numpy 生成，跨平台重新生成时先核对其哈希。
-  以上为加入载荷上限和 ADR-0006 样本条目之前的结构自查记录。现行封装器的 MP4 只在 `channelcount` 与 `dac4` 内容上不同，
-  哈希见 [ADR-0006 的实现与读回](0006-mp4-channel-signaling.md#实现与读回)。
+  以上为加入载荷上限和 ADR-0006 样本条目之前的结构自查记录。上限 136 的 `tones.wav` 会触发下节的载荷限制。
+  其余三份 MP4 可重新生成，即上限 160 的 `tones.mp4`、`pulses.mp4` 和上限 136 的 `pulses.mp4`。
+  这三份 MP4 与旧文件的差异限于 `channelcount` 和 `dac4` 内容。新哈希见 [ADR-0006 的实现与读回](0006-mp4-channel-signaling.md#实现与读回)。
 
 ## 子流载荷的互操作边界
 
