@@ -99,6 +99,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 
 以下命令按场景文件把 1 或 2 路 48 kHz 单声道 WAV 编成 M2 直接编码对象码流，在已有目录 `OUT_DIR` 下写出与场景文件同名的
 `.ac4` 和 `.mp4`。各 WAV 的采样数须相同。对象本体按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。
+音频、OAMD 与 presentation 子流每帧合计最多 8192 字节。超出这个参考播放器实测上限时，编码返回错误并报告帧号，例程不会写出部分文件。
 
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example m2_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
