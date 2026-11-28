@@ -489,6 +489,7 @@ pub(crate) mod tests {
     }
 
     /// ADR-0003 实测向量。输入末采样为 i16 的 26213，两个封装的哈希固定电平、帧顺序和编辑区间。
+    /// MP4 的样本条目按 ADR-0006 写出。当时实测的 MP4 只在 `channelcount` 与 `dac4` 内容上不同，其哈希见 ADR-0003。
     #[test]
     fn reproduces_the_reference_decoded_boundary_impulse() {
         let mut pcm = [0.0; 2049];
@@ -512,7 +513,7 @@ pub(crate) mod tests {
         .expect("MP4");
         assert_eq!(
             format!("{:x}", Sha256::digest(mp4)),
-            "d633c2ec1560af0982002774e69f1997ec3deb66628539488cf0bb4ff29ca0f1"
+            "71fe02d42711cd78c62e969fd3cefb3882b7499f995a716f931a8a5837714820"
         );
     }
 
