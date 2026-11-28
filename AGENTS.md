@@ -5,9 +5,11 @@
 本仓库是独立的实验性 AC-4 编码器项目。当前能写出 M1 帧语法及其同步帧和 MP4 封装；开启 `spec-tables` 后，能把 48 kHz
 单声道 PCM 编成实验性 M1 码流。块自适应上限 160 和 136 在 Dolby Reference Player 和 Librempeg 上均通过
 M1 音频验收的 11 个标准信号，M1 四层验收均已通过。扩展瞬态用例仍有频带误差超限，见 ADR-0003。
-M2 能把 1 或 2 个直接编码对象连同 OAMD 编成实验性码流。结构、固定正前对象音频和跨平台确定性已通过。
-DRP 显式对象模式的短片时序、跨播放器逐采样增益与前角声道路由仍有差异，见 ADR-0004。
+M2 能把 1 或 2 个直接编码对象连同 OAMD 编成实验性码流。结构、固定正前对象音频、前角坐标和跨平台确定性已通过。
+DRP 显式对象模式的短片时序与跨播放器逐采样增益仍有差异，见 ADR-0004。
 作为 M3 前置，声道式 5.1 能把六声道 PCM 编成实验性码流，尚待独立解码验收，见 ADR-0005。
+A-JOC 参数的 Huffman 写入器已用于 DRP 单对象受控码流，见 ADR-0007、ADR-0008。
+M3 的受限 A-JOC 子集已提出，尚未实现，M2 验收与 5.1 子集验收通过后开始，见 ADR-0008。
 首条路线为不含对象聚类的受限 A-JOC 编码；对象聚类由可选上游提供，并在独立项目中研究。
 范围依据见 `docs/decisions/0001-independent-encoder-boundary.md`。
 
@@ -32,7 +34,8 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-改动依赖码表的代码时，另在本地生成码表，并开启 `spec-tables` 运行 Clippy 和测试，命令见 README。
+改动依赖码表的代码时，另在本地生成相应部分的码表并运行 Clippy 和测试。ASF 使用 `spec-tables`，
+A-JOC 使用 `ajoc-tables`，命令见 README。
 生成的码表只放在构建目录，不提交。
 
 本机器空间紧张。优先复用已有 `CARGO_TARGET_DIR` 或本机 Cargo 配置，不创建独立大缓存，不复制

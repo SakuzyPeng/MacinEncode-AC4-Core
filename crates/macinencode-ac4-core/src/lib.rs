@@ -22,6 +22,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "ajoc-tables")]
+mod ajoc;
 #[cfg(feature = "spec-tables")]
 mod asf;
 pub mod bits;

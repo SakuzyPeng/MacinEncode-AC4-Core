@@ -535,6 +535,15 @@ fn write_five_x_channel_element(
     // b_has_lfe = 1：LFE 的 mono_data(1)，spec_frontend 隐含为 ASF（`TS103190-1:v1.4.1:4.2.6.2` 表 21）。
     write_sf_info_lfe(w, lfe)?;
     write_sf_data(w, lfe)?;
+    write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])
+}
+
+/// 5.X SIMPLE 的五路全带信号，按 L、R、C、Ls、Rs 接收，按表 180 的元素顺序写出。
+fn write_five_fullband_channels(
+    w: &mut BitWriter,
+    channels: [&LongFrameSpectrum; 5],
+) -> Result<()> {
+    let [left, right, centre, left_surround, right_surround] = channels;
     w.write_bits(0, 2)?; // coding_config = 0
     // 2ch_mode = 0：两个 two_channel_data 依次载 [L, R] 和 [Ls, Rs]，mono_data 载 C
     // （`TS103190-1:v1.4.1:5.3.4.3.1` 表 180）。
@@ -649,6 +658,9 @@ fn split_length(length: usize, base_bits: u32) -> (u64, u64) {
 fn whole_bytes(w: &BitWriter) -> usize {
     w.bit_len().checked_div(8).unwrap_or(0)
 }
+
+#[cfg(all(test, feature = "spec-tables", feature = "ajoc-tables"))]
+mod ajoc_controls;
 
 #[cfg(test)]
 pub(crate) mod tests {

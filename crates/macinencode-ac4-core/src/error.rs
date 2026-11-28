@@ -89,6 +89,16 @@ pub enum Error {
     FiveOnePayloadTooLarge { bytes: usize, limit_bytes: usize },
     /// M2 一帧的音频、OAMD 与 presentation 子流合计 `bytes` 字节，超过 ADR-0004 的互操作上限 `limit_bytes`。
     SubstreamPayloadTooLarge { bytes: usize, limit_bytes: usize },
+    /// 一组 A-JOC 参数有 `bands` 个参数带，不是 `ajoc_num_bands` 的取值之一（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
+    UnsupportedAjocBandCount { bands: usize },
+    /// 待编码的 A-JOC 量化索引或时间差分的参考在第 `band` 带取 `index`，不小于该矩阵与量化方式的等级数 `levels`
+    /// （`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
+    AjocIndexOutOfRange { band: usize, index: u8, levels: u8 },
+    /// 时间差分的参考有 `reference_bands` 个参数带，待编码的参数有 `bands` 个。
+    AjocReferenceMismatch {
+        bands: usize,
+        reference_bands: usize,
+    },
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
     /// 第 0 路有 `expected` 个。
     ChannelInputMismatch {
@@ -293,6 +303,25 @@ impl fmt::Display for Error {
             Self::SubstreamPayloadTooLarge { bytes, limit_bytes } => write!(
                 f,
                 "substreams total {bytes} bytes, exceeding the compatibility limit of {limit_bytes} bytes"
+            ),
+            Self::UnsupportedAjocBandCount { bands } => write!(
+                f,
+                "unsupported A-JOC band count {bands} (TS103190-2:v1.3.1:6.3.6.2.3, table 78)"
+            ),
+            Self::AjocIndexOutOfRange {
+                band,
+                index,
+                levels,
+            } => write!(
+                f,
+                "A-JOC index {index} in band {band} is not below the {levels} quantization levels"
+            ),
+            Self::AjocReferenceMismatch {
+                bands,
+                reference_bands,
+            } => write!(
+                f,
+                "the time-differential reference has {reference_bands} bands, the A-JOC parameters have {bands}"
             ),
             Self::ChannelInputMismatch {
                 channel,

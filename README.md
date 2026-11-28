@@ -11,6 +11,8 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过。Dolby Reference Player 与 Librempeg 已复测六声道脉冲，完整的独立解码验收仍在进行。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
 
+**M3 的受限 A-JOC 子集已提出，尚未实现。** 核心为由对象渲染得到的静态 5.0 下混，上混 1 到 15 个动态对象，只用 dry 子矩阵。实现在 M2 验收与 5.1 子集验收通过后开始。 [ADR-0008](docs/decisions/0008-restricted-ajoc-subset.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -59,29 +61,31 @@ cargo test --locked --workspace
 以及按规范 IMDCT 伪代码重建 MDCT 的输入。M2 和 5.1 的帧与 `dac4` 均与测试外的位级原型逐字节一致；元数据排块用独立的逐采样参考轨迹
 和两种步数约定的渲染模拟核对。5.1 的全带声道与同一 PCM 的 M1 编码逐帧对照，LFE 预检用测试外 numpy 程序给出的功率参考值核对。
 例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
-CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
+CI 使用默认 feature。本地可按需验证依赖规范资料的编码路径。
 
-ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
-所列文件放进 `spec/`，再运行生成脚本。脚本只读取字节数和 SHA-256 与 MANIFEST 一致的文件，需要 Python 3.9
-或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`，
-脚本结束时会打印实际路径。
+把所需部分的规范 PDF 和附件放进 `spec/`。生成脚本按 `spec/MANIFEST.json` 核对字节数与 SHA-256，需要 Python 3.9
+或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`。脚本会打印绝对路径和对应的测试命令。
 
-```bash
-python3 tools/gen_spec_tables.py
-```
+| 用途 | 本地规范文件 | 生成命令 | Cargo feature |
+| --- | --- | --- | --- |
+| M1、M2、声道式 5.1 的 ASF 谱编码 | Part 1 | `python3 tools/gen_spec_tables.py` | `spec-tables` |
+| A-JOC 参数编码 | Part 2 | `python3 tools/gen_spec_tables.py --tables ajoc` | `ajoc-tables` |
+| 同时验证两条路径 | Part 1 和 Part 2 | `python3 tools/gen_spec_tables.py --tables all` | `spec-tables,ajoc-tables` |
 
-把 `MACINENCODE_SPEC_TABLES` 设为该路径，再开启 feature 检查和测试：
-
-```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo clippy --locked --workspace --all-targets --features spec-tables -- -D warnings
-```
+ASF 使用 `asf_tables.rs`，A-JOC 使用 `ajoc_tables.rs`。原有 ASF 码表可继续用于 M1、M2 和 5.1。
+同时验证两者时，可在仓库根目录运行以下命令。
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspace --features spec-tables
+python3 tools/gen_spec_tables.py --tables all
+export MACINENCODE_SPEC_TABLES="$(cd "${CARGO_TARGET_DIR:-target}/spec-tables" && pwd)"
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
 ```
 
 这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
 MP4 的样本条目按 ADR-0006 写出，与当时实测的文件只差 `channelcount` 和 `dac4` 内容。
+A-JOC 参数的 Huffman 编码另与测试外原型 `tools/check_ajoc_huffman.py` 对照。两项 feature 同时开启时还会逐字节复现
+九条经 Dolby Reference Player 解码的单对象受控码流，覆盖参数时序、粗细量化切换和对象增益。[ADR-0008 复测方法](docs/decisions/0008-restricted-ajoc-subset.md#单对象受控码流复测)
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 缺省为 160。默认用固定比例因子，
@@ -178,7 +182,11 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
   长帧 MDCT，以及依赖码表的 ASF 谱编码和 M1、M2、5.1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、
   编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
+- `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
+- `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
+- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
 - `docs/decisions/`：项目边界与后续架构决策。
+- `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
 - `.github/workflows/`：格式、Clippy 和测试入口。
 
 ## 参考与许可
