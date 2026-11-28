@@ -7,7 +7,7 @@
 对每种矩阵与量化方式按固定公式构造 7 个用例，写出 ajoc_huff_data 的位串：隐式频率差分（b_dfonly）不写 diff_type，
 显式频率差分写 0，择优时取总码长较短者，码长相同时取频率差分。打印各用例的差分方式（F 为频率、T 为时间）和位长，
 以及全部 "标签-用例:位串\\n" 依次相接后的 SHA-256。结果应与 crates/macinencode-ac4-core/src/ajoc.rs 的
-EXPECTED、EXPECTED_SHA256 相同。
+EXPECTED、EXPECTED_SHA256 相同。另用细量化参考检查粗量化可表示的时间差和整组回退。
 
 用法：
 
@@ -73,11 +73,14 @@ def main() -> None:
         # 伪代码 16 的逆：首带为索引本身，其后为 (q[pb] − q[pb − 1]) mod nquant。
         return word(f0[values[0]]) + "".join(word(df[(b - a) % n]) for a, b in zip(values, values[1:]))
 
-    def time_bits(kind: str, quant: str, values: list[int], reference: list[int]) -> str:
+    def time_bits(kind: str, quant: str, values: list[int], reference: list[int]) -> str | None:
         n = LEVELS[(kind, quant)]
         dt = book(kind, quant, "DT")
         # huff_decode_diff() 返回序号减 cb_off，DT 码本的 cb_off 为 nquant − 1（表 A.5、A.6、A.11、A.12）。
-        return "".join(word(dt[v - r + n - 1]) for v, r in zip(values, reference))
+        indices = [v - r + n - 1 for v, r in zip(values, reference)]
+        if any(index < 0 or index >= len(dt) for index in indices):
+            return None
+        return "".join(word(dt[index]) for index in indices)
 
     def encode(kind, quant, values, mode, reference):
         f = frequency_bits(kind, quant, values)
@@ -86,7 +89,7 @@ def main() -> None:
         if mode == "frequency":
             return "F", "0" + f
         t = time_bits(kind, quant, values, reference)
-        return ("T", "1" + t) if len(t) < len(f) else ("F", "0" + f)
+        return ("T", "1" + t) if t is not None and len(t) < len(f) else ("F", "0" + f)
 
     def ramp(bands: int, step: int, start: int, n: int) -> list[int]:
         return [(start + step * i) % n for i in range(bands)]
@@ -120,6 +123,14 @@ def main() -> None:
             print(f"{label:22} {chosen} {len(bits):4}{note}")
             lines.append(f"{label}:{bits}\n")
     print("sha256", hashlib.sha256("".join(lines).encode()).hexdigest())
+    for kind in ("DRY", "WET"):
+        top = LEVELS[(kind, "COARSE")] - 1
+        near = encode(kind, "COARSE", [top], "cheaper", [top + 1])
+        values = [top, 0, top]
+        far = encode(kind, "COARSE", values, "cheaper", [top, top + 1, top])
+        if near != ("T", "1100") or far != encode(kind, "COARSE", values, "frequency", None):
+            sys.exit(f"{kind}: fine-to-coarse differential mismatch")
+        print(f"{kind} fine-to-coarse: {near[1]}, out-of-range delta uses frequency")
 
 
 if __name__ == "__main__":

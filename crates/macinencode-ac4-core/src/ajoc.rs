@@ -72,8 +72,12 @@ pub(crate) enum AjocDiffCoding<'a> {
     /// 写 `diff_type = 0`，只用频率差分。`ajoc_b_nodt = 1` 时其余数据点也按此写。
     Frequency,
     /// `ajoc_b_nodt = 0`：写 `diff_type`，在频率差分与相对 `reference` 的时间差分中取总码长较短者，
-    /// 码长相同时取频率差分。`reference` 是解码端此时的 `mtx_dry_q_prev` 或 `mtx_wet_q_prev`。
-    Cheaper { reference: &'a [u8] },
+    /// 码长相同或任一时间差超出 DT 码本时取频率差分。`reference` 是解码端此时的
+    /// `mtx_dry_q_prev` 或 `mtx_wet_q_prev`，索引按产生它的 `reference_quantization` 校验。
+    Cheaper {
+        reference: &'a [u8],
+        reference_quantization: AjocQuantization,
+    },
 }
 
 /// 量化等级数 `nquant`：dry 粗量化 51、细量化 101，wet 粗量化 21、细量化 41（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
@@ -120,7 +124,7 @@ fn codebooks(matrix: AjocMatrix, quantization: AjocQuantization) -> [&'static Aj
 /// # Errors
 ///
 /// - 参数带数不是 [`AJOC_NUM_BANDS`] 之一：[`Error::UnsupportedAjocBandCount`]。
-/// - 索引或参考不小于 [`ajoc_levels`]：[`Error::AjocIndexOutOfRange`]。
+/// - 索引或参考超出各自量化方式的 [`ajoc_levels`]：[`Error::AjocIndexOutOfRange`]。
 /// - 参考的带数与 `values` 不同：[`Error::AjocReferenceMismatch`]。
 /// - 写入超过 `w` 的上限：[`Error::CapacityExceeded`]。此时 `w` 中可能已有本组的部分码字。
 ///
@@ -145,16 +149,20 @@ pub(crate) fn write_ajoc_huff_data(
         AjocDiffCoding::ImplicitFrequency | AjocDiffCoding::Frequency => {
             (AjocDiffType::Frequency, frequency)
         }
-        AjocDiffCoding::Cheaper { reference } => {
+        AjocDiffCoding::Cheaper {
+            reference,
+            reference_quantization,
+        } => {
             if reference.len() != values.len() {
                 return Err(Error::AjocReferenceMismatch {
                     bands: values.len(),
                     reference_bands: reference.len(),
                 });
             }
-            check_indices(reference, levels)?;
-            let time = time_codes(values, reference, dt);
-            if total_length(&time) < total_length(&frequency) {
+            check_indices(reference, ajoc_levels(matrix, reference_quantization))?;
+            if let Some(time) = time_codes(values, reference, dt)
+                && total_length(&time) < total_length(&frequency)
+            {
                 (AjocDiffType::Time, time)
             } else {
                 (AjocDiffType::Frequency, frequency)
@@ -215,17 +223,16 @@ fn frequency_codes(
         .collect()
 }
 
-/// 时间差分的码字：各带取 DT 码本的第 `v[b] − reference[b] + cb_off` 项。
-fn time_codes(values: &[u8], reference: &[u8], dt: &AjocCodebook) -> Vec<(u8, u32)> {
+/// 取当前 DT 码本的第 `v[b] − reference[b] + cb_off` 项。任一带的差值不可表示时，整组改用频率差分。
+fn time_codes(values: &[u8], reference: &[u8], dt: &AjocCodebook) -> Option<Vec<(u8, u32)>> {
     values
         .iter()
         .zip(reference)
         .map(|(&value, &earlier)| {
-            // DT 码本有 2 × levels − 1 项，cb_off = levels − 1，序号落在 [0, 2 × levels − 2]。
-            let index = u16::from(value)
-                .saturating_add(u16::from(dt.offset))
-                .saturating_sub(u16::from(earlier));
-            lookup(dt, usize::from(index))
+            let index = usize::from(value)
+                .checked_add(usize::from(dt.offset))?
+                .checked_sub(usize::from(earlier))?;
+            dt.codes.get(index).copied()
         })
         .collect()
 }
@@ -560,6 +567,7 @@ mod tests {
                     Mode::Frequency => AjocDiffCoding::Frequency,
                     Mode::Cheaper => AjocDiffCoding::Cheaper {
                         reference: &reference,
+                        reference_quantization: quantization,
                     },
                 };
                 let (chosen, bits) = encode(matrix, quantization, &values, coding);
@@ -593,10 +601,48 @@ mod tests {
             let (_, explicit) = encode(matrix, quantization, &values, AjocDiffCoding::Frequency);
             assert_eq!(explicit, format!("0{implicit}"));
             // 参考与待编码值相同时，择优的结果仍能读回同一组索引。
-            let coding = AjocDiffCoding::Cheaper { reference: &values };
+            let coding = AjocDiffCoding::Cheaper {
+                reference: &values,
+                reference_quantization: quantization,
+            };
             let (chosen, bits) = encode(matrix, quantization, &values, coding);
             let decoded = decode(&bits, matrix, quantization, 12, false, Some(&values));
             assert_eq!(decoded, (chosen, values));
+        }
+    }
+
+    #[test]
+    fn fine_reference_can_use_the_current_coarse_time_codebook() {
+        let coding = AjocDiffCoding::Cheaper {
+            reference: &[51],
+            reference_quantization: AjocQuantization::Fine,
+        };
+        let (matrix, quantization) = (AjocMatrix::Dry, AjocQuantization::Coarse);
+        let (chosen, bits) = encode(matrix, quantization, &[50], coding);
+        // DRP 复测的依赖帧，diff_type 加 3 位 DT 码字；同一索引的显式频率写法共 17 位。
+        assert_eq!((chosen, bits.as_str()), (AjocDiffType::Time, "1100"));
+        assert_eq!(
+            decode(&bits, matrix, quantization, 1, false, Some(&[51])),
+            (AjocDiffType::Time, vec![50])
+        );
+    }
+
+    #[test]
+    fn an_unrepresentable_time_delta_uses_frequency_for_the_whole_group() {
+        for matrix in [AjocMatrix::Dry, AjocMatrix::Wet] {
+            let coarse = AjocQuantization::Coarse;
+            let top = ajoc_levels(matrix, coarse).saturating_sub(1);
+            let values = [top, 0, top];
+            // 第二带的差值刚好低于 DT 的下界，其余两带均可表示。
+            let reference = [top, top.saturating_add(1), top];
+            let coding = AjocDiffCoding::Cheaper {
+                reference: &reference,
+                reference_quantization: AjocQuantization::Fine,
+            };
+            assert_eq!(
+                encode(matrix, coarse, &values, coding),
+                encode(matrix, coarse, &values, AjocDiffCoding::Frequency),
+            );
         }
     }
 
@@ -622,7 +668,13 @@ mod tests {
             })
         );
         assert_eq!(
-            write(&[0, 0, 0], AjocDiffCoding::Cheaper { reference: &[0; 5] }),
+            write(
+                &[0, 0, 0],
+                AjocDiffCoding::Cheaper {
+                    reference: &[0; 5],
+                    reference_quantization: quantization,
+                }
+            ),
             Err(Error::AjocReferenceMismatch {
                 bands: 3,
                 reference_bands: 5
@@ -632,12 +684,32 @@ mod tests {
             write(
                 &[0, 0, 0],
                 AjocDiffCoding::Cheaper {
-                    reference: &[0, 0, 60]
+                    reference: &[0, 0, 60],
+                    reference_quantization: quantization,
                 }
             ),
             Err(Error::AjocIndexOutOfRange {
                 band: 2,
                 index: 60,
+                levels: 51
+            })
+        );
+        assert_eq!(w.bit_len(), 0);
+        // 当前是细量化时，也要拒绝超过前帧粗量化范围的参考。
+        assert_eq!(
+            write_ajoc_huff_data(
+                &mut w,
+                matrix,
+                AjocQuantization::Fine,
+                &[50],
+                AjocDiffCoding::Cheaper {
+                    reference: &[51],
+                    reference_quantization: AjocQuantization::Coarse,
+                }
+            ),
+            Err(Error::AjocIndexOutOfRange {
+                band: 0,
+                index: 51,
                 levels: 51
             })
         );
