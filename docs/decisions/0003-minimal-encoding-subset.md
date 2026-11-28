@@ -713,6 +713,7 @@ DRP 全频带历史口径下两档各通过 8/11。
   - 静态下混的核心是 5.0 或 5.1 声道元素（`TS103190-2:v1.3.1:6.2.3.4`），需要在 M1 的单声道 ASF 之上
     实现多声道元素，并接入 A-JOC 码本（附件 `ts_103190_tables_part2.c`）。
     声道元素先按 [ADR-0005](0005-5x-channel-element-subset.md) 的声道式 5.1 子集单独验收。
+    码本与 `ajoc_huff_data` 的写法按 [ADR-0007](0007-ajoc-parameter-codebooks.md) 接入，尚未用于码流。
 
 ## 未决问题
 

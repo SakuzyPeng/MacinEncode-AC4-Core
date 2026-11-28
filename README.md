@@ -61,10 +61,10 @@ cargo test --locked --workspace
 例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
 CI 不下载规范、媒体或专有编解码工具，也不开启 `spec-tables`。
 
-ASF 谱编码依赖规范码表（ADR-0003 第 10 条）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
+ASF 谱编码和 A-JOC 参数编码依赖规范码表（ADR-0003 第 10 条、ADR-0007）。码表不提交，需在本地生成：先把 `spec/MANIFEST.json`
 所列文件放进 `spec/`，再运行生成脚本。脚本只读取字节数和 SHA-256 与 MANIFEST 一致的文件，需要 Python 3.9
-或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`，
-脚本结束时会打印实际路径。
+或更新版本和 pypdf。输出目录缺省为 `$CARGO_TARGET_DIR/spec-tables`，未设置时为 `target/spec-tables`。
+脚本在其中写出 `asf_tables.rs` 和 `ajoc_tables.rs`，结束时会打印实际路径。
 
 ```bash
 python3 tools/gen_spec_tables.py
@@ -82,6 +82,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo test --locked --workspac
 
 这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
 MP4 的样本条目按 ADR-0006 写出，与当时实测的文件只差 `channelcount` 和 `dac4` 内容。
+A-JOC 参数的 Huffman 编码另与测试外原型 `tools/check_ajoc_huffman.py` 的位长和位串哈希对照（ADR-0007）。
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 缺省为 160。默认用固定比例因子，
@@ -179,6 +180,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
   编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
+- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
 - `docs/decisions/`：项目边界与后续架构决策。
 - `docs/verification/`：ADR 引用的复测记录，含输入参数、逐帧子流长度、解码结果和文件 SHA-256。
 - `.github/workflows/`：格式、Clippy 和测试入口。
