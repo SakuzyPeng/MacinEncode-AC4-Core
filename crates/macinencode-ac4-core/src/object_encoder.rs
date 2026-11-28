@@ -181,14 +181,25 @@ impl M2Encoder {
     ///
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_object_frame`]。
-    pub fn finish(mut self) -> Result<(Vec<Vec<u8>>, M2Record)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M2Record)> {
+        let mut frames = Vec::new();
+        let record = self.finish_into(&mut frames)?;
+        Ok((frames, record))
+    }
+
+    /// 将尾帧追加到 `frames`，成功时返回整次编码的时间记录。
+    /// 若写尾帧失败，已成功追加的帧保留。调用方收集了全部前序帧时，此时的长度就是写帧失败的帧号。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M2Record> {
         self.check_events_within(self.input_samples)?;
         let needed = if self.input_samples == 0 {
             0
         } else {
             M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
-        let mut frames = Vec::new();
         while self.frames < needed {
             for essence in &mut self.essences {
                 for slot in essence.current.iter_mut().skip(self.filled) {
@@ -197,14 +208,13 @@ impl M2Encoder {
             }
             frames.push(self.encode_frame()?);
         }
-        let record = M2Record {
+        Ok(M2Record {
             first_window_start: FIRST_WINDOW_START,
             delay: M1_DELAY,
             frame_origin: FRAME_ORIGIN,
             input_samples: self.input_samples,
             frames: self.frames,
-        };
-        Ok((frames, record))
+        })
     }
 
     /// 用每个对象上一帧和当前帧的输入组成长块，编码成一帧。
@@ -439,6 +449,34 @@ mod tests {
             assert_eq!(encoded.len(), frames, "{samples} 个输入采样");
             assert_eq!(record.frames, frames as u64);
         }
+    }
+
+    #[test]
+    fn finish_into_keeps_the_frames_before_a_failed_tail_frame() {
+        // 第 0 帧静音，末采样落在排空的第 1、2 帧。
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let mut input = vec![0.0_f32; 2148];
+        *input.last_mut().expect("输入非空") = 0.5;
+        let (expected, _) = encode(&objects, &[input.clone()], 4096);
+        let mut encoder = M2Encoder::new(CONFIG, &objects).expect("配置合法");
+        let mut frames = encoder.push(&[&input]).expect("应能编码");
+        let record = encoder.finish_into(&mut frames).expect("应能编码");
+        assert_eq!((frames.len(), record.frames), (3, 3));
+        assert_eq!(frames, expected);
+
+        // 帧长上限只容得下静音帧时，排空的第 1 帧失败。已写出的第 0 帧保留，长度即失败的帧号。
+        let silent = expected.first().expect("第 0 帧").len();
+        let config = M2Config {
+            frame_limit_bytes: silent,
+            ..CONFIG
+        };
+        let mut encoder = M2Encoder::new(config, &objects).expect("配置合法");
+        let mut frames = encoder.push(&[&input]).expect("第 0 帧放得下");
+        assert!(matches!(
+            encoder.finish_into(&mut frames),
+            Err(Error::CapacityExceeded { .. })
+        ));
+        assert_eq!(frames.len(), 1);
     }
 
     #[test]

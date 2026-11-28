@@ -30,8 +30,8 @@ use std::process::ExitCode;
 
 use macinencode_ac4_core::scene::{Event, Timeline};
 use macinencode_ac4_core::{
-    EditWindow, GainRamps, M2Config, M2Encoder, ObjectMetadata, RoomPosition, write_object_mp4,
-    write_sync_frame,
+    EditWindow, Error, GainRamps, M2Config, M2Encoder, ObjectMetadata, RoomPosition,
+    write_object_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -135,11 +135,10 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
             pieces.push(wav.encoding.decode(&chunk, |sample| sample as f32));
         }
         let slices: Vec<&[f32]> = pieces.iter().map(Vec::as_slice).collect();
-        let written = encoder.frames_written();
         raw_frames.extend(
             encoder
                 .push(&slices)
-                .map_err(|e| format!("frame {written}: {e}"))?,
+                .map_err(|e| frame_error(e, encoder.frames_written()))?,
         );
         done = done.saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
     }
@@ -147,11 +146,9 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         skip(reader, wav.data_bytes % 2)
             .map_err(|e| format!("{}: data padding: {e}", path.display()))?;
     }
-    let written = encoder.frames_written();
-    let (tail, record) = encoder
-        .finish()
-        .map_err(|e| format!("after frame {written}: {e}"))?;
-    raw_frames.extend(tail);
+    let record = encoder
+        .finish_into(&mut raw_frames)
+        .map_err(|e| frame_error(e, raw_frames.len()))?;
     if record.input_samples == 0 {
         return Err(format!("{}: no samples to encode", scene_path.display()));
     }
@@ -182,6 +179,14 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         mp4_path.display(),
         mp4.len()
     ))
+}
+
+/// 写帧失败时标出帧号。元数据错误已给出对象序号和事件采样，不加帧号。
+fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
+    match error {
+        Error::Metadata { .. } => error.to_string(),
+        _ => format!("frame {next_frame}: {error}"),
+    }
 }
 
 /// 一个 WAV 每声道的采样数。
@@ -507,5 +512,56 @@ event 19999 512 gain -inf
             message.contains("has 10 samples, object 0 has 3000"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn reports_the_failing_payload_frame_in_a_batch_and_during_drain() {
+        // 第一组是 ADR-0004 记录的双对象分界输入：右对象 −1 dB 时第 10 帧的 OAMD 多 1 字节，四个子流合计 8193 字节。
+        // 每批读 8192 个采样，第 10 帧是第三批的第三帧。第二组只有 2047 个采样，失败的第 1 帧在排空时写出。
+        /// 左、右两个对象的脉冲，每个脉冲为采样序号和幅度。
+        type Pulses = [&'static [(usize, f32)]; 2];
+        let cases: [(usize, Pulses, &str, &str); 2] = [
+            (
+                48_000,
+                [
+                    &[(8896, 0.125), (21_184, 0.5)],
+                    &[(21_197, 0.595_886), (34_560, 0.25)],
+                ],
+                "-1",
+                "frame 10: substreams total 8193 bytes",
+            ),
+            (
+                2047,
+                [&[(2010, 0.6)], &[(2023, 0.6)]],
+                "0",
+                "frame 1: substreams total 8521 bytes",
+            ),
+        ];
+        for (samples, pulses, right_gain, expected) in cases {
+            let dir = tempfile::tempdir().expect("临时目录");
+            for (name, pulses) in ["left.wav", "right.wav"].into_iter().zip(pulses) {
+                let mut pcm = vec![0.0_f32; samples];
+                for &(position, value) in pulses {
+                    *pcm.get_mut(position).expect("脉冲在输入范围内") = value;
+                }
+                let data: Vec<u8> = pcm.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+                std::fs::write(dir.path().join(name), wav_file(3, 1, 48_000, 32, &data))
+                    .expect("写入 WAV");
+            }
+            let scene = format!(
+                "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\ngain {right_gain}\n"
+            );
+            let scene_path = dir.path().join("pair.txt");
+            std::fs::write(&scene_path, scene).expect("写入场景");
+            let args = [
+                scene_path.into_os_string(),
+                dir.path().as_os_str().to_owned(),
+                "112".into(),
+            ];
+            let message = run(args.into_iter()).expect_err("载荷超限");
+            assert!(message.starts_with(expected), "{message}");
+            assert!(!dir.path().join("pair.ac4").exists());
+            assert!(!dir.path().join("pair.mp4").exists());
+        }
     }
 }

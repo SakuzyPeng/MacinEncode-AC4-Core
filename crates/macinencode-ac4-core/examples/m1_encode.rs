@@ -88,6 +88,7 @@ fn run() -> Result<(), String> {
         _ => (M1Encoder::new(config), "scale factor"),
     };
     let mut encoder = encoder.map_err(|e| e.to_string())?;
+    let refine = mode == Some("--refine");
     let mut raw_frames = Vec::new();
     let mut remaining = wav.data_bytes;
     let mut buffer = vec![0_u8; READ_SAMPLES.saturating_mul(wav.encoding.bytes())];
@@ -98,24 +99,17 @@ fn run() -> Result<(), String> {
             .read_exact(chunk)
             .map_err(|e| format!("{}: data chunk: {e}", input.display()))?;
         let samples = wav.encoding.decode(chunk, |sample| sample as f32);
-        let frames = encoder.push(&samples).map_err(|e| {
-            let written = encoder.frames_written();
-            if mode == Some("--refine") {
-                format!("after writing {written} frames: {e}")
-            } else {
-                format!("frame {written}: {e}")
-            }
-        })?;
+        let frames = encoder
+            .push(&samples)
+            .map_err(|e| frame_error(e, encoder.frames_written(), refine))?;
         raw_frames.extend(frames);
         remaining = remaining.saturating_sub(u64::try_from(take).unwrap_or(u64::MAX));
     }
     skip(&mut reader, wav.data_bytes % 2)
         .map_err(|e| format!("{}: data padding: {e}", input.display()))?;
-    let written = encoder.frames_written();
-    let (tail, record) = encoder
-        .finish()
-        .map_err(|e| format!("after frame {written}: {e}"))?;
-    raw_frames.extend(tail);
+    let record = encoder
+        .finish_into(&mut raw_frames)
+        .map_err(|e| frame_error(e, raw_frames.len(), refine))?;
     if record.input_samples == 0 {
         return Err(format!("{}: no samples to encode", input.display()));
     }
@@ -144,6 +138,20 @@ fn run() -> Result<(), String> {
         mp4.len()
     );
     Ok(())
+}
+
+/// 写帧失败时的消息。`written` 是失败时已写出的帧数。固定和块自适应量化时它就是失败的帧号；
+/// 局部细化会先试编后续长块，只报告已写出的帧数。
+fn frame_error(
+    error: impl std::fmt::Display,
+    written: impl std::fmt::Display,
+    refine: bool,
+) -> String {
+    if refine {
+        format!("after writing {written} frames: {error}")
+    } else {
+        format!("frame {written}: {error}")
+    }
 }
 
 /// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。

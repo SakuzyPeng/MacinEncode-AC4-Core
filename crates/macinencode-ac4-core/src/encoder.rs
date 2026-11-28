@@ -176,13 +176,25 @@ impl M1Encoder {
     /// # Errors
     ///
     /// 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_raw_frame`]。
-    pub fn finish(mut self) -> Result<(Vec<Vec<u8>>, M1Record)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M1Record)> {
+        let mut frames = Vec::new();
+        let record = self.finish_into(&mut frames)?;
+        Ok((frames, record))
+    }
+
+    /// 将尾帧追加到 `frames`，成功时返回整次编码的时间记录。若写尾帧失败，已成功追加的帧保留。
+    /// 固定和块自适应量化时，调用方收集了全部前序帧，此时的长度就是写帧失败的帧号。
+    /// 局部细化会先试编后续长块，失败的帧不一定紧接已写出的帧。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::finish`]。
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M1Record> {
         let needed = if self.input_samples == 0 {
             0
         } else {
             M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
-        let mut frames = Vec::new();
         let pending = match &self.mode {
             Quantization::LocallyRefined(refiner) => refiner.pending() as u64,
             _ => 0,
@@ -200,13 +212,12 @@ impl M1Encoder {
                 self.frames = self.frames.saturating_add(1);
             }
         }
-        let record = M1Record {
+        Ok(M1Record {
             first_window_start: M1_FIRST_WINDOW_START,
             delay: M1_DELAY,
             input_samples: self.input_samples,
             frames: self.frames,
-        };
-        Ok((frames, record))
+        })
     }
 
     /// 用上一帧和当前帧的输入组成长块，编码成一帧。
@@ -486,6 +497,33 @@ pub(crate) mod tests {
                 (expected, expected as u64, n as u64)
             );
         }
+    }
+
+    #[test]
+    fn finish_into_keeps_the_frames_before_a_failed_tail_frame() {
+        // 第 0 帧静音，末采样落在排空的第 1、2 帧。
+        let mut pcm = [0.0; 2148];
+        *pcm.last_mut().expect("输入非空") = 0.5;
+        let (expected, _) = encode(&pcm, 4096);
+        let mut encoder = M1Encoder::new(CONFIG).expect("配置合法");
+        let mut frames = encoder.push(&pcm).expect("应能编码");
+        let record = encoder.finish_into(&mut frames).expect("应能编码");
+        assert_eq!((frames.len(), record.frames), (3, 3));
+        assert_eq!(frames, expected);
+
+        // 帧长上限只容得下静音帧时，排空的第 1 帧失败。已写出的第 0 帧保留，长度即失败的帧号。
+        let silent = expected.first().expect("第 0 帧").len();
+        let config = M1Config {
+            frame_limit_bytes: silent,
+            ..CONFIG
+        };
+        let mut encoder = M1Encoder::new(config).expect("配置合法");
+        let mut frames = encoder.push(&pcm).expect("第 0 帧放得下");
+        assert!(matches!(
+            encoder.finish_into(&mut frames),
+            Err(Error::CapacityExceeded { .. })
+        ));
+        assert_eq!(frames.len(), 1);
     }
 
     /// ADR-0003 实测向量。输入末采样为 i16 的 26213，两个封装的哈希固定电平、帧顺序和编辑区间。
