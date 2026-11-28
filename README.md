@@ -116,7 +116,8 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 声道依次为 L、R、C、LFE、Ls、Rs，WAVEFORMATEXTENSIBLE 的声道掩码可为 0x3F、0x60F 或未指定。每个声道按块自适应比例因子量化，
 `SCALE_FACTOR` 为上限，缺省为 160。LFE 须预先低通到前 7 个比例因子带（约 328 Hz）以内，否则报告首个超限帧和两个功率值，不写输出文件。
 音频与 presentation 子流每帧合计最多 8192 字节。超出这个参考播放器实测上限时，编码返回错误，例程不会写出部分文件。
-打印的 `D = 3392` 是整轨的 MP4 裁剪量。ADR-0005 的脉冲在 DRP 上解码时，五个全带声道准确对齐，LFE 的首个最大幅度采样提前 3 个采样。
+打印的 `D = 3392` 是整轨的 MP4 裁剪量。ADR-0005 的脉冲在 DRP 上解码时，五个全带声道准确对齐。
+LFE 高斯脉冲的首峰随脉冲宽度变化，σ 为 127 个采样时提前 3 个采样。[DRP 的 LFE 相位响应](docs/decisions/0005-5x-channel-element-subset.md#drp-的-lfe-相位响应)
 例程另打印 MIME codecs `ac-4.02.01.01`。库入口为 `FiveOneEncoder::new(config)`。
 
 ```bash
