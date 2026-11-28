@@ -1,0 +1,1594 @@
+{
+  "commit": "a8ef5d244c1d25cd787b3f1d07260fcbafea89d5",
+  "timestamp_utc": "2026-11-28T04:52:34.305164+00:00",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "encoder": {
+    "build": "cargo build --locked --release --features spec-tables --example m2_encode",
+    "sha256": "6cf6d5f35e79f82faedbdaa5fbf1bdbe22b4684d212b0a8bcfc92fabe3ad463d",
+    "spec_tables_sha256": "4f2da9a1b82d0755f7d9200ecf41a28d1b027a79e8017199c50cc0384ecfe9c1"
+  },
+  "decoder": {
+    "version": "Dolby Reference Player 4.3.0.19350",
+    "sha256": "0f3dc8a04ba827785bd7a8c1d21df8a30bb87668acb2354bdcf612a1c949b27d",
+    "args": [
+      "--out-ch-config",
+      "5.1",
+      "--volume",
+      "1",
+      "--ac4dec-out-ref-level",
+      "-31",
+      "--ac4dec-dap-enabled",
+      "false",
+      "--ac4dec-drc-enabled",
+      "false",
+      "--ac4dec-limiter-enabled",
+      "false",
+      "--disable-oar",
+      "false",
+      "--oar-limiter-enable",
+      "false",
+      "--ac4dec-drop-delay",
+      "false",
+      "--oar-drop-delay",
+      "false",
+      "--print-info"
+    ],
+    "modes": [
+      "default",
+      "objects"
+    ]
+  },
+  "input": {
+    "sample_rate_hz": 48000,
+    "samples_per_object": 48000,
+    "hop": 2048,
+    "scale_factor_ceiling": 112,
+    "wav_format": "mono float32",
+    "left_room_position": [
+      -1,
+      1,
+      0
+    ],
+    "right_room_position": [
+      1,
+      1,
+      0
+    ],
+    "left_gain_db": 0,
+    "left_impulses": [
+      [
+        8896,
+        0.125
+      ],
+      [
+        21184,
+        0.5
+      ]
+    ],
+    "right_marker": [
+      34560,
+      0.25
+    ],
+    "right_probe_sample": 21197
+  },
+  "frame_index_zero_based": 10,
+  "payload_limit_bytes": 8192,
+  "substream_order": [
+    "audio_left",
+    "audio_right",
+    "OAMD",
+    "presentation"
+  ],
+  "sync_crop_samples": 3392,
+  "stem_comparison_window": [
+    16384,
+    28672
+  ],
+  "cases": [
+    {
+      "name": "right-0db-8190",
+      "right_pcm_impulse_amplitude": 0.59475,
+      "right_gain_db": 0,
+      "frames": 26,
+      "frame10_toc_bytes": 19,
+      "frame10_raw_bytes": 8209,
+      "frame10_substream_bytes": [
+        4006,
+        4173,
+        8,
+        3
+      ],
+      "frame10_payload_bytes": 8190,
+      "substream_bytes_by_frame": [
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          3350,
+          7,
+          8,
+          3
+        ],
+        [
+          3001,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          4006,
+          4173,
+          8,
+          3
+        ],
+        [
+          3586,
+          3772,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          2998,
+          8,
+          3
+        ],
+        [
+          7,
+          3777,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ]
+      ],
+      "max_payload_bytes": 8190,
+      "valid_sync_frame_crc_count": 26,
+      "mp4_packets_identical_to_sync_raw_frames": 26,
+      "source_wav_sha256": [
+        "4c590dce69bcf5254c067b979bc2a131899c42cebbac1960a91391ff8ef78131",
+        "bddf4e9c7c07f135e23c2c08c67d0741b73f927246734a648b306f3c4783e34f"
+      ],
+      "frame10_substream_sha256": [
+        "6eef8c02d9eb4db335fe6625562431fe3d84155f80afbb59fbe9654d8db98d26",
+        "0f498d85d520c2a6b3315e926230df923470cab1f3c0a0e5db068dbb79021196",
+        "48be5f97f4ed74684a383affbb8d5b7c390d645b6e52be7bc4c7be4684869b3c",
+        "89ae99f5fb2fc4ff79ea5119b2853bbfd192d6127f397312404e4c9a43d7f778"
+      ],
+      "files": {
+        "ac4": {
+          "filename": "right-0db-8190.ac4",
+          "bytes": 29887,
+          "sha256": "9d3336507b2e13ef09c51b17ca4dfbb2574801fd708c049392f99759362f8678"
+        },
+        "mp4": {
+          "filename": "right-0db-8190.mp4",
+          "bytes": 30447,
+          "sha256": "00f5636869372eeb90ea784d18126de29549ae9bbfe96a60f76ee37a1ba3f956"
+        }
+      },
+      "render": {
+        "default": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            14617
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            14617
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            6144
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        },
+        "objects": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            14617
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            14617
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            6144
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        }
+      }
+    },
+    {
+      "name": "right-minus1db-8191",
+      "right_pcm_impulse_amplitude": 0.59475,
+      "right_gain_db": -1,
+      "frames": 26,
+      "frame10_toc_bytes": 19,
+      "frame10_raw_bytes": 8210,
+      "frame10_substream_bytes": [
+        4006,
+        4173,
+        9,
+        3
+      ],
+      "frame10_payload_bytes": 8191,
+      "substream_bytes_by_frame": [
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          3350,
+          7,
+          9,
+          3
+        ],
+        [
+          3001,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          4006,
+          4173,
+          9,
+          3
+        ],
+        [
+          3586,
+          3772,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          2998,
+          9,
+          3
+        ],
+        [
+          7,
+          3777,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ]
+      ],
+      "max_payload_bytes": 8191,
+      "valid_sync_frame_crc_count": 26,
+      "mp4_packets_identical_to_sync_raw_frames": 26,
+      "source_wav_sha256": [
+        "4c590dce69bcf5254c067b979bc2a131899c42cebbac1960a91391ff8ef78131",
+        "bddf4e9c7c07f135e23c2c08c67d0741b73f927246734a648b306f3c4783e34f"
+      ],
+      "frame10_substream_sha256": [
+        "6eef8c02d9eb4db335fe6625562431fe3d84155f80afbb59fbe9654d8db98d26",
+        "0f498d85d520c2a6b3315e926230df923470cab1f3c0a0e5db068dbb79021196",
+        "4b0cf5e7ebdf90e6db3fd96906fed28556c50e37f0b116961484347f6e832b86",
+        "89ae99f5fb2fc4ff79ea5119b2853bbfd192d6127f397312404e4c9a43d7f778"
+      ],
+      "files": {
+        "ac4": {
+          "filename": "right-minus1db-8191.ac4",
+          "bytes": 29913,
+          "sha256": "a911e38acfd562074953b494ddd6d512f4e4bab7ddc86737631181ee7928d080"
+        },
+        "mp4": {
+          "filename": "right-minus1db-8191.mp4",
+          "bytes": 30473,
+          "sha256": "19e5cbf13f4c6335661f392516f524844beb12e56fb34cb5aaf4759c6afc0519"
+        }
+      },
+      "render": {
+        "default": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            13025
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            13025
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            5475
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        },
+        "objects": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            13025
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            13025
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            5475
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        }
+      }
+    },
+    {
+      "name": "right-0db-8191",
+      "right_pcm_impulse_amplitude": 0.595379,
+      "right_gain_db": 0,
+      "frames": 26,
+      "frame10_toc_bytes": 19,
+      "frame10_raw_bytes": 8210,
+      "frame10_substream_bytes": [
+        4006,
+        4174,
+        8,
+        3
+      ],
+      "frame10_payload_bytes": 8191,
+      "substream_bytes_by_frame": [
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          3350,
+          7,
+          8,
+          3
+        ],
+        [
+          3001,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          4006,
+          4174,
+          8,
+          3
+        ],
+        [
+          3586,
+          3773,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          2998,
+          8,
+          3
+        ],
+        [
+          7,
+          3777,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ]
+      ],
+      "max_payload_bytes": 8191,
+      "valid_sync_frame_crc_count": 26,
+      "mp4_packets_identical_to_sync_raw_frames": 26,
+      "source_wav_sha256": [
+        "4c590dce69bcf5254c067b979bc2a131899c42cebbac1960a91391ff8ef78131",
+        "fad53e8c0d6de50852d01a5507e2bc7c1620b469da37f3b8a6c5137f9464ca1d"
+      ],
+      "frame10_substream_sha256": [
+        "6eef8c02d9eb4db335fe6625562431fe3d84155f80afbb59fbe9654d8db98d26",
+        "34a67d4618596a9003fdb3cc3768cbbf721d646ed08ccb58dd9fd7561f880cc5",
+        "48be5f97f4ed74684a383affbb8d5b7c390d645b6e52be7bc4c7be4684869b3c",
+        "89ae99f5fb2fc4ff79ea5119b2853bbfd192d6127f397312404e4c9a43d7f778"
+      ],
+      "files": {
+        "ac4": {
+          "filename": "right-0db-8191.ac4",
+          "bytes": 29889,
+          "sha256": "fe1bc23cf47b10652c4c3dd5921ae4b4a77a02120645fe601156add821612e3f"
+        },
+        "mp4": {
+          "filename": "right-0db-8191.mp4",
+          "bytes": 30449,
+          "sha256": "6a5bc296b0dfd8874908f9c42072f2d3e64deb6f01f85034b26824aeae5f5954"
+        }
+      },
+      "render": {
+        "default": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            14632
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            14632
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            6144
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        },
+        "objects": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            14632
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            14632
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            6144
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        }
+      },
+      "matches_historical_hashes_for": "pulse-8191"
+    },
+    {
+      "name": "right-minus1db-8192",
+      "right_pcm_impulse_amplitude": 0.595379,
+      "right_gain_db": -1,
+      "frames": 26,
+      "frame10_toc_bytes": 19,
+      "frame10_raw_bytes": 8211,
+      "frame10_substream_bytes": [
+        4006,
+        4174,
+        9,
+        3
+      ],
+      "frame10_payload_bytes": 8192,
+      "substream_bytes_by_frame": [
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          3350,
+          7,
+          9,
+          3
+        ],
+        [
+          3001,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          4006,
+          4174,
+          9,
+          3
+        ],
+        [
+          3586,
+          3773,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          2998,
+          9,
+          3
+        ],
+        [
+          7,
+          3777,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ],
+        [
+          7,
+          7,
+          9,
+          3
+        ]
+      ],
+      "max_payload_bytes": 8192,
+      "valid_sync_frame_crc_count": 26,
+      "mp4_packets_identical_to_sync_raw_frames": 26,
+      "source_wav_sha256": [
+        "4c590dce69bcf5254c067b979bc2a131899c42cebbac1960a91391ff8ef78131",
+        "fad53e8c0d6de50852d01a5507e2bc7c1620b469da37f3b8a6c5137f9464ca1d"
+      ],
+      "frame10_substream_sha256": [
+        "6eef8c02d9eb4db335fe6625562431fe3d84155f80afbb59fbe9654d8db98d26",
+        "34a67d4618596a9003fdb3cc3768cbbf721d646ed08ccb58dd9fd7561f880cc5",
+        "4b0cf5e7ebdf90e6db3fd96906fed28556c50e37f0b116961484347f6e832b86",
+        "89ae99f5fb2fc4ff79ea5119b2853bbfd192d6127f397312404e4c9a43d7f778"
+      ],
+      "files": {
+        "ac4": {
+          "filename": "right-minus1db-8192.ac4",
+          "bytes": 29915,
+          "sha256": "abe7fffbc143b6cee0b0dda08d392feb1a0d18d528b8e93634362f27fb15396b"
+        },
+        "mp4": {
+          "filename": "right-minus1db-8192.mp4",
+          "bytes": 30475,
+          "sha256": "bf0864881c4964968d1f5cada5e551f3b4376ac0ed492f38c00eba033aec0afd"
+        }
+      },
+      "render": {
+        "default": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            13039
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            13039
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            5475
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        },
+        "objects": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            13039
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            13039
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            5475
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        }
+      },
+      "matches_historical_hashes_for": "meta-8192"
+    },
+    {
+      "name": "right-0db-8192",
+      "right_pcm_impulse_amplitude": 0.595886,
+      "right_gain_db": 0,
+      "frames": 26,
+      "frame10_toc_bytes": 19,
+      "frame10_raw_bytes": 8211,
+      "frame10_substream_bytes": [
+        4006,
+        4175,
+        8,
+        3
+      ],
+      "frame10_payload_bytes": 8192,
+      "substream_bytes_by_frame": [
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          3350,
+          7,
+          8,
+          3
+        ],
+        [
+          3001,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          4006,
+          4175,
+          8,
+          3
+        ],
+        [
+          3586,
+          3773,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          2998,
+          8,
+          3
+        ],
+        [
+          7,
+          3777,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ],
+        [
+          7,
+          7,
+          8,
+          3
+        ]
+      ],
+      "max_payload_bytes": 8192,
+      "valid_sync_frame_crc_count": 26,
+      "mp4_packets_identical_to_sync_raw_frames": 26,
+      "source_wav_sha256": [
+        "4c590dce69bcf5254c067b979bc2a131899c42cebbac1960a91391ff8ef78131",
+        "edc8a26be8aba9556ef3a0573dafcfe4346b295a595aa5a09d7f76696107c7e5"
+      ],
+      "frame10_substream_sha256": [
+        "6eef8c02d9eb4db335fe6625562431fe3d84155f80afbb59fbe9654d8db98d26",
+        "63d84f1e5db58fee1c32b5aa22c532712636b6b5f0bf768b74174ac33f3ca5db",
+        "48be5f97f4ed74684a383affbb8d5b7c390d645b6e52be7bc4c7be4684869b3c",
+        "89ae99f5fb2fc4ff79ea5119b2853bbfd192d6127f397312404e4c9a43d7f778"
+      ],
+      "files": {
+        "ac4": {
+          "filename": "right-0db-8192.ac4",
+          "bytes": 29890,
+          "sha256": "222016dfead25e9f13051d9f454f282f4fe49a190c40685031a4e5c8b87021db"
+        },
+        "mp4": {
+          "filename": "right-0db-8192.mp4",
+          "bytes": 30450,
+          "sha256": "7e89d93a6d501e56dc0e68147941464512661f074b1c270e0a98de250d0ffc63"
+        }
+      },
+      "render": {
+        "default": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            14645
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            14645
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            6144
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        },
+        "objects": {
+          "mp4_samples_per_channel": 48000,
+          "sync_samples_per_channel": 57344,
+          "all_6_channels_bit_equal_between_aligned_sync_and_mp4": true,
+          "pcm16_left_and_right_at_probes": [
+            12288,
+            14645
+          ],
+          "sum_of_solo_renders_at_probes": [
+            12288,
+            14645
+          ],
+          "pcm16_guard_before_and_after": [
+            3072,
+            6144
+          ],
+          "probe_window_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "whole_clip_max_abs_vs_solos_by_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mp4_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          },
+          "sync_log": {
+            "eos": true,
+            "crc": [
+              "No"
+            ],
+            "errors": []
+          }
+        }
+      },
+      "matches_historical_hashes_for": "pulse-8192"
+    }
+  ],
+  "same_pcm_gain_comparisons": [
+    {
+      "right_pcm_impulse_amplitude": 0.59475,
+      "frames_with_identical_audio_and_presentation": 26,
+      "frames_with_oamd_one_byte_larger_at_minus1db": 26,
+      "render": {
+        "default": {
+          "left_channel_entire_pcm16_identical": true,
+          "right_probe_level_change_db": -1.001610299819858
+        },
+        "objects": {
+          "left_channel_entire_pcm16_identical": true,
+          "right_probe_level_change_db": -1.001610299819858
+        }
+      }
+    },
+    {
+      "right_pcm_impulse_amplitude": 0.595379,
+      "frames_with_identical_audio_and_presentation": 26,
+      "frames_with_oamd_one_byte_larger_at_minus1db": 26,
+      "render": {
+        "default": {
+          "left_channel_entire_pcm16_identical": true,
+          "right_probe_level_change_db": -1.0011881428221114
+        },
+        "objects": {
+          "left_channel_entire_pcm16_identical": true,
+          "right_probe_level_change_db": -1.0011881428221114
+        }
+      }
+    }
+  ]
+}
