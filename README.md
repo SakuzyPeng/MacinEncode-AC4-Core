@@ -87,7 +87,7 @@ cargo test --locked --workspace --all-features
 这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
 MP4 的样本条目按 ADR-0006 写出，与当时实测的文件只差 `channelcount` 和 `dac4` 内容。
 A-JOC 参数的 Huffman 编码另与测试外原型 `tools/check_ajoc_huffman.py` 对照。两项 feature 同时开启时还会逐字节复现
-九条经 Dolby Reference Player 解码的单对象受控码流，覆盖参数时序、粗细量化切换和对象增益。[ADR-0008 复测方法](docs/decisions/0008-restricted-ajoc-subset.md#单对象受控码流复测)
+九条经 Dolby Reference Player 解码的单对象受控码流，覆盖参数时序、粗细量化切换和对象增益。另有一组 15 对象码流与 M2 参照，用于检查单行标记的电平。[ADR-0008 复测方法](docs/decisions/0008-restricted-ajoc-subset.md#单对象受控码流复测)
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 缺省为 160。默认用固定比例因子，
@@ -188,7 +188,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
 - `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
-- `tools/check_ajoc_dry_quantization.py`：估计 ADR-0008 只用 dry 子矩阵、细量化时单个对象的电平偏差。
+- `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
 - `docs/decisions/`：项目边界与后续架构决策。
 - `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
 - `.github/workflows/`：格式、Clippy 和测试入口。

@@ -1,4 +1,4 @@
-//! 重建 ADR-0007、0008 已由 DRP 解码的九条受控码流。核心只有中置发声，矩阵系数由用例指定。
+//! 重建 ADR-0007、0008 的 DRP 对照。A-JOC 核心只有中置发声，矩阵系数由用例指定。
 //! 固定字段见 `TS103190-2:v1.3.1:6.2.1.9`、`6.2.3.4`、`6.2.5`。
 use super::*;
 use crate::ajoc::{
@@ -58,15 +58,12 @@ impl Control {
             audio.write_bool(true)?; // b_umx_timing
             write_timing_data(&mut audio, &timing)?;
             write_object_info_block(&mut audio, centre, !dependent)?;
-            audio.byte_align();
-
-            let mut sub = BitWriter::new(8192)?;
-            sub.write_bits(whole_bytes(&audio) as u64, 15)?;
-            sub.write_bool(false)?; // b_more_bits
-            sub.append(&audio)?;
-            write_metadata(&mut sub)?;
-            sub.byte_align();
-            stream.extend(sync_frame(k, !dependent, &sub.finish()?)?);
+            stream.extend(sync_frame(
+                k,
+                !dependent,
+                0,
+                &audio_substream_bytes(audio)?,
+            )?);
         }
         Ok(stream)
     }
@@ -110,7 +107,23 @@ fn write_centre_core(w: &mut BitWriter, centre: &LongFrameSpectrum) -> Result<()
     write_five_fullband_channels(w, [&silent, &silent, centre, &silent, &silent])
 }
 
-fn sync_frame(k: u16, independent: bool, audio_substream: &[u8]) -> Result<Vec<u8>> {
+fn audio_substream_bytes(mut audio: BitWriter) -> Result<Vec<u8>> {
+    audio.byte_align();
+    let mut sub = BitWriter::new(8192)?;
+    sub.write_bits(whole_bytes(&audio) as u64, 15)?;
+    sub.write_bool(false)?; // b_more_bits
+    sub.append(&audio)?;
+    write_metadata(&mut sub)?;
+    sub.byte_align();
+    sub.finish()
+}
+
+fn sync_frame(
+    k: u16,
+    independent: bool,
+    upmix_signals_minus_one: u8,
+    audio_substream: &[u8],
+) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(8192)?;
     w.write_bits(BITSTREAM_VERSION, 2)?;
     w.write_bits(u64::from(k), 10)?;
@@ -122,7 +135,7 @@ fn sync_frame(k: u16, independent: bool, audio_substream: &[u8]) -> Result<Vec<u
     write_presentation_v1_info(&mut w, Layout::FiveOne)?; // md_compat=1, presentation_index=1
     w.write_bits(0b101001, 6)?; // substreams_present, hsf_ext, single, channel_coded, oamd_substream, ajoc
     w.write_bits(0b011100, 6)?; // no LFE, static downmix, common data present, common data 100
-    w.write_bits(0, 4)?; // n_fullband_upmix_signals_minus1
+    w.write_bits(u64::from(upmix_signals_minus_one), 4)?;
     w.write_bool(true)?; // b_dyn_objects_only
     w.write_bits(0, 2)?; // b_sf_multiplier, b_bitrate_info
     w.write_bool(independent)?; // b_audio_ndot
@@ -134,6 +147,49 @@ fn sync_frame(k: u16, independent: bool, audio_substream: &[u8]) -> Result<Vec<u
     w.write_bytes(audio_substream)?;
     w.write_bytes(&presentation)?;
     crate::write_sync_frame(&w.finish()?)
+}
+
+/// ADR-0008 电平负对照。15 行中只有最后一行从中置取信号，正、负例共用核心和 OAMD。
+fn marker_substream(
+    spectrum: &LongFrameSpectrum,
+    timing: &OamdFrame,
+    centre: ObjectProperties,
+    centre_index: u8,
+) -> Result<Vec<u8>> {
+    let mut audio = BitWriter::new(8192)?;
+    write_centre_core(&mut audio, spectrum)?;
+    audio.write_bits(0, 3)?; // 无去相关器
+    audio.write_bits(0x7fff, 15)?; // 15 个对象都有参数
+    audio.write_bits(1, 2)?; // 一个数据点
+    audio.write_bits(0, 11)?; // 起始时隙 0，斜坡长度 1
+    for _ in 0..15 {
+        audio.write_bits(0, 5)?; // 23 个参数带，细量化，稠密矩阵
+    }
+    audio.write_bool(true)?; // ajoc_b_nodt
+    for row in 0..15 {
+        for column in 0..5 {
+            let q = if (row, column) == (14, 2) {
+                centre_index
+            } else {
+                50
+            };
+            write_ajoc_huff_data(
+                &mut audio,
+                AjocMatrix::Dry,
+                AjocQuantization::Fine,
+                &[q; 23],
+                AjocDiffCoding::ImplicitFrequency,
+            )?;
+        }
+    }
+    audio.write_bits(0b1000, 4)?; // DE config, keep=0, max_gain=0
+    audio.write_bits(0, 15)?; // de_main_dlg_flag
+    audio.write_bool(true)?; // b_umx_timing
+    write_timing_data(&mut audio, timing)?;
+    for _ in 0..15 {
+        write_object_info_block(&mut audio, centre, true)?;
+    }
+    audio_substream_bytes(audio)
 }
 
 #[test]
@@ -201,12 +257,58 @@ fn reproduce_drp_controls() -> std::result::Result<(), Box<dyn std::error::Error
         })
         .transpose()?;
     let mdct = LongFrameMdct::new();
-    for (name, control, expected) in cases {
-        let stream = control.stream(&mdct)?;
-        assert_eq!(format!("{:x}", Sha256::digest(&stream)), expected, "{name}");
+    let verify = |name: &str, stream: &[u8], expected: &str| -> std::io::Result<()> {
+        assert_eq!(format!("{:x}", Sha256::digest(stream)), expected, "{name}");
         if let Some(dir) = &output {
             std::fs::write(dir.path().join(name), stream)?;
         }
+        Ok(())
+    };
+    for (name, control, expected) in cases {
+        verify(name, &control.stream(&mdct)?, expected)?;
+    }
+    let block = std::array::from_fn(|i| {
+        4096.0 * libm::sin(std::f64::consts::TAU * 4500.0 * i as f64 / 48000.0)
+    });
+    let spectrum = LongFrameSpectrum::quantize(&mdct.forward(&block), 136)?;
+    let centre = ObjectProperties {
+        gain: ObjectGain::UNITY,
+        position: ObjectPosition::new(31, 0, 0)?,
+    };
+    let timing = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![centre])?])?;
+    let mut reference = Vec::new();
+    for k in 0..12 {
+        let raw = write_object_frame(
+            SequenceCounter::new(k)?,
+            std::slice::from_ref(&spectrum),
+            &timing,
+            8192,
+        )?;
+        reference.extend(crate::write_sync_frame(&raw)?);
+    }
+    verify(
+        "marker-m2.ac4",
+        &reference,
+        "c1c95488f0810beba494385977b12ec725a8da7eeacd2504314f99268e77459d",
+    )?;
+    for (name, q, expected) in [
+        (
+            "marker-q60.ac4",
+            60,
+            "385874418877aa2301bdd3e8de965f7c7805b76c31403e8ae2e8d4c26eccd567",
+        ),
+        (
+            "marker-q55.ac4",
+            55,
+            "827e943471127b691f1bf111aaedf136a81d4d70deaffd0d4f0c17ba106a7657",
+        ),
+    ] {
+        let sub = marker_substream(&spectrum, &timing, centre, q)?;
+        let mut stream = Vec::new();
+        for k in 0..12 {
+            stream.extend(sync_frame(k, true, 14, &sub)?);
+        }
+        verify(name, &stream, expected)?;
     }
     if let Some(dir) = output {
         eprintln!("A-JOC controls: {}", dir.keep().display());

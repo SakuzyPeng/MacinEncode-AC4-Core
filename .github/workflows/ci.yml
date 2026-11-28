@@ -37,3 +37,6 @@ jobs:
 
       - name: Test workspace
         run: cargo test --locked --workspace
+
+      - name: Check A-JOC marker levels
+        run: python3 tools/test_ajoc_dry_quantization.py
