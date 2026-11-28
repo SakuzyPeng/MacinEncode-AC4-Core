@@ -118,7 +118,7 @@ README 推进顺序的第 1 步，是明确最小编码子集、输入契约和�
        - 每个 sample 是一个 `raw_ac4_frame`，不带同步帧头（`TS103190-2:v1.3.1:E.3`）。
        - 所有 sample 都是同步样本，所以不写 `stss`（`TS103190-2:v1.3.1:E.2`）。
      - `AC4SampleEntry`（`ac-4`）按 ADR-0006 选用 `channelcount = 2`，`samplesize = 16`，`samplerate = 48000`。
-       既有 M1 验收样本写的是 1。[ADR-0006 的取值依据与实现状态](0006-mp4-channel-signaling.md)
+       既有 M1 验收样本写的是 1。[ADR-0006 的取值依据与实现](0006-mp4-channel-signaling.md)
      - `dac4` 中的 `ac4_dsi_v1`（`TS103190-2:v1.3.1:E.6`）：
        - `ac4_dsi_version = 1`、`bitstream_version = 2`、`fs_index = 1`、`frame_rate_index = 13`、`n_presentations = 1`、
          `b_program_id = 0`。唯一的 presentation 条目在 `pres_bytes` 前写 8 位的 `presentation_version = 1`。
@@ -310,8 +310,9 @@ M1 单声道同步帧解码至 5.1 时，关闭对象渲染器和首端裁剪后
 
 上述七组输入在 macOS arm64 和 Linux x86_64 上生成的两种封装逐字节相同。
 输入末采样为脉冲的 2049 采样用例纳入 `encoder` 模块的哈希回归。同步帧 SHA-256 为
-`7d09e4513b5844089f422e6d8c04c18745a61df863661f29502ec5d8f41bb9fe`，MP4 为
-`d633c2ec1560af0982002774e69f1997ec3deb66628539488cf0bb4ff29ca0f1`。
+`7d09e4513b5844089f422e6d8c04c18745a61df863661f29502ec5d8f41bb9fe`，当时实测的 MP4 为
+`d633c2ec1560af0982002774e69f1997ec3deb66628539488cf0bb4ff29ca0f1`。按 ADR-0006 改写样本条目后，
+MP4 只在 `channelcount` 与 `dac4` 内容上不同，回归改用新哈希。[ADR-0006 的实现与读回](0006-mp4-channel-signaling.md#实现与读回)
 
 ## M1 音频验收方法
 

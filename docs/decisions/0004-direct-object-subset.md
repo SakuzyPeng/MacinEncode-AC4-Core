@@ -163,7 +163,7 @@ M2 沿用 M1 的帧结构、presentation 子流和单声道 ASF 路径，不同�
      - `md_compat = 1`；`b_presentation_channel_coded = 0`，不写声道模式和声道组；MIME codecs 写 `ac-4.02.01.01`
        （`TS103190-2:v1.3.1:E.13`）。
      - `b_presentation_core_differs` 按互操作决定取 0，随后写 `b_presentation_filter`。此取值与表 E.11 的字面编码规则有分歧。
-       [ADR-0006 的取值依据与实现状态](0006-mp4-channel-signaling.md)
+       [ADR-0006 的取值依据与实现](0006-mp4-channel-signaling.md)
      - `ac4_substream_group_dsi`：`b_channel_coded = 0`；`n_substreams` 等于音频子流数（E.11.2）；每个子流写
        `dsi_sf_multiplier = 0`、`b_substream_bitrate_indicator = 0`、`b_ajoc = 0`、`b_substream_contains_dynamic_objects = 1`，
        bed、ISF 两个标志和保留位为 0。
@@ -331,6 +331,9 @@ event 18943 320 gain 0
 | `single.mp4` | 3,387 | `a5d40ceb471935c39ea16f7b2e8da639fcdf08932a54eb01c9f959835c829366` |
 | `pair.ac4` | 5,111 | `7e492b42c4ddf8c2165c616c65d0f9f0ddd9ad6b4286fba187ac30f78477d2c8` |
 | `pair.mp4` | 5,623 | `14379f1bd4c8fbed08b5f19b9ae5b8d5e41a340dd79ee26a0734622350bd5cf0` |
+
+表中 MP4 为 ADR-0006 之前的封装。现行封装器的输出只在 `dac4` 内容上不同，哈希见
+[ADR-0006 的实现与读回](0006-mp4-channel-signaling.md#实现与读回)。
 
 - **结构自查。** 100 帧的同步帧 CRC 余数均为零，每个 TOC 读回码流版本 2，`sequence_counter` 从 0 连续，
   MP4 的样本与同步帧的 raw 帧逐一相同。FFmpeg 6.1.1 的 `ffprobe` 把两种封装都读作 AC-4，各 50 个包，
