@@ -7,11 +7,13 @@ Dolby Reference Player 已验证两种封装的正弦电平、数字静音和边
 在块自适应上限 160 和 136 下，Dolby Reference Player 和 Librempeg 均通过了 M1 音频验收的 11 个标准信号。
 M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬态用例仍有频带误差超限。 [ADR-0003](docs/decisions/0003-minimal-encoding-subset.md)
 
-**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装。** 九个场景已通过结构验收。固定正前对象的 11 个标准信号在 DRP 默认模式和 ICLForge 上均通过 136、160 两档音频门限，82 个用例的两种封装跨平台逐字节相同。前角坐标已核对。DRP 显式 `objects` 模式直接播放短片的首尾偏差已在独立编码载荷上复现。跨播放器逐采样增益仍待验收。 [ADR-0004 独立解码验收](docs/decisions/0004-direct-object-subset.md#编码器输出的独立解码验收)
+**M2 可把 1 或 2 个直接编码对象连同 OAMD 编成两种封装，已通过 ADR-0004 限定的验收。** 九个场景通过结构检查，前角坐标已核对。固定正前对象的 11 个标准信号在 DRP 默认模式和 ICLForge 上均通过 136、160 两档音频门限，82 个用例的两种封装跨平台逐字节相同。
+增益渐变须按编码时选择的步数约定解释。`ramps r+1` 的六个用例按 `R + 1` 回放 OAMD 后与输入逐采样吻合，`ramps r` 的渐变已在 ICLForge 上验证。
+随机访问已核对入口的绝对元数据及指定区间内的 PCM。DRP 显式 `objects` 模式直接播放短片的首尾偏差在独立编码载荷上也有复现。 [ADR-0004 独立解码验收](docs/decisions/0004-direct-object-subset.md#编码器输出的独立解码验收)
 
 **声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过。Dolby Reference Player 与 Librempeg 已复测六声道脉冲，完整的独立解码验收仍在进行。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
 
-**M3 的受限 A-JOC 子集已提出，尚未实现。** 核心为由对象渲染得到的静态 5.0 下混，上混 1 到 15 个动态对象，只用 dry 子矩阵。实现在 M2 验收与 5.1 子集验收通过后开始。 [ADR-0008](docs/decisions/0008-restricted-ajoc-subset.md)
+**M3 的受限 A-JOC 子集已提出，尚未实现。** 核心为由对象渲染得到的静态 5.0 下混，上混 1 到 15 个动态对象，只用 dry 子矩阵。实现在 5.1 子集验收通过后开始。 [ADR-0008](docs/decisions/0008-restricted-ajoc-subset.md)
 
 ## 项目目标
 
@@ -85,7 +87,7 @@ cargo test --locked --workspace --all-features
 这组测试核对码表来源、QMF 模型延迟和 IMDCT 的 PCM 重建，并按 ADR-0003 中独立解码过的边界脉冲核对两种封装的 SHA-256。
 MP4 的样本条目按 ADR-0006 写出，与当时实测的文件只差 `channelcount` 和 `dac4` 内容。
 A-JOC 参数的 Huffman 编码另与测试外原型 `tools/check_ajoc_huffman.py` 对照。两项 feature 同时开启时还会逐字节复现
-九条经 Dolby Reference Player 解码的单对象受控码流，覆盖参数时序、粗细量化切换和对象增益。[ADR-0008 复测方法](docs/decisions/0008-restricted-ajoc-subset.md#单对象受控码流复测)
+九条经 Dolby Reference Player 解码的单对象受控码流，覆盖参数时序、粗细量化切换和对象增益。另有一组 15 对象码流与 M2 参照，用于检查单行标记的电平。[ADR-0008 复测方法](docs/decisions/0008-restricted-ajoc-subset.md#单对象受控码流复测)
 
 以下命令把 48 kHz 单声道 WAV（16、24、32 位整数或 32 位浮点）编成 M1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的
 `.ac4` 和 `.mp4`。已存在的文件不会被覆盖。`SCALE_FACTOR` 缺省为 160。默认用固定比例因子，
@@ -116,7 +118,8 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 约定、`ramps r+1` 按 TS 103 448 伪代码 19 写渐变。能力范围见 [ADR-0004 第 9 条](docs/decisions/0004-direct-object-subset.md#决策)，
 无法表达的元数据在编码前报告对象序号、事件起点和原因。例程另打印帧原点 `Δ = −2048` 和 MIME codecs `ac-4.02.01.01`。
 库入口为 `M2Encoder::new(config, objects)`，排块可单独用 `ObjectSchedule` 取得每帧的 OAMD。
-截取对象码流时从全局 I 帧开始。MP4 的同步样本表给出这些入口，跨帧渐变所需的前序元数据从最近入口解码取得。
+截取对象码流时从全局 I 帧开始。混有依赖帧的 MP4 通过同步样本表给出这些入口，跨帧渐变所需的前序元数据从最近入口解码取得。
+需要匹配连续解码的 PCM 时，还须为解码器保留音频预卷。 [ICLForge 冷启动实测](docs/decisions/0004-direct-object-subset.md#i-帧冷启动的元数据与本体)
 
 以下命令把 48 kHz 六声道 WAV 编成 ADR-0005 的声道式 5.1 码流，在已有目录 `OUT_DIR` 下写出与输入同名的 `.ac4` 和 `.mp4`。
 声道依次为 L、R、C、LFE、Ls、Rs，WAVEFORMATEXTENSIBLE 的声道掩码可为 0x3F、0x60F 或未指定。每个声道按块自适应比例因子量化，
@@ -185,6 +188,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
 - `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
+- `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
 - `docs/decisions/`：项目边界与后续架构决策。
 - `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
 - `.github/workflows/`：格式、Clippy 和测试入口。
