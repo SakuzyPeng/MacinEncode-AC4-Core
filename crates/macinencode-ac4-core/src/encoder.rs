@@ -500,7 +500,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn finish_into_keeps_the_frames_before_a_failed_tail_frame() {
+    fn finish_into_preserves_the_frames_returned_by_push() {
         // 第 0 帧静音，末采样落在排空的第 1、2 帧。
         let mut pcm = [0.0; 2148];
         *pcm.last_mut().expect("输入非空") = 0.5;
@@ -524,6 +524,27 @@ pub(crate) mod tests {
             Err(Error::CapacityExceeded { .. })
         ));
         assert_eq!(frames.len(), 1);
+    }
+
+    #[test]
+    fn finish_into_keeps_a_tail_frame_when_the_next_one_fails() {
+        // 输入比一个跳步少一个采样，所有帧都由排空写出。末采样的脉冲使第 1 帧比第 0 帧长。
+        let mut pcm = [0.0; 2047];
+        *pcm.last_mut().expect("输入非空") = 0.5;
+        let (reference, _) = encode(&pcm, LONG_BLOCK_LINES);
+        let first_tail = reference.first().expect("第 0 帧");
+        let mut encoder = M1Encoder::new(M1Config {
+            frame_limit_bytes: first_tail.len(),
+            ..CONFIG
+        })
+        .expect("配置合法");
+        let mut frames = encoder.push(&pcm).expect("采样合法");
+        assert!(frames.is_empty());
+        assert!(matches!(
+            encoder.finish_into(&mut frames),
+            Err(Error::CapacityExceeded { .. })
+        ));
+        assert_eq!(frames.as_slice(), core::slice::from_ref(first_tail));
     }
 
     /// ADR-0003 实测向量。输入末采样为 i16 的 26213，两个封装的哈希固定电平、帧顺序和编辑区间。
