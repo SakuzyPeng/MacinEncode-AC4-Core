@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从本地规范文件生成 ASF 长帧编码所需的码表（ADR-0003 第 10 条）。
+"""从本地规范文件生成 ASF 长帧编码和 A-JOC 参数编码所需的码表（ADR-0003 第 10 条、ADR-0007）。
 
 只读取 spec/ 下字节数与 SHA-256 都和 spec/MANIFEST.json 一致的文件，生成结果写进构建目录，不提交。
 输出目录缺省为 $CARGO_TARGET_DIR/spec-tables，未设置该变量时为仓库的 target/spec-tables。
@@ -8,7 +8,9 @@
 - ASF 比例因子码本与 1–11 号频谱码本：码长和码字来自附件 ts_103190_tables.c（表 A.1–A.12）；
 - 各码本的 codebook_length、cb_mod、cb_off（表 A.1–A.12）与 CB_DIM、UNSIGNED_CB（表 A.14、A.15）：来自 PDF 正文；
 - 48 kHz、2048 点变换的比例因子频带偏移：来自 PDF 正文表 B.4，频带数核对表 B.1；
-- QMF 窗 QWIN：来自附件 C 文件（表 D.3），用于局部细化回放和 QMF 延迟验证。
+- QMF 窗 QWIN：来自附件 C 文件（表 D.3），用于局部细化回放和 QMF 延迟验证；
+- 12 本 A-JOC Huffman 码本：码长和码字来自 Part 2 附件 ts_103190_tables_part2.c，
+  codebook_length 与 cb_off 来自 Part 2 PDF 正文表 A.1–A.12，写进第二个文件 ajoc_tables.rs。
 
 PDF 的页码按 MANIFEST 固定的文件取得；文件变了，哈希核对会先失败。
 
@@ -47,6 +49,17 @@ SPECTRUM_CODEBOOKS = range(1, 12)
 
 OUTPUT_NAME = "asf_tables.rs"
 
+PART2_PDF = "TS103190-2:v1.3.1"
+PART2_ATTACHMENT = "TS103190-2:v1.3.1:attachment"
+PART2_C_FILE = "ts_103190_tables_part2.c"
+PAGES_PART2_ANNEX_A11 = (209, 210)
+
+# 伪代码 16 的量化等级数：dry 粗量化 51、细量化 101，wet 粗量化 21、细量化 41（`TS103190-2:v1.3.1:5.7.3.2`）。
+AJOC_LEVELS = {("DRY", "COARSE"): 51, ("DRY", "FINE"): 101, ("WET", "COARSE"): 21, ("WET", "FINE"): 41}
+AJOC_HCB_TYPES = ("F0", "DF", "DT")
+
+AJOC_OUTPUT_NAME = "ajoc_tables.rs"
+
 
 def fail(message: str) -> None:
     sys.exit(f"gen_spec_tables: {message}")
@@ -81,7 +94,7 @@ def verified_bytes(spec_dir: Path, documents: dict[str, dict], document_id: str)
     return data
 
 
-def parse_c_arrays(source: str, names: set[str]) -> dict[str, list[int]]:
+def parse_c_arrays(source: str, names: set[str], c_file: str = C_FILE) -> dict[str, list[int]]:
     """读取 names 中的一维整数数组。先去掉注释，每项必须是十进制或十六进制整数字面量。"""
     source = re.sub(r"/\*.*?\*/", " ", source, flags=re.S)
     source = re.sub(r"//[^\n]*", " ", source)
@@ -91,7 +104,7 @@ def parse_c_arrays(source: str, names: set[str]) -> dict[str, list[int]]:
         if name not in names:
             continue
         if name in arrays:
-            fail(f"{C_FILE} defines {name} twice")
+            fail(f"{c_file} defines {name} twice")
         items = [item.strip() for item in body.split(",")]
         if items and not items[-1]:
             items.pop()
@@ -102,13 +115,13 @@ def parse_c_arrays(source: str, names: set[str]) -> dict[str, list[int]]:
             elif re.fullmatch(r"[0-9]+", item):
                 values.append(int(item, 10))
             else:
-                fail(f"{C_FILE}: {name} has a non-integer entry {item!r}")
+                fail(f"{c_file}: {name} has a non-integer entry {item!r}")
         if len(values) != int(count):
-            fail(f"{C_FILE}: {name} declares {count} entries but lists {len(values)}")
+            fail(f"{c_file}: {name} declares {count} entries but lists {len(values)}")
         arrays[name] = values
     missing = sorted(names - arrays.keys())
     if missing:
-        fail(f"{C_FILE} lacks {', '.join(missing)}")
+        fail(f"{c_file} lacks {', '.join(missing)}")
     return arrays
 
 
@@ -355,6 +368,84 @@ def render(sources, num_sfb, offsets, scalefac, spectrum, qwin) -> str:
     return "\n".join(lines)
 
 
+def parse_ajoc_parameters(text: str) -> tuple[dict[str, dict[str, int]], dict[str, int]]:
+    """Part 2 表 A.1–A.12：每本 A-JOC 码本的 codebook_length、cb_off 和表号。之后的 A-JCC 码本不计入。"""
+    parameters: dict[str, dict[str, int]] = {}
+    current = None
+    for line in text.splitlines():
+        line = line.strip()
+        if match := re.fullmatch(r"Codebook name\s+(\w+)", line):
+            current = parameters.setdefault(match.group(1), {}) if match.group(1).startswith("AJOC_HCB_") else None
+        elif match := re.fullmatch(r"(codebook_length|cb_off)\s+(\d+)", line):
+            if current is not None:
+                current[match.group(1)] = int(match.group(2))
+    tables = {name: int(number) for number, name in re.findall(r"Table A\.(\d+): A-JOC Huffman codebook (AJOC_HCB_\w+)", text)}
+    return parameters, tables
+
+
+def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
+    documents = load_documents(spec_dir)
+    pdf = verified_bytes(spec_dir, documents, PART2_PDF)
+    attachment = verified_bytes(spec_dir, documents, PART2_ATTACHMENT)
+    sources = [(PART2_PDF, documents[PART2_PDF]["sha256"]), (PART2_ATTACHMENT, documents[PART2_ATTACHMENT]["sha256"])]
+
+    # get_ajoc_hcb() 按 AJOC_HCB_<data_type>_<quant_mode>_<hcb_type> 取码本（`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）。
+    keys = [(kind, quant, hcb) for kind, quant in AJOC_LEVELS for hcb in AJOC_HCB_TYPES]
+    names = [f"AJOC_HCB_{kind}_{quant}_{hcb}" for kind, quant, hcb in keys]
+    with zipfile.ZipFile(io.BytesIO(attachment)) as archive:
+        source = archive.read(PART2_C_FILE).decode("ascii")
+    arrays = parse_c_arrays(source, {f"{name}_{part}" for name in names for part in ("LEN", "CW")}, PART2_C_FILE)
+
+    annex = "\n".join(page_texts(pdf, PAGES_PART2_ANNEX_A11))
+    if "A-JOC Huffman codebook tables" not in annex:
+        fail(f"page {PAGES_PART2_ANNEX_A11[0]} of {PART2_PDF} is not clause A.1.1")
+    parameters, tables = parse_ajoc_parameters(annex)
+    if sorted(parameters) != sorted(names) or sorted(tables) != sorted(names):
+        fail(f"clause A.1.1 lists {sorted(parameters)}, expected {sorted(names)}")
+
+    codebooks = []
+    for (kind, quant, hcb), name in zip(keys, names):
+        lengths, codes = arrays[f"{name}_LEN"], arrays[f"{name}_CW"]
+        declared = parameters[name].get("codebook_length")
+        offset = parameters[name].get("cb_off")
+        if declared != len(lengths) or len(codes) != len(lengths):
+            fail(f"{name}: table A.{tables[name]} gives {declared} entries, {PART2_C_FILE} gives {len(lengths)} and {len(codes)}")
+        # F0 与 DF 的码字序号就是量化索引或其取模差，DT 的序号是带符号的时间差加 cb_off（伪代码 16、4.3.10.8.3）。
+        levels = AJOC_LEVELS[(kind, quant)]
+        expected = (levels, 0) if hcb in ("F0", "DF") else (2 * levels - 1, levels - 1)
+        if (len(lengths), offset) != expected:
+            fail(f"{name}: {len(lengths)} entries and cb_off {offset} do not fit {levels} quantization levels")
+        check_prefix_code(name, lengths, codes)
+        codebooks.append((name, tables[name], offset, lengths, codes))
+    return render_ajoc(sources, codebooks), sources
+
+
+def render_ajoc(sources, codebooks) -> str:
+    lines = [
+        "// @generated by tools/gen_spec_tables.py. Do not edit and do not commit (AGENTS.md, ADR-0003 item 10).",
+    ]
+    lines += [f"// {document_id} sha256 {digest}" for document_id, digest in sources]
+    lines += [
+        "",
+        "/// 生成码表所用规范文件的 MANIFEST 标识与 SHA-256，供测试核对 MANIFEST。",
+        "#[cfg(test)]",
+        f"pub(crate) const SOURCES: [(&str, &str); {len(sources)}] = [",
+    ]
+    lines += [f'    ("{document_id}", "{digest}"),' for document_id, digest in sources]
+    lines.append("];")
+    for name, table, offset, lengths, codes in codebooks:
+        lines += [
+            "",
+            f"/// `{name}`（`TS103190-2:v1.3.1` 表 A.{table}）。",
+            f"pub(crate) const {name}: AjocCodebook = AjocCodebook {{",
+            f"    offset: {offset},",
+            f"    codes: &{render_codes(lengths, codes)},".replace("\n", "\n    "),
+            "};",
+        ]
+    lines.append("")
+    return "\n".join(lines)
+
+
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -363,13 +454,14 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=target_dir / "spec-tables")
     args = parser.parse_args()
 
-    source, sources = build_tables(args.spec_dir)
+    outputs = [(OUTPUT_NAME, *build_tables(args.spec_dir)), (AJOC_OUTPUT_NAME, *build_ajoc_tables(args.spec_dir))]
     args.out.mkdir(parents=True, exist_ok=True)
-    output = args.out / OUTPUT_NAME
-    output.write_text(source, encoding="utf-8")
-    print(f"wrote {output}")
-    for document_id, digest in sources:
-        print(f"  {document_id} sha256 {digest}")
+    for name, source, sources in outputs:
+        output = args.out / name
+        output.write_text(source, encoding="utf-8")
+        print(f"wrote {output}")
+        for document_id, digest in sources:
+            print(f"  {document_id} sha256 {digest}")
     print(f'build with: MACINENCODE_SPEC_TABLES="{args.out.resolve()}" cargo test --locked --workspace --features spec-tables')
 
 
