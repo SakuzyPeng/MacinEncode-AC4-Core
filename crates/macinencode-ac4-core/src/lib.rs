@@ -23,6 +23,8 @@
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "spec-tables")]
+mod ajoc;
+#[cfg(feature = "spec-tables")]
 mod asf;
 pub mod bits;
 pub mod crc;
