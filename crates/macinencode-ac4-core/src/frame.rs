@@ -39,9 +39,10 @@ pub const MAX_OBJECTS: usize = 2;
 /// 5.1 的声道数。声道依次是 L、R、C、LFE、Ls、Rs，与 WAVE 的 5.1 声道顺序一致（ADR-0005 第 7 条）。
 pub const FIVE_ONE_CHANNELS: usize = 6;
 
-/// ADR-0005 的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值。
-/// 计入音频与 presentation 子流的全部字节，TOC 单独计入调用方的整帧上限。
-const FIVE_ONE_PAYLOAD_LIMIT_BYTES: usize = 8192;
+/// M2 与声道式 5.1 每帧子流的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值
+/// （ADR-0004、ADR-0005）。计入帧内全部子流的字节，即 TOC 中各 `substream_size` 之和。
+/// TOC 单独计入调用方的整帧上限。
+const SUBSTREAM_PAYLOAD_LIMIT_BYTES: usize = 8192;
 
 /// LFE 的 `max_sfb[0]` 上限：`sf_info_lfe` 中该字段占 `n_msfbl_bits = 3` 位
 /// （`TS103190-1:v1.4.1:4.2.7.2` 表 35、`TS103190-1:v1.4.1:4.3.6.2.1` 表 106）。
@@ -209,7 +210,7 @@ pub fn write_raw_frame(
 /// # Errors
 ///
 /// - LFE 谱的 `max_sfb` 超过 [`LFE_MAX_SFB`]：[`Error::LfeBandsOutOfRange`]。
-/// - 两个子流合计超过 8192 字节：[`Error::FiveOnePayloadTooLarge`]。
+/// - 两个子流合计超过 8192 字节：[`Error::SubstreamPayloadTooLarge`]。
 /// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
 /// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
 pub fn write_five_one_frame(
@@ -223,21 +224,12 @@ pub fn write_five_one_frame(
             max_sfb: lfe.max_sfb,
         });
     }
-    let audio = audio_substream(AudioElement::FiveOne(spectra), limit_bytes)?;
-    let presentation = presentation_substream(Layout::FiveOne, limit_bytes)?;
-    let bytes = audio.len().saturating_add(presentation.len());
-    if bytes > FIVE_ONE_PAYLOAD_LIMIT_BYTES {
-        return Err(Error::FiveOnePayloadTooLarge {
-            bytes,
-            limit_bytes: FIVE_ONE_PAYLOAD_LIMIT_BYTES,
-        });
-    }
-    assemble(
-        sequence_counter,
-        Layout::FiveOne,
-        &[audio, presentation],
-        limit_bytes,
-    )
+    let substreams = [
+        audio_substream(AudioElement::FiveOne(spectra), limit_bytes)?,
+        presentation_substream(Layout::FiveOne, limit_bytes)?,
+    ];
+    check_substream_payload(&substreams)?;
+    assemble(sequence_counter, Layout::FiveOne, &substreams, limit_bytes)
 }
 
 /// 写出一帧 M2 的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
@@ -250,6 +242,7 @@ pub fn write_five_one_frame(
 /// - 对象数不是 1 或 2：[`Error::UnsupportedObjectCount`]。
 /// - `oamd` 每块的对象数与 `spectra` 不同：[`Error::ObjectSubstreamMismatch`]。
 /// - 序号 0 的首帧需要前帧元数据：[`Error::FirstFrameNeedsPreroll`]。
+/// - 音频、OAMD 与 presentation 子流合计超过 8192 字节：[`Error::SubstreamPayloadTooLarge`]。
 /// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
 /// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
 pub fn write_object_frame(
@@ -282,7 +275,22 @@ pub fn write_object_frame(
     }
     substreams.push(write_oamd_substream(oamd, limit_bytes)?);
     substreams.push(presentation_substream(layout, limit_bytes)?);
+    check_substream_payload(&substreams)?;
     assemble(sequence_counter, layout, &substreams, limit_bytes)
+}
+
+/// 检查一帧全部子流的合计字节数不超过 [`SUBSTREAM_PAYLOAD_LIMIT_BYTES`]。
+fn check_substream_payload(substreams: &[Vec<u8>]) -> Result<()> {
+    let bytes = substreams.iter().fold(0_usize, |sum, substream| {
+        sum.saturating_add(substream.len())
+    });
+    if bytes > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
+        return Err(Error::SubstreamPayloadTooLarge {
+            bytes,
+            limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
+        });
+    }
+    Ok(())
 }
 
 /// 写出 TOC，再按序号接上各子流。
@@ -847,6 +855,39 @@ pub(crate) mod tests {
                 Err(Error::CapacityExceeded { .. })
             ));
         }
+
+        /// ADR-0004 的 DRP 分界：四个子流合计 8192 字节时可解，8193 字节时两个对象都丢失。
+        /// 两路音频子流不变，只把第二个对象的增益从 0 dB 改为 −1 dB，OAMD 子流随之多 1 字节。
+        #[test]
+        fn object_payload_limit_counts_all_four_substreams_and_excludes_toc() {
+            let left = props(ObjectGain::UNITY, at(0, 0, 0));
+            let oamd_with = |gain| one_block(vec![left, props(gain, at(62, 0, 0))]);
+            let unity = oamd_with(ObjectGain::UNITY);
+            let quieter = oamd_with(ObjectGain::from_db(-1).expect("增益合法"));
+            let oamd_bytes =
+                |oamd: &OamdFrame| write_oamd_substream(oamd, 64).expect("放得下").len();
+            assert_eq!((oamd_bytes(&unity), oamd_bytes(&quieter)), (8, 9));
+
+            // 全零谱的音频子流各 7 字节，presentation 子流 3 字节，四个子流共 25 字节。
+            // 在第一个对象的合成谱中加入 8167 个整字节，使合计为 8192。
+            let extra = 8167;
+            let mut sections = BitWriter::new(extra).expect("上限合法");
+            sections.write_bytes(&vec![0; extra]).expect("放得下");
+            let spectra = [
+                LongFrameSpectrum::from_coded(1, 100, sections, BitWriter::empty()),
+                LongFrameSpectrum::zero(100),
+            ];
+            let frame = write_object_frame(SequenceCounter::FIRST, &spectra, &unity, 16_384)
+                .expect("8192 字节载荷应能编码");
+            assert_eq!(frame.len(), 8211); // 含 19 字节 TOC
+            assert_eq!(
+                write_object_frame(SequenceCounter::FIRST, &spectra, &quieter, 16_384),
+                Err(Error::SubstreamPayloadTooLarge {
+                    bytes: 8193,
+                    limit_bytes: 8192,
+                })
+            );
+        }
     }
 
     mod five_one {
@@ -952,7 +993,7 @@ pub(crate) mod tests {
             assert_eq!(frame.len(), 8205); // 含 13 字节 TOC
             assert_eq!(
                 frame_with_extra_bytes(8173),
-                Err(Error::FiveOnePayloadTooLarge {
+                Err(Error::SubstreamPayloadTooLarge {
                     bytes: 8193,
                     limit_bytes: 8192,
                 })

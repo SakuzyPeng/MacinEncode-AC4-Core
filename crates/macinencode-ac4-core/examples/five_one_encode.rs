@@ -321,7 +321,7 @@ mod tests {
             let message = run(args.into_iter()).expect_err("载荷超限");
             assert!(
                 message.starts_with(&format!(
-                    "frame {expected_frame}: 5.1 substreams total {expected_bytes} bytes"
+                    "frame {expected_frame}: substreams total {expected_bytes} bytes"
                 )),
                 "{message}"
             );

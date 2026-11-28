@@ -85,8 +85,9 @@ pub enum Error {
     /// 5.1 的 LFE 谱用了 `max_sfb` 个比例因子带，超过 `sf_info_lfe` 能表示的 7 个
     /// （`TS103190-1:v1.4.1:4.2.7.2`，ADR-0005 第 4 条）。
     LfeBandsOutOfRange { max_sfb: u8 },
-    /// 声道式 5.1 的音频与 presentation 子流合计超过 ADR-0005 的互操作上限。
-    FiveOnePayloadTooLarge { bytes: usize, limit_bytes: usize },
+    /// M2 或声道式 5.1 一帧的子流合计 `bytes` 字节，超过 ADR-0004、ADR-0005 的互操作上限 `limit_bytes`。
+    /// TOC 不计入。
+    SubstreamPayloadTooLarge { bytes: usize, limit_bytes: usize },
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
     /// 第 0 路有 `expected` 个。
     ChannelInputMismatch {
@@ -284,9 +285,9 @@ impl fmt::Display for Error {
                 f,
                 "the LFE spectrum uses {max_sfb} scale factor bands, more than the 7 of sf_info_lfe"
             ),
-            Self::FiveOnePayloadTooLarge { bytes, limit_bytes } => write!(
+            Self::SubstreamPayloadTooLarge { bytes, limit_bytes } => write!(
                 f,
-                "5.1 substreams total {bytes} bytes, exceeding the compatibility limit of {limit_bytes} bytes"
+                "substreams total {bytes} bytes, exceeding the compatibility limit of {limit_bytes} bytes"
             ),
             Self::ChannelInputMismatch {
                 channel,

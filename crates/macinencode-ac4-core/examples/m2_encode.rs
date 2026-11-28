@@ -43,7 +43,7 @@ use wav::{Wav, skip};
 
 const USAGE: &str = "usage: m2_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
-/// 单帧字节上限，与 `m1_encode` 相同。两个对象各自的谱数据仍远小于这个上限。
+/// 含 TOC 的整帧字节上限，与 `m1_encode` 相同。写帧器另按 ADR-0004 限制全部子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
 
 /// 每次从每个 WAV 读取的采样数。
