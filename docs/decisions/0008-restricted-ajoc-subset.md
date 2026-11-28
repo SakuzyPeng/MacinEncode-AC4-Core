@@ -7,8 +7,9 @@
 
 [ADR-0003](0003-minimal-encoding-subset.md) 第 1 条把 M3 定为受限 A-JOC，先用静态下混（`b_static_dmx = 1`），码流配置在本阶段的决定中写定。
 按「进入 M3 的条件」，5.X 声道元素已按 [ADR-0005](0005-5x-channel-element-subset.md) 实现，其单独的独立解码验收仍在进行；
-A-JOC 码本和 `ajoc_huff_data` 的写法已按 [ADR-0007](0007-ajoc-parameter-codebooks.md) 接入。M2 验收尚未通过，
-[ADR-0004](0004-direct-object-subset.md) 的时间层仍有两项未决。本决定写定 M3 的码流配置、编码端处理和验收方法，供这期间评审。
+A-JOC 码本和 `ajoc_huff_data` 的写法已按 [ADR-0007](0007-ajoc-parameter-codebooks.md) 接入。
+[ADR-0004](0004-direct-object-subset.md) 的时间层已无编码器侧的未决项，渲染器特性按该决定的验收边界记录，M2 是否验收通过尚待判定。
+本决定写定 M3 的码流配置、编码端处理和验收方法，供这期间评审。
 实现在 M2 验收通过、5.1 子集单独验收之后开始。
 
 A-JOC 只在完整解码时使用，核心解码时不做对象重建（表 6，`TS103190-2:v1.3.1:4.8.3.3`）。解码器在 QMF 域用 dry 子矩阵
@@ -179,7 +180,8 @@ MACINENCODE_AJOC_PROBE_PARENT="$PWD/artifacts" cargo test --locked --workspace -
   - 独立帧与依赖帧：沿用 M2 的 `seek` 场景，核对 `b_iframe_global`、`b_audio_ndot` 与 MP4 的 `stss`，
     并从独立帧冷启动，与连续解码比较同一呈现区间。
 - **确定性**：Linux x86_64 与 macOS arm64 的两种封装逐字节相同。
-- **独立解码器**：DRP 是必需的独立参考，其他支持 A-JOC 的实现另作交叉。不以同源解码器的结果代替独立验收。
+- **独立解码器**：DRP 是必需的独立参考，其他支持 A-JOC 的实现另作交叉。交叉只比较不依赖渲染细节的量，验收边界同 ADR-0004。
+  不以同源解码器的结果代替独立验收。
 
 ## 未决问题
 
