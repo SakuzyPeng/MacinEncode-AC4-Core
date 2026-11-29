@@ -1,0 +1,178 @@
+{
+  "recorded_on": "2026-11-29",
+  "encoder_commit": "b5995202f6f6990b0c4efc1c90a634ae081e26b2",
+  "inputs": "48 kHz 单声道 PCM16，每路 48000 采样，比例因子上限 160。anchors 与 panned-45-pair 取 tools/check_m3_levels.py 的场景。event15 依次重复三次五锚点输入，对象 0 在采样 2081 跳至右前、8193 跳回左前，增益均为 0 dB。",
+  "reproduction": {
+    "encode": "按 README 生成两份码表，构建 release 的 m3_encode。每个场景分别运行 m3_encode SCENE STATIC_DIR 160 和 m3_encode --dynamic-core SCENE DYNAMIC_DIR 160，结果按相同封装比较。",
+    "drp": "对每对 .ac4 和 .mp4 分别调用 tools/check_m3_levels.py 的 render()，core=False 和 True 各一次。比较所有声道的全部 PCM16，哈希按交错小端 PCM16 字节计算。",
+    "iclforge": "从同步帧去掉 AC41 头、大小字段和 CRC，给每个 raw 帧加小端 32 位长度。运行 forge-probe PACKETS PREFIX OBJECT_COUNT，按帧、对象、2048 个采样读取 .ess，转成逐采样交错的小端 float32 后比较并计算哈希。",
+    "seek": "用 ffprobe -ignore_editlist 1 按样本位置和大小取出全部 MP4 帧，与同步帧中的 raw 帧比对。从 MP4 stss 读取自 1 起算的样本序号，使用 m4-core-grid-11a43f0.json 指向的 read_core.rs，先连续读取，再为每个入口单开会话读取一帧。比较两个域的 block 记录。",
+    "topology": "用 mediainfo --Details=1 分别读取自产 event15.mp4 和 probe_bed_only/master_ac4_256K.m4a 的 dac4 与首帧对象分配，用上述元数据会话提取两者首帧的有序全带核心坐标。",
+    "local_script": "artifacts/adr-0009-m4-1-b599520/replay.py",
+    "local_script_sha256": "e03e5ad0ae9e8297c3d02ecebc3c06e16b4a81cf6b3dc06d54d1f9503c026731"
+  },
+  "references": {
+    "drp": "4.3.0.19350，参数取 tools/check_m3_levels.py 的 render()。比较完整的六声道 PCM16。",
+    "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "iclforge_source": "docs/verification/m3-dry-recovery-6abf4fc.json",
+    "metadata_reader_source": "docs/verification/m4-core-grid-11a43f0.json 的 read_core.rs",
+    "dsi_reader": "MediaInfoLib - v26.01"
+  },
+  "cases": {
+    "anchors": {
+      "fullband_objects": 5,
+      "static_sha256": {
+        ".ac4": "5474e49139314b0a6771ee840b3181c1ccedabd9a707b8b9b3dbed10c73fb601",
+        ".mp4": "0203b0f5fa3159e4f72d3f69ccf6ad42138f8dc183ae551e333b08b2ed00e40b"
+      },
+      "dynamic_sha256": {
+        ".ac4": "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5",
+        ".mp4": "be0cb931338668fcb82c7620a25320a480cb8779c329fb8f46df4595190eea13"
+      },
+      "drp": {
+        "ac4_full": {
+          "samples_per_channel": 57344,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "614d206160c28f7b44b6b1c75e356bd51348c87023643819dcc7362d9a375a78"
+        },
+        "ac4_core": {
+          "samples_per_channel": 57344,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "51e2a3143a088b7fe62e5962f565a481121572f2d073b739dfa58d6edd73779c"
+        },
+        "mp4_full": {
+          "samples_per_channel": 48000,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "1c1a0dc5962510bf711764d85df6dc4116143f9adfdc690e10305d77096d12e6"
+        },
+        "mp4_core": {
+          "samples_per_channel": 48000,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "b9217079d69e77930660efa0eedcbcf96e9b0bb3f73a62aeb03c0a5f4ca36093"
+        }
+      },
+      "iclforge": {
+        "samples_per_object": 53248,
+        "max_abs_float_diff": 0,
+        "interleaved_f32le_sha256": "f6ce94d07241ec0baa8fdb0f2689f09e9a231e4ea9738d1650006ab914a3fa90"
+      }
+    },
+    "panned-45-pair": {
+      "fullband_objects": 2,
+      "static_sha256": {
+        ".ac4": "a3bf286ffc08ab50d21f5a2d6484633ec0c21f058532fd799f3bb1b77380bb25",
+        ".mp4": "26e6e25a56f5974fee6d063ede07af551ca0009e0045c2940fac8918ff22369e"
+      },
+      "dynamic_sha256": {
+        ".ac4": "e6063d31d42b4996dba28d688c60248c969aeb4a64249ebbb0ac53e640bc96d1",
+        ".mp4": "321969b7ee7b3dfd8003ae51b20b9c549f759456dce291580a3d8adaa6c34d08"
+      },
+      "drp": {
+        "ac4_full": {
+          "samples_per_channel": 57344,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "18f5fa38db58752ae236b9dbbb35df8e964433097d83a60d9462eeda4e110c85"
+        },
+        "ac4_core": {
+          "samples_per_channel": 57344,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "b485bf1f5057ec142455134e34e4cb30733dd8f8189db601b7b19e967cffae41"
+        },
+        "mp4_full": {
+          "samples_per_channel": 48000,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "1b2b46cc6ea48aa90c636cafb0cb2c00a3342d9b72f4906bf8dd88b9d6a336ae"
+        },
+        "mp4_core": {
+          "samples_per_channel": 48000,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "22ee156d7074c597c3d2754ae3ddb29c0fae82647612abc6e66d14abee4cba61"
+        }
+      },
+      "iclforge": {
+        "samples_per_object": 53248,
+        "max_abs_float_diff": 0,
+        "interleaved_f32le_sha256": "0b4de7961c56a5f9a7d3e727b953b9dd129987884f09ba56c22486bf8205981c"
+      }
+    },
+    "event15": {
+      "fullband_objects": 15,
+      "static_sha256": {
+        ".ac4": "b1ae02a77a0ba66385eb1de0fa31593560a23875a4df29738c20f704f5a09b3e",
+        ".mp4": "fe43521e027d91a60b682e24b51e967ad6244f7e01944a0fefab1586fe54d1ea"
+      },
+      "dynamic_sha256": {
+        ".ac4": "a28a0e82ce3553c2f2138ea23f4968676ed90626f7c8261094a18666c68d4f5e",
+        ".mp4": "9c723b39e91d46a00a07ade06d48efba0427fabb1972d9dd6d2bc2a9d0470440"
+      },
+      "drp": {
+        "ac4_full": {
+          "samples_per_channel": 57344,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "165df205e79d89b10bb32421ce733b618e5d86b3a758801628731e7475beb7c6"
+        },
+        "ac4_core": {
+          "samples_per_channel": 57344,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "5c665588babe447590bb5286579e2956eb3336903073e68d6fb442379cca995d"
+        },
+        "mp4_full": {
+          "samples_per_channel": 48000,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "321a87fc239dbe21f7d69c7d7b0241220ba51846e6b662ca392e3c38d2d1ece3"
+        },
+        "mp4_core": {
+          "samples_per_channel": 48000,
+          "max_abs_pcm16_diff": 0,
+          "pcm16le_sha256": "f2fa5265f19b328b0b799e4ba7d6e00df4c0d1afbf86119267f38ac6cb8f69e1"
+        }
+      },
+      "iclforge": {
+        "samples_per_object": 53248,
+        "max_abs_float_diff": 0,
+        "interleaved_f32le_sha256": "7b07459e04a48e7af6c11c24417910f04f6c81eced26faf014d66aafe83d64d2"
+      }
+    }
+  },
+  "random_access_event15": {
+    "frames": 26,
+    "stss_entries_checked": 24,
+    "dependent_sample_numbers": [
+      3,
+      6
+    ],
+    "mismatched_core_or_full_block_records": 0,
+    "compared": "各入口单独开会话。逐对象比较 read_core.rs 导出的块序号、位置、活动和 trim 字段。"
+  },
+  "first_frame_topology": {
+    "encoded": {
+      "core_differs": "Yes",
+      "core_channel_coded": "No",
+      "dmx_minus1": 4,
+      "umx_minus1": 14,
+      "both_assignments_dynamic_only": true,
+      "fullband_core_positions": [
+        "0,0,0",
+        "62,0,0",
+        "31,0,0",
+        "0,62,0",
+        "62,62,0"
+      ]
+    },
+    "dolby_256k_sha256": "4831735e2463b4a98b44d0b6c4f5d137175d8a1fba874878f70a6adb3ac527dc",
+    "dolby_256k": {
+      "core_differs": "No",
+      "core_channel_coded": null,
+      "dmx_minus1": 4,
+      "umx_minus1": 19,
+      "both_assignments_dynamic_only": true,
+      "fullband_core_positions": [
+        "0,0,0",
+        "62,0,0",
+        "31,0,0",
+        "0,62,0",
+        "62,62,0"
+      ]
+    }
+  }
+}
