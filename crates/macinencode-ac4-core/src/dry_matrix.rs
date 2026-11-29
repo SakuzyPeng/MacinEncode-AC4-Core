@@ -4,13 +4,12 @@
 //! `[k × 2048 − 736, (k + 1) × 2048 − 736)`，由调用方截取。每个参数带（表 28 的 23 带划分）在全部时隙和子带上累加
 //! `R_xx = Σ Re(x xᴴ)`、`R_sx = Σ Re(s xᴴ)`、`R_ss = Σ |s|²`，令 `T = tr(R_xx)`：
 //!
-//! - `T = 0` 时该带全部写细量化索引 50；
-//! - 独占核心声道的对象在该列有能量时用单列解，避免其他声道的能量压低弱对象；
-//! - 其余对象解 `(R_xx / T + μI) Cᵀ = (R_sx / T)ᵀ` 两次，`μ` 取 `λ` 和 `λ × max(E / T, 10⁻¹⁰)`，`λ = 0.001`。
-//!   `E = ‖R_sx‖² / R_ss` 是下混中与该对象本体相干的能量。各系数取表 30 的最近级，超出两端取端点，等距取较小索引。
-//!   两组索引连同全零，取量化后重建误差 `c̃ R_xx c̃ᵀ − 2 c̃ R_sxᵀ + R_ss` 最小的一组，相等时取靠前者。
-//!   只按迹缩放会压低与强对象同带的弱对象；只按 `E` 缩放则在两个对象位置接近时使系数发散。
-//!   按本帧的重建误差，择优的结果不劣于只按迹缩放，也不劣于静音。
+//! - 下混或对象在该带没有能量时，写零行。
+//! - 路由完全分离时，只用对象实际占用的列。单列对象沿用单列解，多列对象用子矩阵自身的迹归一化。
+//! - 共享多列时，用同帧 ASF 重建谱相对原谱的误差互相关，估计量化误差在各 QMF 列中的二阶矩 `N`。
+//!   求解和候选择优都使用 `A = (R_xx + N) / T`。估计保留各声道误差的相关性，包含相减时的误差功率。
+//! - 令 `E = ‖R_sx‖² / R_ss`，按 `λ` 和 `λ × max(E / T, 10⁻¹⁰)` 分别正则化，`λ = 0.001`。
+//!   解取表 30 的最近级，等距取较小索引。两组量化索引和零行以模型中的重建误差择优，平局取靠前者。
 //!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
@@ -18,7 +17,7 @@ use crate::ajoc::{
     AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index,
 };
 use crate::downmix::{CORE_CHANNELS, pan_5_0};
-use crate::mdct::Complex;
+use crate::mdct::{Complex, LONG_BLOCK_LINES};
 use crate::oamd::ObjectGain;
 use crate::qmf::{HISTORY, QMF_SUBBANDS, QmfAnalysis};
 use crate::scene::ObjectSchedule;
@@ -32,8 +31,7 @@ pub(crate) const PARAMETER_WINDOW: usize = 2048;
 /// 按迹归一化后的正则化参数 λ（ADR-0008 第 6 条的工程参数）。
 pub(crate) const REGULARIZATION: f64 = 0.001;
 
-/// 按相干能量缩放 λ 时 `E / T` 的下限。只为数值稳定：方程组的最小特征值不低于 10⁻¹³，
-/// 只影响比全带低 100 dB 以上的对象。
+/// 相干能量比例的数值下限，使正则项至少为 10⁻¹³。
 const COHERENT_ENERGY_FLOOR: f64 = 1e-10;
 
 const _: () = assert!(PARAMETER_WINDOW.is_multiple_of(QMF_SUBBANDS));
@@ -44,11 +42,62 @@ pub(crate) type DryRow = crate::frame::AjocDryRow;
 type Matrix = [[f64; CORE_CHANNELS]; CORE_CHANNELS];
 type Vector = [f64; CORE_CHANNELS];
 
-/// 分析窗和滤波器历史中，一个对象只送往这一核心声道，且该声道只接收这个对象。
+/// 各参数带的核心量化误差矩阵。两轴分别按对应声道的原始 MDCT 均方根归一化。
+pub(crate) type CoreNoise = [Matrix; PARAMETER_BANDS];
+
+/// 对本帧五路原谱和实际 ASF 重建谱计算误差的互相关。相关的误差也会随核心声道相加或相消。
+pub(crate) fn relative_core_noise(
+    spectra: &[([f64; LONG_BLOCK_LINES], [f64; LONG_BLOCK_LINES])],
+) -> CoreNoise {
+    const { assert!(LONG_BLOCK_LINES.is_multiple_of(QMF_SUBBANDS)) };
+    assert_eq!(
+        spectra.len(),
+        CORE_CHANNELS,
+        "每个核心声道对应一组原谱和重建谱"
+    );
+    let width = LONG_BLOCK_LINES / QMF_SUBBANDS;
+    let [bands, ..] = AJOC_SUBBAND_BANDS;
+    let mut powers = [[0.0; CORE_CHANNELS]; PARAMETER_BANDS];
+    let mut noise = [[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
+    for (k, band) in bands
+        .into_iter()
+        .flat_map(|band| core::iter::repeat_n(band, width))
+        .enumerate()
+    {
+        let energy = powers.get_mut(usize::from(band)).expect("参数带");
+        let covariance = noise.get_mut(usize::from(band)).expect("参数带");
+        let mut residual = [0.0; CORE_CHANNELS];
+        for (((original, decoded), power), delta) in spectra.iter().zip(energy).zip(&mut residual) {
+            let x = *original.get(k).expect("长块谱线");
+            *power += x * x;
+            *delta = decoded.get(k).expect("长块谱线") - x;
+        }
+        for (row, di) in covariance.iter_mut().zip(residual) {
+            for (entry, dj) in row.iter_mut().zip(residual) {
+                *entry += di * dj;
+            }
+        }
+    }
+    for (covariance, energy) in noise.iter_mut().zip(powers) {
+        let norm = energy.map(libm::sqrt);
+        for (row, left) in covariance.iter_mut().zip(norm) {
+            for (entry, right) in row.iter_mut().zip(norm) {
+                let scale = left * right;
+                *entry = if scale > 0.0 { *entry / scale } else { 0.0 };
+            }
+        }
+    }
+    noise
+}
+
+/// 参数窗及 QMF 历史中，本对象使用的所有声道都只接收它的信号。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ExclusiveChannel {
-    pub(crate) channel: usize,
-    pub(crate) fixed_gain: Option<ObjectGain>,
+pub(crate) enum ExclusiveRoute {
+    Anchor {
+        channel: usize,
+        fixed_gain: Option<ObjectGain>,
+    },
+    Panned([bool; CORE_CHANNELS]),
 }
 
 /// 计算每个对象在当前参数窗中可单独恢复的核心声道。位置跳变前的 QMF 历史也参与判定。
@@ -56,7 +105,7 @@ pub(crate) fn exclusive_channels(
     schedule: &ObjectSchedule,
     window_start: i64,
     input_samples: u64,
-) -> Vec<Option<ExclusiveChannel>> {
+) -> Vec<Option<ExclusiveRoute>> {
     // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
     let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
     let first = window_start
@@ -83,17 +132,31 @@ pub(crate) fn exclusive_channels(
                     *count = count.saturating_add(1);
                 }
             }
-            let mut active = used.iter().enumerate().filter(|&(_, &used)| used);
-            let (channel, _) = active.next()?;
-            active.next().is_none().then_some(ExclusiveChannel {
-                channel,
-                fixed_gain: gain,
-            })
+            Some((used, gain))
         })
         .collect();
     candidates
         .into_iter()
-        .map(|route| route.filter(|r| contributors.get(r.channel) == Some(&1)))
+        .map(|candidate| {
+            let (used, fixed_gain) = candidate?;
+            if used
+                .iter()
+                .zip(contributors)
+                .any(|(&active, count)| active && count > 1)
+            {
+                return None;
+            }
+            let mut active = used.iter().enumerate().filter(|&(_, &used)| used);
+            let (channel, _) = active.next()?;
+            Some(if active.next().is_some() {
+                ExclusiveRoute::Panned(used)
+            } else {
+                ExclusiveRoute::Anchor {
+                    channel,
+                    fixed_gain,
+                }
+            })
+        })
         .collect()
 }
 
@@ -129,7 +192,8 @@ impl DryMatrixEstimator {
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
-        exclusive: &[Option<ExclusiveChannel>],
+        exclusive: &[Option<ExclusiveRoute>],
+        noise: &CoreNoise,
     ) -> Vec<DryRow> {
         assert_eq!(objects.len(), self.objects.len(), "对象数与构造时相同");
         assert_eq!(exclusive.len(), objects.len(), "每个对象对应一路路由说明");
@@ -178,16 +242,33 @@ impl DryMatrixEstimator {
             if trace == 0.0 {
                 continue;
             }
-            let scaled = moments.map(|row| row.map(|value| value / trace));
+            let mut shared = moments.map(|row| row.map(|value| value / trace));
+            let rms: Vector = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
+            if rms.iter().filter(|&&value| value > 0.0).count() > 1 {
+                // 按 QMF 各列的实际能量换算 ASF 误差。只有一个有能量的声道时沿用原有标量估计。
+                let covariance = noise.get(band).expect("参数带");
+                for ((row, ratios), left) in shared.iter_mut().zip(covariance).zip(rms) {
+                    for ((value, ratio), right) in row.iter_mut().zip(ratios).zip(rms) {
+                        *value += ratio * (left * right);
+                    }
+                }
+            }
             for (((row, cross), powers), &route) in rows.iter_mut().zip(&sx).zip(&ss).zip(exclusive)
             {
+                let object_power = *powers.get(band).expect("参数带");
+                if object_power == 0.0 {
+                    continue;
+                }
                 let cross = cross.get(band).expect("参数带");
-                if let Some(route) = route {
-                    let channel = route.channel;
+                if let Some(ExclusiveRoute::Anchor {
+                    channel,
+                    fixed_gain,
+                }) = route
+                {
                     let power = entry(moments, channel, channel);
                     if power > 0.0 {
                         // 该列 x = g·s。增益在窗中变化时，以实际二阶矩求单列最小二乘解。
-                        let reciprocal = route.fixed_gain.map_or_else(
+                        let reciprocal = fixed_gain.map_or_else(
                             || cross.get(channel).expect("核心声道") / power,
                             |gain| 1.0 / gain.linear(),
                         );
@@ -198,9 +279,16 @@ impl DryMatrixEstimator {
                     }
                     continue;
                 }
-                let target = cross.map(|value| value / trace);
-                let power = powers.get(band).expect("参数带") / trace;
-                for (channel, index) in row.iter_mut().zip(dry_indices(&scaled, &target, power)) {
+                let indices = if let Some(ExclusiveRoute::Panned(used)) = route {
+                    isolated_indices(moments, cross, object_power, &used)
+                } else {
+                    dry_indices(
+                        &shared,
+                        &cross.map(|value| value / trace),
+                        object_power / trace,
+                    )
+                };
+                for (channel, index) in row.iter_mut().zip(indices) {
                     *channel.get_mut(band).expect("参数带") = index;
                 }
             }
@@ -209,10 +297,35 @@ impl DryMatrixEstimator {
     }
 }
 
-/// 非独占对象在一个参数带的 dry 索引。`scaled`、`target`、`power` 依次为 `R_xx / T`、`R_sx / T` 和 `R_ss / T`。
-/// 正则项分别取 `λ` 和 `λ × max(E / T, 10⁻¹⁰)` 各解一次，`E / T = ‖R_sx / T‖² / (R_ss / T)`，后者不大于前者。
-/// 两组索引连同全零，取 [`reconstruction_error`] 最小的一组，相等时取靠前者。
-/// 带内只有一个对象时 `E = T`，两次求解相同。
+/// 以对象实际占用的声道建立子矩阵，消去其他列及其对迹和相干能量的贡献。
+fn isolated_indices(
+    moments: &Matrix,
+    cross: &Vector,
+    power: f64,
+    used: &[bool; CORE_CHANNELS],
+) -> [u8; CORE_CHANNELS] {
+    let trace: f64 = used
+        .iter()
+        .enumerate()
+        .filter(|&(_, &active)| active)
+        .map(|(i, _)| entry(moments, i, i))
+        .sum();
+    if trace == 0.0 {
+        return [FINE_DRY_ZERO; CORE_CHANNELS];
+    }
+    let mut scaled = *moments;
+    let mut target = *cross;
+    for ((row, t), &active) in scaled.iter_mut().zip(&mut target).zip(used) {
+        *t = if active { *t / trace } else { 0.0 };
+        for (value, &other) in row.iter_mut().zip(used) {
+            *value = if active && other { *value / trace } else { 0.0 };
+        }
+    }
+    dry_indices(&scaled, &target, power / trace)
+}
+
+/// `scaled` 为按迹归一化的核心矩阵，共享多列时包含估计的 ASF 误差。目标和对象能量按同一迹归一化。
+/// `E = T` 需要分析窗及其历史中的每个下混列都是本体的固定实数倍；位置或增益变化时仍比较两组解。
 fn dry_indices(scaled: &Matrix, target: &Vector, power: f64) -> [u8; CORE_CHANNELS] {
     let zero = [FINE_DRY_ZERO; CORE_CHANNELS];
     // 本体在该带没有能量时 R_sx 也为零。
@@ -241,8 +354,7 @@ fn dry_indices(scaled: &Matrix, target: &Vector, power: f64) -> [u8; CORE_CHANNE
     best
 }
 
-/// 按迹归一化的重建误差 `c̃ (R_xx / T) c̃ᵀ − 2 c̃ (R_sx / T)ᵀ + R_ss / T`，`c̃` 为各索引反量化后的系数。
-/// 它是 dry 系数作用于未编码下混时，重建与对象本体之差在该带的能量。
+/// 量化系数在该带的预计误差 `c̃ A c̃ᵀ − 2 c̃ (R_sx / T)ᵀ + R_ss / T`，A 含适用于该路由的误差项。
 fn reconstruction_error(
     scaled: &Matrix,
     target: &Vector,
@@ -270,7 +382,7 @@ fn real_product(a: Complex, b: Complex) -> f64 {
     a.re * b.re + a.im * b.im
 }
 
-/// `R_xx / T + μI`。
+/// 对归一化的矩阵加正则项 `μI`。
 fn diagonally_loaded(scaled: &Matrix, loading: f64) -> Matrix {
     let mut system = *scaled;
     for (index, row) in system.iter_mut().enumerate() {
@@ -332,6 +444,8 @@ mod tests {
     use crate::oamd::ObjectPosition;
     use core::f64::consts::PI;
 
+    const LOSSLESS: CoreNoise = [[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
+
     /// 子带 `subband` 中心频率的正弦，从输入采样 `first` 起取一帧参数窗。
     fn tone(subband: usize, first: usize) -> Box<[f64; PARAMETER_WINDOW]> {
         let frequency = 375.0 * (subband as f64 + 0.5);
@@ -376,7 +490,12 @@ mod tests {
                 .zip(objects)
                 .map(|(essence, &(_, gains))| (&**essence, gains))
                 .collect();
-            rows = estimator.frame(&mix(&mixed), &essences, &vec![None; objects.len()]);
+            rows = estimator.frame(
+                &mix(&mixed),
+                &essences,
+                &vec![None; objects.len()],
+                &LOSSLESS,
+            );
         }
         rows
     }
@@ -468,7 +587,7 @@ mod tests {
                 (left, [1.0, 0.0, 0.0, 0.0, 0.0]),
                 (right, [0.0, 1.0, 0.0, 0.0, 0.0]),
             ]);
-            let rows = estimator.frame(&core, &objects, &routes);
+            let rows = estimator.frame(&core, &objects, &routes, &LOSSLESS);
             for (object, row) in rows.iter().enumerate() {
                 assert_eq!(
                     row.map(|bands| *bands.get(11).expect("4500 Hz 所在的带")),
@@ -493,7 +612,7 @@ mod tests {
         let schedule =
             ObjectSchedule::new(&[left, moving], GainRamps::Reject).expect("两个跳变合法");
         let separate = [0, 1].map(|channel| {
-            Some(ExclusiveChannel {
+            Some(ExclusiveRoute::Anchor {
                 channel,
                 fixed_gain: Some(ObjectGain::UNITY),
             })
@@ -521,7 +640,7 @@ mod tests {
         let schedule = ObjectSchedule::new(&[left, right], GainRamps::Reject).unwrap();
         assert_eq!(
             exclusive_channels(&schedule, -736, 1),
-            [0, 1].map(|channel| Some(ExclusiveChannel {
+            [0, 1].map(|channel| Some(ExclusiveRoute::Anchor {
                 channel,
                 fixed_gain: Some(ObjectGain::UNITY)
             }))
@@ -542,7 +661,7 @@ mod tests {
         let only = exclusive_channels(&schedule, 0, 1024);
         assert_eq!(
             only,
-            [Some(ExclusiveChannel {
+            [Some(ExclusiveRoute::Anchor {
                 channel: 2,
                 fixed_gain: Some(ObjectGain::from_db(12).unwrap())
             })]
@@ -640,9 +759,9 @@ mod tests {
         }
     }
 
-    /// 同一情形经过 QMF：弱对象比独占 R 的强对象低 46 dB，两者在参数带 21 的同一子带中心，分别为余弦和正弦。
+    /// 两路的相干性随相位变化。声像和实际占用的列决定了弱对象可从 L/C 单独取回。
     #[test]
-    fn the_estimator_keeps_a_weak_panned_object_beside_a_loud_separate_one() {
+    fn disjoint_panned_object_keeps_its_own_columns_at_every_phase() {
         let frequency = 375.0 * 44.5;
         let window = |amplitude: f64, phase: f64, first: usize| -> Box<[f64; PARAMETER_WINDOW]> {
             Box::new(core::array::from_fn(|n| {
@@ -650,28 +769,70 @@ mod tests {
                 amplitude * libm::sin(2.0 * PI * frequency * time + phase)
             }))
         };
-        let routes = [
-            None,
-            Some(ExclusiveChannel {
-                channel: 1,
-                fixed_gain: Some(ObjectGain::UNITY),
-            }),
-        ];
-        let mut estimator = DryMatrixEstimator::new(2);
-        let mut rows = Vec::new();
-        for k in 0..3_usize {
-            let first = k.saturating_mul(PARAMETER_WINDOW);
-            let objects = [window(80.0, PI / 2.0, first), window(16000.0, 0.0, first)];
-            let [weak, loud] = &objects;
-            let core = mix(&[(weak, pan_5_0(at(8, 0))), (loud, pan_5_0(at(62, 0)))]);
-            rows = estimator.frame(&core, &objects, &routes);
+        let weak = front_object(8.0 / 31.0 - 1.0);
+        let schedule = crate::scene::ObjectSchedule::new(
+            &[weak.clone(), front_object(1.0)],
+            crate::scene::GainRamps::Reject,
+        )
+        .unwrap();
+        let routes = exclusive_channels(&schedule, 0, 6144);
+        assert_eq!(
+            routes.first(),
+            Some(&Some(ExclusiveRoute::Panned([
+                true, false, true, false, false
+            ])))
+        );
+        for phase in [0.0, PI / 4.0, PI / 2.0] {
+            let mut estimator = DryMatrixEstimator::new(2);
+            let mut rows = Vec::new();
+            for k in 0..3_usize {
+                let first = k.saturating_mul(PARAMETER_WINDOW);
+                let objects = [window(80.0, phase, first), window(16000.0, 0.0, first)];
+                let [weak, loud] = &objects;
+                let core = mix(&[(weak, pan_5_0(at(8, 0))), (loud, pan_5_0(at(62, 0)))]);
+                rows = estimator.frame(&core, &objects, &routes, &LOSSLESS);
+            }
+            let [weak, loud] = rows.as_slice() else {
+                panic!("两个对象")
+            };
+            let band = |row: &DryRow| row.map(|bands| *bands.get(21).expect("参数带"));
+            assert_eq!(band(weak), [59, 50, 54, 50, 50], "相位 {phase}");
+            assert_eq!(band(loud), [50, 60, 50, 50, 50]);
         }
-        let [weak, loud] = rows.as_slice() else {
-            panic!("两个对象")
+        // 第二个对象改到 L 时，只有 C 仍然空闲，整个 L/C 子矩阵已无法单独使用。
+        let overlapping = crate::scene::ObjectSchedule::new(
+            &[weak, front_object(-1.0)],
+            crate::scene::GainRamps::Reject,
+        )
+        .unwrap();
+        assert_eq!(exclusive_channels(&overlapping, 0, 6144), [None; 2]);
+    }
+
+    #[test]
+    fn asf_residuals_preserve_signed_correlation_and_parameter_band_boundaries() {
+        let mut spectra = vec![([0.0; LONG_BLOCK_LINES], [0.0; LONG_BLOCK_LINES]); CORE_CHANNELS];
+        let [left, right, centre, ..] = spectra.as_mut_slice() else {
+            panic!("五路核心")
         };
-        let band = |row: &DryRow| row.map(|bands| *bands.get(21).expect("参数带"));
-        assert_eq!(band(weak), [59, 50, 54, 50, 50]);
-        assert_eq!(band(loud), [50, 60, 50, 50, 50]);
+        // 子带 11 的最后一条谱线。L/C 的原谱分别为 4、2，误差为 +1、−1。
+        for ((original, decoded), x, y) in [(left, 4.0, 5.0), (centre, 2.0, 1.0)] {
+            *original.get_mut(383).unwrap() = x;
+            *decoded.get_mut(383).unwrap() = y;
+        }
+        // 子带 12 和 13 同属参数带 12，两条谱线合计原谱能量 25，误差能量 9。
+        let (original, decoded) = right;
+        *original.get_mut(384).unwrap() = 3.0;
+        *original.get_mut(416).unwrap() = 4.0;
+        *decoded.get_mut(416).unwrap() = 4.0;
+        let noise = relative_core_noise(&spectra);
+        let first = noise.get(11).unwrap();
+        assert_eq!(entry(first, 0, 0), 1.0 / 16.0);
+        assert_eq!(entry(first, 0, 2), -1.0 / 8.0);
+        assert_eq!(entry(first, 2, 0), -1.0 / 8.0);
+        assert_eq!(entry(first, 2, 2), 1.0 / 4.0);
+        assert_eq!(entry(first, 0, 1), 0.0);
+        assert_eq!(entry(noise.get(12).unwrap(), 1, 1), 9.0 / 25.0);
+        assert_eq!(noise.get(10), LOSSLESS.get(10));
     }
 
     /// 全静音时每个带的 T 都为 0，全部写 50。
@@ -683,10 +844,29 @@ mod tests {
             &core::array::from_fn(|_| silent()),
             &[silent(), silent()],
             &[None; 2],
+            &LOSSLESS,
         );
         assert_eq!(
             rows,
             vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; 2]
+        );
+    }
+
+    #[test]
+    fn a_silent_object_has_a_zero_row_when_another_object_occupies_its_band() {
+        let mut estimator = DryMatrixEstimator::new(2);
+        let objects = [Box::new([0.0; PARAMETER_WINDOW]), tone(44, 0)];
+        let [_, sounding] = &objects;
+        let core = mix(&[(sounding, pan_5_0(at(8, 0)))]);
+        let rows = estimator.frame(&core, &objects, &[None; 2], &LOSSLESS);
+        let [silent, active] = rows.as_slice() else {
+            panic!("两个对象")
+        };
+        assert_eq!(*silent, [[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]);
+        assert!(
+            active
+                .iter()
+                .any(|column| column.get(21) != Some(&FINE_DRY_ZERO))
         );
     }
 

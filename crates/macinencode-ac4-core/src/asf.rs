@@ -120,7 +120,7 @@ pub(crate) fn quantize_lines(lines: &[f64; LINES], scale_factor: u8) -> Result<[
     Ok(quantized)
 }
 
-/// 局部细化按写入码流的整数重建谱线（`TS103190-1:v1.4.1:5.1.3.1`、`TS103190-1:v1.4.1:5.1.3.2`）。
+/// 按写入码流的整数和比例因子重建谱线（`TS103190-1:v1.4.1:5.1.3.1`、`TS103190-1:v1.4.1:5.1.3.2`）。
 pub(crate) fn reconstruct_lines(quantized: &[i16; LINES], scale_factor: u8) -> [f64; LINES] {
     let gain = scale_factor_gain(scale_factor);
     quantized.map(|q| reconstruct(q.unsigned_abs()).copysign(f64::from(q)) * gain)

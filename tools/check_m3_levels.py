@@ -19,18 +19,19 @@ RATE = 48000
 LEFT, RIGHT, CENTRE, LS, RS = [(-1, 1, 0), (1, 1, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 0)]
 
 
-def encode(directory, encoder, name, length, objects):
+def encode(directory, encoder, name, length, objects, scale_factor=160):
     lines = []
     time = np.arange(length) / RATE
     for index, (position, gain_db, hz, peak, waveform) in enumerate(objects):
         wav = directory / f"{name}-{index}.wav"
         phase = 2 * np.pi * hz * time
-        signal = np.cos(phase) if waveform == "cos" else np.sin(phase)
+        degrees = {"sin": 0, "cos": 90}.get(waveform, waveform)
+        signal = np.cos(phase) if degrees == 90 else np.sin(phase + np.deg2rad(degrees))
         sf.write(wav, np.rint(peak * signal).astype(np.int16), RATE, subtype="PCM_16")
         lines.extend([f"object {wav.name}", "position %s %s %s" % position, f"gain {gain_db}"])
     scene = directory / f"{name}.txt"
     scene.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    run = subprocess.run([encoder, scene, directory, "160"], capture_output=True, text=True, check=True)
+    run = subprocess.run([encoder, scene, directory, str(scale_factor)], capture_output=True, text=True, check=True)
     hashes = {ext: hashlib.sha256(scene.with_suffix(ext).read_bytes()).hexdigest() for ext in [".ac4", ".mp4"]}
     return scene, hashes, run.stderr.strip()
 
@@ -67,6 +68,57 @@ def markers(audio, start, stop, frequencies):
 
 def db(amplitude, reference):
     return 20 * np.log10(np.maximum(amplitude, 1e-15) / reference)
+
+
+def check_dry_recovery(directory, encoder, player):
+    """对照弱对象单编的 DRP 输出。独占 L/C 时比较逐样本波形，共用环绕时比较 Ls−Rs。"""
+    front = (8 / 31 - 1, 1, 0)
+    rear = (25 / 31 - 1, 0, 0)
+    cases = [
+        ("panned-0", front, RIGHT, 16687.5, 16687.5, 0, 160),
+        ("panned-45", front, RIGHT, 16687.5, 16687.5, 45, 160),
+        ("panned-90", front, RIGHT, 16687.5, 16687.5, 90, 160),
+        ("panned-detuned", front, RIGHT, 4500, 4500.5, 0, 160),
+        ("shared-surround", rear, (0, 0, 0), 7312.5, 7312.5, 90, 160),
+        ("shared-surround-136", rear, (0, 0, 0), 7312.5, 7312.5, 90, 136),
+    ]
+    report = {}
+    for name, weak_position, loud_position, weak_hz, loud_hz, phase, scale_factor in cases:
+        objects = [(weak_position, 0, weak_hz, 80, phase), (loud_position, 0, loud_hz, 16000, 0)]
+        length = 3 * RATE if name == "panned-detuned" else RATE
+        start = 16384
+        stop = 126976 if name == "panned-detuned" else 32768
+        windows = []
+        entry = report[name] = {"scale_factor_ceiling": scale_factor}
+        for mode, sources in [("solo", objects[:1]), ("pair", objects)]:
+            scene, hashes, warning = encode(directory, encoder, f"{name}-{mode}", length, sources, scale_factor)
+            if warning:
+                raise ValueError(warning)
+            pcm = render(player, scene.with_suffix(".ac4"))
+            if len(pcm) < stop:
+                raise ValueError(f"{scene.stem} 未覆盖稳态窗口")
+            windows.append(pcm[start:stop].astype(np.float64))
+            entry[mode + "_sha256"] = hashes
+        solo, pair = windows
+        if weak_position == rear:
+            # 强对象在后排正中，Ls−Rs 抵消它的渲染贡献。两条码流使用相同的弱对象位置。
+            reference = solo[:, 4] - solo[:, 5]
+            recovered = pair[:, 4] - pair[:, 5]
+            muted_rms = float(np.sqrt(np.mean(reference ** 2)))
+            error_rms = float(np.sqrt(np.mean((recovered - reference) ** 2)))
+            if not error_rms < muted_rms:
+                raise ValueError(f"{name} 的差分 RMS 误差 {error_rms:.3f}，静音误差 {muted_rms:.3f}")
+            entry.update(error_rms=error_rms, muted_rms=muted_rms)
+        else:
+            # 强对象只在 R。允许 DRP 的 PCM16 输出相差一个最低有效位。
+            reference = solo[:, [0, 2]]
+            error = float(np.abs(pair[:, [0, 2]] - reference).max())
+            if not np.any(reference) or error > 1:
+                raise ValueError(f"{name} 的 L/C 单独编码对照异常，最大采样差 {error}")
+            entry["max_sample_error_pcm16"] = error
+    if report["shared-surround-136"]["error_rms"] >= report["shared-surround"]["error_rms"]:
+        raise ValueError("较细的核心量化未降低共享环绕用例的重建误差")
+    return report
 
 
 def verify(directory, encoder, player):
@@ -126,6 +178,7 @@ def verify(directory, encoder, player):
             "drp_db": round(measured, 5),
             "diagnostic": warning,
         }
+    report["dry_recovery"] = check_dry_recovery(directory, encoder, player)
     return report
 
 

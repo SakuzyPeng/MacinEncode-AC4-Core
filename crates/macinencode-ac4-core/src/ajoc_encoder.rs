@@ -14,11 +14,12 @@
 //! [`GainRamps::RPlusOneSteps`]。
 
 use crate::ajoc::{FINE_DRY_ZERO, fine_dry_value};
-use crate::asf::block_scale_factor;
+use crate::asf::{block_scale_factor, encode, quantize_lines, reconstruct_lines};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
-    DryMatrixEstimator, ExclusiveChannel, PARAMETER_WINDOW, exclusive_channels,
+    CoreNoise, DryMatrixEstimator, ExclusiveRoute, PARAMETER_WINDOW, exclusive_channels,
+    relative_core_noise,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
@@ -316,22 +317,32 @@ impl M3Encoder {
                 }
             }
         }
-        let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
-        for channel in &self.core {
-            let lines = self.mdct.forward(&channel.block());
-            let scale_factor = block_scale_factor(&lines, self.config.scale_factor);
-            spectra.push(LongFrameSpectrum::quantize(&lines, scale_factor)?);
-        }
-        let spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS] =
-            spectra.try_into().expect("核心五路");
-        let downmix = self.core.each_ref().map(Signal::parameter_window);
-        let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
         let routes = exclusive_channels(
             &self.schedule,
             start.saturating_add(PARAMETER_WINDOW_OFFSET),
             self.input_samples,
         );
-        let dry = self.estimator.frame(&downmix, &essences, &routes);
+        let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        let mut core_lines = routes
+            .contains(&None)
+            .then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+        for channel in &self.core {
+            let lines = self.mdct.forward(&channel.block());
+            let scale_factor = block_scale_factor(&lines, self.config.scale_factor);
+            let quantized = quantize_lines(&lines, scale_factor)?;
+            if let Some(core_lines) = &mut core_lines {
+                core_lines.push((lines, reconstruct_lines(&quantized, scale_factor)));
+            }
+            spectra.push(encode(&quantized, scale_factor)?);
+        }
+        let spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS] =
+            spectra.try_into().expect("核心五路");
+        let downmix = self.core.each_ref().map(Signal::parameter_window);
+        let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
+        let noise = core_lines
+            .as_deref()
+            .map_or_else(CoreNoise::default, relative_core_noise);
+        let dry = self.estimator.frame(&downmix, &essences, &routes, &noise);
         let oamd = self.schedule.frame(self.frames);
         let frame = write_ajoc_frame(
             self.counter,
@@ -362,15 +373,21 @@ impl M3Encoder {
 
 /// 固定锚点在所有正能量带写同一索引。取实际写出的第一项，以 a × D(q) 对照目标呈现电平。
 fn gain_deviation(
-    route: ExclusiveChannel,
+    route: ExclusiveRoute,
     row: &crate::frame::AjocDryRow,
     object: usize,
     first_frame: u64,
 ) -> Option<M3GainDeviation> {
-    let gain = route.fixed_gain?;
+    let ExclusiveRoute::Anchor {
+        channel,
+        fixed_gain: Some(gain),
+    } = route
+    else {
+        return None;
+    };
     let gain_db = gain.db()?;
     let index = row
-        .get(route.channel)?
+        .get(channel)?
         .iter()
         .copied()
         .find(|&q| q != FINE_DRY_ZERO)?;
@@ -498,11 +515,14 @@ mod tests {
                     .and_then(|k| k.checked_mul(2048))
                     .expect("帧号");
                 let block_start = start.checked_sub(2048).expect("不溢出");
+                let mut core_lines = Vec::with_capacity(AJOC_CORE_CHANNELS);
                 let spectra = core::array::from_fn(|channel| {
                     let block: [f64; LONG_BLOCK_WINDOW] =
                         core::array::from_fn(|n| downmix(channel, at(block_start, n)));
                     let lines = mdct.forward(&block);
                     let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor);
+                    let q = quantize_lines(&lines, scale_factor).expect("应能量化");
+                    core_lines.push((lines, reconstruct_lines(&q, scale_factor)));
                     LongFrameSpectrum::quantize(&lines, scale_factor).expect("应能量化")
                 });
                 let window_start = start.checked_add(window_offset).expect("不溢出");
@@ -524,6 +544,7 @@ mod tests {
                         &windows,
                         &essences,
                         &exclusive_channels(&schedule, window_start, length as u64),
+                        &relative_core_noise(&core_lines),
                     ),
                     schedule.frame(k),
                 )
