@@ -19,7 +19,7 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 M4-1 测试逐字节复现了 20 条历史 SIMPLE 码流。`write_ajoc_frame` 直接复现其中 8 条时序对照，测试辅助函数构造其余 12 条，含一条依赖帧负对照。对五锚点、同带双对象和 15 对象位置跳变场景，DRP 的完整及 5.1 核心输出、ICLForge 的对象 PCM 均与静态核心逐采样一致。[M4-1 实现与自查](docs/decisions/0009-mainstream-ajoc-route.md#m4-1-实现与自查) · [编码器输出复测](docs/decisions/0009-mainstream-ajoc-route.md#m4-1-编码器输出复测)
 
-M4-2 的写帧器逐字节复现 6 条动态 A-SPX 对照，ADR 未写明的配置位由这些对照的哈希唯一确定。编码器只编码交叉子带以下的核心谱线，按 QMF 能量估计子带 59–61 的包络，噪声底暂取固定最低档。编码器输出的高频能量验收尚未进行。[M4-2 实现与自查](docs/decisions/0009-mainstream-ajoc-route.md#m4-2-实现与自查)
+M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接复现 4 条时序对照，测试辅助函数按历史缺省 trim 构造另外 2 条高频对照。编码器按输入能量估计子带 59–61 的包络和噪声底。ICLForge 实解中置对象，两档稳态噪声的目标带能量偏差均为 −0.41 dB，复制源缺失时的两组偏差均在 0.68 dB 以内。[M4-2 实现与实解记录](docs/decisions/0009-mainstream-ajoc-route.md#m4-2-编码器输出复测)
 
 ## 项目目标
 
@@ -210,6 +210,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
 - `tools/check_m3_levels.py` 用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象和固定增益诊断。
+- `tools/check_m4_aspx.py` 用 ICLForge、Dolby Reference Player 和独立 QMF 核对 M4-2 的目标带能量、包络索引、脉冲位置与随机访问。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
 - `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
 - `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)

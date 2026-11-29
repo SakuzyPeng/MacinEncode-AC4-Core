@@ -1,0 +1,128 @@
+{
+  "encoder_commit": "c7d53313936846121f001552884a975abb035b24",
+  "platform": "macOS arm64，Rust 1.98.0，NumPy 2.3.2，SoundFile 0.14.0",
+  "references": {
+    "drp": "4.3.0.19350，完整对象渲染至 5.1 PCM16，参数见 tools/check_m3_levels.py 的 render()。",
+    "iclforge_revision": "5b4d9cd23663458b4d3b84d1666383eca310c957",
+    "forge_probe_source": "docs/verification/m3-dry-recovery-6abf4fc.json",
+    "spec_manifest": "spec/MANIFEST.json，QWIN 和两本 F0 码字来自 Part 1 v1.4.1 附件。"
+  },
+  "replay": {
+    "build": "按 README 生成全部码表，cargo build --locked --release --all-features --example m3_encode",
+    "measure": "python3 tools/check_m4_aspx.py --encoder target/release/examples/m3_encode --forge <forge-probe>",
+    "scenes": "48 kHz 中置 0 dB，FLOAT WAV，SCALE_FACTOR 160。FFT 以随机相位和固定种子 22059 生成 2048 点周期波形，输入取 float32。复制源为 [13950,14940) Hz，目标带噪声为 [22200,23190) Hz。正弦峰值为 0.02。",
+    "analysis": "以输入采样 [10240,43008) 为窗，在 ICLForge 对象 PCM 加 3361 采样。对称 Hann 窗在 [22125,23250) Hz 的 FFT 功率和相对输入取 dB。第 10 帧（零基）按伪代码 65 直接求和核对 QMF 绝对能量，读取信号和噪声 F0 码字。",
+    "history": "设置 MACINENCODE_AJOC_PROBE_PARENT 后用 cargo test --locked --all-features --lib reproduce_m4_controls 生成 26 条对照。按 m4-controls-6a9f915.json 的 10000 点窗测两条 envelope 流，另用 DRP 测四条 timing/*-aspx.ac4 的中置峰。",
+    "mode_switch": "cargo test --locked --features ajoc-tables --lib aspx_dependencies_begin_at_the_latest_sync_sample。实解对照用三个动态五点、全零核心、单个中置对象帧。首帧 SIMPLE 或 A-SPX，第二帧为 A-SPX，第三帧为独立 A-SPX。第二帧的首个上混块在采样 0 或 32。"
+  },
+  "measurements": {
+    "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "pulses": {
+      "23552": {
+        "iclforge": 26913,
+        "drp_ac4": 26944,
+        "drp_mp4": 23552
+      },
+      "23744": {
+        "iclforge": 27105,
+        "drp_ac4": 27136,
+        "drp_mp4": 23744
+      }
+    },
+    "levels": {
+      "two_bands_002": {
+        "indices": [
+          46,
+          29
+        ],
+        "target_qmf_energy": 582240677.6804998,
+        "object_band_error_db": -0.4094994941633289,
+        "ac4_sha256": "02ed5546ff157552a77d4c105a71de0f17eb8c79dd177fc35ff7148c5dd58cd6",
+        "drp_ac4_source_band_error_db": 0.0017920508827480935,
+        "drp_mp4_source_band_error_db": 0.0017920508827480935
+      },
+      "two_bands_004": {
+        "indices": [
+          50,
+          29
+        ],
+        "target_qmf_energy": 2328961887.686194,
+        "object_band_error_db": -0.4094975804955176,
+        "ac4_sha256": "8fea8ca037773eb577e999050c4d90e786f5e41cdcc9ef9027816f4f56f24390",
+        "drp_ac4_source_band_error_db": 0.0017920556437903004,
+        "drp_mp4_source_band_error_db": 0.0017920556437903004
+      },
+      "weaker_donor": {
+        "indices": [
+          47,
+          5
+        ],
+        "target_qmf_energy": 582240394.007982,
+        "object_band_error_db": -0.6417396464676629,
+        "ac4_sha256": "c5fe80a3fd1837611b72ee5f1246e944779d430a9c535626c003d4f21c567e7b"
+      },
+      "high_noise_only": {
+        "indices": [
+          48,
+          0
+        ],
+        "target_qmf_energy": 582240270.6208879,
+        "object_band_error_db": -0.6759938111670067,
+        "ac4_sha256": "b1bbb24900f574b59497c963aa55b4b7b583dbe95eb7216dffb861dfa29f7b42"
+      },
+      "high_tone_only": {
+        "indices": [
+          46,
+          0
+        ],
+        "target_qmf_energy": 293157295.8207302,
+        "object_band_error_db": -0.6737793756045929,
+        "ac4_sha256": "864fe49f35f70e735fd76476efa0e988cbb0bd5411c62091e6e14ab53889cb39"
+      }
+    },
+    "structure": {
+      "frames": 10,
+      "dependent_zero_based": [
+        2,
+        5
+      ],
+      "cold_starts": 8
+    },
+    "below_crossover_db": {
+      "18750": 0.012273205741971762,
+      "20250": 0.010782226022667712,
+      "21750": -0.025682182810736146
+    }
+  },
+  "historical_controls": {
+    "envelope_0_to_32_db": 48.16479930623699,
+    "low_substituted_for_high_db": 0.0,
+    "dry_step": {
+      "23552": {
+        "always_peak_pcm16": 12303,
+        "step_peak_pcm16": 6319,
+        "step_over_always": 0.5136145655531171
+      },
+      "23744": {
+        "always_peak_pcm16": 12289,
+        "step_peak_pcm16": 12289,
+        "step_over_always": 1.0
+      }
+    }
+  },
+  "mode_switch": {
+    "aspx_then_dependent": {
+      "mux_accepted": true,
+      "iclforge": "3 frames, latency 1313"
+    },
+    "simple_then_dependent": {
+      "mux_accepted": false,
+      "iclforge": "1 this codec mode needs configuration that no I-frame has sent",
+      "mux_error": "AjocTrackMissingAspxConfig { index: 1 }"
+    },
+    "simple_then_independent": {
+      "mux_accepted": true,
+      "iclforge": "3 frames, latency 1313"
+    }
+  }
+}
