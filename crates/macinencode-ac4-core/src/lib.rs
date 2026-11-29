@@ -30,6 +30,8 @@ pub mod bits;
 pub mod crc;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 mod downmix;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+mod dry_matrix;
 #[cfg(feature = "spec-tables")]
 pub mod encoder;
 pub mod error;
