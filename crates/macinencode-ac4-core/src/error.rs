@@ -36,7 +36,7 @@ pub enum Error {
     EmptyTrack,
     /// M2 码流或轨道的首帧必须能独立建立对象状态。
     FirstFrameNeedsPreroll,
-    /// 第 `index` 个样本的 TOC 头过短或不符合 M2，无法读取同步标志。
+    /// 第 `index` 个样本的 TOC 头过短或不符合 M2、M3 的固定字段，无法读取同步标志。
     InvalidObjectToc { index: usize },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {

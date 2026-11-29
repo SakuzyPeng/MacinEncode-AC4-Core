@@ -15,7 +15,7 @@
 //! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
-//! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2 与 5.1 的 `dac4` 和编辑列表。
+//! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2、5.1 与 M3 的 `dac4` 和编辑列表。
 //! - [`error`]：结构化错误。
 //!
 //! 对象聚类属于可选的上游场景处理，不是编码器的前置依赖。
@@ -67,7 +67,7 @@ pub use frame::{
     write_five_one_frame, write_object_frame, write_raw_frame,
 };
 pub use mdct::LongFrameMdct;
-pub use mp4::{EditWindow, write_five_one_mp4, write_mp4, write_object_mp4};
+pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 #[cfg(feature = "spec-tables")]
 pub use object_encoder::{M2Config, M2Encoder, M2Record};
