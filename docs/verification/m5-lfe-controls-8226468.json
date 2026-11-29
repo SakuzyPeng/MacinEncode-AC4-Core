@@ -1,0 +1,181 @@
+{
+  "recorded_on": "2026-11-29",
+  "proposal_commit": "8226468d29ede993238b02115bd4aea925fdb2c6",
+  "scope": "48 kHz、帧率索引 13 的受控 AC41 同步帧。五锚点、300 Hz 边界、两份 OAMD 的手工写帧和历史摘要均在 macOS arm64 核对。M5 编码器和 MP4 仍待实现验收。",
+  "reproduction": {
+    "historical_controls": "docs/verification/m4-lfe-frame-timing-e59b2b3.json 的 rows[frame_rate_index=13].scene.stream_sha256。归档 vectors.py 含独立写帧程序和逐帧谱构造。",
+    "anchor_source": "tools/check_m3_levels.py 的 48000 采样五锚点。无 LFE 的 SIMPLE 流与 docs/verification/m4-1-b599520.json 相同。60 Hz 输入为 10^(−10/20) × sin(2π × 60 × n/48000)，float32。上限 160，逐帧取声道式 5.1 编码器的 LFE 谱位串，插入原 M4 声道元素并在两份 OAMD 的首位加入显式关闭 trim 的 LFE 块。",
+    "lfe_300_source": "docs/verification/five-one-audio-1ba0292.json 的 300 Hz 偶延拓余弦。五个全带核心谱为零，上混对象为 LFE 和静音中置。受控 SIMPLE 流逐帧使用上限 160 的原始 5.1 LFE 谱位串。原始 5.1 的两档上限也分别复算。",
+    "tools": {
+      "drp": "Dolby Reference Player 4.3.0.19350",
+      "drp_options": "m4-lfe-frame-timing-e59b2b3.json 的 tools.drp_options_full 和 drp_core_overrides。输出为 5.1 PCM16。",
+      "iclforge": "5b4d9cd23663458b4d3b84d1666383eca310c957 (independent full object PCM, no speaker rendering)",
+      "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+      "librempeg_5_1": "4b7d0bf"
+    },
+    "local_sources_sha256": {
+      "artifacts/adr-0009-lfe-frame-timing/replay-and-measurements.zip": "3d3315a314fad6fedc3e134c6830ca8f63ac828e2b312f7a1839bf648112f1e8",
+      "artifacts/review-8226468/probes.zip": "192adf0951260810920d0f7a80d6c1fb2c397b956e28dafa36411b4d0684dffb",
+      "artifacts/review-8226468/measurements.json": "e1dd3d146ab44a8485c351047400640329441d8e7acb8db60b09b96ed25d2630",
+      "artifacts/m5-lfe-controls-8226468/replay.py": "3fbc3d4d3ccbf469b7c2d53bf152c894e8fd0bd5dc7667145dc0fa0c78f501a8",
+      "artifacts/m5-lfe-controls-8226468/check_blocks.py": "4e8d25dd5e5efe87fb835b214ea8b7ed84e6092367342c89078b98ff660b73ff",
+      "artifacts/m5-lfe-controls-8226468/trace.cpp": "c6f8d8d811fb92c3dd25f40c7a9b6a200727a448d490b8c4b5a9d1d91be9022e"
+    },
+    "commands_from_repository_root": [
+      "python3 -B artifacts/m5-lfe-controls-8226468/replay.py",
+      "python3 -B artifacts/m5-lfe-controls-8226468/check_blocks.py"
+    ]
+  },
+  "historical_controls": {
+    "frames_per_stream": 191,
+    "scale_factor": 126,
+    "original_sha256_verified": 5,
+    "construction": "固定其余位串（含原 ASF 分段、码本和谱），将两份 OAMD 中的三位历史 LFE 块 010 换为 01 1 0000 10000000，重算长度、对齐和 CRC。五条流各增加 573 字节。正式写法只取 ajoc_start_pos = 0 的四条，时隙 1 保留历史摘要。",
+    "slot_zero_explicit_trim_sha256": {
+      "simple-lfe-always": "4f21893c4bca66cffbe950622ab0fc47e0fbb9e80bb7844930d295c233281334",
+      "simple-lfe-step": "2ed13f95b6d35dbcff11b10a83dbd419caf49deeb58659b9a670d9b34f119de3",
+      "aspx-lfe-always": "59893aaf80e074d38464eb8de05d6ad3f7e4e3896fd48d8397ce9f3666ee4bc0",
+      "aspx-lfe-step": "7cdce65eacb160321e14720fb9d29936c027129e8d2a3d51a05dc52960937e64"
+    }
+  },
+  "two_block_controls": {
+    "construction": "依次写序号 0 的 I 帧和序号 1 的依赖帧，动态五点核心、一行全带上混、23 带 dry 均取 60，参数在时隙 0。LFE 和五个全带谱的 max_sfb 均为 0，比例因子分别为 121 和 126。A-SPX 沿用历史的 envelope 0、noise 29。核心每帧在 0 写一个块，上混每帧两块，斜坡时长均为 0。LFE 为对象 0，显式关闭 trim。全带对象的 X 码依次为 31、62、0、31，Y、Z 均为 0。",
+    "upmix_frame_offsets_samples": [
+      [0, 32],
+      [32, 64]
+    ],
+    "iclforge_upmix_object_samples_0db": [1313, 1345, 3393, 3425],
+    "trace": "由 ICLForge 的 syntax 回调读出。位偏移从 audio_data_ajoc 开头算起。复用位 null 表示语法省略，1 表示实际读成复用且省略缺省基本信息。正反例的两个对象各自都输出相同的四次 0 dB 更新。",
+    "positive_upmix_lfe_basic_info_reuse": [
+      [null, 0],
+      [0, 0]
+    ],
+    "negative_upmix_lfe_basic_info_reuse": [
+      [null, 1],
+      [0, 0]
+    ],
+    "streams": {
+      "simple": {
+        "lfe_bit_offset_iframe_then_dependent": [2, 2],
+        "explicit_sha256": "aba0d1eb3cae11026cd9f98809db3917334c968fbe1483db98e4892b2fdff491",
+        "omit_iframe_second_reuse_bit_sha256": "b9ad48fa175bb135f9fa3dd6680391d582c625a6254ee0eee07e3e43afc25997"
+      },
+      "aspx": {
+        "lfe_bit_offset_iframe_then_dependent": [20, 5],
+        "explicit_sha256": "047585b94f9b0288b9e887b6562a7d3b3fb99c7faa96b40c48b26a21e5e9d804",
+        "omit_iframe_second_reuse_bit_sha256": "7ec11971e57a3aa83dc58b7b9c8061653a2657af19d7b2289967b3198cd94a2b"
+      }
+    }
+  },
+  "decoder_windows": {
+    "units": "区间左闭右开。N 为输入采样数。DRP 的全带差异向量依次为 L、R、C、Ls、Rs。",
+    "drp_cold_untrimmed_start": 3392,
+    "drp_preroll_frames": 2,
+    "drp_preroll_untrimmed_start": 7488,
+    "preroll": "本次固定元数据用例以最终静音独立排空帧的两个副本作前缀。它们带有与节目起始相同的 OAMD 和核心配置。重编序号与 CRC 后整流渲染，截取 N 个采样。",
+    "iclforge_original_object_pcm_start": 3361,
+    "librempeg_5_1_raw_start": 2625
+  },
+  "five_anchors_60hz": {
+    "program_samples": 48000,
+    "simple": {
+      "sync_sha256_without_lfe": "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5",
+      "sync_sha256_with_lfe": "22d6cb797050cf83502fe8346e10b263e854863d930b673a59f09fbc1e1ffb77",
+      "cold_fullband_differences": {
+        "drp_objects": [306, 305, 296, 301, 307],
+        "drp_objects_program_range": [746, 1056],
+        "drp_core": [0, 0, 0, 0, 0],
+        "iclforge_objects": [0, 0, 0, 0, 0]
+      },
+      "preroll": {
+        "stream_sha256": {
+          "five-anchors-simple": "0600928aa85665dfff85c605baff39040501b23951be4c9a752081c0cf271c3f",
+          "five-anchors-simple-lfe-60": "2e7417da9ee4f95abd48fec6d8809484d35b073082abb1d52baa6b5560ea0bd4"
+        },
+        "fullband_different_samples_after_adding_lfe": {
+          "objects": [0, 0, 0, 0, 0],
+          "core": [0, 0, 0, 0, 0]
+        },
+        "lfe_different_samples_between_drp_modes": 0
+      }
+    },
+    "aspx": {
+      "sync_sha256_without_lfe": "d689b9dd0def42835cc023f0a747c0c272891524857055acfa1265fee54106fa",
+      "sync_sha256_with_lfe": "37c03fa8affac0ad6de19d39d315b5971e2749fb3e96a73f0675389d64d24383",
+      "cold_fullband_differences": {
+        "drp_objects": [306, 305, 296, 301, 307],
+        "drp_objects_program_range": [746, 1056],
+        "drp_core": [0, 0, 0, 0, 0],
+        "iclforge_objects": [0, 0, 0, 0, 0]
+      },
+      "preroll": {
+        "stream_sha256": {
+          "five-anchors-aspx": "5902e3dbac2886d64d288e599b6fe91f3824d91815140fef1107cf3c3f008b41",
+          "five-anchors-aspx-lfe-60": "0df39ae7758941be8e30e7ef5c103e13fb430e4774174e3cb568170cd81def81"
+        },
+        "fullband_different_samples_after_adding_lfe": {
+          "objects": [0, 0, 0, 0, 0],
+          "core": [0, 0, 0, 0, 0]
+        },
+        "lfe_different_samples_between_drp_modes": 0
+      }
+    },
+    "preroll_lfe_differences_simple_vs_aspx": {
+      "objects": 0,
+      "core": 0
+    }
+  },
+  "lfe_only_300hz": {
+    "program_samples": 102400,
+    "sync_sha256": "d743fa5767a655b4f491f61364cc6ed3a6080d089c41de6f0479a00878eaed04",
+    "preroll_sync_sha256": "e9bf722e1d6651b73a52d714bd1d1c9bdba8a369063f706e58e2f8a1dad8d414",
+    "reference": "按 ADR-0005 配方先生成 float32 输入，逐 4096 采样长块以 α=3 的 KBD 窗做 MDCT，保留 0–27 线，经 IMDCT 叠加。仅节目首末 2048 样本换成带限参照，然后以增益 1 计时域 SNR。",
+    "drp_cold": {
+      "full": {
+        "lfe_snr_db": {
+          "first": 2.2448105114928962,
+          "last": 29.236124714269675,
+          "minimum": 2.2448105114928962,
+          "overall": 18.85122591594657
+        },
+        "fullband_nonzero_count": [312, 0, 0, 0, 0]
+      },
+      "core": {
+        "lfe_snr_db": {
+          "first": 29.376843371451415,
+          "last": 29.236124714269675,
+          "minimum": 27.28729276891723,
+          "overall": 28.10154261431038
+        },
+        "fullband_nonzero_count": [0, 0, 0, 0, 0]
+      }
+    },
+    "drp_preroll_first_snr_db": {
+      "full": 29.3768,
+      "core": 29.3768
+    },
+    "drp_preroll_nonzero_fullband_samples": {
+      "full": [0, 0, 0, 0, 0],
+      "core": [0, 0, 0, 0, 0]
+    },
+    "drp_preroll_lfe_differences_between_modes": 0,
+    "iclforge": {
+      "global_snr_by_offset": {
+        "3361": 34.516778222895994,
+        "3392": -1.1608336581117735,
+        "2625": -5.56428657708711
+      },
+      "fullband_object_nonzero": 0
+    },
+    "original_5_1_min_frame_snr_db": {
+      "136": {
+        "drp": 27.6929,
+        "lib": 32.9383
+      },
+      "160": {
+        "drp": 27.2873,
+        "lib": 32.9237
+      }
+    }
+  }
+}
