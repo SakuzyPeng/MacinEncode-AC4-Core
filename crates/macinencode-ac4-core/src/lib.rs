@@ -28,6 +28,8 @@ mod ajoc;
 mod asf;
 pub mod bits;
 pub mod crc;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+mod downmix;
 #[cfg(feature = "spec-tables")]
 pub mod encoder;
 pub mod error;
