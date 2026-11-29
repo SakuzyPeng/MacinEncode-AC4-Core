@@ -1,0 +1,1910 @@
+{
+  "recorded_on": "2026-11-29",
+  "subject": "动态五点 A-JOC 加 LFE 和改变固定帧长时的时间对齐",
+  "encoder_repository_context_commit": "e59b2b3b6d0f800d585cf1b531d91acdf7ea0a21",
+  "reproduction": {
+    "local_archive": "artifacts/adr-0009-lfe-frame-timing/replay-and-measurements.zip",
+    "archive_sha256": "3d3315a314fad6fedc3e134c6830ca8f63ac828e2b312f7a1839bf648112f1e8",
+    "local_summary_sha256": "955babdb74f21584aa281341bf99a780843631f00b4f983ac597dca5a489d94f",
+    "command": "将本地归档解压到临时目录，从编码仓库根目录运行 python3 <解压目录>/replay.py。measurements/ 内保存逐项解码、相邻时隙拟合、编辑列表和 DSI 对照。",
+    "input_hashes": "每个 SHA-256 覆盖完整 AC41 同步码流。键依次给出核心模式、LFE 配置和 dry 写法。always 和 step 的数据点均在时隙 0，step-start-1 将数据点移到时隙 1。"
+  },
+  "normative_references": {
+    "transform_and_timeline": "TS103190-1:v1.4.1:4.3.3.2.6 (tables 83,84), 5.5, 5.6.2 (table 188), 5.7.1–5.7.4, 5.7.6.3.2 (table 192), 6.2.15",
+    "ajoc_lfe_and_schedule": "TS103190-2:v1.3.1:4.8.3.11.1, 5.7.2.1, 5.7.2.3 (pseudocode 15), 5.7.3.4, 6.2.3.4, E.2 (table E.1)",
+    "verified_local_sources_sha256": {
+      "TS103190-1:v1.4.1": "25c868dae73bec515dd6be2522c87312e051cec62613948a3e32ce851e16297f",
+      "TS103190-1:v1.4.1:attachment": "8c827f84e568c2df541e4ac51a1d4cf81fdf2dc48e9aaefcadf608811f7e3ea4",
+      "TS103190-2:v1.3.1": "0f6deedf99febab50aac23b4624992cd813ce27875199b6375b743b723641cf1",
+      "TS103190-2:v1.3.1:attachment": "44105a06e9b3f075e8900476a135996bc8211c88bf5df52108fb10e8c7eef9c6"
+    }
+  },
+  "tools": {
+    "drp": "Dolby Reference Player 4.3.0.19350",
+    "drp_options_full": [
+      "--print-info",
+      "--out-ch-config",
+      "5.1",
+      "--volume",
+      "1",
+      "--ac4dec-out-ref-level",
+      "-31",
+      "--ac4dec-dap-enabled",
+      "false",
+      "--ac4dec-drc-enabled",
+      "false",
+      "--ac4dec-limiter-enabled",
+      "false",
+      "--disable-oar",
+      "false",
+      "--oar-limiter-enable",
+      "false",
+      "--ac4dec-drop-delay",
+      "false",
+      "--oar-drop-delay",
+      "false",
+      "--ac4dec-ajoc-core-enabled",
+      "false",
+      "--ac4dec-out-cplx-level",
+      "objects",
+      "--audio-out-file",
+      "OUTPUT.wav",
+      "INPUT.ac4"
+    ],
+    "drp_core_overrides": [
+      "--ac4dec-ajoc-core-enabled",
+      "true",
+      "--ac4dec-out-cplx-level",
+      "5.1"
+    ],
+    "iclforge": "5b4d9cd23663458b4d3b84d1666383eca310c957 (independent full object PCM, no speaker rendering)",
+    "mp4": "GPAC MP4Box 26.02, explicit E.1 sample tables; MediaInfoLib 26.01 verified the alternative DSI flag layout; ffprobe verified raw samples and durations.",
+    "python": "3.13.2",
+    "numpy": "2.3.2",
+    "scipy": "1.18.1",
+    "soundfile": "0.14.0"
+  },
+  "scope": {
+    "output_hz": 48000,
+    "frame_rate_indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "frame_rate_factor": 1,
+    "frame_rate_fraction": 1,
+    "source_grid": "每条流固定帧长 F，每帧一个整长 MDCT 块，帧 k 的窗起点为 (k−1)F，sequence_counter 自 0 开始。探针在内部采样网格生成，由精确比例 R 映射至外部 48 kHz。不同帧率的 R 取自 TS103190-1:v1.4.1:4.3.3.2.6 表 83。本构造的编码端输入重采样延迟为零。",
+    "topology": "静止五点动态核心，一个 0 dB 中置上混对象，带或不带独立 LFE，每帧独立，OAMD 固定。SIMPLE 或最小 A-SPX (sbx=59, 单包络，无压扩/交织)。单个 dry 数据点，细量化，23 带，斜坡 1 时隙，起点 0；4 个档位额外复查起点 1。",
+    "streams": 116,
+    "matrix": "每档位 2 种模式 × 2 种 LFE 配置 × 2 种 dry 对照，共 112。另有 4 个时隙 1 起点流。",
+    "normalization": "谱的比例因子固定为 126。全带脉冲从谱线 59F/64（含）起置零。高斯和多音在 C 与 LFE 使用完全相同的可编码低带量化谱。",
+    "aspx": "高分辨率模板，起始频率索引 7、停止频率索引 0，三个数据元素的交叉偏移均为 7。FIXFIX 单包络取信号索引 0、噪声索引 29，两个双声道元素均独立编码电平。"
+  },
+  "measurement": {
+    "raw_D": "两个中置单采样脉冲的输入位置 t 均使 t×R 为整数。D 为 DRP 同步帧未裁剪输出的主峰位置减 t×R，单位为 48 kHz 输出采样。另以同一档的七个阶跃探针核对 round(t×R)+D。ICLForge 的输出另行标定。",
+    "lfe": "高斯脉冲 σ=127 个内部采样，记录绝对值最大值的首末并列位置。20、60、120、200 Hz 同谱多音取 48000 个外部稳态采样，按 −arg(LFE/C)×48000/(2πf) 计算相位延迟。符号为负表示 LFE 提前。dry 步进前后和切换 SIMPLE/A-SPX 对照 LFE PCM。",
+    "dry_gate": "7 个时隙边界相位相同的脉冲，分别相对候选阶跃半响应所在输入点偏移 −192…+192，每步 64 个内部采样。开关码流只改变 dry 的索引 50/60。窗口从 kF+B 起送入 QMF 的新样本。DRP 的拟合 B=(d_ctrl−1)F−d_pcm−64H，H 为表 192 时隙数。ICLForge 的同一码流一步阶跃生效晚一个时隙。",
+    "gate_models": "记录逐采样峰比，也独立按单点 MDCT 余弦和、实际量化等级、IMDCT、QMF 伪代码 65/66 计算阶跃与两侧错位对照。终端重采样用 12 个低带复频域传输比排除共同输出滤波器的相位，最大误差约 0.00036。",
+    "mp4": "一秒编辑，mvhd 时间基 48000。mdhd 和 stts 按 TS103190-2:v1.3.1:E.2 表 E.1 写入，索引 3、8、11 实测使用 240000 刻度/秒，其余使用 48000。比较中置和 LFE 各 48000 个 PCM16 采样与 raw[D:D+48000]。名义 media_time 为 D×track_timescale/48000。每个试写刻度记录整段 PCM 相等的同步帧切片起点。PCM 哈希覆盖中置、LFE 依次交错的小端 PCM16。",
+    "signals": "单采样脉冲与高斯峰值均为 16384 个 ASF 单位。高斯 σ=127 个内部采样，截取到峰位两侧 7σ。四个稳态正弦各为 2000 个 ASF 单位，按 20、60、120、200 Hz 顺序的初相是 0.2、0.35、0.7、0.1 弧度。"
+  },
+  "summary": {
+    "drp_common_max_error_for_fitted_lowband_gate": 0.00035248528121998326,
+    "wrong_slot_minimum_max_error": 0.5057272439553602,
+    "iclforge_gate_later_internal_samples": 64,
+    "nominal_edits_exact_indices": [
+      1,
+      6,
+      9,
+      11,
+      12,
+      13
+    ],
+    "no_exact_integer_edit_in_tested_two_tick_neighborhood": [
+      0,
+      4,
+      5
+    ],
+    "all_nominal_one_second_pcm_matches_some_raw_slice_within_one_sample": true
+  },
+  "rows": [
+    {
+      "frame_rate_index": 0,
+      "fps_exact": "24000/1001",
+      "F": 1920,
+      "scene": {
+        "frames": 192,
+        "impulses_internal": [
+          11520,
+          255360
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          50688,
+          81472,
+          112256,
+          143040,
+          173824,
+          204608,
+          235392
+        ],
+        "tone_start_internal": 263040,
+        "stream_sha256": {
+          "simple-nolfe-always": "cacb8cd4e191d8d81a2ab269dc14408ac31414afd9ef0861981f68363d602789",
+          "simple-nolfe-step": "01e54df4484c72875f21f592d9723229019de048195ed9f5d96544a24823bbdd",
+          "simple-lfe-always": "6a030a86dee9f13e98153ceebd9e8325246a25d45657a26e82e4eefbd640c068",
+          "simple-lfe-step": "4aa8528ff4ee6437648f2b5e2d2821489e9ee830111c1ff3d32ceced2ee2db00",
+          "aspx-nolfe-always": "cdedb906f5084f7e1b23ea30396a256ad52310bb7dcc3f6fbef2360fc259ff0e",
+          "aspx-nolfe-step": "5ea10c0ce2d7f0a70f2190b6d2aee216a081f96121d7f5db706bca61754c8ee9",
+          "aspx-lfe-always": "d7287d7d874fa7983057f0fea5b7ca8ee64b748654b6aafb2c724e5b7f22885a",
+          "aspx-lfe-step": "fd1edf4d1dbd0818e31b8c5597e880b45e4f6e3011919a36183eb7b7cc69651c"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 3344,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          -1,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 28800,
+        "gaussian_peak_range_c": [
+          33376,
+          33376
+        ],
+        "gaussian_peak_range_lfe": [
+          33370,
+          33372
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -6,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31734793,
+          "60": -4.08756113,
+          "120": -1.64148572,
+          "200": 0.3569958
+        },
+        "effective_gate_window_offset": -672,
+        "model_max_complex_transfer_error": 0.00021278705677653904,
+        "other_slot_minimum_max_error": 0.5067054345576417,
+        "core_mode": {
+          "external_delay": 3344,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 388384,
+          "core_samples": 388388,
+          "full_samples": 388384
+        }
+      },
+      "forge": {
+        "raw_external_delay": 3353,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 28800,
+        "gaussian_peak_range_c": [
+          33383,
+          33383
+        ],
+        "gaussian_peak_range_lfe": [
+          33383,
+          33383
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": 1.3e-07,
+          "60": 3e-08,
+          "120": 0.0,
+          "200": -1e-08
+        },
+        "effective_gate_window_offset": -608,
+        "model_max_complex_transfer_error": 0.00017196707610181718,
+        "other_slot_minimum_max_error": 0.5075326068626985
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 3344,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 3343,
+        "exact_adjustment_in_track_ticks_tested": null,
+        "exact_elst_ticks_tested": null,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          1
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 3343,
+          "1": 3345,
+          "-1": 3343,
+          "2": 3346,
+          "-2": 3342
+        },
+        "target_pcm16_c_lfe_sha256": "71113cbe4183b3e5d7850af63baa0316e26f3d74157337327b90dbf5ea2618eb",
+        "nominal_pcm16_c_lfe_sha256": "51921f739b09c2b1114c2e80058a6d92544ba87f88c59dac49cc041524cf1a01"
+      }
+    },
+    {
+      "frame_rate_index": 1,
+      "fps_exact": "24",
+      "F": 1920,
+      "scene": {
+        "frames": 192,
+        "impulses_internal": [
+          11520,
+          254592
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          50688,
+          81472,
+          112256,
+          143040,
+          173824,
+          204608,
+          235392
+        ],
+        "tone_start_internal": 262272,
+        "stream_sha256": {
+          "simple-nolfe-always": "cb0bfa69719614fe8e93340aab61bca47b2bed068f791836cfc9577ffbb03591",
+          "simple-nolfe-step": "8aa149738ac04d4d46b2d236ed0670587bd43e06c18094db100d8951134ced64",
+          "simple-lfe-always": "01462f13419635b5c85aebc38fa222ab2ad7d2c0df621de2c0416dc9b3fc716f",
+          "simple-lfe-step": "c1af0f3214208c50c18b78cd3d941e8a82c98bd3a9e4d91d27f50962dc227937",
+          "aspx-nolfe-always": "bc707bf4ac29b8de9cd43a8dd71f74440efea861961b36464eb86ea0edd2ef34",
+          "aspx-nolfe-step": "787eba9c18fccd380de85fbb4000407903bc584bcaf9e5c4e2d20a2fde291807",
+          "aspx-lfe-always": "947b0fa2b0ccc71cbfb347264480ddc0c3eadca5bc845ebf8d10f8839f23f406",
+          "aspx-lfe-step": "6c3d916a183ca61f02ce7ecf9e926ae141d24abc4427430157b1eaa2d58a1c54",
+          "aspx-lfe-step-start-1": "11f373c5257bf497272e9e80c06a589574e99b620079e48fc5658fa1969b1ea7"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 3341,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 28800,
+        "gaussian_peak_range_c": [
+          33341,
+          33342
+        ],
+        "gaussian_peak_range_lfe": [
+          33338,
+          33340
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31422505,
+          "60": -4.08524903,
+          "120": -1.64368039,
+          "200": 0.35340004
+        },
+        "effective_gate_window_offset": -672,
+        "model_max_complex_transfer_error": 0.0002254700621837889,
+        "other_slot_minimum_max_error": 0.5067238514782979,
+        "core_mode": {
+          "external_delay": 3341,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 388000,
+          "core_samples": 388000,
+          "full_samples": 388000
+        }
+      },
+      "forge": {
+        "raw_external_delay": 3350,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 28800,
+        "gaussian_peak_range_c": [
+          33350,
+          33350
+        ],
+        "gaussian_peak_range_lfe": [
+          33350,
+          33350
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -2e-08,
+          "60": 6e-08,
+          "120": 4e-08,
+          "200": -1e-08
+        },
+        "effective_gate_window_offset": -608,
+        "model_max_complex_transfer_error": 9.917140092724946e-05,
+        "other_slot_minimum_max_error": 0.507546544076364
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 3341,
+        "nominal_first_peak_error": 0,
+        "nominal_pcm_equals_raw_from": 3341,
+        "exact_adjustment_in_track_ticks_tested": 0,
+        "exact_elst_ticks_tested": 3341,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 3341
+        },
+        "target_pcm16_c_lfe_sha256": "cae77f4020a3817a4570c0d8a130c3b6a957c48210c172508d82f8bec447c859",
+        "nominal_pcm16_c_lfe_sha256": "cae77f4020a3817a4570c0d8a130c3b6a957c48210c172508d82f8bec447c859"
+      }
+    },
+    {
+      "frame_rate_index": 2,
+      "fps_exact": "25",
+      "F": 2048,
+      "scene": {
+        "frames": 194,
+        "impulses_internal": [
+          12288,
+          271552
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          54080,
+          86912,
+          119744,
+          152576,
+          185408,
+          218240,
+          251072
+        ],
+        "tone_start_internal": 279744,
+        "stream_sha256": {
+          "simple-nolfe-always": "cc8ff9907605fef7c3af3b575d87323df9f0554065eed49ecfcbf9205c82a2b8",
+          "simple-nolfe-step": "ca0134cb2490c38f0faddf8ce94d1d1fea12456a817c34cff912e2867763e96f",
+          "simple-lfe-always": "d756e577d85da8c8f93c99231821042b1ae2f76b0cb9f624b06eda22a49505cf",
+          "simple-lfe-step": "aa68d24c217e7e5597a51b5a1c4bf868b9bccb86585e92baa39cfd12c18684cf",
+          "aspx-nolfe-always": "517c6fdaf4295589c3df976c7ffa4e04be8a4e23f331f377876273844b5801fa",
+          "aspx-nolfe-step": "4291369435ec8ebadd481e3dbf47a95bcb7c7322a46fb7c3d9619ce77e3bf9f3",
+          "aspx-lfe-always": "0c75bf62f6525e95877604c7caedb9c577d40610f1242ec3ebbc1deeeebf11ac",
+          "aspx-lfe-step": "bd41a2b1974410a9c8c67dbcd9f565ab60633c8683fcf3cf4464491315d8d0ce"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 3190,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 30720,
+        "gaussian_peak_range_c": [
+          31990,
+          31990
+        ],
+        "gaussian_peak_range_lfe": [
+          31987,
+          31989
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -4.81163267,
+          "60": -3.88905668,
+          "120": -1.88276034,
+          "200": 3.79e-06
+        },
+        "effective_gate_window_offset": -736,
+        "model_max_complex_transfer_error": 0.00023544415870792326,
+        "other_slot_minimum_max_error": 0.5073607531709743,
+        "core_mode": {
+          "external_delay": 3190,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 376320,
+          "core_samples": 376320,
+          "full_samples": 376320
+        }
+      },
+      "forge": {
+        "raw_external_delay": 3198,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 30720,
+        "gaussian_peak_range_c": [
+          31998,
+          31998
+        ],
+        "gaussian_peak_range_lfe": [
+          31998,
+          31998
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -3e-08,
+          "60": 1e-07,
+          "120": 2e-08,
+          "200": -6e-08
+        },
+        "effective_gate_window_offset": -672,
+        "model_max_complex_transfer_error": 0.00012516549187422936,
+        "other_slot_minimum_max_error": 0.507567993275325
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 3190,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 3189,
+        "exact_adjustment_in_track_ticks_tested": 1,
+        "exact_elst_ticks_tested": 3191,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          1
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 3189,
+          "1": 3190
+        },
+        "target_pcm16_c_lfe_sha256": "a10fb8b508a3970ea5357fde88fcc2cfc10f08141680033475228fe28f2cd073",
+        "nominal_pcm16_c_lfe_sha256": "1397146e112154f456ad689dbd3d7360fd670a5e0bb2e302cd5857512fa9654c"
+      }
+    },
+    {
+      "frame_rate_index": 3,
+      "fps_exact": "30000/1001",
+      "F": 1536,
+      "scene": {
+        "frames": 204,
+        "impulses_internal": [
+          9600,
+          205440
+        ],
+        "gate_frames": [
+          28,
+          44,
+          60,
+          76,
+          92,
+          108,
+          124
+        ],
+        "gate_impulses_internal": [
+          42048,
+          66688,
+          91328,
+          115968,
+          140608,
+          165248,
+          189888
+        ],
+        "tone_start_internal": 211584,
+        "stream_sha256": {
+          "simple-nolfe-always": "afaa3e9ba396f3737d215773fcb97d33b8e8f6a2fa573160fa02ae0061855a87",
+          "simple-nolfe-step": "2040bcdd30c506b012b46888d96c0a17407a3018a4eb75052970604e31f64d50",
+          "simple-lfe-always": "28e9aa60ccb4be8fdd3cd9be178cb6254ba805463d7d948c4d7e539bbf058d47",
+          "simple-lfe-step": "1eb3c55ab31380e099f2ab0b2e5f776a97404c97b114adea0345f977e307ebb2",
+          "aspx-nolfe-always": "eff79232829a4d1c632b87ccd5a14c4eed64499e2408971aa4f6b34e2fd75bba",
+          "aspx-nolfe-step": "72d8c51907b6938fac10df8823a438a04301faa4b5a1d8106a17b314c051029c",
+          "aspx-lfe-always": "4f8fa98c4654123e5d916eb8a3ec0760e67ed17931dc6a206e9016819cdb7980",
+          "aspx-lfe-step": "f6e8f9963c4dd7aa11174b9e9e0a6b7cf864e3cbe9c7308fcee62e9476256dd0"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2743,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 23424,
+        "gaussian_peak_range_c": [
+          27167,
+          27168
+        ],
+        "gaussian_peak_range_lfe": [
+          27164,
+          27165
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31765777,
+          "60": -4.08747572,
+          "120": -1.64136374,
+          "200": 0.35703136
+        },
+        "effective_gate_window_offset": -480,
+        "model_max_complex_transfer_error": 0.0002143922217036133,
+        "other_slot_minimum_max_error": 0.5075432255689954,
+        "core_mode": {
+          "external_delay": 2743,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 329920,
+          "core_samples": 329929,
+          "full_samples": 329920
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2753,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 23424,
+        "gaussian_peak_range_c": [
+          27177,
+          27177
+        ],
+        "gaussian_peak_range_lfe": [
+          27177,
+          27177
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": 6e-08,
+          "60": 2e-08,
+          "120": 0.0,
+          "200": 1e-08
+        },
+        "effective_gate_window_offset": -416,
+        "model_max_complex_transfer_error": 0.00010088163359262323,
+        "other_slot_minimum_max_error": 0.5074799380098909
+      },
+      "mp4": {
+        "track_timescale": 240000,
+        "nominal_elst_ticks": 13715,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 2742,
+        "exact_adjustment_in_track_ticks_tested": 3,
+        "exact_elst_ticks_tested": 13718,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          3
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2742,
+          "1": 2742,
+          "-1": 2742,
+          "2": 2742,
+          "-2": 2742,
+          "3": 2743
+        },
+        "target_pcm16_c_lfe_sha256": "2fa0ea142b8951894c3cd94a82f1509f0cb03ee471e9cf8d7f266a6b3a819963",
+        "nominal_pcm16_c_lfe_sha256": "e2f656444a1c10c7fde61e710f82a39121781f66aded98cf489d9c980f898481"
+      }
+    },
+    {
+      "frame_rate_index": 4,
+      "fps_exact": "30",
+      "F": 1536,
+      "scene": {
+        "frames": 203,
+        "impulses_internal": [
+          9216,
+          203712
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          40512,
+          65152,
+          89792,
+          114432,
+          139072,
+          163712,
+          188352
+        ],
+        "tone_start_internal": 209856,
+        "stream_sha256": {
+          "simple-nolfe-always": "bd4d165609c80ca6c28181f34d404760474dc70025734a326254576c5c8efc5b",
+          "simple-nolfe-step": "cd1a5b80d53bb737e524aabed7f8bd97511fb5735d5de7ff1570888fb775b61f",
+          "simple-lfe-always": "1834e84a5e0413defd0d6a206fcc2b9cece96e7a45627eab47877800cf6d90fd",
+          "simple-lfe-step": "c51e61a37b10f6d66c090916e674da23c76afdee6a4cb70bdaa1a2108b11fbae",
+          "aspx-nolfe-always": "cead7080e9c546f08fe76b2f4e3e96dec508ead216ab5e2e7f0b8c17bbbdd265",
+          "aspx-nolfe-step": "63f18bc778ef358753af1c51f81b2120eecd2149e4a9404ead111e5ab35d9003",
+          "aspx-lfe-always": "0131e47745f9d13970706325aac52ea732467e634f24c631a9d1ca591b855928",
+          "aspx-lfe-step": "4ca34784adbec73902a382c404cac4e6be82dfe714df5e49056eb450c4efd9ae"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2741,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 23040,
+        "gaussian_peak_range_c": [
+          26741,
+          26742
+        ],
+        "gaussian_peak_range_lfe": [
+          26738,
+          26740
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31198069,
+          "60": -4.08511884,
+          "120": -1.64394683,
+          "200": 0.35334492
+        },
+        "effective_gate_window_offset": -480,
+        "model_max_complex_transfer_error": 0.00028906709632001734,
+        "other_slot_minimum_max_error": 0.5075076354474236,
+        "core_mode": {
+          "external_delay": 2741,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 328000,
+          "core_samples": 328000,
+          "full_samples": 328000
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2750,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 23040,
+        "gaussian_peak_range_c": [
+          26750,
+          26750
+        ],
+        "gaussian_peak_range_lfe": [
+          26750,
+          26750
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -7e-08,
+          "60": -7e-08,
+          "120": 2e-08,
+          "200": 1e-08
+        },
+        "effective_gate_window_offset": -416,
+        "model_max_complex_transfer_error": 0.0001069099908926124,
+        "other_slot_minimum_max_error": 0.5075163119720771
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2741,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 2740,
+        "exact_adjustment_in_track_ticks_tested": null,
+        "exact_elst_ticks_tested": null,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          1
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2740,
+          "1": 2742,
+          "-1": 2740,
+          "2": 2743,
+          "-2": 2739
+        },
+        "target_pcm16_c_lfe_sha256": "1d20b668ae66b8588fac3fa073e4e7dac8f3650c4989c82ac1e4d2f74a6a50a5",
+        "nominal_pcm16_c_lfe_sha256": "1e27de65bf30a875c4e15b4364a6713243335f714effac4cd528f7304381255d"
+      }
+    },
+    {
+      "frame_rate_index": 5,
+      "fps_exact": "48000/1001",
+      "F": 960,
+      "scene": {
+        "frames": 239,
+        "impulses_internal": [
+          5760,
+          127680
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          25248,
+          40672,
+          56096,
+          71520,
+          86944,
+          102368,
+          117792
+        ],
+        "tone_start_internal": 132480,
+        "stream_sha256": {
+          "simple-nolfe-always": "bf4c225713269799eee66ead450b4b69c1af413d26bcaa3aba1187c05f4252bb",
+          "simple-nolfe-step": "a24e6f3fe597b355de701c00f5dc4cc0b6501db5684ae8e0c2c0a380f7108e55",
+          "simple-lfe-always": "6fd7db69f19c0d3233bb3b82437f1161b6c732625c8d4c9c23042aee8a50f8d6",
+          "simple-lfe-step": "5bec8fa890fa0be01528ac10eb87d07c4c88608902b55f711c0d27622a5eb710",
+          "aspx-nolfe-always": "2651a94e8e9df7d207cd16d66e525b2d4714c6c1ffeecb9c25cadc2ce667994f",
+          "aspx-nolfe-step": "cc880192a6a8c84b254eaba15825fbd8a966d1f5638508a1c06784ae9bdefffe",
+          "aspx-lfe-always": "5d90c4c999d2c51202bdda3295c81a9f1e5920f7d54f9be54ee204ef74b76dab",
+          "aspx-lfe-step": "5c8a7b1a9e0c59f05a9c86319335602e8d12c2a8ecd553e6a738f94986660e3c"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2843,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 14400,
+        "gaussian_peak_range_c": [
+          17858,
+          17859
+        ],
+        "gaussian_peak_range_lfe": [
+          17855,
+          17857
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31583672,
+          "60": -4.08741706,
+          "120": -1.64129617,
+          "200": 0.35696428
+        },
+        "effective_gate_window_offset": -192,
+        "model_max_complex_transfer_error": 0.0002874977008673809,
+        "other_slot_minimum_max_error": 0.5074923246054961,
+        "core_mode": {
+          "external_delay": 2843,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 242240,
+          "core_samples": 242242,
+          "full_samples": 242240
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2853,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 14400,
+        "gaussian_peak_range_c": [
+          17868,
+          17868
+        ],
+        "gaussian_peak_range_lfe": [
+          17868,
+          17868
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -2e-08,
+          "60": 7e-08,
+          "120": 2e-08,
+          "200": 2e-08
+        },
+        "effective_gate_window_offset": -128,
+        "model_max_complex_transfer_error": 5.484037738837014e-05,
+        "other_slot_minimum_max_error": 0.5066888815580299
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2843,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 2842,
+        "exact_adjustment_in_track_ticks_tested": null,
+        "exact_elst_ticks_tested": null,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          1
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2842,
+          "1": 2844,
+          "-1": 2842,
+          "2": 2845,
+          "-2": 2841
+        },
+        "target_pcm16_c_lfe_sha256": "08043e398d2cdd108604a6a712d83821309d06278a183e1d34eee1cb7bb53f3f",
+        "nominal_pcm16_c_lfe_sha256": "03171dfea37c58a328c1162db970a130649b4cc3ee407ac6f7f140e53515cf83"
+      }
+    },
+    {
+      "frame_rate_index": 6,
+      "fps_exact": "48",
+      "F": 960,
+      "scene": {
+        "frames": 238,
+        "impulses_internal": [
+          5760,
+          127488
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          25248,
+          40672,
+          56096,
+          71520,
+          86944,
+          102368,
+          117792
+        ],
+        "tone_start_internal": 132288,
+        "stream_sha256": {
+          "simple-nolfe-always": "86ae8eebcffe6d2e34c1f46e0dd117ffdaed73d5486b4678594b1ac5542fce91",
+          "simple-nolfe-step": "7d9977002c58902e5f4e9c1aa92d4bee99baa1b334985b5a050e7db9e6f1fc6a",
+          "simple-lfe-always": "22faa76557fc7c214504bce2b5ea489da08f645ae02ec6781b6ce6ffe61df6bf",
+          "simple-lfe-step": "1b48fd7cb5d9d24fcdb0a6fcd0d3cd554e23fb7c94350428333c947c10d5ad95",
+          "aspx-nolfe-always": "f5236cec8e78382aa4527fc5de8ab6783791760246f4bfa0bf9c941071e07519",
+          "aspx-nolfe-step": "8035d448b95115747048563e20130a6c677df62c1debf00b76102482eacfbd4a",
+          "aspx-lfe-always": "3c232e00aa436227235e759905b72b052152b260bacaeed9ea0acef87173a247",
+          "aspx-lfe-step": "f3b2f74c020599837ca9deaab17eb307a163efbdb5f20d9d415c21c5d024b0b3"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2841,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 14400,
+        "gaussian_peak_range_c": [
+          17841,
+          17842
+        ],
+        "gaussian_peak_range_lfe": [
+          17838,
+          17840
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31067652,
+          "60": -4.08591182,
+          "120": -1.64420414,
+          "200": 0.35346079
+        },
+        "effective_gate_window_offset": -192,
+        "model_max_complex_transfer_error": 0.00018063732417086334,
+        "other_slot_minimum_max_error": 0.5073517987980818,
+        "core_mode": {
+          "external_delay": 2841,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 240992,
+          "core_samples": 241000,
+          "full_samples": 240992
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2850,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 14400,
+        "gaussian_peak_range_c": [
+          17850,
+          17850
+        ],
+        "gaussian_peak_range_lfe": [
+          17850,
+          17850
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -2.9e-07,
+          "60": 1.1e-07,
+          "120": -2e-08,
+          "200": 4e-08
+        },
+        "effective_gate_window_offset": -128,
+        "model_max_complex_transfer_error": 9.410202577366303e-05,
+        "other_slot_minimum_max_error": 0.5066305976459753
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2841,
+        "nominal_first_peak_error": 0,
+        "nominal_pcm_equals_raw_from": 2841,
+        "exact_adjustment_in_track_ticks_tested": 0,
+        "exact_elst_ticks_tested": 2841,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2841
+        },
+        "target_pcm16_c_lfe_sha256": "a2a67ec0f70252e0b6dd174319867e878102a125c32d4f2609d4d422ca68ab1e",
+        "nominal_pcm16_c_lfe_sha256": "a2a67ec0f70252e0b6dd174319867e878102a125c32d4f2609d4d422ca68ab1e"
+      }
+    },
+    {
+      "frame_rate_index": 7,
+      "fps_exact": "50",
+      "F": 1024,
+      "scene": {
+        "frames": 242,
+        "impulses_internal": [
+          6144,
+          135872
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          26944,
+          43392,
+          59840,
+          76288,
+          92736,
+          109184,
+          125632
+        ],
+        "tone_start_internal": 140672,
+        "stream_sha256": {
+          "simple-nolfe-always": "770c812469387456eac4f16d55bc08427ec3b7d3c545c38f8e314cbae42060a6",
+          "simple-nolfe-step": "1ba9c4780b824587109fd341a6d561608766a4f2d9d8e2f231638e61f8b9c590",
+          "simple-lfe-always": "52e5adc7a93e92a6ea3a5c3d549af7f06545886f7b784d81fd3c94c363d3e185",
+          "simple-lfe-step": "11e13f84199617fe242f765a749c0b131cdfd573d1e488ce3236b16cd9588aa8",
+          "aspx-nolfe-always": "adfe5fd8c209cd09e69e567b8d2b2086e422d0772f859da29eee33912472c1d3",
+          "aspx-nolfe-step": "5857967e5b5daa49b3d83a45b04661fd4cfd144538e1551fec526d1a7115c545",
+          "aspx-lfe-always": "31eebd8ee9725563972c1b4579be176b8fa058cb8bd1e212d38ee742e7c5cc39",
+          "aspx-lfe-step": "e71a95f350236e4b8f6c2ba094462816b838e836ed6142d9324780b365790774"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2710,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 15360,
+        "gaussian_peak_range_c": [
+          17110,
+          17110
+        ],
+        "gaussian_peak_range_lfe": [
+          17107,
+          17109
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -4.80945465,
+          "60": -3.88837469,
+          "120": -1.88271778,
+          "200": 0.00018778
+        },
+        "effective_gate_window_offset": -224,
+        "model_max_complex_transfer_error": 0.0001966784190666637,
+        "other_slot_minimum_max_error": 0.5073716296107132,
+        "core_mode": {
+          "external_delay": 2710,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 235200,
+          "core_samples": 235200,
+          "full_samples": 235200
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2718,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 15360,
+        "gaussian_peak_range_c": [
+          17118,
+          17118
+        ],
+        "gaussian_peak_range_lfe": [
+          17118,
+          17118
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -1.7e-07,
+          "60": 2e-07,
+          "120": -2e-08,
+          "200": 0.0
+        },
+        "effective_gate_window_offset": -160,
+        "model_max_complex_transfer_error": 0.00014064291874371269,
+        "other_slot_minimum_max_error": 0.5063275729843406
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2710,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 2709,
+        "exact_adjustment_in_track_ticks_tested": 1,
+        "exact_elst_ticks_tested": 2711,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          1
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2709,
+          "1": 2710
+        },
+        "target_pcm16_c_lfe_sha256": "39233c30a605abcd56c5817a2a9428671eae877448ce8d36bad8874cb6c3f433",
+        "nominal_pcm16_c_lfe_sha256": "626d1de174f8cbeca7788c872c4bdca069d87e35f16252102adf522ae7dc28a1"
+      }
+    },
+    {
+      "frame_rate_index": 8,
+      "fps_exact": "60000/1001",
+      "F": 768,
+      "scene": {
+        "frames": 263,
+        "impulses_internal": [
+          4800,
+          102720
+        ],
+        "gate_frames": [
+          28,
+          44,
+          60,
+          76,
+          92,
+          108,
+          124
+        ],
+        "gate_impulses_internal": [
+          20928,
+          33280,
+          45632,
+          57984,
+          70336,
+          82688,
+          95040
+        ],
+        "tone_start_internal": 107520,
+        "stream_sha256": {
+          "simple-nolfe-always": "795c966d774918ed2d684232b4b51a9341ad48bdce4d389f8135a54abc139140",
+          "simple-nolfe-step": "b78dd41fd6077878010859afe914b6f7157bfd2b4675f2e15357da7cfd390a03",
+          "simple-lfe-always": "0d8a5a68f5d222714518c56986d920a41d7cc50bc2ebb98e4b9f36c94eb60e55",
+          "simple-lfe-step": "0887855c6afdbc845324745d5e5063941256679e6ec182712aea171673dd002f",
+          "aspx-nolfe-always": "517d06d5524dd326577057d83d4f234ad6f19c0f84d33484b9f0b6f1426229ff",
+          "aspx-nolfe-step": "7fdd99c100234df5cf53687b3580c5185aef58ada99bd0d1c564a47d6c50e0e2",
+          "aspx-lfe-always": "580a74738dcdccd4c360312b15cab31d86bf9bb2696c395dfaa6d9fcf928e9f8",
+          "aspx-lfe-step": "2239270e952bf6c7813336d0e6a78098a725e3fc2571a4b0b9460e3191cb79c5"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2343,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 11712,
+        "gaussian_peak_range_c": [
+          14552,
+          14552
+        ],
+        "gaussian_peak_range_lfe": [
+          14552,
+          14552
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31571732,
+          "60": -4.08745471,
+          "120": -1.6413381,
+          "200": 0.35692203
+        },
+        "effective_gate_window_offset": -96,
+        "model_max_complex_transfer_error": 0.00020728424662165709,
+        "other_slot_minimum_max_error": 0.5057272439553602,
+        "core_mode": {
+          "external_delay": 2343,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 212992,
+          "core_samples": 213012,
+          "full_samples": 212992
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2352,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 11712,
+        "gaussian_peak_range_c": [
+          14565,
+          14565
+        ],
+        "gaussian_peak_range_lfe": [
+          14565,
+          14565
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": 1e-07,
+          "60": 7e-08,
+          "120": -1e-08,
+          "200": 1e-08
+        },
+        "effective_gate_window_offset": -32,
+        "model_max_complex_transfer_error": 5.1699153212047976e-05,
+        "other_slot_minimum_max_error": 0.5056871149153725
+      },
+      "mp4": {
+        "track_timescale": 240000,
+        "nominal_elst_ticks": 11715,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 2342,
+        "exact_adjustment_in_track_ticks_tested": 3,
+        "exact_elst_ticks_tested": 11718,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          3
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2342,
+          "1": 2342,
+          "-1": 2342,
+          "2": 2342,
+          "-2": 2342,
+          "3": 2343
+        },
+        "target_pcm16_c_lfe_sha256": "8e0a41ec3963115517a9b73f7ceb1df1fc9b0cd1323b4138d7e78f47d7b1c7ea",
+        "nominal_pcm16_c_lfe_sha256": "c8b53ec98b8503cd4cfccf2e9cd6d73845f9cea75fd35a502aa6374c3de7476d"
+      }
+    },
+    {
+      "frame_rate_index": 9,
+      "fps_exact": "60",
+      "F": 768,
+      "scene": {
+        "frames": 262,
+        "impulses_internal": [
+          4608,
+          101952
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          20160,
+          32512,
+          44864,
+          57216,
+          69568,
+          81920,
+          94272
+        ],
+        "tone_start_internal": 106752,
+        "stream_sha256": {
+          "simple-nolfe-always": "457be26b07c9b3115a1ce2718526c039ba73351cbd51345839d6c20db7e6957b",
+          "simple-nolfe-step": "c70a67e0252b1d2b52f7336786ce8e3e59cb8b355c55419bd02e8c960654da0c",
+          "simple-lfe-always": "3fc6046168482667b11a9ea6cf06c6d70e73c313424576922c197d607b799f20",
+          "simple-lfe-step": "655e749c98ded1649107be62e488ca3bbbc674bf516cbfa8299e5d58a06d6bd8",
+          "aspx-nolfe-always": "709b1fc56ac58ab595a8b3c8f13f7cd279c6f2936d10c899bce16683d0be440d",
+          "aspx-nolfe-step": "92cd7e495584d21138ec45f2d6bfa6dea2bff252f5cb2427d5854d405b285854",
+          "aspx-lfe-always": "4c667b5ed11ceadf49fe3e0b92ca9663319db78204be405abd7b5c605b88f59e",
+          "aspx-lfe-step": "f7c4ead25caf8a562f6c61038d4752bc0fb94f41ccb0fb8d5b3545ba3e83bc17",
+          "aspx-lfe-step-start-1": "a6fe11e13b32cbc19e2aff7ecd4ea60d44fa096e6dcd52de4128deff7d35f594"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2341,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 11520,
+        "gaussian_peak_range_c": [
+          14341,
+          14342
+        ],
+        "gaussian_peak_range_lfe": [
+          14338,
+          14339
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31181465,
+          "60": -4.08682871,
+          "120": -1.64375042,
+          "200": 0.35377235
+        },
+        "effective_gate_window_offset": -96,
+        "model_max_complex_transfer_error": 0.00035248528121998326,
+        "other_slot_minimum_max_error": 0.5058417428561031,
+        "core_mode": {
+          "external_delay": 2341,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 212000,
+          "core_samples": 212000,
+          "full_samples": 212000
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2350,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 11520,
+        "gaussian_peak_range_c": [
+          14350,
+          14350
+        ],
+        "gaussian_peak_range_lfe": [
+          14350,
+          14350
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -7.9e-07,
+          "60": -6e-08,
+          "120": 5e-08,
+          "200": 0.0
+        },
+        "effective_gate_window_offset": -32,
+        "model_max_complex_transfer_error": 8.20597429878162e-05,
+        "other_slot_minimum_max_error": 0.5056597935591151
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2341,
+        "nominal_first_peak_error": 0,
+        "nominal_pcm_equals_raw_from": 2341,
+        "exact_adjustment_in_track_ticks_tested": 0,
+        "exact_elst_ticks_tested": 2341,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2341
+        },
+        "target_pcm16_c_lfe_sha256": "ee0e425a67a0fae2044e95ea1a6cf6672e23da488c0767a379258db046ce4c81",
+        "nominal_pcm16_c_lfe_sha256": "ee0e425a67a0fae2044e95ea1a6cf6672e23da488c0767a379258db046ce4c81"
+      }
+    },
+    {
+      "frame_rate_index": 10,
+      "fps_exact": "100",
+      "F": 512,
+      "scene": {
+        "frames": 347,
+        "impulses_internal": [
+          3072,
+          70592
+        ],
+        "gate_frames": [
+          32,
+          48,
+          64,
+          80,
+          96,
+          112,
+          128
+        ],
+        "gate_impulses_internal": [
+          15936,
+          24192,
+          32448,
+          40704,
+          48960,
+          57216,
+          65472
+        ],
+        "tone_start_internal": 75392,
+        "stream_sha256": {
+          "simple-nolfe-always": "56f348d843d4849ecc6f58153b7fe939bfc104480135bdebb79cc7aff14f1462",
+          "simple-nolfe-step": "283d54a329f2860785b260d4dabb8babab84a166c06c1f140570b95d858d465b",
+          "simple-lfe-always": "1224e248a85d93ef39c4b35c889dc2b5902c9faec08e29c9b810ab46d7326bb7",
+          "simple-lfe-step": "58b0f5e751d2d2dd1e06e36578521312a0619feefde8b657d0a8bde62c0dbc2d",
+          "aspx-nolfe-always": "62e0aebccec690e5c62dbbe3246f857a1e93496f7714c74553dcba86180c11af",
+          "aspx-nolfe-step": "63c4b47834540300aab6c0d4460be991fb510ec69b45f7330fc8cc97e6fd8cb1",
+          "aspx-lfe-always": "d9654c95bd2eb1c97f256317ea9209b86075fc8e028a25e2030042f1f167d877",
+          "aspx-lfe-step": "7fefb1a688a43f2fce60cff2bdf7974237562427a50ff98b5e2938c704ad2f9a",
+          "aspx-lfe-step-start-1": "c9e440d958477e457a5780dd88964efdd8d73ac5f0c0e19b9f96655e969a80c4"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2470,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 9072,
+        "gaussian_peak_range_c": [
+          10975,
+          10976
+        ],
+        "gaussian_peak_range_lfe": [
+          10972,
+          10974
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -4.80787635,
+          "60": -3.88888956,
+          "120": -1.88287229,
+          "200": -0.00021774
+        },
+        "effective_gate_window_offset": 32,
+        "model_max_complex_transfer_error": 0.0003156854942869021,
+        "other_slot_minimum_max_error": 0.5066305230743325,
+        "core_mode": {
+          "external_delay": 2470,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 168960,
+          "core_samples": 168960,
+          "full_samples": 168960
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2478,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 9072,
+        "gaussian_peak_range_c": [
+          10983,
+          10983
+        ],
+        "gaussian_peak_range_lfe": [
+          10983,
+          10983
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": 5.8e-07,
+          "60": 1.5e-07,
+          "120": -1e-08,
+          "200": 0.0
+        },
+        "effective_gate_window_offset": 96,
+        "model_max_complex_transfer_error": 1.1264503027129739e-07,
+        "other_slot_minimum_max_error": 0.5065972225873346
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2470,
+        "nominal_first_peak_error": 1,
+        "nominal_pcm_equals_raw_from": 2469,
+        "exact_adjustment_in_track_ticks_tested": 1,
+        "exact_elst_ticks_tested": 2471,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0,
+          1
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2469,
+          "1": 2470
+        },
+        "target_pcm16_c_lfe_sha256": "4be5e3728ffb2dfbb49f8484eb4fac5da6d3a561a6c67bee202d26118ce62283",
+        "nominal_pcm16_c_lfe_sha256": "f214f6c9db4864904e9559f6f98ef1a28c0006d500fdd585ac1f7113c599cb55"
+      }
+    },
+    {
+      "frame_rate_index": 11,
+      "fps_exact": "120000/1001",
+      "F": 384,
+      "scene": {
+        "frames": 400,
+        "impulses_internal": [
+          2880,
+          57600
+        ],
+        "gate_frames": [
+          42,
+          58,
+          74,
+          90,
+          106,
+          122,
+          138
+        ],
+        "gate_impulses_internal": [
+          15744,
+          21952,
+          28160,
+          34368,
+          40576,
+          46784,
+          52992
+        ],
+        "tone_start_internal": 62400,
+        "stream_sha256": {
+          "simple-nolfe-always": "9cdceb936ea50a8ac533371bdb4cd0a21f052e31e1ddc404b08fc2a4d22cf12d",
+          "simple-nolfe-step": "a50fe97f29e2467ac80c948d23233f402dcd856bccc285c6fc06798d50ad203a",
+          "simple-lfe-always": "10844b624f3ae852b4e5423070ce31f6ed5fcb3e3a13d021977a215ce3752189",
+          "simple-lfe-step": "671d5588d020744dc051933371317529ddec467609a58ac465dcdb76f3a29ea1",
+          "aspx-nolfe-always": "d830a5cf3fa00c7c13d1da6b1d192e3fd2ed3d9aa9b2126d375da01775e4da72",
+          "aspx-nolfe-step": "0819c22a2d32709e84e109734fdb90f7bc511d723e870be68bbeb198e54da3a5",
+          "aspx-lfe-always": "2389cfb2c072b54fb418f684bfa14e8f300dfdab72d9ac1c7adc03805ff8bba9",
+          "aspx-lfe-step": "3ff1a4ba3908ca0041c76e5d62b8e87393493a1f7857bd35ae06365b601cfb4c"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2143,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          -1,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 8880,
+        "gaussian_peak_range_c": [
+          11403,
+          11403
+        ],
+        "gaussian_peak_range_lfe": [
+          11399,
+          11399
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -4,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.31530102,
+          "60": -4.08664936,
+          "120": -1.64124686,
+          "200": 0.35683211
+        },
+        "effective_gate_window_offset": 96,
+        "model_max_complex_transfer_error": 0.00020861653404784296,
+        "other_slot_minimum_max_error": 0.5064006135176053,
+        "core_mode": {
+          "external_delay": 2143,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 162144,
+          "core_samples": 162162,
+          "full_samples": 162144
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2152,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 8880,
+        "gaussian_peak_range_c": [
+          11411,
+          11411
+        ],
+        "gaussian_peak_range_lfe": [
+          11411,
+          11411
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -2e-08,
+          "60": 1e-07,
+          "120": 1e-08,
+          "200": 1e-08
+        },
+        "effective_gate_window_offset": 160,
+        "model_max_complex_transfer_error": 8.905102015037224e-08,
+        "other_slot_minimum_max_error": 0.5065216866622243
+      },
+      "mp4": {
+        "track_timescale": 240000,
+        "nominal_elst_ticks": 10715,
+        "nominal_first_peak_error": 0,
+        "nominal_pcm_equals_raw_from": 2143,
+        "exact_adjustment_in_track_ticks_tested": 0,
+        "exact_elst_ticks_tested": 10715,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2143
+        },
+        "target_pcm16_c_lfe_sha256": "3fd2dc694a58a41dd54d5bae1e2b785fe2950a2f453104c0d8ff068a71fd2a1b",
+        "nominal_pcm16_c_lfe_sha256": "3fd2dc694a58a41dd54d5bae1e2b785fe2950a2f453104c0d8ff068a71fd2a1b"
+      }
+    },
+    {
+      "frame_rate_index": 12,
+      "fps_exact": "120",
+      "F": 384,
+      "scene": {
+        "frames": 396,
+        "impulses_internal": [
+          2304,
+          56064
+        ],
+        "gate_frames": [
+          40,
+          56,
+          72,
+          88,
+          104,
+          120,
+          136
+        ],
+        "gate_impulses_internal": [
+          14976,
+          21184,
+          27392,
+          33600,
+          39808,
+          46016,
+          52224
+        ],
+        "tone_start_internal": 60864,
+        "stream_sha256": {
+          "simple-nolfe-always": "a8fe76598c00d5a3be0351c0619306329d1a4182bd548493d00cd4c396fb3485",
+          "simple-nolfe-step": "d8d602c45c9f260b17e0c7f88253392dd720c6a5ae8e0ebf025a1f95e3625bae",
+          "simple-lfe-always": "0d408b4370f32a0dfb204c284ef9bb280799ac5b12fcfe51264adf2bfca7d30f",
+          "simple-lfe-step": "696f530c3f15c96830d5264d20eabaef3b4543cc825026e6de975c89c0fbb3ec",
+          "aspx-nolfe-always": "a5d2cabc6ef770923bdf88b7ae0c466bf9076c1398ebebc3e156700dc5bf9cd8",
+          "aspx-nolfe-step": "4561cc18a6a16e277cf367d6a181753ff56dc31539046a069763a46f12384a6c",
+          "aspx-lfe-always": "7815f46ddf3bf614d25992e5fd7c19df91430853eee979c1557a3cdd44c4f00b",
+          "aspx-lfe-step": "966a92fe8a6d1aec3c2b57b13cc1db4bc0ab7dad0cdae5336b9b0a94bf799a51"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 2141,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          1
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 8304,
+        "gaussian_peak_range_c": [
+          10791,
+          10792
+        ],
+        "gaussian_peak_range_lfe": [
+          10788,
+          10789
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.30696925,
+          "60": -4.0858106,
+          "120": -1.64385436,
+          "200": 0.35342912
+        },
+        "effective_gate_window_offset": 96,
+        "model_max_complex_transfer_error": 0.00020500835356733756,
+        "other_slot_minimum_max_error": 0.5065829113483323,
+        "core_mode": {
+          "external_delay": 2141,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 160384,
+          "core_samples": 160400,
+          "full_samples": 160384
+        }
+      },
+      "forge": {
+        "raw_external_delay": 2150,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 8304,
+        "gaussian_peak_range_c": [
+          10800,
+          10800
+        ],
+        "gaussian_peak_range_lfe": [
+          10800,
+          10800
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": 5.1e-07,
+          "60": 1.1e-07,
+          "120": -0.0,
+          "200": -1e-08
+        },
+        "effective_gate_window_offset": 160,
+        "model_max_complex_transfer_error": 8.923602344287663e-08,
+        "other_slot_minimum_max_error": 0.5065216687438401
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 2141,
+        "nominal_first_peak_error": 0,
+        "nominal_pcm_equals_raw_from": 2141,
+        "exact_adjustment_in_track_ticks_tested": 0,
+        "exact_elst_ticks_tested": 2141,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 2141
+        },
+        "target_pcm16_c_lfe_sha256": "4d385aa873738fffb27a2b7b9e58cd7ddd51b2b03981cd146489bfe6ca348b03",
+        "nominal_pcm16_c_lfe_sha256": "4d385aa873738fffb27a2b7b9e58cd7ddd51b2b03981cd146489bfe6ca348b03"
+      }
+    },
+    {
+      "frame_rate_index": 13,
+      "fps_exact": "375/16",
+      "F": 2048,
+      "scene": {
+        "frames": 191,
+        "impulses_internal": [
+          12288,
+          271552
+        ],
+        "gate_frames": [
+          27,
+          43,
+          59,
+          75,
+          91,
+          107,
+          123
+        ],
+        "gate_impulses_internal": [
+          54080,
+          86912,
+          119744,
+          152576,
+          185408,
+          218240,
+          251072
+        ],
+        "tone_start_internal": 279744,
+        "stream_sha256": {
+          "simple-nolfe-always": "5ac04ae65f00ec53b2c24f0d6646ffc703e30984334124e72c00fcda0db7db9b",
+          "simple-nolfe-step": "1893d75d67ca87cf68ced942600796f8e872709e96b7fbd043a49afb6e2de734",
+          "simple-lfe-always": "45aa4e6b0306187dd5f866d2ffa59b7ebbc8a544da9a09d071915f9fe35ab09d",
+          "simple-lfe-step": "ce703fe8b7c7fcda4b0f110a91bf3f5c87074ba0a48ba0e96bbfdea54bf6c348",
+          "aspx-nolfe-always": "b6691cca647abc8a0b789a7ef866bb7ed12df85f90f57063eeb1e5ce35fa9409",
+          "aspx-nolfe-step": "f886f57dfe67dca858715a0732bb877bd531c5a050b5678ef3d22d1a48bac742",
+          "aspx-lfe-always": "1ccc1266f1be04d36eda540d00d9241d8d9d1fb1167f9de9f337c9e16dab79df",
+          "aspx-lfe-step": "125fedf9710515e3cafb1ce3961b9f9a46b5e78f2dcbbc2d353edb38b85be4ac",
+          "aspx-lfe-step-start-1": "e72befd56474ff98722c95da47998e64e3e4b3e97d5a3e321c3362ef4dbb7cd8"
+        }
+      },
+      "drp": {
+        "raw_external_delay": 3392,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 30720,
+        "gaussian_peak_range_c": [
+          34111,
+          34113
+        ],
+        "gaussian_peak_range_lfe": [
+          34108,
+          34110
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": -3,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -5.11230078,
+          "60": -4.0141548,
+          "120": -1.7460077,
+          "200": 0.21301935
+        },
+        "effective_gate_window_offset": -736,
+        "model_max_complex_transfer_error": 0.0002496505853776289,
+        "other_slot_minimum_max_error": 0.5074394254137521,
+        "core_mode": {
+          "external_delay": 3392,
+          "lfe_maxdiff_from_full_over_overlap": 0,
+          "common_samples": 395264,
+          "core_samples": 395264,
+          "full_samples": 395264
+        }
+      },
+      "forge": {
+        "raw_external_delay": 3361,
+        "additional_peak_range_relative_to_round_tR_plus_D": [
+          0,
+          0
+        ],
+        "adding_lfe_center_maxdiff": 0.0,
+        "switching_aspx_lfe_maxdiff": 0.0,
+        "changing_dry_lfe_maxdiff": 0.0,
+        "no_lfe_vs_lfe_dry_ratio_maxdiff": 0.0,
+        "gaussian_input_internal": 30720,
+        "gaussian_peak_range_c": [
+          34081,
+          34081
+        ],
+        "gaussian_peak_range_lfe": [
+          34081,
+          34081
+        ],
+        "gaussian_lfe_vs_center_first_peak_samples": 0,
+        "lfe_vs_center_phase_delay_samples": {
+          "20": -1.7e-07,
+          "60": -2e-08,
+          "120": -3e-08,
+          "200": 1e-08
+        },
+        "effective_gate_window_offset": -672,
+        "model_max_complex_transfer_error": 4.5485838254175215e-07,
+        "other_slot_minimum_max_error": 0.5075936789621187
+      },
+      "mp4": {
+        "track_timescale": 48000,
+        "nominal_elst_ticks": 3392,
+        "nominal_first_peak_error": 0,
+        "nominal_pcm_equals_raw_from": 3392,
+        "exact_adjustment_in_track_ticks_tested": 0,
+        "exact_elst_ticks_tested": 3392,
+        "duration_at_48k": 48000,
+        "DSI_controls_same_at_adjustments": [
+          0
+        ],
+        "tested_raw_crop_by_tick_adjustment": {
+          "0": 3392
+        },
+        "target_pcm16_c_lfe_sha256": "fa6636a9ca7391ddabad1f4ad38d7ff417713632df23105d05f8380c6dc4a831",
+        "nominal_pcm16_c_lfe_sha256": "fa6636a9ca7391ddabad1f4ad38d7ff417713632df23105d05f8380c6dc4a831"
+      }
+    }
+  ]
+}
