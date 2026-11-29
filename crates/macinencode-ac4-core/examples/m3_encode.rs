@@ -1,0 +1,201 @@
+//! 按场景文件把 1–15 路 48 kHz 单声道 WAV 编成 M3 的受限 A-JOC 码流，写出同步帧和 MP4 两种封装（ADR-0008）。
+//! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
+//!
+//! ```bash
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! ```
+//!
+//! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
+//! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的静态 5.0 下混，
+//! 五路按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use macinencode_ac4_core::{
+    EditWindow, Error, M3Config, M3Encoder, write_ajoc_mp4, write_sync_frame,
+};
+
+#[path = "support/outputs.rs"]
+mod outputs;
+#[path = "support/scene_file.rs"]
+mod scene_file;
+#[path = "support/wav.rs"]
+mod wav;
+
+use scene_file::{ObjectInputs, parse_scene};
+
+const USAGE: &str = "usage: m3_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
+
+/// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
+const FRAME_LIMIT_BYTES: usize = 16_384;
+
+/// MIME codecs 参数：码流版本 2、presentation 版本 1、`md_compat = 1`（`TS103190-2:v1.3.1:E.13`）。
+const CODECS: &str = "ac-4.02.01.01";
+
+fn main() -> ExitCode {
+    match run(std::env::args_os().skip(1)) {
+        Ok(summary) => {
+            println!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
+    let mut args = args.peekable();
+    let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
+    let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
+    let scale_factor = match args.next() {
+        Some(text) => text
+            .to_str()
+            .and_then(|text| text.parse::<u8>().ok())
+            .ok_or("SCALE_FACTOR must be an integer in 0..=255")?,
+        None => 160,
+    };
+    if args.next().is_some() {
+        return Err(USAGE.to_owned());
+    }
+    let stem = scene_path
+        .file_stem()
+        .ok_or_else(|| format!("{}: no file name", scene_path.display()))?;
+    let text = std::fs::read_to_string(&scene_path)
+        .map_err(|e| format!("{}: {e}", scene_path.display()))?;
+    let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
+    let config = M3Config {
+        scale_factor,
+        frame_limit_bytes: FRAME_LIMIT_BYTES,
+        gain_ramps: scene.ramps,
+    };
+    let metadata = scene.metadata();
+    let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
+    let inputs = ObjectInputs::open(&scene_path, &scene)?;
+    encoder
+        .check_events_within(inputs.samples())
+        .map_err(|e| e.to_string())?;
+    let mut raw_frames = Vec::new();
+    inputs.stream(|slices| {
+        let frames = encoder
+            .push(slices)
+            .map_err(|e| frame_error(e, encoder.frames_written()))?;
+        raw_frames.extend(frames);
+        Ok(())
+    })?;
+    let record = encoder
+        .finish_into(&mut raw_frames)
+        .map_err(|e| frame_error(e, raw_frames.len()))?;
+    if record.input_samples == 0 {
+        return Err(format!("{}: no samples to encode", scene_path.display()));
+    }
+
+    let mut sync = Vec::new();
+    for raw in &raw_frames {
+        sync.extend(write_sync_frame(raw).map_err(|e| e.to_string())?);
+    }
+    let edit = EditWindow {
+        delay: record.delay,
+        samples: record.input_samples,
+    };
+    let mp4 = write_ajoc_mp4(&raw_frames, edit, metadata.len()).map_err(|e| e.to_string())?;
+    let sync_path = with_suffix(&out_dir, stem, ".ac4");
+    let mp4_path = with_suffix(&out_dir, stem, ".mp4");
+    outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
+    Ok(format!(
+        "wrote {} frames of {} A-JOC objects over a static 5.0 core for {} samples (D = {}, frame origin {}, \
+         parameter window at {}, block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): \
+         {} ({} bytes), {} ({} bytes)",
+        record.frames,
+        metadata.len(),
+        record.input_samples,
+        record.delay,
+        record.frame_origin,
+        record.parameter_window_start,
+        sync_path.display(),
+        sync.len(),
+        mp4_path.display(),
+        mp4.len()
+    ))
+}
+
+/// 写帧失败时标出帧号。元数据错误已给出对象序号和事件采样，不加帧号。
+fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
+    match error {
+        Error::Metadata { .. } => error.to_string(),
+        _ => format!("frame {next_frame}: {error}"),
+    }
+}
+
+/// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。
+fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf {
+    let mut name = stem.to_os_string();
+    name.push(suffix);
+    out_dir.join(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wav::tests::wav_file;
+
+    fn write_wavs(dir: &Path, names: &[&str], samples: u16) {
+        let data: Vec<u8> = (0..samples)
+            .flat_map(|i| i16::try_from(i % 300).expect("小值").to_le_bytes())
+            .collect();
+        for name in names {
+            std::fs::write(dir.join(name), wav_file(1, 1, 48_000, 16, &data)).expect("写入 WAV");
+        }
+    }
+
+    fn encode_scene(dir: &Path, name: &str, scene: &str) -> Result<String, String> {
+        let scene_path = dir.join(name);
+        std::fs::write(&scene_path, scene).expect("写入场景");
+        let args = [scene_path.into_os_string(), dir.as_os_str().to_owned()];
+        run(args.into_iter())
+    }
+
+    /// 从场景文件到两种封装：三个对象，含一次增益跳变；MP4 的 dac4 声明 A-JOC。
+    #[test]
+    fn encodes_a_three_object_scene() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "centre.wav", "rear.wav"], 3000);
+        let scene = "object left.wav\nposition -1 1 0\nobject centre.wav\nposition 0 1 0\n\
+                     object rear.wav\nposition 1 -1 0\ngain -6\nevent 2048 0 gain 0\n";
+        let summary = encode_scene(dir.path(), "three.txt", scene).expect("应能编码");
+        assert!(
+            summary.contains(
+                "wrote 4 frames of 3 A-JOC objects over a static 5.0 core for 3000 samples"
+            ),
+            "{summary}"
+        );
+        assert!(summary.contains("parameter window at -736"), "{summary}");
+        let sync = std::fs::read(dir.path().join("three.ac4")).expect("同步帧");
+        assert_eq!(sync.get(..2), Some([0xAC, 0x41].as_slice()));
+        let mp4 = std::fs::read(dir.path().join("three.mp4")).expect("MP4");
+        assert!(mp4.windows(4).any(|w| w == b"dac4"));
+    }
+
+    #[test]
+    fn rejects_r_step_ramps_and_too_many_objects() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["a.wav"], 100);
+        let message = encode_scene(
+            dir.path(),
+            "steps.txt",
+            "ramps r\nobject a.wav\nposition 0 1 0\n",
+        )
+        .expect_err("不接受 R 步约定");
+        assert!(message.contains("R + 1 steps"), "{message}");
+        let many: String = (0..16).map(|_| "object a.wav\nposition 0 1 0\n").collect();
+        let message = encode_scene(dir.path(), "many.txt", &many).expect_err("对象过多");
+        assert!(
+            message.contains("16 objects are outside the supported 1 to 15"),
+            "{message}"
+        );
+        assert!(!dir.path().join("many.ac4").exists());
+    }
+}
