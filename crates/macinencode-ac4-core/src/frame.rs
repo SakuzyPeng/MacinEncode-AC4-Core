@@ -22,6 +22,11 @@
 
 #[cfg(feature = "ajoc-tables")]
 use crate::ajoc::{AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data};
+#[cfg(feature = "ajoc-tables")]
+use crate::aspx::{
+    AspxEnvelope, AspxSettings, M4_2_ASPX_SETTINGS, write_aspx_config, write_aspx_data_1ch,
+    write_aspx_data_2ch, write_companding_off,
+};
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 #[cfg(feature = "ajoc-tables")]
@@ -149,6 +154,16 @@ struct AjocContent<'a> {
     oamd: &'a OamdFrame,
     /// 音频子流的 `b_iframe = b_audio_ndot`，两份 OAMD 共用（`TS103190-2:v1.3.1:6.2.3.4`）。
     iframe: bool,
+    /// 动态核心改用 A-SPX 时的逐路数据；SIMPLE 为 `None`。
+    aspx: Option<AspxCore<'a>>,
+}
+
+/// 动态核心的 A-SPX 数据：每路一组量化值，依次为 L、R、C、后左、后右，以及配置写法（ADR-0009 第 3 条）。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+struct AspxCore<'a> {
+    envelopes: &'a [AspxEnvelope; AJOC_CORE_CHANNELS],
+    settings: &'a AspxSettings,
 }
 
 /// `sequence_counter` 的取值（`TS103190-1:v1.4.1:4.3.3.2.2`）。
@@ -384,6 +399,61 @@ pub fn write_ajoc_frame(
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
+    write_ajoc_frame_with(
+        sequence_counter,
+        downmix,
+        core,
+        None,
+        dry,
+        oamd,
+        limit_bytes,
+    )
+}
+
+/// 写出一帧 ADR-0009 M4-2 的 `raw_ac4_frame`：在 M4-1 的动态五点核心上改用 A-SPX，`aspx` 依次是核心 L、R、C、
+/// 后左、后右的包络与噪声索引。其余参数和帧结构同 [`write_ajoc_frame`]。`core` 的谱应只含交叉子带以下的成分，
+/// 即零基 MDCT 谱线 1888 以下（ADR-0009 第 3 条）。I 帧写 `aspx_config()` 和各元素的交叉子带偏移，
+/// 依赖帧省略二者。写同步帧序列时，其最近的 I 帧须已写入 A-SPX 配置及交叉偏移。
+/// [`crate::write_ajoc_mp4`] 在封装时核对该配置依赖。
+///
+/// # Errors
+///
+/// 同 [`write_ajoc_frame`]。
+#[cfg(feature = "ajoc-tables")]
+pub fn write_aspx_ajoc_frame(
+    sequence_counter: SequenceCounter,
+    core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    aspx: &[AspxEnvelope; AJOC_CORE_CHANNELS],
+    dry: &[AjocDryRow],
+    oamd: &OamdFrame,
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
+    let aspx = AspxCore {
+        envelopes: aspx,
+        settings: &M4_2_ASPX_SETTINGS,
+    };
+    write_ajoc_frame_with(
+        sequence_counter,
+        AjocDownmix::Dynamic,
+        core,
+        Some(aspx),
+        dry,
+        oamd,
+        limit_bytes,
+    )
+}
+
+/// [`write_ajoc_frame`] 与 [`write_aspx_ajoc_frame`] 的共同实现。`aspx` 只用于动态核心。
+#[cfg(feature = "ajoc-tables")]
+fn write_ajoc_frame_with(
+    sequence_counter: SequenceCounter,
+    downmix: AjocDownmix,
+    core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    aspx: Option<AspxCore<'_>>,
+    dry: &[AjocDryRow],
+    oamd: &OamdFrame,
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
     let objects = dry.len();
     if objects == 0 || objects > MAX_AJOC_OBJECTS {
         return Err(Error::UnsupportedObjectCount {
@@ -418,6 +488,7 @@ pub fn write_ajoc_frame(
         dry,
         oamd,
         iframe: independent,
+        aspx: aspx.filter(|_| downmix == AjocDownmix::Dynamic),
     };
     let substreams = [
         audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
@@ -514,7 +585,7 @@ pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
     fixed_header.then_some(flags & 0x20 != 0)
 }
 
-/// 一个 A-JOC 样本的 TOC 中随帧变化的字段。
+/// A-JOC 组轨所需的 TOC 字段和动态核心的编码模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AjocSampleInfo {
     /// `b_static_dmx` 对应的核心写法。
@@ -523,6 +594,8 @@ pub(crate) struct AjocSampleInfo {
     pub(crate) objects: usize,
     /// `b_iframe_global`。
     pub(crate) independent: bool,
+    /// 动态核心的 `var_codec_mode = ASPX`。静态核心沿用 M3 的 SIMPLE 模式。
+    pub(crate) aspx: bool,
 }
 
 /// 读回 ADR-0008、ADR-0009 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界，
@@ -585,17 +658,38 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
         return None;
     }
     let (audio, presentation) = payload.split_at_checked(audio_bytes)?;
-    check_ajoc_substreams(layout, audio, presentation)?;
+    let data = ajoc_audio_payload(layout, audio, presentation)?;
+    let aspx = downmix == AjocDownmix::Dynamic && dynamic_core_uses_aspx(data, independent)?;
     Some(AjocSampleInfo {
         downmix,
         objects,
         independent,
+        aspx,
     })
+}
+
+/// 动态五点核心的 `audio_data_ajoc()` 从活动标志和可选的五位掩码开始，其后是
+/// `var_codec_mode`。A-SPX 的 I 帧接 15 位 `aspx_config()`（`TS103190-2:v1.3.1:6.2.3.4`、
+/// `TS103190-2:v1.3.1:6.2.4.4`、`TS103190-1:v1.4.1:4.2.12.1`）。
+fn dynamic_core_uses_aspx(data: &[u8], independent: bool) -> Option<bool> {
+    let mut bits = TocReader::new(data);
+    if bits.read(1)? != 0 {
+        bits.skip(AJOC_CORE_CHANNELS)?;
+    }
+    let aspx = bits.read(1)? != 0;
+    if aspx && independent {
+        bits.read(15)?;
+    }
+    Some(aspx)
 }
 
 /// 按两个 TOC 切片各自的边界核对 `audio_size`、音频末尾的 `metadata()` 和本子集的 presentation 字段
 /// （`TS103190-2:v1.3.1:6.2.2.2`、`TS103190-2:v1.3.1:6.2.2.3`；ADR-0008、ADR-0009）。
-fn check_ajoc_substreams(layout: Layout, audio: &[u8], presentation: &[u8]) -> Option<()> {
+fn ajoc_audio_payload<'a>(
+    layout: Layout,
+    audio: &'a [u8],
+    presentation: &[u8],
+) -> Option<&'a [u8]> {
     let (header, body) = audio.split_first_chunk::<2>()?;
     let size_field = u16::from_be_bytes(*header);
     let audio_size = usize::from(size_field >> 1);
@@ -608,17 +702,17 @@ fn check_ajoc_substreams(layout: Layout, audio: &[u8], presentation: &[u8]) -> O
     if audio_size == 0 {
         return None;
     }
-    let metadata = body.get(audio_size..)?;
+    let (data, metadata) = body.split_at_checked(audio_size)?;
     let mut expected = BitWriter::new(metadata.len()).ok()?;
     write_metadata(&mut expected).ok()?;
     expected.byte_align();
     if expected.finish().ok()? != metadata {
         return None;
     }
-    (presentation_substream(layout, presentation.len()).ok()? == presentation).then_some(())
+    (presentation_substream(layout, presentation.len()).ok()? == presentation).then_some(data)
 }
 
-/// 高位在前读取字节串中的位，只用于读回本子集 TOC 的少数字段。越界时返回 `None`。
+/// 高位在前读取本子集的 TOC 与音频头字段。越界时返回 `None`。
 struct TocReader<'a> {
     data: &'a [u8],
     position: usize,
@@ -874,7 +968,7 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     let [left, right, centre, left_surround, right_surround] = content.core;
     if let Some(core_oamd) = content.core_oamd {
         w.write_bool(false)?; // b_some_signals_inactive
-        write_dynamic_core(w, content.core)?;
+        write_dynamic_core(w, content.core, content.iframe, content.aspx)?;
         w.write_bool(true)?; // b_dmx_timing
         write_timing_data(w, core_oamd)?;
         // oamd_dyndata_single(5, …, b_iframe, b_alternative = 0, …)：五个动态对象，b_lfe = 0。
@@ -924,22 +1018,40 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     write_object_major_dyndata(w, content.oamd, content.iframe, ObjectTrim::Disabled)
 }
 
-/// 动态核心的 `var_channel_element(b_iframe, 5, 0)`（`TS103190-2:v1.3.1:6.2.4.4`），SIMPLE 模式。
-/// `core` 依次是 L、R、C、后左、后右。伪代码 14a 把编码顺序 `[a, b]`、`[c, d]`、`e` 排成
+/// 动态核心的 `var_channel_element(b_iframe, 5, 0)`（`TS103190-2:v1.3.1:6.2.4.4`）。`aspx` 为 `None` 时用 SIMPLE，
+/// 否则用 A-SPX（表 77）。`core` 依次是 L、R、C、后左、后右。伪代码 14a 把编码顺序 `[a, b]`、`[c, d]`、`e` 排成
 /// `Qin_AJOC = [c, d, e, a, b]`（`TS103190-2:v1.3.1:5.7.2.1`），所以第一个 `two_channel_data()` 载后方一对，
-/// 第二个载 L、R，`mono_data(0)` 载 C，dry 矩阵的列序与静态核心相同（ADR-0009 第 2 条）。
+/// 第二个载 L、R，`mono_data(0)` 载 C，dry 矩阵的列序与静态核心相同（ADR-0009 第 2 条）。A-SPX 数据按同一顺序
+/// 写两个 `aspx_data_2ch()` 和一个 `aspx_data_1ch()`（ADR-0009 第 3 条）。
 #[cfg(feature = "ajoc-tables")]
 fn write_dynamic_core(
     w: &mut BitWriter,
     core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    iframe: bool,
+    aspx: Option<AspxCore<'_>>,
 ) -> Result<()> {
     let [left, right, centre, left_surround, right_surround] = core;
-    // var_codec_mode = SIMPLE（表 77）；SIMPLE 没有 aspx_config() 和 companding_control()，与 b_iframe 无关。
-    w.write_bits(0, 1)?;
+    if let Some(aspx) = aspx {
+        w.write_bits(1, 1)?; // var_codec_mode = ASPX
+        if iframe {
+            write_aspx_config(w, aspx.settings)?;
+        }
+        write_companding_off(w, aspx.settings)?; // 五路不超过 5，写 companding_control(5)
+    } else {
+        // var_codec_mode = SIMPLE；SIMPLE 没有 aspx_config() 和 companding_control()，与 b_iframe 无关。
+        w.write_bits(0, 1)?;
+    }
     write_two_channel_data(w, left_surround, right_surround)?;
     w.write_bits(0, 1)?; // var_coding_config = 0：再写一个 two_channel_data() 和 mono_data(0)
     write_two_channel_data(w, left, right)?;
-    write_mono_data(w, centre)
+    write_mono_data(w, centre)?;
+    if let Some(aspx) = aspx {
+        let [l, r, c, ls, rs] = *aspx.envelopes;
+        write_aspx_data_2ch(w, aspx.settings, iframe, [ls, rs])?;
+        write_aspx_data_2ch(w, aspx.settings, iframe, [l, r])?;
+        write_aspx_data_1ch(w, aspx.settings, iframe, c)?;
+    }
+    Ok(())
 }
 
 /// 5.X SIMPLE 的五路全带信号，按 L、R、C、Ls、Rs 接收，按表 180 的元素顺序写出。
@@ -1575,7 +1687,7 @@ pub(crate) mod tests {
         #[test]
         fn dynamic_core_writes_the_rear_pair_first() {
             let mut w = BitWriter::new(64).expect("上限合法");
-            write_dynamic_core(&mut w, &zero_core()).expect("放得下");
+            write_dynamic_core(&mut w, &zero_core(), true, None).expect("放得下");
             // 全零谱的 sf_info 为 b_long_frame = 1 与 6 位 max_sfb = 0；sf_data 为 8 位参考比例因子与 b_snf_data_exists = 0。
             let info = "1000000";
             let data = |reference: u8| format!("{reference:08b}0");
@@ -1614,6 +1726,7 @@ pub(crate) mod tests {
                         downmix: AjocDownmix::Dynamic,
                         objects: 1,
                         independent: flag,
+                        aspx: false,
                     })
                 );
             }
@@ -1627,6 +1740,7 @@ pub(crate) mod tests {
                     dry: &rows,
                     oamd: metadata,
                     iframe: metadata.is_independent(),
+                    aspx: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_audio_data_ajoc(&mut w, content).expect("放得下");
@@ -1637,6 +1751,58 @@ pub(crate) mod tests {
                 |downmix| audio_bits(&oamd(1, 1), downmix) - audio_bits(&oamd(0, 1), downmix);
             assert_eq!(growth(AjocDownmix::Static), 10);
             assert_eq!(growth(AjocDownmix::Dynamic), 10 + 5 * 4);
+        }
+
+        /// A-SPX 核心的依赖帧省略 `aspx_config()` 的 15 位和三个元素的交叉子带偏移各 3 位；两份 OAMD 仍按依赖帧
+        /// 多写 30 位，相对独立帧净增 6 位。帧标志仍只由 OAMD 决定。
+        #[test]
+        fn aspx_dependent_frames_omit_the_configuration() {
+            let envelopes =
+                [crate::aspx::AspxEnvelope::new(0, 29).expect("索引合法"); AJOC_CORE_CHANNELS];
+            let audio_bits = |metadata: &OamdFrame, aspx: bool| {
+                let core = zero_core();
+                let rows = zero_rows(1);
+                let core_oamd = dynamic_core_oamd().expect("核心 OAMD 合法");
+                let content = AjocContent {
+                    core: &core,
+                    core_oamd: Some(&core_oamd),
+                    dry: &rows,
+                    oamd: metadata,
+                    iframe: metadata.is_independent(),
+                    aspx: aspx.then_some(AspxCore {
+                        envelopes: &envelopes,
+                        settings: &M4_2_ASPX_SETTINGS,
+                    }),
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                write_audio_data_ajoc(&mut w, content).expect("放得下");
+                w.bit_len()
+            };
+            let growth = |aspx| audio_bits(&oamd(1, 1), aspx) - audio_bits(&oamd(0, 1), aspx);
+            assert_eq!(growth(false), 30);
+            assert_eq!(growth(true), 30 - 15 - 3 * 3);
+            let second = SequenceCounter::new(1).expect("合法");
+            let frame = write_aspx_ajoc_frame(
+                second,
+                &zero_core(),
+                &envelopes,
+                &zero_rows(1),
+                &oamd(1, 1),
+                1024,
+            )
+            .expect("放得下");
+            assert_eq!(toc_sync_flag(&frame), Some(false));
+            assert_eq!(
+                write_aspx_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    &zero_core(),
+                    &envelopes,
+                    &zero_rows(1),
+                    &oamd(1, 1),
+                    1024
+                ),
+                Err(Error::FirstFrameNeedsPreroll)
+            );
         }
 
         /// 两个子流合计 8192 字节时可写，8193 字节时在写帧前报错。在 L 声道的合成谱中加入整字节，单独改变载荷长度。
@@ -1659,6 +1825,7 @@ pub(crate) mod tests {
                 dry: &rows,
                 oamd: &metadata,
                 iframe: true,
+                aspx: None,
             };
             let layout = Layout::Ajoc {
                 downmix: AjocDownmix::Static,
@@ -1709,6 +1876,16 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn dynamic_aspx_header_stays_within_audio_data() {
+        assert_eq!(dynamic_core_uses_aspx(&[0x40, 0], true), None);
+        assert_eq!(dynamic_core_uses_aspx(&[0x40, 0, 0], true), Some(true));
+        assert_eq!(dynamic_core_uses_aspx(&[0x40], false), Some(true));
+        // 有活动掩码时先跨过五位，模式在第七位。
+        assert_eq!(dynamic_core_uses_aspx(&[0x82, 0, 0], true), Some(true));
+        assert_eq!(dynamic_core_uses_aspx(&[0xc0], true), Some(false));
+    }
+
+    #[test]
     fn ajoc_toc_reads_short_and_extended_substream_sizes() {
         for audio_bytes in [64_u16, 1023, 1024, 4095, 4096, 8189] {
             let counter = SequenceCounter::new(1020).unwrap();
@@ -1729,6 +1906,7 @@ pub(crate) mod tests {
                     downmix,
                     objects: 15,
                     independent: false,
+                    aspx: false,
                 };
                 assert_eq!(ajoc_sample_info(&raw), Some(expected));
                 raw.push(0);

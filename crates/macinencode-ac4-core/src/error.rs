@@ -50,6 +50,8 @@ pub enum Error {
         expected: crate::frame::AjocDownmix,
         found: crate::frame::AjocDownmix,
     },
+    /// 从最近的同步样本开始解码时，第 `index` 个样本需要尚未建立的 A-SPX 配置（从 0 起算）。
+    AjocTrackMissingAspxConfig { index: usize },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
         delay: u64,
@@ -113,6 +115,14 @@ pub enum Error {
     /// 待编码的 A-JOC 量化索引或时间差分的参考在第 `band` 带取 `index`，不小于该矩阵与量化方式的等级数 `levels`
     /// （`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
     AjocIndexOutOfRange { band: usize, index: u8, levels: u8 },
+    /// A-SPX 只用于 ADR-0009 的动态核心，编码设置却选了静态核心。
+    AspxNeedsDynamicCore,
+    /// A-SPX 量化索引超出本子集所用 F0 码本的范围；`field` 是字段名。
+    AspxIndexOutOfRange {
+        field: &'static str,
+        index: u8,
+        max: u8,
+    },
     /// 时间差分的参考有 `reference_bands` 个参数带，待编码的参数有 `bands` 个。
     AjocReferenceMismatch {
         bands: usize,
@@ -255,6 +265,10 @@ impl fmt::Display for Error {
                 "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"
             ),
             Self::EmptyTrack => write!(f, "an MP4 track needs at least one frame"),
+            Self::AjocTrackMissingAspxConfig { index } => write!(
+                f,
+                "A-JOC sample {index} requires an A-SPX configuration from its preceding sync sample"
+            ),
             Self::AjocTrackObjectCountMismatch {
                 index,
                 expected,
@@ -375,6 +389,12 @@ impl fmt::Display for Error {
                 f,
                 "A-JOC index {index} in band {band} is not below the {levels} quantization levels"
             ),
+            Self::AspxNeedsDynamicCore => {
+                f.write_str("A-SPX is only supported with the dynamic five-point core")
+            }
+            Self::AspxIndexOutOfRange { field, index, max } => {
+                write!(f, "A-SPX {field} index {index} exceeds {max}")
+            }
             Self::AjocReferenceMismatch {
                 bands,
                 reference_bands,

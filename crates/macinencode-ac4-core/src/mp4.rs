@@ -100,8 +100,8 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
     write_track(raw_frames, edit, StreamConfig::Objects(objects))
 }
 
-/// 写出 A-JOC 的 MP4 文件：`raw_frames` 是 `write_ajoc_frame` 写出的帧，核心为 `downmix`，每帧上混 `objects` 个对象
-/// （ADR-0008 第 4 条、ADR-0009 第 2 条）。逐样本解析 TOC，核对核心写法和上混对象数。按各子流的实际范围核对
+/// 将 `write_ajoc_frame` 或 `write_aspx_ajoc_frame` 写出的原始帧封装为 MP4。核心为 `downmix`，每帧上混 `objects` 个对象
+/// （ADR-0008 第 4 条、ADR-0009 第 2、3 条）。逐样本解析 TOC，核对核心写法和上混对象数。按各子流的实际范围核对
 /// `audio_size`、固定的音频 metadata 和 presentation 字段。
 /// 混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。
 ///
@@ -112,6 +112,7 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
 /// - 样本的 TOC、子流边界或固定元数据与本子集不符：[`Error::InvalidObjectToc`]。
 /// - 样本的核心写法或对象数与轨道不同，报告首个不符的样本：[`Error::AjocTrackDownmixMismatch`]、
 ///   [`Error::AjocTrackObjectCountMismatch`]。
+/// - A-SPX 依赖帧所在的随机访问区间缺少配置：[`Error::AjocTrackMissingAspxConfig`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     raw_frames: &[F],
@@ -172,11 +173,13 @@ fn write_track<F: AsRef<[u8]>>(
             toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })
         })?,
         StreamConfig::Ajoc { downmix, objects } => {
+            let mut sync_sample_aspx = None;
             object_sync_sample_box(&samples, |index, sample| {
                 let AjocSampleInfo {
                     downmix: found_downmix,
                     objects: found,
                     independent,
+                    aspx,
                 } = ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
                 if found_downmix != downmix {
                     return Err(Error::AjocTrackDownmixMismatch {
@@ -191,6 +194,11 @@ fn write_track<F: AsRef<[u8]>>(
                         expected: objects,
                         found,
                     });
+                }
+                if independent {
+                    sync_sample_aspx = Some(aspx);
+                } else if aspx && sync_sample_aspx == Some(false) {
+                    return Err(Error::AjocTrackMissingAspxConfig { index });
                 }
                 Ok(independent)
             })?
@@ -241,7 +249,7 @@ fn write_track<F: AsRef<[u8]>>(
 /// 按实际 TOC 的 `b_iframe_global` 列出全部同步样本（`TS103190-2:v1.3.1:E.2`、E.3）。
 fn object_sync_sample_box(
     samples: &[&[u8]],
-    sync_flag: impl Fn(usize, &[u8]) -> Result<bool>,
+    mut sync_flag: impl FnMut(usize, &[u8]) -> Result<bool>,
 ) -> Result<Vec<u8>> {
     let mut entries = Vec::new();
     for (index, sample) in samples.iter().enumerate() {
@@ -1216,6 +1224,60 @@ mod tests {
                 Err(Error::UnsupportedObjectCount { objects, max: 15 })
             );
         }
+    }
+
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn aspx_dependencies_begin_at_the_latest_sync_sample() {
+        use crate::oamd::tests::{at, props};
+        use crate::{
+            AspxEnvelope, OamdBlock, OamdFrame, ObjectGain, write_ajoc_frame, write_aspx_ajoc_frame,
+        };
+
+        let core = [100; crate::AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
+        let dry = [[[60; crate::AJOC_PARAMETER_BANDS]; crate::AJOC_CORE_CHANNELS]];
+        let object = props(ObjectGain::UNITY, at(31, 0, 0));
+        let envelopes = [AspxEnvelope::new(0, 29).unwrap(); crate::AJOC_CORE_CHANNELS];
+        let simple_i = (false, 0);
+        let simple_dep = (false, 1);
+        let aspx_i = (true, 0);
+        let aspx_dep = (true, 1);
+        let mux = |modes: &[(bool, u8)]| {
+            let mut frames = Vec::new();
+            let mut seq = SequenceCounter::FIRST;
+            for &(aspx, offset) in modes {
+                let metadata = OamdFrame::new(offset, vec![OamdBlock::new(0, 0, vec![object])?])?;
+                frames.push(if aspx {
+                    write_aspx_ajoc_frame(seq, &core, &envelopes, &dry, &metadata, 1024)?
+                } else {
+                    write_ajoc_frame(seq, AjocDownmix::Dynamic, &core, &dry, &metadata, 1024)?
+                });
+                seq = seq.next();
+            }
+            write_ajoc_mp4(
+                &frames,
+                EditWindow {
+                    delay: 0,
+                    samples: 1,
+                },
+                AjocDownmix::Dynamic,
+                1,
+            )
+        };
+        assert_eq!(
+            mux(&[simple_i, aspx_dep]),
+            Err(Error::AjocTrackMissingAspxConfig { index: 1 })
+        );
+        assert_eq!(
+            mux(&[aspx_i, simple_i, aspx_dep]),
+            Err(Error::AjocTrackMissingAspxConfig { index: 2 })
+        );
+        let file = mux(&[simple_i, aspx_i, simple_dep, aspx_dep]).unwrap();
+        let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+        assert_eq!(
+            child(stbl, b"stss").get(4..),
+            Some([0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2].as_slice())
+        );
     }
 
     #[test]

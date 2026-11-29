@@ -15,9 +15,11 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **M3 可把 1 到 15 个动态对象编成静态 5.0 核心的 A-JOC 同步帧和 MP4。** DRP 已实解五个扬声器锚点和两组同带强弱对象，ICLForge 已单独核对 7 和 15 个对象的频率标记。路由分离时，同相、相差 45°、正交和失谐四组的弱对象输出与单编参照在稳态窗内逐采样一致。21 份输入的两种封装在 macOS arm64 与 Linux x86_64 上逐字节相同。共享环绕声道的剩余衰减、固定增益偏差与其余验收项目见 [ADR-0008 定向复测](docs/decisions/0008-restricted-ajoc-subset.md#编码器输出的定向复测)。
 
-**M4-1 已实现五点动态下混，M4-2 规划长帧 A-SPX。** 核对的 12 份 Dolby A-JOC 样本均使用动态下混和长帧 A-SPX，核心全带路数为 5、7、9 或 11。其中 11 份重建 20 个全带对象加 LFE，DME L3 的一份重建 15 个加 LFE。[子集设计与验收条件（ADR-0009，Proposed）](docs/decisions/0009-mainstream-ajoc-route.md)
+**M4-1 已实现五点动态下混，M4-2 已写出最小长帧 A-SPX。** 核对的 12 份 Dolby A-JOC 样本均使用动态下混和长帧 A-SPX，核心全带路数为 5、7、9 或 11。其中 11 份重建 20 个全带对象加 LFE，DME L3 的一份重建 15 个加 LFE。[子集设计与验收条件（ADR-0009，Proposed）](docs/decisions/0009-mainstream-ajoc-route.md)
 
 M4-1 测试逐字节复现了 20 条历史 SIMPLE 码流。`write_ajoc_frame` 直接复现其中 8 条时序对照，测试辅助函数构造其余 12 条，含一条依赖帧负对照。对五锚点、同带双对象和 15 对象位置跳变场景，DRP 的完整及 5.1 核心输出、ICLForge 的对象 PCM 均与静态核心逐采样一致。[M4-1 实现与自查](docs/decisions/0009-mainstream-ajoc-route.md#m4-1-实现与自查) · [编码器输出复测](docs/decisions/0009-mainstream-ajoc-route.md#m4-1-编码器输出复测)
+
+M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接复现 4 条时序对照，测试辅助函数按历史缺省 trim 构造另外 2 条高频对照。编码器按输入能量估计子带 59–61 的包络和噪声底。ICLForge 实解中置对象，两档稳态噪声的目标带能量偏差均为 −0.41 dB，复制源缺失时的两组偏差均在 0.68 dB 以内。[M4-2 实现与实解记录](docs/decisions/0009-mainstream-ajoc-route.md#m4-2-编码器输出复测)
 
 ## 项目目标
 
@@ -77,10 +79,10 @@ CI 使用默认 feature。本地可按需验证依赖规范资料的编码路径
 | 用途 | 本地规范文件 | 生成命令 | Cargo feature |
 | --- | --- | --- | --- |
 | M1、M2、声道式 5.1 的 ASF 谱编码 | Part 1 | `python3 tools/gen_spec_tables.py` | `spec-tables` |
-| A-JOC 参数编码与 M3 静态下混 | Part 2 和 TS 103 448 | `python3 tools/gen_spec_tables.py --tables ajoc` | `ajoc-tables` |
+| A-JOC 参数编码、M3 静态下混与 M4-2 的 A-SPX 码本 | Part 1、Part 2 和 TS 103 448 | `python3 tools/gen_spec_tables.py --tables ajoc` | `ajoc-tables` |
 | 同时验证两条路径 | Part 1、Part 2 和 TS 103 448 | `python3 tools/gen_spec_tables.py --tables all` | `spec-tables,ajoc-tables` |
 
-ASF 使用 `asf_tables.rs`，A-JOC 使用 `ajoc_tables.rs`。原有 ASF 码表可继续用于 M1、M2 和 5.1。
+ASF 使用 `asf_tables.rs`，A-JOC 使用 `ajoc_tables.rs` 和 `aspx_tables.rs`。原有 ASF 码表可继续用于 M1、M2 和 5.1；旧版生成目录缺少 `aspx_tables.rs` 时，重跑 `--tables ajoc` 或 `--tables all`。
 `ajoc_tables.rs` 除码本外还含 Part 2 表 28 的参数带映射、表 30 的细量化 dry 值和 TS 103 448 表 A.3 的 5.0 声像目标。
 同时验证两者时，可在仓库根目录运行以下命令。
 
@@ -148,9 +150,10 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 固定增益对象独占一个核心声道时，若 dry 量化的预测电平偏差超出 ±0.10 dB，例程在标准错误输出报告对象序号、增益、首次帧号和预测偏差。
 库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
 `--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，对应 `M3Config::downmix = AjocDownmix::Dynamic`，核心谱、dry 索引和上混 OAMD 不变。
+`--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
@@ -207,6 +210,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
 - `tools/check_m3_levels.py` 用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象和固定增益诊断。
+- `tools/check_m4_aspx.py` 用 ICLForge、Dolby Reference Player 和独立 QMF 核对 M4-2 的目标带能量、包络索引、脉冲位置与随机访问。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
 - `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
 - `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
