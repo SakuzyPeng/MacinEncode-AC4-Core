@@ -83,7 +83,10 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
     objects: usize,
 ) -> Result<Vec<u8>> {
     if objects == 0 || objects > MAX_OBJECTS {
-        return Err(Error::UnsupportedObjectCount { objects });
+        return Err(Error::UnsupportedObjectCount {
+            objects,
+            max: MAX_OBJECTS,
+        });
     }
     write_track(raw_frames, edit, StreamConfig::Objects(objects))
 }
@@ -823,7 +826,7 @@ mod tests {
         for objects in [0, 3] {
             assert_eq!(
                 write_object_mp4(&frames, edit, objects),
-                Err(Error::UnsupportedObjectCount { objects })
+                Err(Error::UnsupportedObjectCount { objects, max: 2 })
             );
         }
         assert!(write_object_mp4(&frames, edit, 2).is_ok());

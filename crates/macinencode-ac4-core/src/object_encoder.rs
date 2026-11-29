@@ -537,7 +537,7 @@ mod tests {
         );
         assert_eq!(
             M2Encoder::new(CONFIG, &[]).map(|_| ()),
-            Err(Error::UnsupportedObjectCount { objects: 0 })
+            Err(Error::UnsupportedObjectCount { objects: 0, max: 2 })
         );
     }
 

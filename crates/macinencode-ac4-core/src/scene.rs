@@ -169,6 +169,7 @@ impl ObjectSchedule {
         if objects.is_empty() || objects.len() > max_objects {
             return Err(Error::UnsupportedObjectCount {
                 objects: objects.len(),
+                max: max_objects,
             });
         }
         let curves = objects
@@ -1422,11 +1423,11 @@ mod tests {
         ];
         assert_eq!(
             ObjectSchedule::new(&objects, GainRamps::Reject),
-            Err(Error::UnsupportedObjectCount { objects: 3 })
+            Err(Error::UnsupportedObjectCount { objects: 3, max: 2 })
         );
         assert_eq!(
             ObjectSchedule::new(&[], GainRamps::Reject),
-            Err(Error::UnsupportedObjectCount { objects: 0 })
+            Err(Error::UnsupportedObjectCount { objects: 0, max: 2 })
         );
     }
 
@@ -1469,12 +1470,15 @@ mod tests {
         let take = |count: usize| objects.get(..count).expect("最多 16 个");
         assert_eq!(
             ObjectSchedule::new(take(3), GainRamps::Reject).map(|_| ()),
-            Err(Error::UnsupportedObjectCount { objects: 3 })
+            Err(Error::UnsupportedObjectCount { objects: 3, max: 2 })
         );
         assert!(ObjectSchedule::with_object_limit(take(15), GainRamps::Reject, 15).is_ok());
         assert_eq!(
             ObjectSchedule::with_object_limit(take(16), GainRamps::Reject, 15).map(|_| ()),
-            Err(Error::UnsupportedObjectCount { objects: 16 })
+            Err(Error::UnsupportedObjectCount {
+                objects: 16,
+                max: 15
+            })
         );
     }
 

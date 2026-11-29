@@ -64,8 +64,8 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
-    /// 直接编码对象的子集 M2 只支持 1 或 2 个对象（ADR-0004 第 1 条）。
-    UnsupportedObjectCount { objects: usize },
+    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），M3 为 15（ADR-0008 第 1 条）。
+    UnsupportedObjectCount { objects: usize, max: usize },
     /// 音频子流数与 OAMD 每块的对象数不同。
     ObjectSubstreamMismatch {
         substreams: usize,
@@ -270,8 +270,8 @@ impl fmt::Display for Error {
                 f,
                 "OAMD block {block} describes {found} objects instead of {expected}"
             ),
-            Self::UnsupportedObjectCount { objects } => {
-                write!(f, "{objects} objects are outside the supported 1 or 2")
+            Self::UnsupportedObjectCount { objects, max } => {
+                write!(f, "{objects} objects are outside the supported 1 to {max}")
             }
             Self::ObjectSubstreamMismatch {
                 substreams,

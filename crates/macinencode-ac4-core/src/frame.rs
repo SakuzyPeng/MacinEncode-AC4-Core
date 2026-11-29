@@ -258,7 +258,10 @@ pub fn write_object_frame(
 ) -> Result<Vec<u8>> {
     let objects = spectra.len();
     if objects == 0 || objects > MAX_OBJECTS {
-        return Err(Error::UnsupportedObjectCount { objects });
+        return Err(Error::UnsupportedObjectCount {
+            objects,
+            max: MAX_OBJECTS,
+        });
     }
     if oamd.objects() != objects {
         return Err(Error::ObjectSubstreamMismatch {
@@ -841,12 +844,12 @@ pub(crate) mod tests {
             let spectrum = LongFrameSpectrum::zero(100);
             assert_eq!(
                 write_object_frame(SequenceCounter::FIRST, &[], &one, 64),
-                Err(Error::UnsupportedObjectCount { objects: 0 })
+                Err(Error::UnsupportedObjectCount { objects: 0, max: 2 })
             );
             let three = [spectrum.clone(), spectrum.clone(), spectrum.clone()];
             assert_eq!(
                 write_object_frame(SequenceCounter::FIRST, &three, &one, 64),
-                Err(Error::UnsupportedObjectCount { objects: 3 })
+                Err(Error::UnsupportedObjectCount { objects: 3, max: 2 })
             );
             assert_eq!(
                 write_object_frame(
