@@ -11,7 +11,7 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 增益渐变须按编码时选择的步数约定解释。`ramps r+1` 的六个用例按 `R + 1` 回放 OAMD 后与输入逐采样吻合，`ramps r` 的渐变已在 ICLForge 上验证。
 随机访问已核对入口的绝对元数据及指定区间内的 PCM。DRP 显式 `objects` 模式直接播放短片的首尾偏差在独立编码载荷上也有复现。 [ADR-0004 独立解码验收](docs/decisions/0004-direct-object-subset.md#编码器输出的独立解码验收)
 
-**声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 帧和 `dac4` 与测试外的位级原型逐字节一致，五个全带声道与同一 PCM 的 M1 编码逐帧相同，LFE 按带外功率预检。结构自查已通过。Dolby Reference Player 与 Librempeg 已复测六声道脉冲，完整的独立解码验收仍在进行。 [ADR-0005](docs/decisions/0005-5x-channel-element-subset.md)
+**声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 在上限 136 和 160 下，五个全带声道在 DRP 和 Librempeg 上各通过 110/110 项音频检查。LFE 的 60、100、200 Hz 和带限噪声通过，300 Hz 整周期输入的首尾帧 SNR 仍低于本轮门限。macOS arm64 与 Linux x86_64 的 246 份输出逐字节相同。 [ADR-0005 六声道验收](docs/decisions/0005-5x-channel-element-subset.md#六声道音频与跨平台哈希验收)
 
 **M3 的受限 A-JOC 子集已提出，尚未实现。** 核心为由对象渲染得到的静态 5.0 下混，上混 1 到 15 个动态对象，只用 dry 子矩阵。实现在 5.1 子集验收通过后开始。 [ADR-0008](docs/decisions/0008-restricted-ajoc-subset.md)
 

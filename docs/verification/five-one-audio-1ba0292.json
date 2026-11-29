@@ -1,0 +1,2111 @@
+{
+  "source_commit": "1ba029236dc2bc7694ecb678ff40f42e58fbadb8",
+  "date": "2026-11-28",
+  "outcome": {
+    "fullband_per_decoder": {
+      "passed": 110,
+      "total": 110
+    },
+    "lfe_encoded_per_decoder": {
+      "passed": 8,
+      "total": 10
+    },
+    "lfe_audio_failed": "300 Hz mirror-even cosine, both ceilings, first and last 2048-sample blocks",
+    "lfe_inputs_rejected_before_decode": ["300 Hz sine with 2048-sample fades (both ceilings)", "997 Hz required negative (both ceilings)"],
+    "determinism": {
+      "matched_encoded_cases": 123,
+      "matched_files": 246,
+      "identical_rejections_without_media": 5,
+      "historical_current_format_hashes_matched": 6
+    }
+  },
+  "environment": {
+    "native": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "other": "Linux x86_64 under OrbStack amd64 execution, Debian bookworm. Same Rust 1.98 toolchain cross-built for x86_64-unknown-linux-gnu and executed in the container.",
+    "container_image": "sha256:160466e67bb85a4099d9d9c2356b4a6a64747b281a22c142efbd4539db1b8525",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "python": "3.13.2",
+    "numpy": "2.3.2",
+    "soundfile": "0.14.0",
+    "native_encoder_sha256": "cdfb998d3ff7a60f9b2a8d2d4f322b0e40cac58641c0bc58d80f20ba73c951be",
+    "linux_encoder_sha256": "4c95fb78a7e7953894ffb7ca4a74efb6b04df83d2182eeac31bf11db3009fa12",
+    "m1_compare_sha256": "23001173e284c3777c6fb50078197445e95b5ef8cc157a5987b54652e940340d",
+    "drp_version": "4.3.0.19350",
+    "drp_sha256": "0f3dc8a04ba827785bd7a8c1d21df8a30bb87668acb2354bdcf612a1c949b27d",
+    "librempeg_commit": "4b7d0bf3002244073c8f7cbd0de6ecea464c83f2",
+    "librempeg_sha256": "6b6debdb0ac3fab4715778e49a5b10d757092adb65927a31326ea74955bacd9a"
+  },
+  "protocol": {
+    "source": "1ba029236dc2bc7694ecb678ff40f42e58fbadb8",
+    "standard": "ADR-0003 §验收门限 and ADR-0005 §后续验收",
+    "layout": ["L", "R", "C", "LFE", "Ls", "Rs"],
+    "scale_factor_ceilings": [136, 160],
+    "fullband": "Run all 11 m1_signals stimuli independently in each of L,R,C,Ls,Rs at both ceilings, gain=1. Other five channels must be native digital zero. Use unchanged signal-, decoder- and ceiling-specific M1 SNR and per-frame 1/3 octave limits, inclusive at 0.01 dB including burst exceptions. DRP measures wideband stimuli below 18 kHz. Librempeg measures the full band with ties-to-even PCM16 metrics while checking silence/leak before rounding.",
+    "lfe_signals": "Unmodified M1 100 Hz -6 dBFS; 60 Hz -10 dBFS and 200 and 300 Hz -6 dBFS, 98304 samples with sin-squared 2048-sample fades; M1 pink-noise PCM filtered by an rFFT mask of 20..250 Hz inclusive, 2048-sample sin-squared fades then normalize to RMS 0.1. A separate unmodified M1 997 Hz -6 dBFS must be refused in frame 0 at both ceilings without outputs.",
+    "lfe_engineering_gate": "Set before decode for this run. Against original float32 PCM at gain 1, full-program sample-domain overall/minimum-frame/median-frame SNR >= 25/20/25 dB; per-frame selected 1/3-octave errors within +/-4 dB for bands whose upper edge <=328.125 Hz, using ADR-0003 Hann/eligibility rules. Central half of the program RMS gain error <=0.10 dB. No per-frequency time shifts, gain fitting, or exclusion of edge frames in SNR/band tests. All five inactive outputs exactly zero, all output samples finite. Measure the transmitted LFE max_sfb on every positive frame (<=7), confirm no coded nonzero line >=28 in LFE-only signals. These LFE numeric limits are project engineering criteria, not ETSI or existing M1 numeric gates.",
+    "alignment": "48 kHz. DRP 4.3.0.19350 MP4 edit N samples at 0, raw AC41 offset 3392, aligned PCM16 equal. Librempeg 4b7d0bf native six-channel float32 raw AC41 offset 2625. Additionally check whether MP4 with edit lists explicitly ignored yields the same untrimmed float32 PCM. Track default MP4 compatibility separately.",
+    "structure": "Verify AC41 CRC and frame count; MP4 packet bytes equal the corresponding raw payload. On the canonical pulses and tones check independent decoder submitted frames, non-flush blocks, 5.1 topology and timestamps. Report every failed gate without refitting.",
+    "determinism": "Use identical verified source WAVs in macOS arm64 and Linux x86_64 executions of current five_one_encode. Compare both .ac4 and .mp4 byte for byte and retain SHA-256. Check the three allowed ADR-0005/0006 fixtures, and the expected frame-48 payload refusal of canonical tones at ceiling 136 on both platforms."
+  },
+  "supplement": {
+    "reason": "The prespecified tapered 300 Hz sine was rejected on both platforms (frame 0, independently reproduced). Retain that outcome, test a mirror-even 300 Hz cosine separately under the unchanged, prespecified output gates.",
+    "source": "A=10^(-6/20), cos(2π×300×(n+0.5)/48000), N=102400 (640 cycles), no fades; IEEE float32",
+    "input_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+    "maximum_outside_fraction": 0.0012051319560706442
+  },
+  "commands": {
+    "native_build": "MACINENCODE_SPEC_TABLES=<generated-tables-dir> cargo build --locked --release --features spec-tables --example five_one_encode --example m1_signals --example m1_compare",
+    "encode": "five_one_encode INPUT.wav OUT_DIR SCALE_FACTOR",
+    "drp": [
+      "--print-info",
+      "--out-ch-config",
+      "5.1",
+      "--volume",
+      "1",
+      "--ac4dec-out-ref-level",
+      "-31",
+      "--ac4dec-dap-enabled",
+      "false",
+      "--ac4dec-drc-enabled",
+      "false",
+      "--ac4dec-limiter-enabled",
+      "false",
+      "--disable-oar",
+      "false",
+      "--oar-limiter-enable",
+      "false",
+      "--ac4dec-drop-delay",
+      "false",
+      "--oar-drop-delay",
+      "false",
+      "--audio-out-file",
+      "OUTPUT.wav",
+      "INPUT"
+    ],
+    "drp_count_environment": {
+      "GST_DEBUG": "dlbac4dec:5",
+      "GST_DEBUG_NO_COLOR": "1",
+      "QT_LOGGING_RULES": "dlbac4dec.debug=true"
+    },
+    "librempeg": "librempeg -nostdin -v error -xerror -f ac4 -i INPUT.ac4 -map 0:a:0 -c:a pcm_f32le -f wav OUTPUT.wav; MP4 packet-equivalence check uses -ignore_editlist 1 -f mov",
+    "m1_compare": "m1_compare [options] MONO_REFERENCE.wav DECODED.wav OFFSET ZERO_BASED_CHANNEL 1. DRP fullband channels use --band-limit 18000; native Librempeg uses --pcm16-metrics. LFE uses --band-limit 328.125 on both and the full time-domain SNR fields.",
+    "inputs": "WAVEFORMATEXTENSIBLE, 48000 Hz, IEEE float32, mask 0x3F in WAVE order. Fullband stimuli copy m1_signals PCM into one active channel. Tapered sinusoids use amplitude 10^(-attenuation/20) and sin(2πfn/48000); each end multiplies by sin(πj/(2×2047))² for j=0..2047, mirrored at the tail. Band-limited noise uses the entire M1 pink-noise waveform as float64, keeps rFFT bins in [20,250] Hz, irFFT, same tapers, scales the full-program RMS to 0.1, then converts to float32. The 100 Hz and 997 Hz LFE inputs reuse exact M1 mono PCM."
+  },
+  "structure": {
+    "encoded_cases": 123,
+    "raw_frames_per_container": 8242,
+    "syncframe_crc_errors": 0,
+    "mp4_raw_payloads_equal": true,
+    "drp_both_formats_monotonic_pts_and_nonflush_2048_counts_equal_encoded_frames": true,
+    "drp_mp4_equals_sync_slice_3392_for_all": true,
+    "librempeg_mp4_ignore_editlist_equals_raw_untrimmed_for_all": true,
+    "librempeg_native_raw_frame_count_from_pcm_length": true
+  },
+  "canonical_files": {
+    "tones@160": {
+      "sample_entry_channelcount": 2,
+      "version": 2,
+      "md_compat": 1,
+      "dsi_presentation_ch_mode": 4,
+      "presentation_and_substream_masks": "0x000047",
+      "toc_channel_mode": "0b1110"
+    },
+    "pulses@136": {
+      "sample_entry_channelcount": 2,
+      "version": 2,
+      "md_compat": 1,
+      "dsi_presentation_ch_mode": 4,
+      "presentation_and_substream_masks": "0x000047",
+      "toc_channel_mode": "0b1110",
+      "librempeg_default_mp4": {
+        "samples": 48000,
+        "equals_raw_from_3392": true,
+        "peak_indices": [
+          [4033],
+          [8833],
+          [13633],
+          [28033],
+          [18433],
+          [23233]
+        ]
+      },
+      "lib_aligned_peak_indices": [
+        [4800],
+        [9600],
+        [14400],
+        [28800],
+        [19200],
+        [24000]
+      ],
+      "drp_aligned_peak_indices": [
+        [4800],
+        [9600],
+        [14400],
+        [28797, 28798],
+        [19200],
+        [24000]
+      ]
+    },
+    "pulses@160": {
+      "sample_entry_channelcount": 2,
+      "version": 2,
+      "md_compat": 1,
+      "dsi_presentation_ch_mode": 4,
+      "presentation_and_substream_masks": "0x000047",
+      "toc_channel_mode": "0b1110",
+      "librempeg_default_mp4": {
+        "samples": 48000,
+        "equals_raw_from_3392": true,
+        "peak_indices": [
+          [4033],
+          [8833],
+          [13633],
+          [28033],
+          [18433],
+          [23233]
+        ]
+      },
+      "lib_aligned_peak_indices": [
+        [4800],
+        [9600],
+        [14400],
+        [28800],
+        [19200],
+        [24000]
+      ],
+      "drp_aligned_peak_indices": [
+        [4800],
+        [9600],
+        [14400],
+        [28797],
+        [19200],
+        [24000]
+      ]
+    }
+  },
+  "fullband_scores": {
+    "axes": "Each row's score and thresholds reproduced identically on L, R, C, Ls and Rs at the reported precision. 11 stimuli × 5 channels × 2 ceilings per decoder. SNR order is overall, minimum, median. Signed band ranges in dB; noise_bursts lower limits override on frames 27/58, and on DRP frame 95 (ADR-0003).",
+    "cases": {
+      "noise_bursts.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [33.09, 0.0, 22.94],
+            "snr_floor": [32.06, -16.22, 18.63],
+            "minimum_frame": 27,
+            "snr_failed": [],
+            "band_limits": [-21, 6],
+            "band_range": ["-inf", "3.44"],
+            "band_failures": [],
+            "band_frames": 53,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [42.79, 0.0, 24.15],
+            "snr_floor": [38.77, -16.05, 18.94],
+            "minimum_frame": 27,
+            "snr_failed": [],
+            "band_limits": [-21, 6],
+            "band_range": ["-inf", "5.9"],
+            "band_failures": [],
+            "band_frames": 53,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [33.09, 0.0, 22.94],
+            "snr_floor": [12.23, -15.25, -0.5],
+            "minimum_frame": 27,
+            "snr_failed": [],
+            "band_limits": [-21, 6],
+            "band_range": ["-inf", "3.44"],
+            "band_failures": [],
+            "band_frames": 53,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [42.79, 0.0, 24.15],
+            "snr_floor": [12.25, -15.29, -0.5],
+            "minimum_frame": 27,
+            "snr_failed": [],
+            "band_limits": [-21, 6],
+            "band_range": ["-inf", "5.9"],
+            "band_failures": [],
+            "band_frames": 53,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "pink_noise_rms_m20db.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [41.24, 35.77, 41.65],
+            "snr_floor": [40.74, 35.27, 41.15],
+            "minimum_frame": 58,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.04", "0.05"],
+            "band_failures": [],
+            "band_frames": 96,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [49.49, 47.34, 49.32],
+            "snr_floor": [48.99, 46.84, 48.82],
+            "minimum_frame": 74,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.04", "0.05"],
+            "band_failures": [],
+            "band_frames": 96,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [32.49, 28.98, 32.74],
+            "snr_floor": [22.69, 20.41, 22.58],
+            "minimum_frame": 43,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.34", "0.49"],
+            "band_failures": [],
+            "band_frames": 96,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [32.24, 28.52, 32.78],
+            "snr_floor": [21.96, 19.74, 21.84],
+            "minimum_frame": 43,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.34", "0.49"],
+            "band_failures": [],
+            "band_frames": 96,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "silence.wav": {
+        "136": {
+          "drp": {
+            "passed": true,
+            "all_channel_native_nonzero": 0
+          },
+          "lib": {
+            "passed": true,
+            "all_channel_native_nonzero": 0
+          }
+        },
+        "160": {
+          "drp": {
+            "passed": true,
+            "all_channel_native_nonzero": 0
+          },
+          "lib": {
+            "passed": true,
+            "all_channel_native_nonzero": 0
+          }
+        }
+      },
+      "sine_100hz_m06dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [61.92, 45.41, 74.69],
+            "snr_floor": [61.42, 44.91, 74.19],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["-0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [73.95, 64.93, 74.74],
+            "snr_floor": [73.45, 64.43, 74.24],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["-0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [47.87, 39.16, 48.39],
+            "snr_floor": [46.88, 36.54, 47.77],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.16, 0.16],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [47.86, 39.07, 48.39],
+            "snr_floor": [46.88, 36.54, 47.77],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.16, 0.16],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sine_15000hz_m06dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [53.47, 38.77, 73.26],
+            "snr_floor": [52.97, 38.27, 72.76],
+            "minimum_frame": 0,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [72.38, 65.21, 73.2],
+            "snr_floor": [71.88, 64.71, 72.7],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [49.36, 36.53, 54.26],
+            "snr_floor": [48.78, 36.03, 53.76],
+            "minimum_frame": 0,
+            "snr_failed": [],
+            "band_limits": [-0.11, 0.11],
+            "band_range": ["0.01", "0.01"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [50.85, 38.4, 54.26],
+            "snr_floor": [49.95, 37.9, 53.76],
+            "minimum_frame": 0,
+            "snr_failed": [],
+            "band_limits": [-0.11, 0.11],
+            "band_range": ["0.01", "0.01"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sine_5000hz_m06dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [65.85, 52.87, 70.7],
+            "snr_floor": [65.35, 52.37, 70.2],
+            "minimum_frame": 0,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [70.16, 65.01, 70.68],
+            "snr_floor": [69.66, 64.51, 70.18],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [47.09, 40.8, 47.91],
+            "snr_floor": [46.31, 39.06, 47.41],
+            "minimum_frame": 0,
+            "snr_failed": [],
+            "band_limits": [-0.13, 0.13],
+            "band_range": ["-0.03", "-0.01"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [47.09, 40.8, 47.91],
+            "snr_floor": [46.31, 39.06, 47.41],
+            "minimum_frame": 0,
+            "snr_failed": [],
+            "band_limits": [-0.13, 0.13],
+            "band_range": ["-0.03", "-0.01"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sine_997hz_m06dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [62.85, 46.61, 72.41],
+            "snr_floor": [62.35, 46.11, 71.91],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [71.85, 65.53, 72.46],
+            "snr_floor": [71.35, 65.03, 71.96],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.1, 0.1],
+            "band_range": ["0.0", "0.0"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [47.45, 37.03, 48.82],
+            "snr_floor": [46.95, 36.53, 48.32],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.14, 0.14],
+            "band_range": ["-0.04", "0.04"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [47.45, 37.04, 48.82],
+            "snr_floor": [46.95, 36.54, 48.32],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.14, 0.14],
+            "band_range": ["-0.04", "0.04"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sine_997hz_m20dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [60.71, 46.18, 65.24],
+            "snr_floor": [60.21, 45.68, 64.74],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.11, 0.11],
+            "band_range": ["0.0", "0.01"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [63.82, 54.87, 65.2],
+            "snr_floor": [63.32, 54.37, 64.7],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.11, 0.11],
+            "band_range": ["0.0", "0.01"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [45.6, 36.22, 46.34],
+            "snr_floor": [38.03, 29.63, 39.26],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.24, 0.24],
+            "band_range": ["-0.06", "0.07"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [45.6, 36.22, 46.34],
+            "snr_floor": [38.03, 29.63, 39.26],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.24, 0.24],
+            "band_range": ["-0.06", "0.07"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sine_997hz_m40dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [48.46, 38.51, 49.81],
+            "snr_floor": [47.96, 38.01, 49.31],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.14, 0.14],
+            "band_range": ["-0.02", "0.04"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [48.46, 38.51, 49.85],
+            "snr_floor": [47.96, 38.01, 49.35],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.14, 0.14],
+            "band_range": ["-0.02", "0.04"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [45.66, 37.77, 46.45],
+            "snr_floor": [24.11, 18.89, 24.21],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.67, 0.67],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [45.66, 37.77, 46.45],
+            "snr_floor": [24.11, 18.89, 24.21],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.67, 0.67],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sine_997hz_m60dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [37.27, 34.62, 37.42],
+            "snr_floor": [32.84, 26.86, 33.46],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.29, 0.29],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [37.27, 34.62, 37.42],
+            "snr_floor": [32.84, 26.86, 33.46],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-0.29, 0.29],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [37.27, 34.62, 37.42],
+            "snr_floor": [8.78, 5.87, 9.09],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-3.49, 3.49],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [37.27, 34.62, 37.42],
+            "snr_floor": [8.78, 5.87, 9.09],
+            "minimum_frame": 47,
+            "snr_failed": [],
+            "band_limits": [-3.49, 3.49],
+            "band_range": ["-0.05", "0.06"],
+            "band_failures": [],
+            "band_frames": 48,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      },
+      "sweep_20hz_20000hz_m06dbfs.wav": {
+        "136": {
+          "drp": {
+            "snr_db": [43.53, -0.0, 71.67],
+            "snr_floor": [43.03, -0.5, 71.17],
+            "minimum_frame": 190,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.01", "0.02"],
+            "band_failures": [],
+            "band_frames": 189,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [70.56, 63.95, 71.72],
+            "snr_floor": [70.06, 63.45, 71.22],
+            "minimum_frame": 191,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.01", "0.02"],
+            "band_failures": [],
+            "band_frames": 192,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        },
+        "160": {
+          "drp": {
+            "snr_db": [42.05, -0.0, 47.42],
+            "snr_floor": [40.73, -0.51, 46.61],
+            "minimum_frame": 190,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.3", "0.24"],
+            "band_failures": [],
+            "band_frames": 189,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          },
+          "lib": {
+            "snr_db": [47.39, 42.89, 47.41],
+            "snr_floor": [44.42, 37.19, 46.61],
+            "minimum_frame": 191,
+            "snr_failed": [],
+            "band_limits": [-4, 4],
+            "band_range": ["-0.3", "0.24"],
+            "band_failures": [],
+            "band_frames": 192,
+            "inactive_native_nonzero": 0,
+            "passed": true
+          }
+        }
+      }
+    }
+  },
+  "lfe_scores": {
+    "LFE__sine_60hz_m10dbfs_tapered": {
+      "136": {
+        "drp": {
+          "snr_db": [30.02, 29.38, 30.01],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.05", "0.01"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.018580266931383992,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [69.81, 66.76, 69.41],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.01", "0.01"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.0014115011811400048,
+          "passed": true
+        }
+      },
+      "160": {
+        "drp": {
+          "snr_db": [29.89, 27.86, 29.92],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.18", "0.19"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.005654839169746237,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [46.31, 39.69, 46.85],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.14", "0.21"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.011508708737028079,
+          "passed": true
+        }
+      }
+    },
+    "LFE__sine_200hz_m06dbfs_tapered": {
+      "136": {
+        "drp": {
+          "snr_db": [45.02, 43.62, 45.03],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.04", "0.03"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.0013170053876007423,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [70.93, 64.0, 71.36],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.01", "0.01"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.0010315150321574228,
+          "passed": true
+        }
+      },
+      "160": {
+        "drp": {
+          "snr_db": [43.79, 39.81, 44.48],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.07", "0.11"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.0015749144124308557,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [49.4, 46.5, 49.61],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.07", "0.11"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.0018609064288296054,
+          "passed": true
+        }
+      }
+    },
+    "LFE__sine_100hz_m06dbfs": {
+      "136": {
+        "drp": {
+          "snr_db": [29.54, 23.97, 29.72],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.01", "-0.0"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.005168341706140587,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [41.74, 25.18, 68.79],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.0", "0.0"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.0005036857463878637,
+          "passed": true
+        }
+      },
+      "160": {
+        "drp": {
+          "snr_db": [29.54, 23.9, 29.8],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.06", "0.06"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.002591543845805824,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [40.94, 25.17, 48.39],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 47,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.05", "0.06"],
+          "band_failures": [],
+          "band_frames": 48,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.0030814259382978848,
+          "passed": true
+        }
+      }
+    },
+    "LFE__pink_20_250hz_rms_m20db": {
+      "136": {
+        "drp": {
+          "snr_db": [32.38, 30.66, 32.28],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 93,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.26", "0.48"],
+          "band_failures": [],
+          "band_frames": 96,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.014288124039511196,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [62.48, 58.04, 62.39],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 40,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.04", "0.05"],
+          "band_failures": [],
+          "band_frames": 96,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 1.6616398595369362e-05,
+          "passed": true
+        }
+      },
+      "160": {
+        "drp": {
+          "snr_db": [32.25, 29.45, 32.08],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 93,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.28", "0.47"],
+          "band_failures": [],
+          "band_frames": 96,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.011701725659002741,
+          "passed": true
+        },
+        "lib": {
+          "snr_db": [44.78, 41.2, 44.79],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 2,
+          "snr_failed": [],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.31", "0.4"],
+          "band_failures": [],
+          "band_frames": 96,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.0026104996023808926,
+          "passed": true
+        }
+      }
+    },
+    "LFE__cosine_300hz_m06dbfs_even": {
+      "136": {
+        "drp": {
+          "snr_db": [27.01, 17.87, 28.39],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [1],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.04", "-0.01"],
+          "band_failures": [],
+          "band_frames": 50,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.014706637094762874,
+          "passed": false,
+          "frames_below_minimum_snr_db": {
+            "0": 17.87,
+            "49": 19.36
+          }
+        },
+        "lib": {
+          "snr_db": [30.73, 18.31, 34.47],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [1],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.03", "-0.0"],
+          "band_failures": [],
+          "band_frames": 50,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.002831385863367127,
+          "passed": false,
+          "frames_below_minimum_snr_db": {
+            "0": 18.31,
+            "49": 19.78
+          }
+        }
+      },
+      "160": {
+        "drp": {
+          "snr_db": [26.86, 17.81, 28.02],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [1],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.04", "0.01"],
+          "band_failures": [],
+          "band_frames": 50,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": -0.011505299862958488,
+          "passed": false,
+          "frames_below_minimum_snr_db": {
+            "0": 17.81,
+            "49": 19.34
+          }
+        },
+        "lib": {
+          "snr_db": [30.65, 18.25, 34.49],
+          "snr_floor": [25.0, 20.0, 25.0],
+          "minimum_frame": 0,
+          "snr_failed": [1],
+          "band_limits": [-4, 4],
+          "band_range": ["-0.03", "0.02"],
+          "band_failures": [],
+          "band_frames": 50,
+          "inactive_native_nonzero": 0,
+          "steady_gain_db": 0.00037278383866069895,
+          "passed": false,
+          "frames_below_minimum_snr_db": {
+            "0": 18.25,
+            "49": 19.77
+          }
+        }
+      }
+    }
+  },
+  "lfe_independent_input_precheck": {
+    "LFE__sine_60hz_m10dbfs_tapered": {
+      "frame_count": 49,
+      "frame0_power": 0.004601489676569818,
+      "frame0_outside": 1.4029951448078079e-09,
+      "maximum_outside_fraction": 7.157974740877882e-07,
+      "rejected_frames": []
+    },
+    "LFE__sine_200hz_m06dbfs_tapered": {
+      "frame_count": 49,
+      "frame0_power": 0.011558800612943475,
+      "frame0_outside": 3.742605140683738e-08,
+      "maximum_outside_fraction": 3.237883640360395e-06,
+      "rejected_frames": []
+    },
+    "LFE__sine_300hz_m06dbfs_tapered": {
+      "frame_count": 49,
+      "frame0_power": 0.011558755834402468,
+      "frame0_outside": 0.0003269972309255296,
+      "maximum_outside_fraction": 0.028290002454440962,
+      "rejected_frames": [0, 48]
+    },
+    "LFE__sine_100hz_m06dbfs": {
+      "frame_count": 49,
+      "frame0_power": 0.12553300627114328,
+      "frame0_outside": 0.00012629041114061573,
+      "maximum_outside_fraction": 0.0010060335117589433,
+      "rejected_frames": []
+    },
+    "LFE__pink_20_250hz_rms_m20db": {
+      "frame_count": 97,
+      "frame0_power": 0.0015323345753706194,
+      "frame0_outside": 3.6677119000176535e-10,
+      "maximum_outside_fraction": 9.883381124789121e-07,
+      "rejected_frames": []
+    },
+    "LFE__reject_997hz": {
+      "frame_count": 49,
+      "frame0_power": 0.1255329961860117,
+      "frame0_outside": 0.12510888120586602,
+      "maximum_outside_fraction": 0.9999999991974188,
+      "rejected_frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48
+      ]
+    },
+    "LFE__cosine_300hz_m06dbfs_even": {
+      "frame_count": 51,
+      "frame0_power": 0.1255943500218101,
+      "frame0_outside": 4.479541273276958e-05,
+      "maximum_outside_fraction": 0.0012051319560706442,
+      "rejected_frames": []
+    }
+  },
+  "lfe_bitstream_readback": {
+    "LFE__sine_60hz_m10dbfs_tapered@136": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "7": 49
+      }
+    },
+    "LFE__sine_60hz_m10dbfs_tapered@160": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 19,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "3": 45,
+        "4": 2,
+        "5": 2
+      }
+    },
+    "LFE__sine_200hz_m06dbfs_tapered@136": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "7": 49
+      }
+    },
+    "LFE__sine_200hz_m06dbfs_tapered@160": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "6": 34,
+        "7": 15
+      }
+    },
+    "LFE__sine_100hz_m06dbfs@136": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "7": 49
+      }
+    },
+    "LFE__sine_100hz_m06dbfs@160": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "4": 10,
+        "5": 37,
+        "7": 2
+      }
+    },
+    "LFE__pink_20_250hz_rms_m20db@136": {
+      "frames": 98,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "7": 97
+      }
+    },
+    "LFE__pink_20_250hz_rms_m20db@160": {
+      "frames": 98,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "6": 52,
+        "7": 45
+      }
+    },
+    "tones@160": {
+      "frames": 50,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "3": 45,
+        "4": 2,
+        "7": 2
+      }
+    },
+    "pulses@136": {
+      "frames": 26,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 23,
+        "6": 1,
+        "7": 2
+      }
+    },
+    "pulses@160": {
+      "frames": 26,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 23,
+        "5": 1,
+        "7": 2
+      }
+    },
+    "LFE__cosine_300hz_m06dbfs_even@136": {
+      "frames": 52,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "7": 51
+      }
+    },
+    "LFE__cosine_300hz_m06dbfs_even@160": {
+      "frames": 52,
+      "last_nonzero_lfe_line": 27,
+      "nonzero_above_27": 0,
+      "max_sfb_histogram": {
+        "0": 1,
+        "7": 51
+      }
+    }
+  },
+  "lfe_boundary_models": {
+    "full_transform_max_abs_error": 1.4432899320127035e-15,
+    "no_quantization_28_lines": {
+      "overall": 30.72938058093793,
+      "first": 18.3096060138432,
+      "last": 19.786722306815744,
+      "minimum": 18.3096060138432,
+      "interior_minimum": 32.94136454100777,
+      "frames_below_20": [0, 49]
+    },
+    "no_quantization_28_lines_drp_model": {
+      "overall": 27.003603596194587,
+      "first": 17.87337575588831,
+      "last": 19.36104918318093,
+      "minimum": 17.87337575588831,
+      "interior_minimum": 27.67398061532377,
+      "frames_below_20": [0, 49]
+    },
+    "136": {
+      "actual_spectrum_imdct": {
+        "overall": 30.72801908781701,
+        "first": 18.306486372336845,
+        "last": 19.786353314581607,
+        "minimum": 18.306486372336845,
+        "interior_minimum": 32.93373833076422,
+        "frames_below_20": [0, 49]
+      },
+      "actual_spectrum_drp_model": {
+        "overall": 27.010644756455733,
+        "first": 17.872106438454157,
+        "last": 19.363039538197683,
+        "minimum": 17.872106438454157,
+        "interior_minimum": 27.692949107620677,
+        "frames_below_20": [0, 49]
+      }
+    },
+    "160": {
+      "actual_spectrum_imdct": {
+        "overall": 30.65400017334933,
+        "first": 18.251940429999966,
+        "last": 19.775089676431644,
+        "minimum": 18.251940429999966,
+        "interior_minimum": 32.91968209682182,
+        "frames_below_20": [0, 49]
+      },
+      "actual_spectrum_drp_model": {
+        "overall": 26.856115792093718,
+        "first": 17.814781536417378,
+        "last": 19.340119232140154,
+        "minimum": 17.814781536417378,
+        "interior_minimum": 27.28725737969993,
+        "frames_below_20": [0, 49]
+      }
+    }
+  },
+  "macos_linux_vectors": {
+    "L__noise_bursts": {
+      "input_wav_sha256": "08d4047f584ecd9780321dae77f7989a3f36947c60b04ed38b8268a106e0c1ab",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "cf73f3496ba768bbe691e10f6bbda1ddd807c1f15f099d67a16f872529af429d",
+        "mp4_sha256": "390927d52ccc4d27a82149ad956d131a7640266976c5b738d1ae55ad9cc6b19a"
+      },
+      "160": {
+        "ac4_sha256": "411e4a6f1986c434ba894bf7059e750421c152e730780250321c3f6a25801aad",
+        "mp4_sha256": "c4098c434593e4a2732ed4844fbb4867ab7c1bd0b8268fc14397d98b310e3dc5"
+      }
+    },
+    "R__noise_bursts": {
+      "input_wav_sha256": "37799620a6c20d11a7674ca0f659c12ada87326cd1549024587605e663cacc0e",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "1067671b7012f6351b8aeee119ee74968f064757c7b4d70fa9d0a43b88a095fc",
+        "mp4_sha256": "a99b6fe8baa55b214e997ef75192e227ab34229d03af68c860c264df589513d1"
+      },
+      "160": {
+        "ac4_sha256": "6816ef24857de7269738406e5c059111d3363c188782540d169744a2aa736a3f",
+        "mp4_sha256": "4c15b37bfd0d6cb61cfb305e6d63372ad81b8dff76e6f94c80779c5e6ff70bda"
+      }
+    },
+    "C__noise_bursts": {
+      "input_wav_sha256": "56175e8c358e95d7f8b4329a6dd547eca51ac96e0fc1a99fdc34f7ec1268bf53",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "ab42861bfcc2ceb54dba4f44cd478201903d3ab5148754f3e85a203a71466e92",
+        "mp4_sha256": "6f578211dbbe66bf997575a1268c8e2cc830d33bd9a8d80a579b153591aa9b56"
+      },
+      "160": {
+        "ac4_sha256": "5c17322689fc0b47ab9ce3a2066ef08e59ed34b332f5e02aea8048547e898a33",
+        "mp4_sha256": "8f5a0383211cbf11b97af8e2b67335fd082aa9add6f175d732827d3ac2640ceb"
+      }
+    },
+    "Ls__noise_bursts": {
+      "input_wav_sha256": "342765e24dcd67fa6e9ef970357482798d6fa2cb589d3d79c5359352273301d5",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "fa8b2bba338164e8b8d2221c4fbf3b0e889e4838cc745b43afa6880a16179bb3",
+        "mp4_sha256": "bb372985eed55f5233523c7c897b3b74df77a7fd146344e97f64ae626437ac0e"
+      },
+      "160": {
+        "ac4_sha256": "cff373cfff01453fd0a946e1f2edf75a661c87c0d146f194d982d29291f996e5",
+        "mp4_sha256": "efabaf0f4e0879d3590b8e61ef0aaf08a6ed0b1f7d0188d76ea673583a55df16"
+      }
+    },
+    "Rs__noise_bursts": {
+      "input_wav_sha256": "6fbf2c2637a7552946d1c7a6ca055132e1bdbcb5e6cd851788fc119db022f0c6",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "7d80440c204bc3aa787574b96368192123d146004cace1fc80800129c161d72f",
+        "mp4_sha256": "5f1178c03fe300d4302ec023ea542958282c154960f93acc727905f52dc9c464"
+      },
+      "160": {
+        "ac4_sha256": "ce607e28888b9135e2558102edffb7780b4521ac51f4088d11bd4908918243f6",
+        "mp4_sha256": "f6173d8a043938567cfb118ae4e578c1c48066e81b5056d54771e419624627e4"
+      }
+    },
+    "L__pink_noise_rms_m20db": {
+      "input_wav_sha256": "16a0fa7a08cb3a6eb5f30710c1d5fb27e370dfc6533c268bf417f00ebe679f58",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "645bf6cd24724edc95133551f7ba926035c4d04e509b391fdd88d0fa07918ba2",
+        "mp4_sha256": "1c269f2d4add1dc3f29252edfb7282ebea3ad54d9ce111505608ed21905d73fb"
+      },
+      "160": {
+        "ac4_sha256": "e4bf04632f2cfb19ddde03031a037fb356454b1e91044371a8d6a58465c9a694",
+        "mp4_sha256": "21218e7aa4d97cb668289ace3a3d0d2ff128e4157d8dade179833a462dda9439"
+      }
+    },
+    "R__pink_noise_rms_m20db": {
+      "input_wav_sha256": "e35147c993368623051ba4c1ccddd859622143c125fcc44546741bb2144a0d0c",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "d59ae01b9f6754d2d616169d38c53f207e0bbf88f14eb8f69abf1227a689f5a7",
+        "mp4_sha256": "7e6b2327026ea7452ed4b06f8c2f6179facac60ce04ac7abf51531cdcb111496"
+      },
+      "160": {
+        "ac4_sha256": "c1c135d96aa504b46e573a7e2fd35f296792f55336f28192bf21b0cfc439ef68",
+        "mp4_sha256": "94be2841376ae53ccc2bacf5d1d66d7504816f28edb156029a30c10e8ce27605"
+      }
+    },
+    "C__pink_noise_rms_m20db": {
+      "input_wav_sha256": "5f9e9b9c20ae6f7b7dbfb49d65fa96dcabaf793dc76e626e2269a7e3eb3bcd1a",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "1c3bb75e662b7e19ffcc4787c39b5639a4a20da50b0cc0deef22e4ed840baa56",
+        "mp4_sha256": "ff8650b28d0263655829143186c95f6f0226caf431d08020a2b9af5832c192d5"
+      },
+      "160": {
+        "ac4_sha256": "2d8e739fab5ec3d1b541779bdac6a7981169ed364ef037e38bba776d4c09e51d",
+        "mp4_sha256": "38b0a35610dbb47183a5479300b50762b889c31ed7deb39ce912204b8bef759f"
+      }
+    },
+    "Ls__pink_noise_rms_m20db": {
+      "input_wav_sha256": "30c8bf689218c50e4074a48d253e0d8639e5a740a4a334d60eff853fcb92a0af",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "d60ac148090ecbe9ecafe4e2f4ac4882075cfc3982df3373f841fd36a736424a",
+        "mp4_sha256": "3337fe88a732334c4ec8635009a76d2b41a3bb6ce77c13e8db0fdda826206ca4"
+      },
+      "160": {
+        "ac4_sha256": "04f741118f502357d3472259b12c901bd157917ad885e9a976e64dc6cae45903",
+        "mp4_sha256": "d9d7dda203b618388a555513f61c3754b2ee679be6707209c4c4ff7d8724c800"
+      }
+    },
+    "Rs__pink_noise_rms_m20db": {
+      "input_wav_sha256": "791f791b9288cf58bc5aaacd06b3f4c7bd0e399fe6b107a2f0b4d1c6134f319a",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "1b15157b08a8a6b0d138b4214bc0d635d7053ec76d63f491cc8f88ee4d701d29",
+        "mp4_sha256": "c936b516f7821c3bcf9388290515adb46793eae062a55458300fb32376331b06"
+      },
+      "160": {
+        "ac4_sha256": "63c80042f60e30d5a0401326946238f996f323dae4cc60fa9b28fb814eab4742",
+        "mp4_sha256": "1b548a7c752d350de67c9828c6559bc92aaf6fec84ff45464e841112d597284a"
+      }
+    },
+    "L__silence": {
+      "input_wav_sha256": "941584bf9e950f9701245ad0c91558613c21f824e27f38379932977db8594e75",
+      "samples": 24576,
+      "136": {
+        "ac4_sha256": "8edee93467b1ca065a023957cb561f0211fe3cadd98fadc489011a2f836f898d",
+        "mp4_sha256": "c67f00a678dc2bb9d3e1e07a6a2587e69508e467e4560f7dbd37bf369a2f264c"
+      },
+      "160": {
+        "ac4_sha256": "e4aae5fe8ebad7d94a853c36971ac72f4bab9ba9907aa4a1956800130bc8a254",
+        "mp4_sha256": "657bb87a6342018b93bd38e0071de271e07b3dad001a928d10da7bb8afd824f8"
+      }
+    },
+    "R__silence": {
+      "input_wav_sha256": "941584bf9e950f9701245ad0c91558613c21f824e27f38379932977db8594e75",
+      "samples": 24576,
+      "136": {
+        "ac4_sha256": "8edee93467b1ca065a023957cb561f0211fe3cadd98fadc489011a2f836f898d",
+        "mp4_sha256": "c67f00a678dc2bb9d3e1e07a6a2587e69508e467e4560f7dbd37bf369a2f264c"
+      },
+      "160": {
+        "ac4_sha256": "e4aae5fe8ebad7d94a853c36971ac72f4bab9ba9907aa4a1956800130bc8a254",
+        "mp4_sha256": "657bb87a6342018b93bd38e0071de271e07b3dad001a928d10da7bb8afd824f8"
+      }
+    },
+    "C__silence": {
+      "input_wav_sha256": "941584bf9e950f9701245ad0c91558613c21f824e27f38379932977db8594e75",
+      "samples": 24576,
+      "136": {
+        "ac4_sha256": "8edee93467b1ca065a023957cb561f0211fe3cadd98fadc489011a2f836f898d",
+        "mp4_sha256": "c67f00a678dc2bb9d3e1e07a6a2587e69508e467e4560f7dbd37bf369a2f264c"
+      },
+      "160": {
+        "ac4_sha256": "e4aae5fe8ebad7d94a853c36971ac72f4bab9ba9907aa4a1956800130bc8a254",
+        "mp4_sha256": "657bb87a6342018b93bd38e0071de271e07b3dad001a928d10da7bb8afd824f8"
+      }
+    },
+    "Ls__silence": {
+      "input_wav_sha256": "941584bf9e950f9701245ad0c91558613c21f824e27f38379932977db8594e75",
+      "samples": 24576,
+      "136": {
+        "ac4_sha256": "8edee93467b1ca065a023957cb561f0211fe3cadd98fadc489011a2f836f898d",
+        "mp4_sha256": "c67f00a678dc2bb9d3e1e07a6a2587e69508e467e4560f7dbd37bf369a2f264c"
+      },
+      "160": {
+        "ac4_sha256": "e4aae5fe8ebad7d94a853c36971ac72f4bab9ba9907aa4a1956800130bc8a254",
+        "mp4_sha256": "657bb87a6342018b93bd38e0071de271e07b3dad001a928d10da7bb8afd824f8"
+      }
+    },
+    "Rs__silence": {
+      "input_wav_sha256": "941584bf9e950f9701245ad0c91558613c21f824e27f38379932977db8594e75",
+      "samples": 24576,
+      "136": {
+        "ac4_sha256": "8edee93467b1ca065a023957cb561f0211fe3cadd98fadc489011a2f836f898d",
+        "mp4_sha256": "c67f00a678dc2bb9d3e1e07a6a2587e69508e467e4560f7dbd37bf369a2f264c"
+      },
+      "160": {
+        "ac4_sha256": "e4aae5fe8ebad7d94a853c36971ac72f4bab9ba9907aa4a1956800130bc8a254",
+        "mp4_sha256": "657bb87a6342018b93bd38e0071de271e07b3dad001a928d10da7bb8afd824f8"
+      }
+    },
+    "L__sine_100hz_m06dbfs": {
+      "input_wav_sha256": "a842f2f168a8e41e8e7e8d99b99d6e202b666dc6e12f3ed61506932b6d93760c",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "270292cefd4b131387dac2f0186ec4369f47657d6d67d45625f1699027e47c8e",
+        "mp4_sha256": "f79dcb15e7af41d4d9bcede0ca9289d8328111081eeb51ba08bd84b3dfa8f687"
+      },
+      "160": {
+        "ac4_sha256": "32408c3b40bb08520eb7e271a8c73fe182d7b38b3a6bfe02d839df0a7413d561",
+        "mp4_sha256": "fd469f249b905037b8c2824a1f69727a836ebd0774db5304053256d17175cbe3"
+      }
+    },
+    "R__sine_100hz_m06dbfs": {
+      "input_wav_sha256": "d91f7ef65c2aafccd6527511e2021b6a5609ae3f4d2d918e2c2990511d85c523",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "936a531f2644b1c5a5264276d078df30edb5b24db1b5da51f8c9b6d7bcddf445",
+        "mp4_sha256": "f2ecf62b84c0c7e9b532483b513449b3e0a16d41203818b3f233ebe17dff3dbf"
+      },
+      "160": {
+        "ac4_sha256": "7863fc653626db98a94605ef25de5a5aa73e0ff8d039e88fa7dbe5dfa066e91e",
+        "mp4_sha256": "2e7eb0ddeb9e5f8f59ba9000ccaac371bec864fc4f39ec8cc3f50abbc1be23d1"
+      }
+    },
+    "C__sine_100hz_m06dbfs": {
+      "input_wav_sha256": "ac5da63ddc949264627dd4dc1f3843ec77a3e68e6186e097927424d1b57941a7",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "5dd5c4f4f74f2f4a5aac10660ef223989730afa8edaf2822dda4241e9b03c116",
+        "mp4_sha256": "d9b040bcb2449aab3f75df6eec92345af35dabf8cd8443ce0670bc752efcd19f"
+      },
+      "160": {
+        "ac4_sha256": "6cb806624422e9d09abf1983759684ca7f573759578ce09fe284f1f1c82b1497",
+        "mp4_sha256": "4f4000fc5a46844f4537cf8f209014091e2fd03bea838f440cc7e7c5c3fa40c6"
+      }
+    },
+    "Ls__sine_100hz_m06dbfs": {
+      "input_wav_sha256": "82b0b7c5c887d07f8550bbcef8d6372d9e487a43ee45319ec5c64d8aa7b8e5bb",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "d2325f7ed5c92251d8ff7d915e3a8e7cc440a1ac16b049b5bfe22fc55eccf471",
+        "mp4_sha256": "b02dfb96e451c5a0e83acaac77f201d35b9d7c80e97bb3360b7bc8f993c839fb"
+      },
+      "160": {
+        "ac4_sha256": "6ebeaaf3fc9b487fa8e526f6acea9330ff35cc09a8cdf41aab7c71c3aa549b52",
+        "mp4_sha256": "b2267ecb8eea9e5e9809cc9a1394fce4c32b395fc1bbb96fc94e7ea59b5017b1"
+      }
+    },
+    "Rs__sine_100hz_m06dbfs": {
+      "input_wav_sha256": "667a83457aa439c348acf6be6e75236553fdccb6fe45f57b69df8b87a819ad2a",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "46f94da24deced42777ecada93098d614226f8090012687cab2d57f00b712292",
+        "mp4_sha256": "ae2aa6d2bf7a292ed4a4e485f2c5743d52e4eab4aed5845634c3325e25902c24"
+      },
+      "160": {
+        "ac4_sha256": "194b13ddff975ac5d06467ac3bd4d8c725323e8d4b0dadd17f288fca074ebb9a",
+        "mp4_sha256": "a3c1391047e2d8e0e781b8e80ae2f1640e3929c7e9b0a9e658c579256cb8fbe0"
+      }
+    },
+    "L__sine_15000hz_m06dbfs": {
+      "input_wav_sha256": "e249a8e7125d75b65f4a974e84ece11ebd96fbe5e86b1eee312fd755555dbcf3",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "46f549b5a7c006b93d58f646a08889eed6918d9c2c22425ccfe679eb57bc758a",
+        "mp4_sha256": "1d23f212e560d4ac41e3072ee2ca6216c5e33c035a7d163c89bd6f9ff04f6dc2"
+      },
+      "160": {
+        "ac4_sha256": "55df21a38c2c74d9d3f3c99111f19f808d14009cc09633e4b0724afe7e88d14a",
+        "mp4_sha256": "70d16e441bfa0fb85b306701039416369a0739cdc6f3ec31cc84bbaae3caa842"
+      }
+    },
+    "R__sine_15000hz_m06dbfs": {
+      "input_wav_sha256": "0758d349039500b337e4f9d6a7fe9cd6be7eede66983786a6206f2416147981d",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "4e8f2e3b8a9c7d376d6743992fa7f803bde4f95150a9969a94b8ba77257d3349",
+        "mp4_sha256": "4420a24679e3d4624d790499198a8217183656cb24ddc74580a18471852a5e43"
+      },
+      "160": {
+        "ac4_sha256": "f5d274ee7e96e0ac6ead04341a17a45d9970e33c773b929f05fc84312c454b45",
+        "mp4_sha256": "f3761315a2b13e33e4e5a85430d143731988084b99b2063b279390dde9d5db44"
+      }
+    },
+    "C__sine_15000hz_m06dbfs": {
+      "input_wav_sha256": "3338872347aba545a0700c72219b5ab7b2e384aeaccf00b72d19ae69851e8fee",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "524473efa57ebfd2e706c8a15c165222e31c4f332085cbbfd6f53f134ff57084",
+        "mp4_sha256": "d55ee377875d06c757db0ae0262c583c6b688d5ce8eb71285930124eb9bf592f"
+      },
+      "160": {
+        "ac4_sha256": "a848b402c0c12ac1dbafe12a04c1811e4163e1b7c60eb53943ddc25fe4fd3bc1",
+        "mp4_sha256": "4875cae6fa179442e802279de6442d312c6905ec523e8e76dfae1367e45a7592"
+      }
+    },
+    "Ls__sine_15000hz_m06dbfs": {
+      "input_wav_sha256": "bf54619843188bb021e00fdaf21972212b73650e89820972670fb8aae408f8b4",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "c043ba3e189130e5462e1f56928a21ea9b045af05692511d2e6a9bc721aacd11",
+        "mp4_sha256": "3bf5b72c01b8e4dc8f1e022c4c156d113a9d0696062b8d1743ba8173b4887b38"
+      },
+      "160": {
+        "ac4_sha256": "b7fcebc926623eedcaa22961d7cefeb58ff7d2c199dbd082fb728fbf94cd604a",
+        "mp4_sha256": "9f77af35832c2f637e76ebaa46b535517a0fe7162e660d46e59a750eaedb57ab"
+      }
+    },
+    "Rs__sine_15000hz_m06dbfs": {
+      "input_wav_sha256": "4bacd011e74f9d3a57e00acaa7efb38e176bd87863ee4419f09df3dac265f9c1",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "f6249d3451b7aa29d89101316ffc5dcf2e5a0c992d993cf9ac92ea212f6e53d9",
+        "mp4_sha256": "87be84371e39af7bef9f9b6910585a10b98d6faafd2f04d12a2c8e1b44d0da52"
+      },
+      "160": {
+        "ac4_sha256": "86d60f6c50986b0575789a3582e4837498abbbd7bf6b04a36eb8e2ddc08f66e5",
+        "mp4_sha256": "e69e8f1ce2c9f2134304e64ccb236363b3a30a3d219d46d259006c1d95f75ef6"
+      }
+    },
+    "L__sine_5000hz_m06dbfs": {
+      "input_wav_sha256": "db725599ac2133b4c6c8567aa913c43b24112c54817ad98b78b26ef187c7c7b7",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "c9fba1468a6f6c2d2c6c1ab24ca61ab6e51ceb45221cebfcb83fb521c4f8323b",
+        "mp4_sha256": "48a4e7147f1deeb49c8172871da164922b6e481563b80ff308e6a826c1798564"
+      },
+      "160": {
+        "ac4_sha256": "f74e5cb5c473321391e6f5d7fe747af0bcf414d61b73bdba1956344c4d776ea6",
+        "mp4_sha256": "466ac313dfaa52c3fd2d674eeefd6df7477c36195dcf4f449765e5f2f9ba28d5"
+      }
+    },
+    "R__sine_5000hz_m06dbfs": {
+      "input_wav_sha256": "9b54df881905587cabec1df70b331cb716c069beda03ed25f95da8561d1c1eda",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "8e07c6c290e25822882b4f1740869a5c44e8e4fdf847d8714e993e3d55c89439",
+        "mp4_sha256": "c5963c723db5be42e07b659cf0913dc65cf2d1aebfcec108656f1230cd8e38d9"
+      },
+      "160": {
+        "ac4_sha256": "5f3a46ddb06ffb0f258603cc2bf0eeac95aa42ae079bf03779c5704539a58dda",
+        "mp4_sha256": "e1c5ce79b6beecb4dc32f55c03c72ab233cc68380daae17d6f6eee62b0c0d8eb"
+      }
+    },
+    "C__sine_5000hz_m06dbfs": {
+      "input_wav_sha256": "a2113d98c95ff64a12099e4ae2ff4cfe95e77c6aad58436549ef7c78eb38b4b6",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "554086da884bec053f8936b173981122978fd999774344a02b9b9dad0f545b13",
+        "mp4_sha256": "f09ddc8f98dcd29bcd1520c344a47809df8aa1895b16d5737af086f7de42a321"
+      },
+      "160": {
+        "ac4_sha256": "963dae66b8ea1fd2d056e26b4755adda491aacf98098103e9705a12c8498b0f1",
+        "mp4_sha256": "f15a46428faba1a31eaccee642341899aa52afbd2fb433fbfcace7ec77b1f7f4"
+      }
+    },
+    "Ls__sine_5000hz_m06dbfs": {
+      "input_wav_sha256": "fbddd6221b3e99b17b5a6ae3d1f6892f526617bbd9af2b81e245ad018a304d89",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "b715654d125aa031ca5d2b737a4f6b311fad3d0246116499687d162c5609f403",
+        "mp4_sha256": "d2c87a2897e48bf3bed6bfdc0a70dfb6ecbcb28900d65ec76f8bd300f32623f6"
+      },
+      "160": {
+        "ac4_sha256": "41c79ea279d47a17c65a56cab34c686095664ab8cb68c53e8a2ebbdab3f7d67c",
+        "mp4_sha256": "eba8c420ea32f70286f0a30bc81113544aacc12e4d72be46d8e2f42259bd8a0f"
+      }
+    },
+    "Rs__sine_5000hz_m06dbfs": {
+      "input_wav_sha256": "fe5e834e589f5385cd7c4a8c4af031d8302a93edfe89d836cf3e6c1d776a5fd3",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "72e760bf913b4b9bdea487cddb0d7101b834d2903f7aed92989eb004431da26e",
+        "mp4_sha256": "c1468de898ea9090fea284d108b08cc773a4e35565234dab489835d65bfc1f10"
+      },
+      "160": {
+        "ac4_sha256": "049383332c5ec72c572006879826d1af960eb1d194003f6d577e412d5c5ae98b",
+        "mp4_sha256": "56aa784ffd44551e2a20a731b3d511afcd1d4a9f01c6d636ca66e9337440c370"
+      }
+    },
+    "L__sine_997hz_m06dbfs": {
+      "input_wav_sha256": "79066056c3c419a525fa499d211c73e3f2aff45b1cd8ed1b6f71de5b0fe1f654",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "6bde2c89d2a1d3ddefb536c48b40f72cb32ab07967a31203b7e007d4fc32c584",
+        "mp4_sha256": "f9cb3433dbff9807cd4c83a99a15f83ddacd8b77f530df6ff0dc6b839b077e67"
+      },
+      "160": {
+        "ac4_sha256": "7a0f693f4c19bb81011c62f2390c230ce9080ebdf54348d133e3d8307fa6160c",
+        "mp4_sha256": "dcbbe3e4076a8a645cddf24d223121e67197ac36829f65578c5f0b88733ea72b"
+      }
+    },
+    "R__sine_997hz_m06dbfs": {
+      "input_wav_sha256": "5176f8a8612b14e27bf2f36fbfb148a0063e390d87507fff5e96862c664efb27",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "053a02a3a22ca2e41b1d880709978663aee7406715a3b00bb15042b216245313",
+        "mp4_sha256": "9f3ef3677634500f6381ec31d19567f3d9813d0e13f98e0640640c50c494cfd9"
+      },
+      "160": {
+        "ac4_sha256": "8cd6bff1a037724757f2c89b24dcf1650f73fdbb19159e727121ec12c2435e91",
+        "mp4_sha256": "f50dd330fbe7f0dae0e0f607e7545f0e597dd604dc8b8237f4e5af5d57088f02"
+      }
+    },
+    "C__sine_997hz_m06dbfs": {
+      "input_wav_sha256": "257a44896924c27ca85bf33807f59aeebdbb4393e2f7e2ec15222031b10b1a30",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "7ce99da97b65950764859d0d4283187a30950e97e1afef4f52d74037a4bc0df0",
+        "mp4_sha256": "5d5d2c36852d38e5918a4d1520b25de7fd6d7d6fbdfab6f7fc48ba0dc0ec5ca7"
+      },
+      "160": {
+        "ac4_sha256": "c2c151e3a7c15ff192c6104b21620df68876f9bef7df0e9d7333262f46d5fd47",
+        "mp4_sha256": "67c2f5b0aad166d0e41af55bee821142c92f77f390e3cd7a7fda401b9e80db07"
+      }
+    },
+    "Ls__sine_997hz_m06dbfs": {
+      "input_wav_sha256": "76b4a180ac8550c86b27dc1456c72914504980b5c02ab7577a1b80b2a93fb3bb",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "4e4f2cb54a0d7507ee0e79e331e2574c5182b279ae551813728f28393502a89b",
+        "mp4_sha256": "b9029c17b076ec97670e4d9615f509b38708ecc765fc15d8650b809934c23c1a"
+      },
+      "160": {
+        "ac4_sha256": "51f72d6bc1d7770f907220aa0c57db95bbb6c9a8278f8cfd392cd77c48b60de5",
+        "mp4_sha256": "1302ea084723ee7ffc14523a24b2d735aaee6d149c38360a614545442f97e715"
+      }
+    },
+    "Rs__sine_997hz_m06dbfs": {
+      "input_wav_sha256": "57f13704a005b1447fdb5c7730d7ae5bb54631ca9301b7b5d452791c73fa3728",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "e74aacaaf69550bb8e7c3388da1b0d8c43e46a4e377331d5192de01a5aea9f10",
+        "mp4_sha256": "41e8ddce3c8ebd82b45ad05eb6fa01534325e088c39416d5e4548d796cd1aa8f"
+      },
+      "160": {
+        "ac4_sha256": "532060bd02f3512ddada3b33b9e5e30572df85c3a87c0c1606d02478fbdbd003",
+        "mp4_sha256": "da41e08b1a901add7562eda1270b1665752aa6baaf1b130e9e78bf30e14cf9ca"
+      }
+    },
+    "L__sine_997hz_m20dbfs": {
+      "input_wav_sha256": "642dec0cc9117012463322f2ccb8b27d8f558d02a7a42465060b8614dc38a5f1",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "e2c98095a1da4b732bb2a2d898f59935dafa05da403cca7471f8e36632ed58c5",
+        "mp4_sha256": "77d29cfb127eda13f8e2fe08501c2ac01e369451f1ce7ccc85246f20816e80e3"
+      },
+      "160": {
+        "ac4_sha256": "22923d13aee3bdca8fb49ef726bcdd43d7e4429a66b4391f984db229494cae05",
+        "mp4_sha256": "c9004b04af4bb24aa3ce77d615d9514cf1eb7709ecb99b87c285742ef88d1bbc"
+      }
+    },
+    "R__sine_997hz_m20dbfs": {
+      "input_wav_sha256": "c0cb1ad54a5262d094cebeb7d5c10f4efd5d1e50eee29affa893e374839b7392",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "a076f843c4b1b9760bd12df69326fa6df7c5bbbac84b2f12c7c04a2d3cc581a8",
+        "mp4_sha256": "88a9089888c5f6ef4e6854ca9a3fe2e0683786df7f03073402544108012add47"
+      },
+      "160": {
+        "ac4_sha256": "aeea4aae240e1a6080fc83a924e6936a1914048cc79f1f6f418b862876d68fd9",
+        "mp4_sha256": "4797553210a934c305c8e00c8f525705c1d40ddfcd68a427d498eebca48c89da"
+      }
+    },
+    "C__sine_997hz_m20dbfs": {
+      "input_wav_sha256": "81b09dbf68f6573957b5679b1935a4d865c7c2ec86595385c143b743b1f5fae0",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "a575fac05a9268eeeb166605a6d5a8524466b2ec9b2cba568ce3a30e6b62c439",
+        "mp4_sha256": "4ccba959e1e299830d41e953cbc4675781f714a75c87eacf51bf3402db83bfb2"
+      },
+      "160": {
+        "ac4_sha256": "f07eb4b7095c75149ae4a14db0f7fb5f1f89e04fd03cf757701119a9be6d28f7",
+        "mp4_sha256": "d0825a6c83cf97383cd18ad28f2704fd9b2fed3b1301e0b3938145033db06184"
+      }
+    },
+    "Ls__sine_997hz_m20dbfs": {
+      "input_wav_sha256": "decbcdb749f397c1653ecc18c7a5b7055cfde6db40f9ddd4a4d799c0c70ff971",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "fa32e9d94199a70bb9f8e83f4376df9f46dcd95dd76197978391a6eea534ac97",
+        "mp4_sha256": "857f8b8d136cf913e87c312235b3c37db3506e6490100da30091bbad2a47989b"
+      },
+      "160": {
+        "ac4_sha256": "ff4a95e7b7e15bd47db26478275dcace44a97260d373a44ed418bb58c8023fd5",
+        "mp4_sha256": "d4afe863ca9e643a517fc82ea202a91327d8779a0c98bfcd8b4093a847a30fa7"
+      }
+    },
+    "Rs__sine_997hz_m20dbfs": {
+      "input_wav_sha256": "d053c27f003b64e19ca2358ab5725eb428a6fe088969735a4821c1adfe582893",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "0b50ec9bdd8f3f620bd93a11ef7b063e36c3bb74d3d0ee9062f4e7560ac502bd",
+        "mp4_sha256": "1ed20db965a2b952af131314bb713e3c0e9765dd377b9c05681f7cf70b4cfe48"
+      },
+      "160": {
+        "ac4_sha256": "040b5c2830c71e0cf578e1eb799a54785fab31a9b3a65e1ad980753f70fa8a30",
+        "mp4_sha256": "3b5cfbd53c536fd5d58cabc61260d311e0a6f9d995aae7e064caba41a767fb5d"
+      }
+    },
+    "L__sine_997hz_m40dbfs": {
+      "input_wav_sha256": "412f8b907c44ba79bce6b477e75df230d923c16f535f163ec761a680062c1816",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "19a4495637af1ff19aa33b767e658f46ae00517192299d18809712cc11f243e8",
+        "mp4_sha256": "b3059847f02d00515182da652473666bbea88f39c2a0103fdda9bf005ecf7b04"
+      },
+      "160": {
+        "ac4_sha256": "a2b954d568e8c6cb860c83d080ce7ce43a16cf0497afd01ff86c87c9458d731d",
+        "mp4_sha256": "757aef147343d4aa7cfcd4d64916582a4b1f7230fcb4ec211abc59b33439a6e6"
+      }
+    },
+    "R__sine_997hz_m40dbfs": {
+      "input_wav_sha256": "ed3d359d48f1405c90cdbc0a682c601abcbf6723ea27ef12b65cfe2dea84202d",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "ae1a1aed7387a469c2331a8f01aa7c9fc991ebba9934b4567ed29561a827e546",
+        "mp4_sha256": "6bcb06be5b1769c71f5943fa4ef72487689c955f27d596d125e0406428356fc4"
+      },
+      "160": {
+        "ac4_sha256": "adc1401032ae3faf275149bd9911f70a552572b6160d3b3908576113d46c7fd6",
+        "mp4_sha256": "2fb3b5214d1d39ad1bb100d56c8b2d8ba96ed39a8fc0c4f9072caa2b666e9692"
+      }
+    },
+    "C__sine_997hz_m40dbfs": {
+      "input_wav_sha256": "82c8a1a6f85522765be890bd46ac732304a6d20c737fe5b25345b695ff984328",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "05ed1572dc3dfa4a81ca66a849b085602905bc129e2e1d3800ef186598daf9c0",
+        "mp4_sha256": "6f2e8a4b060b92ffc8d7f5ba5fa8ae43e72b24cedca4c6a93741f65d99eedb1a"
+      },
+      "160": {
+        "ac4_sha256": "a93b342ee5b39d25ec991c550da3e29b036d22523a11cdcfeb3a4df5b0a49b4b",
+        "mp4_sha256": "81843baa18df3dbb95b5d58456b46b02d327b312281c1d011e10e68816356d39"
+      }
+    },
+    "Ls__sine_997hz_m40dbfs": {
+      "input_wav_sha256": "77256f4e2d7ce642c3ef2b037d4c8d1ddd08b124382757ff2209e374e28d9193",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "1a3aef22ce00f636dcc4164aad9eec3ddf8e117d8288385d377b58a2bd70e39e",
+        "mp4_sha256": "7c4d05f4a4fda171c04ba7b2c425adad8c3eb1a176a3c20a6fbe7780da28b283"
+      },
+      "160": {
+        "ac4_sha256": "b6b71c1b90123dacef4400b82712d8cbd38383f7ecdbe4e9f507fd2434c349e0",
+        "mp4_sha256": "97d484d08ca574b2add6ebf7246cb0fc3db5b1c5b3bbfedba9cb331e075560ed"
+      }
+    },
+    "Rs__sine_997hz_m40dbfs": {
+      "input_wav_sha256": "79d03444163512bda37f52aa4266b75f091ff21f379a09b4b6d3ee912bc5a3bc",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "7a0c00cb23b183caf67d5306001baee2b8f6e8743cba817aa01f035d4ef322b5",
+        "mp4_sha256": "7fc1a206e398cc106ae5dfdcce900cd0fdf8e2e39c7fee5006bff984061c5f83"
+      },
+      "160": {
+        "ac4_sha256": "bf5455d914657ed6a85af7718278454f084f2c3f0886a2ecf9497cdc782ae8f7",
+        "mp4_sha256": "5e88eeaf9116ffcd1f9be2eed4703d50e4ceb4ff48207fc682528ec51adb9d63"
+      }
+    },
+    "L__sine_997hz_m60dbfs": {
+      "input_wav_sha256": "6c592179b1a1f50b4a59a7e24adf2a1de1b62d4342fb096d848e9fac614ef32a",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "325a2b71029313cbba512693a4055d5bc0916703ebcccdf7d9336b4b9d2f880a",
+        "mp4_sha256": "0b1093fe5a3c10ce80770b5b9dab9a57fdd342eb59d4e211de333fb5a6e5c85c"
+      },
+      "160": {
+        "ac4_sha256": "c7fe30d4b27b21bc0415adeb47329d08abdd0d52e0ace1f9640fa99839d06c51",
+        "mp4_sha256": "8fc6c39ac7083d32f31b19066467ca17e81cd5db487fb09f46ab60187e2e6776"
+      }
+    },
+    "R__sine_997hz_m60dbfs": {
+      "input_wav_sha256": "5895ef841857465d1edf1835a7bc2093be638fbae775a3a5e17647099ecdcf9a",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "f1e99a37ace4c552f872fa6660df285d0c3a4bc70e59168e03f30998270f8801",
+        "mp4_sha256": "d2db0015f990867b9447a6ef97eaf145ed7b04767d74f1fc96304c44470455bb"
+      },
+      "160": {
+        "ac4_sha256": "7a9f3034d9f33d7a3d4983ce745879488700f7168e2cecf9f50da914b177400b",
+        "mp4_sha256": "da7b3280f6334f7dda3907ff145eaf317da9b1cd826ddf3add13bdbba57f5f23"
+      }
+    },
+    "C__sine_997hz_m60dbfs": {
+      "input_wav_sha256": "451ea4acf6a7185cdceab606c32fa6219b22d2e9868ba4aa12d37639e798a034",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "492812a335b7e0b85585d1b2e7024031b6195054939da74f9f927afc0918f437",
+        "mp4_sha256": "fba5faeb6025f3a2b56bb437c6f71e49c05552c6a1b9c10d535bac790924c39e"
+      },
+      "160": {
+        "ac4_sha256": "3fc79507a31dd456aa4028a5560cec58146da3cd4e5276b53a8f25dfe81070c7",
+        "mp4_sha256": "8b1ed5aaa82b74bd01230704d4fb318215f616ca5ebee697a54ebaa562345449"
+      }
+    },
+    "Ls__sine_997hz_m60dbfs": {
+      "input_wav_sha256": "dcf0a60fdbd9242ce944db72038d6ca8ebad8d06d1984b955669bad8d1f4355f",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "c41d9c4c57651da15b151acbb945588dd447a6afd41feda3ff22345288deafd1",
+        "mp4_sha256": "85353f9ee44689d1346654cde6a09dc613cecaba27d4f87cb1aa5339d441189c"
+      },
+      "160": {
+        "ac4_sha256": "150a94e1735aaeb8d409fddb5d59f1710a3be4de427c742f40d0ed4745f094f6",
+        "mp4_sha256": "31a6e69768f18cf235d13a14addefc1b4b8e2c2144a3ce616cd45c3b4a2cfbba"
+      }
+    },
+    "Rs__sine_997hz_m60dbfs": {
+      "input_wav_sha256": "ad0beb48fbeee72b1dc6a75ddaff7e80618fb8c7c23f368601c47be87f123198",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "524ccfba1aa5160634a594e24ed60226d4ae6e408fe2cd94901df96d44e8e1dc",
+        "mp4_sha256": "3ca3be29f0d5e52faae0a4fc47318eeadac3813b9dbd70052b00a5a1a76e5bf3"
+      },
+      "160": {
+        "ac4_sha256": "26981f3f24979c590bdd9a0822963d91cf127c28013bd486dde5c386f39bb025",
+        "mp4_sha256": "ef27767f8160dd7cab10e1bf693b5c57305e182e1299560b5173ee7ccc3ce00c"
+      }
+    },
+    "L__sweep_20hz_20000hz_m06dbfs": {
+      "input_wav_sha256": "0bc8b8b4978a80fdd264915cbe60ea5c0827bb6ac61a63ec539a7ac45da04237",
+      "samples": 393216,
+      "136": {
+        "ac4_sha256": "9eeff5095cd860521d42507fb99866d1b7d2cb8f1fde37e774c8af28831b13ec",
+        "mp4_sha256": "17dffe1f386edda0075269251247a79f00c079efdbb082f956a4b518beda495f"
+      },
+      "160": {
+        "ac4_sha256": "f66ddcfcfc7a4af9ce542884400feedf7375ba7ec252103cb3f9b123d8e9fc29",
+        "mp4_sha256": "226b2a265315c9a4684cb5adea1d3ef7b0f792e51432d42b48b1fd28279575de"
+      }
+    },
+    "R__sweep_20hz_20000hz_m06dbfs": {
+      "input_wav_sha256": "665f61a5b05d1f3a57edcc5d92c47554ac7170496fb58540699c3109fd2b8eb8",
+      "samples": 393216,
+      "136": {
+        "ac4_sha256": "4773f35bdd7d9b53ff5b59de0a4c03485ca1557a76118d26b140196f1d43da17",
+        "mp4_sha256": "14d9cc9f878ce07e935631178dcb4dbd29bd5e704c1823c644f6b7d647ffd346"
+      },
+      "160": {
+        "ac4_sha256": "e1a66e9565a8b4ff4a3bccff62c1e120beadcc2c13ea14f8e050951b3610be3e",
+        "mp4_sha256": "3d759059921a1c50581b9498fe77f9bf77f8e3e7cd0c9612dc3fc701081410d1"
+      }
+    },
+    "C__sweep_20hz_20000hz_m06dbfs": {
+      "input_wav_sha256": "403af53343836fbfc7df627b210edd64fac57382e852f7c5f8a4ec3f657ad6c6",
+      "samples": 393216,
+      "136": {
+        "ac4_sha256": "d4b6ed0b44d269d86e1ac992c5803236d3b99b018da00720dc4e1b374f69e3e6",
+        "mp4_sha256": "9905ea6d511a3d2b0aef3d2350d8edcc2dbbc42215fc96309719243ae0dc21e4"
+      },
+      "160": {
+        "ac4_sha256": "2eca8468ff731ea1268ebfc590d82bef08eeaaf449a5800d5f1e9b87dfd286f9",
+        "mp4_sha256": "7e1cc01946c11fd65262ffcc4714051a1319a48746cd3e712404cf8b2d0b69b3"
+      }
+    },
+    "Ls__sweep_20hz_20000hz_m06dbfs": {
+      "input_wav_sha256": "0e6a03ecc28bb13ecab5ffa3edf2d15daafa889afa25327acea8557a829b6a6c",
+      "samples": 393216,
+      "136": {
+        "ac4_sha256": "b4a6c3aa6d7808e6b10993ad4fbbda19696d6a14202fd4ecff3a0d9fd55b8055",
+        "mp4_sha256": "f7012f4eaaa3a72a13cef584667b9e6f99d007ba3375fe22756be8f57c19e750"
+      },
+      "160": {
+        "ac4_sha256": "4029e67f2c48987f058de6f9b9fc3cde5ae469a7532a4c6f78eda339fe9424dc",
+        "mp4_sha256": "ea487c70afa664a0a30b057c16fc29cec04f7a1f9525ee9b3fcea7accfe363b0"
+      }
+    },
+    "Rs__sweep_20hz_20000hz_m06dbfs": {
+      "input_wav_sha256": "59638701e19312653876844a3253df0a2543af29385ec93357d5c9706e80eea3",
+      "samples": 393216,
+      "136": {
+        "ac4_sha256": "1b5b688162d50caca8f20122a4eb22cab8083637d53b885130831c2b04153fbf",
+        "mp4_sha256": "5454ab803c26ef5004b3cb631ff67584e72e21413eb5659dc5fa2e8bf4cfe668"
+      },
+      "160": {
+        "ac4_sha256": "73809a2e4b0ccc1d556b9a3937e136fade8cfbae6fb8662ace3f7d260942744e",
+        "mp4_sha256": "0cf20991f811526eeff864d03ef3c5089b9296234102c48414485543f3c8f08b"
+      }
+    },
+    "LFE__sine_60hz_m10dbfs_tapered": {
+      "input_wav_sha256": "a8f0eeafb688fb3982d01becd91a329639d16900ae5429210eff7f7eb7bf237c",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "65fb78f18398b0f2fd34feb247ae51ed350bc2bbb8a8da4c136c5828b9943efd",
+        "mp4_sha256": "d0d1edab5f5f9fd863684287658e3c89d6e008b361dfb3b82fdf9065bc47d79e"
+      },
+      "160": {
+        "ac4_sha256": "0bfc1403db30029858e5805744af96c9655c3c4bf057c90e4eac8a4b499d8403",
+        "mp4_sha256": "f3d03f11f41bce6d2304033911150ab565d92207b4c395c0d71e9feca4ec2700"
+      }
+    },
+    "LFE__sine_200hz_m06dbfs_tapered": {
+      "input_wav_sha256": "0ed673e5fcbb05f26c04e20e53027f66c4f3c43582a98caad1a1c28f49ec9491",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "db6063be5c2fd4250779dfc3660cda6b5e03c3d3308223a34fce163e83b6199d",
+        "mp4_sha256": "5deaa2f1ec6fcbfa3824d6c491f0a048ac2c063fa70d4fb840ef30877a60f140"
+      },
+      "160": {
+        "ac4_sha256": "1ca5d6ca90299ffdbdec5113c1b36d9dc2d2aff48179dfa23e8e0405d0e53c80",
+        "mp4_sha256": "bc2e4275a24725ad11975d67e9397bb24cd5201f6eec3eabdc5eaa2595948466"
+      }
+    },
+    "LFE__sine_300hz_m06dbfs_tapered": {
+      "input_wav_sha256": "69bc7d9a182fe426768cb3af402efe27a30039fbf8d404601716b6488e178fcd",
+      "samples": 98304,
+      "136": {
+        "rejected_on_both": "the LFE input of frame 0 has 3.2699723092553004e-4 of its 1.155875583440244e-2 power above the 7 transmittable scale factor bands; low-pass it before encoding"
+      },
+      "160": {
+        "rejected_on_both": "the LFE input of frame 0 has 3.2699723092553004e-4 of its 1.155875583440244e-2 power above the 7 transmittable scale factor bands; low-pass it before encoding"
+      }
+    },
+    "LFE__sine_100hz_m06dbfs": {
+      "input_wav_sha256": "c3c401d345eacec055dce8855f96816e20f0078042e36ad0356b9d9a95b01082",
+      "samples": 98304,
+      "136": {
+        "ac4_sha256": "371c7eda26531a95e83ecddc59a444c8b309b10943eca69acf9cc132e4a8583c",
+        "mp4_sha256": "539b6fcb8de5a1cbd20bf9fb9cc89029dee6cac0a8e09194ede5f819e8cddea4"
+      },
+      "160": {
+        "ac4_sha256": "832640a7cd27534c653381210d20e6360b1d7ab7dead8ee4e77e6300f3b09aca",
+        "mp4_sha256": "7dfa671989613d7c535b297fb50e7b18018dd479cb45f8205e4cff36b53760a1"
+      }
+    },
+    "LFE__pink_20_250hz_rms_m20db": {
+      "input_wav_sha256": "a14442c1968d3416a8afdc574822a09550ef5909a267706734bf85f84774adcc",
+      "samples": 196608,
+      "136": {
+        "ac4_sha256": "39dae4c0c3293bd1fae410544c6aadc380642f3dcbfa5a3c37bb933e35b1e744",
+        "mp4_sha256": "a4865656a6b78b1f0c26b481b5ba2f6eaed79ced75531175a7bc932b44586828"
+      },
+      "160": {
+        "ac4_sha256": "2ba1cf4174865529b43d95468b288b6800045f0d8d92a46cc50d0ece7ab8080a",
+        "mp4_sha256": "1e063512a770af8c80eab40e84e496138210e42ec0024c012b2f006427ad919e"
+      }
+    },
+    "LFE__reject_997hz": {
+      "input_wav_sha256": "a9c5dadae5db959563d6e5a1643cf1ae7205fc52c779f19c70437262b4c12840",
+      "samples": 98304,
+      "136": {
+        "rejected_on_both": "the LFE input of frame 0 has 1.2510888120586636e-1 of its 1.2553299618601202e-1 power above the 7 transmittable scale factor bands; low-pass it before encoding"
+      },
+      "160": {
+        "rejected_on_both": "the LFE input of frame 0 has 1.2510888120586636e-1 of its 1.2553299618601202e-1 power above the 7 transmittable scale factor bands; low-pass it before encoding"
+      }
+    },
+    "tones": {
+      "input_wav_sha256": "b16b04beeaa66582a469b763ccb1e7b0759aecb2115a28006b0d0b8b191f0036",
+      "samples": 98304,
+      "136": {
+        "rejected_on_both": "frame 48: 5.1 substreams total 8822 bytes, exceeding the compatibility limit of 8192 bytes"
+      },
+      "160": {
+        "ac4_sha256": "645b2b18b427d33090a1b1e61db6d4ca403ac1af17505c48c1e7e4ec2d60463c",
+        "mp4_sha256": "3df1bbb410c6f290a7379b23f8b8462cbd75c5292d8183e574fb33d5a5c408b8"
+      }
+    },
+    "pulses": {
+      "input_wav_sha256": "28036607691505c5062f3924e5ca3233a139c9929313b23aab735deee40c0d85",
+      "samples": 48000,
+      "136": {
+        "ac4_sha256": "73b748a81991e32cf325c8c395f807288d46b07473a7a881fcd52b38bf4c8d61",
+        "mp4_sha256": "9a563af94d9dc7b0fcec04c403ee4406df6bbedf7fa2d686ed0f29e268dd6191"
+      },
+      "160": {
+        "ac4_sha256": "1ba728ce5736038fa98b9312dc27c9fd3c7f07465de19849a052e4f7a95215aa",
+        "mp4_sha256": "6e30b05d6e32082f0a2ed7655b44ebc8631b464289f1cf8d2e9731b2c12b53cd"
+      }
+    },
+    "LFE__cosine_300hz_m06dbfs_even": {
+      "input_wav_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+      "samples": 102400,
+      "136": {
+        "ac4_sha256": "7d7bd659607938ed1120e5b2aaed57d0d0ab1a9eef9be8301c47c7421f5ce764",
+        "mp4_sha256": "9be0ad98327fe2b2dc64fe3f76c613656331be219a094836febb7ccc709be5b8"
+      },
+      "160": {
+        "ac4_sha256": "76249f79f6cd1f5d82f4f6d76b4e699cf75441a1afa9c6fb98c9ed385f08bdc1",
+        "mp4_sha256": "cf69e6ee555fe763cab20aa0ae583263c6aec0685f01bda706e3e60b2edcafbf"
+      }
+    }
+  }
+}
