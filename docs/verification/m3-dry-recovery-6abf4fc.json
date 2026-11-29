@@ -1,0 +1,346 @@
+{
+  "encoder_commit": "6abf4fc415faf19c3ded21279e2409054382cec3",
+  "reviewed_commit": "69ef194a775802f9ff7ff4f083bfb057ff64ad36",
+  "previous_main": "024b3884bd70546fd403bcd48b79482b7d6e2ccd",
+  "reproduction": "按 ADR-0008 启用两部分码表，构建 release 的 m3_encode，运行 python3 tools/check_m3_levels.py --encoder <m3_encode> --keep <新目录>。",
+  "input": {
+    "sample_rate_hz": 48000,
+    "format": "PCM16",
+    "gain_db": 0,
+    "peaks_pcm16_in_object_order": [
+      80,
+      16000
+    ],
+    "rounding": "nearest-even",
+    "phase_reference": "sine",
+    "coordinate_system": "AC-4 房间 X、Y 码值，Z 为零。"
+  },
+  "measurement": {
+    "reference_player": "Dolby Reference Player 4.3.0.19350",
+    "reference_player_options": "与 m3-levels-56aff5b.json 的完整对象模式相同，播放 .ac4，输出 5.1 PCM16。",
+    "disjoint": "比较 DRP 的 L、C 两列和 ICLForge 的第一个对象，均与相同位置和输入的单对象码流逐采样对照。",
+    "shared": "强对象固定在后排正中。DRP 以 Ls−Rs 抵消强对象，对比弱对象单编时的 Ls−Rs。ICLForge 直接对比弱对象本体。静音误差为单编参照的 RMS。",
+    "object_decoder": "ICLForge",
+    "object_decoder_revision": "5b4d9cd23663458b4d3b84d1666383eca310c957",
+    "probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "object_output": "ICLForge 逐对象 float32 乘 32768，数值单位为 PCM16。标记幅度为稳态窗内复投影绝对值的 2/N 倍。",
+    "marker_window": [
+      16384,
+      32768
+    ]
+  },
+  "shared_surround_before_fix": {
+    "scale_factor_ceiling": 160,
+    "iclforge_solo_marker_pcm16": 79.941006,
+    "iclforge_pair_marker_pcm16": 485.635713,
+    "iclforge_pair_rms_error_pcm16": 359.003802
+  },
+  "cases": {
+    "panned-0": {
+      "positions": [
+        [
+          8,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "frequencies_hz": [
+        16687.5,
+        16687.5
+      ],
+      "phases_degrees": [
+        0,
+        0
+      ],
+      "input_samples": 48000,
+      "waveform_window": [
+        16384,
+        32768
+      ],
+      "scale_factor_ceiling": 160,
+      "drp": {
+        "max_sample_error_pcm16": 0.0
+      },
+      "iclforge": {
+        "solo_marker_pcm16": 78.931494,
+        "pair_marker_pcm16": 78.931494,
+        "max_abs_error_pcm16": 0.0,
+        "rms_error_pcm16": 0.0,
+        "muted_rms_pcm16": 55.81411
+      },
+      "solo_sha256": {
+        ".ac4": "fa18f450072ee243346309979b4b9be2d0786a5dcdeb990d6418293bf5ea6446",
+        ".mp4": "7084672889864d640a403157f67d437c9bab39b39455fda3821f3aca7bb98416"
+      },
+      "pair_sha256": {
+        ".ac4": "5f363fa7755a9e03f6a5d75a964530f66c3cdee0304cea957f5c0dd1650b321d",
+        ".mp4": "ab9e52e19ac7b923036b4fb1f8ccd7824ef5fd74ef174d9346330f5344eceab0"
+      }
+    },
+    "panned-45": {
+      "positions": [
+        [
+          8,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "frequencies_hz": [
+        16687.5,
+        16687.5
+      ],
+      "phases_degrees": [
+        45,
+        0
+      ],
+      "input_samples": 48000,
+      "waveform_window": [
+        16384,
+        32768
+      ],
+      "scale_factor_ceiling": 160,
+      "drp": {
+        "max_sample_error_pcm16": 0.0
+      },
+      "iclforge": {
+        "solo_marker_pcm16": 79.115427,
+        "pair_marker_pcm16": 79.115427,
+        "max_abs_error_pcm16": 0.0,
+        "rms_error_pcm16": 0.0,
+        "muted_rms_pcm16": 55.944214
+      },
+      "solo_sha256": {
+        ".ac4": "a514dd17472d3c1b3422b231c8b99104ddaf735f6fb66c32500c967707bef8ce",
+        ".mp4": "04d7044cb9994d96c0d76691bb71bac7a30cc31c4e35780ae7384c5f0c82ba85"
+      },
+      "pair_sha256": {
+        ".ac4": "a3bf286ffc08ab50d21f5a2d6484633ec0c21f058532fd799f3bb1b77380bb25",
+        ".mp4": "26e6e25a56f5974fee6d063ede07af551ca0009e0045c2940fac8918ff22369e"
+      }
+    },
+    "panned-90": {
+      "positions": [
+        [
+          8,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "frequencies_hz": [
+        16687.5,
+        16687.5
+      ],
+      "phases_degrees": [
+        90,
+        0
+      ],
+      "input_samples": 48000,
+      "waveform_window": [
+        16384,
+        32768
+      ],
+      "scale_factor_ceiling": 160,
+      "drp": {
+        "max_sample_error_pcm16": 0.0
+      },
+      "iclforge": {
+        "solo_marker_pcm16": 78.931489,
+        "pair_marker_pcm16": 78.931489,
+        "max_abs_error_pcm16": 0.0,
+        "rms_error_pcm16": 0.0,
+        "muted_rms_pcm16": 55.814184
+      },
+      "solo_sha256": {
+        ".ac4": "e106cfcfb3928f13442244230dfa37e181c87b6588ca6a29434334c4f4223e52",
+        ".mp4": "db55009cbc82a760728c0fc181ec03800c134ed428d1b42f89a95d1afbbdf7be"
+      },
+      "pair_sha256": {
+        ".ac4": "85fb8441f511164069972b4260bde90bbec2befc3af786dc6214ad074b2240e5",
+        ".mp4": "535c906bdae7d754c7bd2e8da661dbdc8488a18ecd7cbe38b2cad700c6b55d44"
+      }
+    },
+    "panned-detuned": {
+      "positions": [
+        [
+          8,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "frequencies_hz": [
+        4500,
+        4500.5
+      ],
+      "phases_degrees": [
+        0,
+        0
+      ],
+      "input_samples": 144000,
+      "waveform_window": [
+        16384,
+        126976
+      ],
+      "scale_factor_ceiling": 160,
+      "drp": {
+        "max_sample_error_pcm16": 0.0
+      },
+      "iclforge": {
+        "solo_marker_pcm16": 78.790313,
+        "pair_marker_pcm16": 78.790313,
+        "max_abs_error_pcm16": 0.0,
+        "rms_error_pcm16": 0.0,
+        "muted_rms_pcm16": 55.715016
+      },
+      "solo_sha256": {
+        ".ac4": "f482af6f82694eaeeadbfd4ccccb1c9a8b7b32cd4c4a9b9f5b96c6460261c997",
+        ".mp4": "3977b2df238c2ad7113a3af0be7803d8d70de9ec648642e5de76f37f058bd218"
+      },
+      "pair_sha256": {
+        ".ac4": "bbe05384bdbdd880e565538547dccdaba546a800da8fb079e8433649f012e21c",
+        ".mp4": "f9a45bb4975322649f01ce64029d093962b45f0f3d35f5235e69de4536acb595"
+      }
+    },
+    "shared-surround": {
+      "positions": [
+        [
+          25,
+          31
+        ],
+        [
+          31,
+          31
+        ]
+      ],
+      "frequencies_hz": [
+        7312.5,
+        7312.5
+      ],
+      "phases_degrees": [
+        90,
+        0
+      ],
+      "input_samples": 48000,
+      "waveform_window": [
+        16384,
+        32768
+      ],
+      "scale_factor_ceiling": 160,
+      "drp": {
+        "error_rms": 11.807373,
+        "muted_rms": 12.163458
+      },
+      "iclforge": {
+        "solo_marker_pcm16": 79.941006,
+        "pair_marker_pcm16": 10.791907,
+        "max_abs_error_pcm16": 82.394226,
+        "rms_error_pcm16": 54.565793,
+        "muted_rms_pcm16": 56.528101
+      },
+      "solo_sha256": {
+        ".ac4": "9518b0c2ccab3d28610b675a6c8d8ccd9a0ae4d5bd79360f226b9655697325cf",
+        ".mp4": "92b05b148f0d0f24cf919296bfd4095926e8e4c4cdd32e9469bad23d77ff057c"
+      },
+      "pair_sha256": {
+        ".ac4": "7e433ee731dcb44adb34bdd0cf5efa885790d745b67ac6840abde8099efc6993",
+        ".mp4": "0ecff24b1070b55c1dcff883b03297d7276e13b9554f58af3e7cd8a3ad6a1322"
+      }
+    },
+    "shared-surround-136": {
+      "positions": [
+        [
+          25,
+          31
+        ],
+        [
+          31,
+          31
+        ]
+      ],
+      "frequencies_hz": [
+        7312.5,
+        7312.5
+      ],
+      "phases_degrees": [
+        90,
+        0
+      ],
+      "input_samples": 48000,
+      "waveform_window": [
+        16384,
+        32768
+      ],
+      "scale_factor_ceiling": 136,
+      "drp": {
+        "error_rms": 1.419555,
+        "muted_rms": 12.163458
+      },
+      "iclforge": {
+        "solo_marker_pcm16": 79.941006,
+        "pair_marker_pcm16": 82.380675,
+        "max_abs_error_pcm16": 14.365547,
+        "rms_error_pcm16": 6.742299,
+        "muted_rms_pcm16": 56.528101
+      },
+      "solo_sha256": {
+        ".ac4": "9253bb0c940d1b2e35df7750f15a3c96dc915d831ce3d1223bde8dce6c8ba3b6",
+        ".mp4": "5cda94a700cffb9000b6ba577eda5085b4aa9c98b605a7bcd54903b10cc37455"
+      },
+      "pair_sha256": {
+        ".ac4": "38527e6395f9bce19f45b67d2afe0b3235a90cd6e153f153ba435feba1e6d7a8",
+        ".mp4": "7ea94659c8ba874c9fb7496311eb1e6a2f14985f45b56b70cef045115553ef19"
+      }
+    }
+  },
+  "historical_controls": {
+    "record": "m3-levels-56aff5b.json",
+    "seven_drp_scenes_unchanged": [
+      "anchors",
+      "weak",
+      "weak-split",
+      "gain0",
+      "gain6",
+      "gain12",
+      "gain-20"
+    ],
+    "iclforge_separate_markers": {
+      "markers7": {
+        "sha256": {
+          ".ac4": "984ce545a7194061b96bd9195211e839da171bdba681bbdcc85cf83f4084335a",
+          ".mp4": "145efb58a2aeb96edd172ac212017160874e4df51e7d644e4fccff1ea51229f6"
+        },
+        "max_abs_own_marker_db": 0.04827470831470897,
+        "worst_other_marker_db": -73.62286476694815
+      },
+      "markers15": {
+        "sha256": {
+          ".ac4": "621a5c55890c0d0ad292f9dc3e4fe7b97a3adf55a3e6ec24ac8de7ca45a9909c",
+          ".mp4": "9dc7a8172e7d4eca66a45d864cbb412bcb2b2ba529626e1cd29cfcd45c4ac601"
+        },
+        "max_abs_own_marker_db": 0.048259928743298985,
+        "worst_other_marker_db": -73.57891572777255
+      }
+    }
+  },
+  "determinism": {
+    "platforms": [
+      "macOS arm64",
+      "Linux x86_64 (Debian bookworm, OrbStack amd64 execution)"
+    ],
+    "rust": "1.98.0",
+    "scene_files": 21,
+    "byte_identical_ac4_and_mp4_files": 42,
+    "coverage": "七个原有 DRP 场景，7 和 15 对象标记场景，以及下列六组各自的单对象和双对象输入。"
+  }
+}
