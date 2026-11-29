@@ -568,24 +568,54 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
         }
         *size = low.checked_add(high << 10)?;
     }
-    let [audio, presentation] = sizes;
-    let payload = audio.checked_add(presentation)?;
-    if audio == 0 || presentation == 0 || payload > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
+    let [audio_bytes, presentation_bytes] = sizes;
+    let payload_bytes = audio_bytes.checked_add(presentation_bytes)?;
+    if payload_bytes > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
         return None;
     }
-    let header_len = raw.len().checked_sub(payload)?;
-    let mut header = BitWriter::new(header_len).ok()?;
+    let (toc, payload) = raw.split_at_checked(raw.len().checked_sub(payload_bytes)?)?;
+    let mut header = BitWriter::new(toc.len()).ok()?;
     let layout = Layout::Ajoc {
         downmix,
         objects,
         independent,
     };
     write_toc(&mut header, counter, layout, &sizes).ok()?;
-    (header.finish().ok()? == raw.get(..header_len)?).then_some(AjocSampleInfo {
+    if header.finish().ok()? != toc {
+        return None;
+    }
+    let (audio, presentation) = payload.split_at_checked(audio_bytes)?;
+    check_ajoc_substreams(layout, audio, presentation)?;
+    Some(AjocSampleInfo {
         downmix,
         objects,
         independent,
     })
+}
+
+/// 按两个 TOC 切片各自的边界核对 `audio_size`、音频末尾的 `metadata()` 和本子集的 presentation 字段
+/// （`TS103190-2:v1.3.1:6.2.2.2`、`TS103190-2:v1.3.1:6.2.2.3`；ADR-0008、ADR-0009）。
+fn check_ajoc_substreams(layout: Layout, audio: &[u8], presentation: &[u8]) -> Option<()> {
+    let (header, body) = audio.split_first_chunk::<2>()?;
+    let size_field = u16::from_be_bytes(*header);
+    let audio_size = usize::from(size_field >> 1);
+    // b_more_bits 后的 variable_bits(7) 以整字节编码。在 8192 字节上限内，高位只能取零。
+    let body = if size_field & 1 != 0 {
+        body.strip_prefix(&[0])?
+    } else {
+        body
+    };
+    if audio_size == 0 {
+        return None;
+    }
+    let metadata = body.get(audio_size..)?;
+    let mut expected = BitWriter::new(metadata.len()).ok()?;
+    write_metadata(&mut expected).ok()?;
+    expected.byte_align();
+    if expected.finish().ok()? != metadata {
+        return None;
+    }
+    (presentation_substream(layout, presentation.len()).ok()? == presentation).then_some(())
 }
 
 /// 高位在前读取字节串中的位，只用于读回本子集 TOC 的少数字段。越界时返回 `None`。
@@ -967,7 +997,7 @@ fn write_sf_data(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> 
     w.write_bool(false) // asf_snf_data()：b_snf_data_exists
 }
 
-/// 音频子流的 `metadata`（`TS103190-2:v1.3.1:6.2.7.1`），`sus_ver = 1`、`b_alternative = 0`、`b_ajoc = 0`。
+/// 音频子流的 `metadata`（`TS103190-2:v1.3.1:6.2.7.1`），声道、直接对象与 A-JOC 子集均取 `sus_ver = 1`、`b_alternative = 0`。
 fn write_metadata(w: &mut BitWriter) -> Result<()> {
     w.write_bool(false)?; // basic_metadata()：b_more_basic_metadata
     w.write_bool(false)?; // extended_metadata()：b_dialog
@@ -1680,7 +1710,7 @@ pub(crate) mod tests {
 
     #[test]
     fn ajoc_toc_reads_short_and_extended_substream_sizes() {
-        for audio_size in [64, 1023, 1024, 4095, 4096, 8189] {
+        for audio_bytes in [64_u16, 1023, 1024, 4095, 4096, 8189] {
             let counter = SequenceCounter::new(1020).unwrap();
             for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
                 let mut toc = BitWriter::new(64).unwrap();
@@ -1689,9 +1719,12 @@ pub(crate) mod tests {
                     objects: 15,
                     independent: false,
                 };
-                write_toc(&mut toc, counter, layout, &[audio_size, 3]).unwrap();
+                write_toc(&mut toc, counter, layout, &[usize::from(audio_bytes), 3]).unwrap();
                 let mut raw = toc.finish().unwrap();
-                raw.resize(raw.len().saturating_add(audio_size).saturating_add(3), 0);
+                let audio_size = audio_bytes.checked_sub(4).unwrap(); // 两字节头和两字节 metadata
+                raw.extend((audio_size << 1).to_be_bytes());
+                raw.extend(std::iter::repeat_n(0, usize::from(audio_size)));
+                raw.extend(hex("0020 7c0400"));
                 let expected = AjocSampleInfo {
                     downmix,
                     objects: 15,
@@ -1701,6 +1734,60 @@ pub(crate) mod tests {
                 raw.push(0);
                 assert_eq!(ajoc_sample_info(&raw), None);
             }
+        }
+    }
+
+    #[test]
+    fn ajoc_mux_rejects_inconsistent_substream_boundaries() {
+        // ADR-0009 动态时序对照首帧的长度：audio_size = 61，两个子流分别占 65、3 字节。
+        // 这里用零填充音频数据，只核对它和两份元数据的边界。
+        let mut payload = hex("007a");
+        payload.extend([0; 61]);
+        payload.extend(hex("0020 7c0400"));
+        let edit = crate::EditWindow {
+            delay: 0,
+            samples: 2048,
+        };
+        for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
+            let layout = Layout::Ajoc {
+                downmix,
+                objects: 1,
+                independent: true,
+            };
+            let frame = |counter, sizes: [usize; 2], payload: &[u8]| {
+                let mut w = BitWriter::new(128).unwrap();
+                write_toc(&mut w, counter, layout, &sizes).unwrap();
+                w.write_bytes(payload).unwrap();
+                w.finish().unwrap()
+            };
+            let valid = frame(SequenceCounter::FIRST, [65, 3], &payload);
+            assert!(crate::write_ajoc_mp4(&[&valid], edit, downmix, 1).is_ok());
+            let reject = |sizes, data: &[u8]| {
+                let invalid = frame(SequenceCounter::FIRST.next(), sizes, data);
+                assert_eq!(
+                    crate::write_ajoc_mp4(&[&valid, &invalid], edit, downmix, 1).map(|_| ()),
+                    Err(Error::InvalidObjectToc { index: 1 }),
+                    "{downmix:?}, {sizes:?}"
+                );
+            };
+            // 依次切入音频数据、音频 metadata 和 presentation；三种情况下总长度都正确。
+            for sizes in [[62, 6], [64, 4], [66, 2]] {
+                reject(sizes, &payload);
+            }
+            let mut invalid = payload.clone();
+            *invalid.get_mut(1).unwrap() = 0x80; // audio_size 声明 64 字节，头后只有 63 字节
+            reject([65, 3], &invalid);
+            let mut invalid = payload.clone();
+            *invalid.get_mut(65).unwrap() |= 0x80; // 声明有额外的 presentation 数据
+            reject([65, 3], &invalid);
+
+            let mut extended = payload.clone();
+            *extended.get_mut(1).unwrap() |= 1; // b_more_bits
+            extended.insert(2, 0); // variable_bits(7) = 0，audio_size 仍为 61
+            let valid = frame(SequenceCounter::FIRST, [66, 3], &extended);
+            assert!(crate::write_ajoc_mp4(&[valid], edit, downmix, 1).is_ok());
+            *extended.get_mut(2).unwrap() = 2; // 高位取 1，超出 8192 字节上限
+            reject([66, 3], &extended);
         }
     }
 

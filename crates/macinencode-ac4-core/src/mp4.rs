@@ -101,14 +101,15 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
 }
 
 /// 写出 A-JOC 的 MP4 文件：`raw_frames` 是 `write_ajoc_frame` 写出的帧，核心为 `downmix`，每帧上混 `objects` 个对象
-/// （ADR-0008 第 4 条、ADR-0009 第 2 条）。逐样本解析 TOC，核对核心写法、上混对象数、子流长度和载荷边界；
+/// （ADR-0008 第 4 条、ADR-0009 第 2 条）。逐样本解析 TOC，核对核心写法和上混对象数。按各子流的实际范围核对
+/// `audio_size`、固定的音频 metadata 和 presentation 字段。
 /// 混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。
 ///
 /// # Errors
 ///
 /// - `objects` 不是 1–15：[`Error::UnsupportedObjectCount`]。
 /// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
-/// - 任一样本并非本子集的完整 TOC：[`Error::InvalidObjectToc`]。
+/// - 样本的 TOC、子流边界或固定元数据与本子集不符：[`Error::InvalidObjectToc`]。
 /// - 样本的核心写法或对象数与轨道不同，报告首个不符的样本：[`Error::AjocTrackDownmixMismatch`]、
 ///   [`Error::AjocTrackObjectCountMismatch`]。
 /// - 其余同 [`write_mp4`]。
@@ -1219,9 +1220,10 @@ mod tests {
 
     #[test]
     fn ajoc_mux_checks_the_toc_even_without_codebooks() {
-        // 取自 90 字节旧版单对象受控帧的完整 TOC。此检查只读取 TOC，载荷按声明的长度填充。
-        let mut frame = hex("80077310080002d2e048825003");
-        frame.resize(90, 0);
+        // 取自 90 字节旧版单对象帧的 TOC。音频子流 74 字节，其中 audio_size 为 70 字节。
+        let mut frame = hex("80077310080002d2e048825003 008c");
+        frame.extend([0; 70]);
+        frame.extend(hex("0020 7c0400"));
         let edit = EditWindow {
             delay: 0,
             samples: 1,
