@@ -69,6 +69,18 @@ DRP 是本项目的独立解码参考，ICLForge 提供全带对象 PCM。MacinD
 - **交叉子带。** 已测的 768 kbps 和 1500 kbps 示例分别出现 `sbx = 36`（13.5 kHz）和 50。另有一份 128 kbps 探针为 34。
 - **其他信令。** Dolby 样本另带 OAMD 子流。上表两组的 codec string 分别为 `ac-4.02.01.03` 和 `ac-4.02.01.04`。后者的 `md_compat = 4` 在 v1.3.1 中是保留值。
 
+#### 核心 trim 的布局与对象信令
+
+12 份样本在 **5.1 输出布局**上都通过公共 OAMD 关闭 trim。两套解析器逐帧核对了 1140 帧，公共 trim 共传输 65 次。
+在生效的 `global_trim_mode = 2` 配置中，索引 1、2、4、7 关闭 trim，索引 0、3、5、6、8 使用默认 trim。
+5.1 对应索引 1，实际传输 `b_default_trim = 0`、`b_disable_trim = 1`。立体声对应索引 0。
+核心的 10252 个全带对象块和 1140 个 LFE 块均显式写 `b_obj_trim_disable = 0`。
+位字段与布局映射分别见 `TS103190-2:v1.3.1:6.3.9.10`、`TS103190-2:v1.3.1:6.3.9.11.1` 和 `TS103448:v1.1.1:5.3.2` 表 7。
+
+在 256 kbps 五点核心样本上，交换公共配置 0 和 1 的编码，让 5.1 使用默认 trim，同时保持字段总位数和音频载荷一致。
+DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 内，Ls、Rs 的 RMS 电平相对原文件各低 3.00 dB。
+再将两个后角对象逐块设为 `b_obj_trim_disable = 1`，六个声道各 96001 个 PCM16 采样与原文件逐采样相同。[逐文件读回、四组 DRP 对照与复跑来源](../verification/m4-core-trim-e59b2b3.json)
+
 ### 受控码流复测
 
 以下对照使用 48 kHz、每帧 2048 个采样的动态五点核心，完整模式重建一个中置对象。DRP 版本为 4.3.0.19350。各输入的构造、哈希、解码选项与测量值见[复测记录](../verification/m4-controls-6a9f915.json)。
@@ -102,7 +114,7 @@ DRP 是本项目的独立解码参考，ICLForge 提供全带对象 PCM。MacinD
      - 复用 5.X 声道元素已有的 `two_channel_data()` 和 `mono_data()` 写法。
      - 核心 OAMD 的对象按 `Qin_AJOC` 的顺序对应。DRP 的五个锚点脉冲已逐通道核对这一映射。
    - **`audio_data_ajoc`。**
-     - `b_some_signals_inactive = 0`，`b_dmx_timing = 1`。核心在每帧采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim，随后写 `b_oamd_extension_present = 0`。上混使用 M3 的 dry 参数和元数据排块，写 `b_umx_timing = 1`。
+     - `b_some_signals_inactive = 0`，`b_dmx_timing = 1`。核心在每帧采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim，随后写 `b_oamd_extension_present = 0`。这一工程选择用于对照 M3 的 5.1 电平，在立体声输出上也会旁路 trim。上混使用 M3 的 dry 参数和元数据排块，写 `b_umx_timing = 1`。[Dolby 样本按布局设置 trim 的实测](#核心-trim-的布局与对象信令)
      - 写 TOC 前按两份排块共同确定 `b_audio_ndot`。两侧都能从帧首独立建立状态时取 1，任一侧依赖历史时取 0。该值传给两次 `oamd_dyndata_single()`，本单音频子流配置的 `b_iframe_global` 也取该值。
        依赖帧中，每个对象的首块写绝对属性时，将 `b_basic_info_reuse`、`b_render_info_reuse`、`b_render_info_partial_reuse` 和 `b_diff_pos_coding` 显式写为 0。核心位置固定时也要写这四位（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.5`、`TS103190-2:v1.3.1:6.2.8.7`）。
    - **MP4。** 样本条目沿用 `channelcount = 2`。本提案的 presentation DSI 采用表 E.11 的规范写法，`b_presentation_core_differs = 1` 后写 `b_presentation_core_channel_coded = 0`。子流 DSI 写 `b_static_dmx = 0`、`n_dmx_objects_minus1 = 4` 和 `n_umx_objects_minus1 = n_fullband_upmix_signals − 1`。读回上述 Dolby 样本时预期 `core_differs = 0` 且省略核心声道标志。两种写法的 DRP 对照见上表。[ADR-0006 的互操作取值](0006-mp4-channel-signaling.md#取值依据)
@@ -140,7 +152,6 @@ DRP 是本项目的独立解码参考，ICLForge 提供全带对象 PCM。MacinD
 
 ## 未决问题
 
-- **核心对象的 trim。** Dolby 码流的核心 OAMD 是否关闭 trim，读回后再定。若不关闭，缺省 trim 会衰减两个后角点。
 - **后续配置的时间对齐。** 加入 LFE 或改变帧长时，需另测 LFE 与 A-SPX 通路的相对延迟、端到端延迟及参数窗。
 - **多对象高频输出。** 目前的独立包络复测覆盖一个重建对象。编码器的输入驱动估计、共享核心列和多对象场景仍待上述验收。
 - **`md_compat = 4`。** Dolby 的 20.1 码流写的是 4，它在 v1.3.1 中是保留值；本版规范下 20.1 只能写 7（不限），
