@@ -7,11 +7,6 @@
 //! 按 ADR-0008 第 5 条，下混只用点声源声像，不含 TS 103 448 第 5.3 条的 trim。码流不带 trim 元数据时，
 //! 该条的缺省 trim 会使 5.0 输出中偏后的对象衰减，最多 −3 dB，所以核心与参考渲染器的 5.0 输出在这些位置上不同。
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "M3 编码器接入前只由测试调用（ADR-0008 第 5 条）")
-)]
-
 use crate::ajoc::PANNER_TARGETS_5_0;
 use crate::oamd::ObjectPosition;
 use crate::scene::ObjectSchedule;

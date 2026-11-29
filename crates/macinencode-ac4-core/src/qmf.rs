@@ -6,14 +6,6 @@
 //! 调制改写成 128 点正向 FFT：`Q[sb] = exp(−jπ(sb + 1/2)/128) · conj(F[sb])`，`F` 是 `u[n] · exp(−jπn/128)`
 //! 的变换。测试按伪代码逐项求和核对。
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "A-JOC 参数估计接入前只由测试调用（ADR-0008 第 6 条）"
-    )
-)]
-
 use crate::mdct::{Complex, Fft};
 use crate::tables::QWIN;
 use core::f64::consts::PI;

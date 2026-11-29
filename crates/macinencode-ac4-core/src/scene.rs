@@ -153,10 +153,6 @@ impl ObjectSchedule {
     /// 同 [`Self::new`]，对象数上限由调用方给出。M3 的 A-JOC 子集最多 15 个对象（ADR-0008 第 1 条），
     /// 一帧的块共用定时，排块规则与对象数无关。
     #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "M3 编码器接入前只由测试调用（ADR-0008 第 1 条）")
-    )]
     pub(crate) fn with_object_limit(
         objects: &[ObjectMetadata],
         ramps: GainRamps,

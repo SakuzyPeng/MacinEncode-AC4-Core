@@ -4,7 +4,8 @@
 //! ADR-0004 的 M2 配置另有直接编码对象的帧语法和 OAMD 子流，ADR-0005 另有声道式 5.1 的帧语法。
 //! 开启 `spec-tables` feature 后，还能用统一的比例因子把长帧谱线量化并做 Huffman 编码，并由 `encoder` 模块把
 //! 48 kHz 单声道 PCM 编成 M1 码流，由 `object_encoder` 模块把 1 或 2 个对象编成 M2 码流，由 `five_one_encoder`
-//! 模块把六路 PCM 编成声道式 5.1 码流。
+//! 模块把六路 PCM 编成声道式 5.1 码流。两项码表 feature 同时开启时，`ajoc_encoder` 模块把 1–15 个对象编成
+//! ADR-0008 的受限 A-JOC 码流：静态 5.0 核心加只有 dry 子矩阵的上混参数。
 //! 码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
 //! 实测的 3392 个采样延迟、正弦电平和静音结果。公共 API 不作稳定性承诺。
 //!
@@ -24,6 +25,8 @@
 
 #[cfg(feature = "ajoc-tables")]
 mod ajoc;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+pub mod ajoc_encoder;
 #[cfg(feature = "spec-tables")]
 mod asf;
 pub mod bits;
@@ -52,6 +55,8 @@ pub mod syncframe;
 #[cfg(feature = "spec-tables")]
 mod tables;
 
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+pub use ajoc_encoder::{M3Config, M3Encoder, M3Record};
 pub use bits::BitWriter;
 pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]

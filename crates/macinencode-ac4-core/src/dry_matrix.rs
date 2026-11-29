@@ -9,11 +9,6 @@
 //!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 未决问题）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "M3 编码器接入前只由测试调用（ADR-0008 第 6 条）")
-)]
-
 use crate::ajoc::{AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, nearest_fine_dry_index};
 use crate::downmix::CORE_CHANNELS;
 use crate::mdct::Complex;

@@ -1,0 +1,664 @@
+//! M3 编码器：把 1–15 路 48 kHz 单声道 PCM 和对象元数据编成 ADR-0008 的受限 A-JOC `raw_ac4_frame`。
+//!
+//! 第 i 帧依次：
+//!
+//! - 按输入轨迹把各对象渲染成静态 5.0 下混（ADR-0008 第 5 条），只用 TS 103 448 的点声源声像；
+//! - 五路下混各沿用 M1 的单声道路径：长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，按块自适应比例因子量化，
+//!   上限为配置的比例因子；
+//! - 下混与增益前的对象本体在输入 `[i × 2048 − 736, (i + 1) × 2048 − 736)` 上连续做 QMF 分析，估计 dry 矩阵
+//!   （ADR-0008 第 6 条）；
+//! - 写入 [`ObjectSchedule::frame`] 给出的 OAMD。
+//!
+//! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
+//! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
+//! [`GainRamps::RPlusOneSteps`]。
+
+use crate::asf::block_scale_factor;
+use crate::bits::BitWriter;
+use crate::downmix::StaticDownmix;
+use crate::dry_matrix::{DryMatrixEstimator, PARAMETER_WINDOW};
+use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
+use crate::error::{Error, Result};
+use crate::frame::{
+    AJOC_CORE_CHANNELS, LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter, write_ajoc_frame,
+};
+use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
+use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
+
+/// 第 i 帧参数窗的起点相对 `i × 2048` 的偏移：352 个采样的帧对齐加 6 个 QMF 历史时隙（ADR-0008 第 6 条）。
+pub const PARAMETER_WINDOW_OFFSET: i64 = -736;
+
+/// 参数窗在上一块中的起点 `2048 − 736`。
+const PREVIOUS_TAIL: usize = 1312;
+
+/// 每帧的输入采样数。
+const HOP: u64 = 2048;
+
+/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与 M1 相同。
+const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
+
+const _: () = assert!(PREVIOUS_TAIL as i64 + PARAMETER_WINDOW_OFFSET == 576);
+
+/// M3 的编码设置。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct M3Config {
+    /// 核心五路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
+    pub scale_factor: u8,
+    /// 单个 `raw_ac4_frame` 的字节上限。
+    pub frame_limit_bytes: usize,
+    /// 增益渐变的写法：[`GainRamps::Reject`] 或 [`GainRamps::RPlusOneSteps`]。
+    pub gain_ramps: GainRamps,
+}
+
+/// 编码结果的时间记录（ADR-0002 第 1 条、ADR-0008 第 6 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct M3Record {
+    /// 核心首个分析窗相对输入采样 0 的起点。
+    pub first_window_start: i64,
+    /// 核心的总延迟 `D`，与 M1 相同。
+    pub delay: u64,
+    /// OAMD 的帧原点 `Δ`，与 M2 相同。
+    pub frame_origin: i64,
+    /// 第 0 帧参数窗的起点：第 i 帧的参数窗从输入采样 `i × 2048 + parameter_window_start` 起算。
+    pub parameter_window_start: i64,
+    /// 每个对象的输入采样数 `N`。
+    pub input_samples: u64,
+    /// 写出的帧数。
+    pub frames: u64,
+}
+
+/// 一路信号的上一块和当前块，单位为 ASF 时域幅度。
+#[derive(Debug)]
+struct Signal {
+    previous: Box<[f64; LONG_BLOCK_LINES]>,
+    current: Box<[f64; LONG_BLOCK_LINES]>,
+}
+
+impl Signal {
+    fn new() -> Self {
+        Self {
+            previous: Box::new([0.0; LONG_BLOCK_LINES]),
+            current: Box::new([0.0; LONG_BLOCK_LINES]),
+        }
+    }
+
+    /// 两块拼成的长块。
+    fn block(&self) -> [f64; LONG_BLOCK_WINDOW] {
+        let mut block = [0.0; LONG_BLOCK_WINDOW];
+        let (first, second) = block.split_at_mut(LONG_BLOCK_LINES);
+        first.copy_from_slice(self.previous.as_slice());
+        second.copy_from_slice(self.current.as_slice());
+        block
+    }
+
+    /// 本帧的参数窗：上一块的后 736 个采样接当前块的前 1312 个。
+    fn parameter_window(&self) -> Box<[f64; PARAMETER_WINDOW]> {
+        let mut window = Box::new([0.0; PARAMETER_WINDOW]);
+        let tail = self.previous.get(PREVIOUS_TAIL..).expect("块长 2048");
+        let (first, second) = window.split_at_mut(tail.len());
+        first.copy_from_slice(tail);
+        second.copy_from_slice(self.current.get(..second.len()).expect("块长 2048"));
+        window
+    }
+
+    /// 当前块成为上一块，新的当前块清零。
+    fn advance(&mut self) {
+        core::mem::swap(&mut self.previous, &mut self.current);
+        self.current.fill(0.0);
+    }
+}
+
+/// M3 编码器。用 [`M3Encoder::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`M3Encoder::finish`]。
+///
+/// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
+#[derive(Debug)]
+pub struct M3Encoder {
+    config: M3Config,
+    schedule: ObjectSchedule,
+    mdct: LongFrameMdct,
+    downmix: StaticDownmix,
+    estimator: DryMatrixEstimator,
+    objects: Vec<Signal>,
+    core: [Signal; AJOC_CORE_CHANNELS],
+    /// 当前块已填入的采样数，各对象相同。
+    filled: usize,
+    counter: SequenceCounter,
+    input_samples: u64,
+    frames: u64,
+}
+
+impl M3Encoder {
+    /// 按 `config` 和每个对象的元数据构造编码器。`objects` 的顺序即对象在帧中的顺序。
+    ///
+    /// # Errors
+    ///
+    /// - 增益渐变用了 [`GainRamps::RSteps`]：[`Error::GainRampsUnsupported`]。
+    /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
+    /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
+    /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
+    pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
+        if config.gain_ramps == GainRamps::RSteps {
+            return Err(Error::GainRampsUnsupported);
+        }
+        BitWriter::new(config.frame_limit_bytes)?;
+        let schedule =
+            ObjectSchedule::with_object_limit(objects, config.gain_ramps, MAX_AJOC_OBJECTS)?;
+        Ok(Self {
+            config,
+            schedule,
+            mdct: LongFrameMdct::new(),
+            downmix: StaticDownmix::new(objects.len()),
+            estimator: DryMatrixEstimator::new(objects.len()),
+            objects: objects.iter().map(|_| Signal::new()).collect(),
+            core: core::array::from_fn(|_| Signal::new()),
+            filled: 0,
+            counter: SequenceCounter::FIRST,
+            input_samples: 0,
+            frames: 0,
+        })
+    }
+
+    /// 对象数。
+    #[must_use]
+    pub fn objects(&self) -> usize {
+        self.objects.len()
+    }
+
+    /// 已写出的原始帧数。
+    #[must_use]
+    pub const fn frames_written(&self) -> u64 {
+        self.frames
+    }
+
+    /// 在已知输入长度时提前校验事件起点。流式输入结束时还会按实收采样数校验。
+    ///
+    /// # Errors
+    ///
+    /// 事件起点超出输入范围时返回 [`Error::Metadata`]，详见 [`ObjectSchedule::check_events_within`]。
+    pub fn check_events_within(&self, input_samples: u64) -> Result<()> {
+        self.schedule.check_events_within(input_samples)
+    }
+
+    /// 送入一段归一化 PCM（1.0 为数字满幅），每个对象一段，长度相同。返回这段输入完成的帧，可能为空。
+    ///
+    /// # Errors
+    ///
+    /// - 片段数与对象数不同，或片段长度不同：[`Error::ObjectInputMismatch`]。
+    /// - 采样不是有限值：[`Error::NonFiniteObjectSample`]。
+    /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
+    pub fn push(&mut self, samples: &[&[f32]]) -> Result<Vec<Vec<u8>>> {
+        let objects = self.objects.len();
+        let length = samples.first().map_or(0, |pcm| pcm.len());
+        if samples.len() != objects || samples.iter().any(|pcm| pcm.len() != length) {
+            return Err(Error::ObjectInputMismatch {
+                objects,
+                slices: samples.len(),
+            });
+        }
+        let mut frames = Vec::new();
+        let mut offset = 0;
+        while offset < length {
+            let take = LONG_BLOCK_LINES
+                .saturating_sub(self.filled)
+                .min(length.saturating_sub(offset));
+            let end = offset.saturating_add(take);
+            for (object, (signal, pcm)) in self.objects.iter_mut().zip(samples).enumerate() {
+                let piece = pcm.get(offset..end).expect("片段长度已核对");
+                let slots = signal.current.iter_mut().skip(self.filled);
+                for (index, (slot, sample)) in slots.zip(piece).enumerate() {
+                    if !sample.is_finite() {
+                        let index = u64::try_from(index).unwrap_or(u64::MAX);
+                        return Err(Error::NonFiniteObjectSample {
+                            object,
+                            sample: self.input_samples.saturating_add(index),
+                        });
+                    }
+                    *slot = f64::from(*sample) * ASF_UNITS_PER_FULL_SCALE;
+                }
+            }
+            self.filled = self.filled.saturating_add(take);
+            self.input_samples = self
+                .input_samples
+                .saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
+            offset = end;
+            if self.filled == LONG_BLOCK_LINES {
+                frames.push(self.encode_frame()?);
+            }
+        }
+        Ok(frames)
+    }
+
+    /// 结束输入：补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧。没有输入时不写帧。
+    ///
+    /// # Errors
+    ///
+    /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
+    /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M3Record)> {
+        let mut frames = Vec::new();
+        let record = self.finish_into(&mut frames)?;
+        Ok((frames, record))
+    }
+
+    /// 将尾帧追加到 `frames`，成功时返回整次编码的时间记录。
+    /// 若写尾帧失败，已成功追加的帧保留。调用方收集了全部前序帧时，此时的长度就是写帧失败的帧号。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M3Record> {
+        self.check_events_within(self.input_samples)?;
+        let needed = if self.input_samples == 0 {
+            0
+        } else {
+            M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
+        };
+        while self.frames < needed {
+            for signal in &mut self.objects {
+                for slot in signal.current.iter_mut().skip(self.filled) {
+                    *slot = 0.0;
+                }
+            }
+            frames.push(self.encode_frame()?);
+        }
+        Ok(M3Record {
+            first_window_start: M1_FIRST_WINDOW_START,
+            delay: M1_DELAY,
+            frame_origin: FRAME_ORIGIN,
+            parameter_window_start: PARAMETER_WINDOW_OFFSET,
+            input_samples: self.input_samples,
+            frames: self.frames,
+        })
+    }
+
+    /// 混出当前块的下混，编码核心并估计 dry 矩阵，写成一帧。
+    fn encode_frame(&mut self) -> Result<Vec<u8>> {
+        let start = i64::try_from(self.frames)
+            .ok()
+            .and_then(|k| k.checked_mul(2048))
+            .expect("帧数远小于 2^52");
+        for (object, signal) in self.objects.iter().enumerate() {
+            for (offset, &value) in signal.current.iter().enumerate() {
+                if value == 0.0 {
+                    continue;
+                }
+                let sample = i64::try_from(offset)
+                    .ok()
+                    .and_then(|offset| start.checked_add(offset))
+                    .expect("帧内采样不溢出");
+                let gains = self
+                    .downmix
+                    .gains(&self.schedule, object, sample)
+                    .expect("对象序号在范围内");
+                for (channel, gain) in self.core.iter_mut().zip(gains) {
+                    *channel.current.get_mut(offset).expect("块长 2048") += gain * value;
+                }
+            }
+        }
+        let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        for channel in &self.core {
+            let lines = self.mdct.forward(&channel.block());
+            let scale_factor = block_scale_factor(&lines, self.config.scale_factor);
+            spectra.push(LongFrameSpectrum::quantize(&lines, scale_factor)?);
+        }
+        let spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS] =
+            spectra.try_into().expect("核心五路");
+        let downmix = self.core.each_ref().map(Signal::parameter_window);
+        let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
+        let dry = self.estimator.frame(&downmix, &essences);
+        let oamd = self.schedule.frame(self.frames);
+        let frame = write_ajoc_frame(
+            self.counter,
+            &spectra,
+            &dry,
+            &oamd,
+            self.config.frame_limit_bytes,
+        )?;
+        for signal in self.objects.iter_mut().chain(&mut self.core) {
+            signal.advance();
+        }
+        self.filled = 0;
+        self.counter = self.counter.next();
+        self.frames = self.frames.saturating_add(1);
+        Ok(frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::downmix::pan_5_0;
+    use crate::frame::{AJOC_PARAMETER_BANDS, AjocDryRow};
+    use crate::oamd::{OamdFrame, ObjectPosition};
+    use crate::scene::{Event, RoomPosition, Timeline};
+
+    const CONFIG: M3Config = M3Config {
+        scale_factor: 160,
+        frame_limit_bytes: 16_384,
+        gain_ramps: GainRamps::Reject,
+    };
+
+    fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
+        ObjectMetadata {
+            position: Timeline::fixed(position),
+            gain_db: Timeline::fixed(gain_db),
+        }
+    }
+
+    /// 确定性的测试 PCM：正弦加伪随机噪声，幅度不超过 0.45。
+    fn pcm(count: usize, seed: u64, frequency: f64) -> Vec<f32> {
+        let mut state = seed;
+        (0..count)
+            .map(|index| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let high = u32::try_from(state.wrapping_shr(40)).expect("高 24 位");
+                let noise = f64::from(high) / 16_777_216.0 - 0.5;
+                let time = f64::from(u32::try_from(index).expect("不溢出")) / 48_000.0;
+                let tone = libm::sin(2.0 * core::f64::consts::PI * frequency * time);
+                (0.3 * tone + 0.15 * noise) as f32
+            })
+            .collect()
+    }
+
+    fn encode(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        chunk: usize,
+    ) -> (Vec<Vec<u8>>, M3Record) {
+        let mut encoder = M3Encoder::new(CONFIG, objects).expect("配置合法");
+        let length = inputs.first().map_or(0, Vec::len);
+        let mut frames = Vec::new();
+        let mut offset = 0;
+        while offset < length {
+            let end = offset.saturating_add(chunk).min(length);
+            let pieces: Vec<&[f32]> = inputs
+                .iter()
+                .map(|input| input.get(offset..end).expect("片段范围"))
+                .collect();
+            frames.extend(encoder.push(&pieces).expect("应能编码"));
+            offset = end;
+        }
+        let (tail, record) = encoder.finish().expect("应能编码");
+        frames.extend(tail);
+        (frames, record)
+    }
+
+    /// 从完整输入独立排出的一帧：核心谱、dry 参数和 OAMD。
+    type Parts = (
+        [LongFrameSpectrum; AJOC_CORE_CHANNELS],
+        Vec<AjocDryRow>,
+        OamdFrame,
+    );
+
+    /// 下混按排块的输入轨迹逐采样求和，核心长块覆盖 `[(k − 1) × 2048, (k + 1) × 2048)`，
+    /// 参数窗从 `k × 2048 + window_offset` 起取 2048 个采样。
+    fn expected_parts(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        window_offset: i64,
+    ) -> Vec<Parts> {
+        let length = inputs.first().map_or(0, Vec::len);
+        let frames = M1_DELAY
+            .saturating_add(u64::try_from(length).expect("长度"))
+            .div_ceil(HOP);
+        let schedule =
+            ObjectSchedule::with_object_limit(objects, CONFIG.gain_ramps, 15).expect("应能排块");
+        let essence = |object: usize, sample: i64| -> f64 {
+            usize::try_from(sample)
+                .ok()
+                .and_then(|index| inputs.get(object)?.get(index))
+                .map_or(0.0, |&value| f64::from(value) * ASF_UNITS_PER_FULL_SCALE)
+        };
+        let downmix = |channel: usize, sample: i64| -> f64 {
+            let mut value = 0.0;
+            for object in 0..inputs.len() {
+                let (gain, position) = schedule.trajectory(object, sample).expect("对象存在");
+                let pan = *pan_5_0(position).get(channel).expect("声道");
+                let s = essence(object, sample);
+                if s != 0.0 {
+                    value += pan * gain * s;
+                }
+            }
+            value
+        };
+        let mdct = LongFrameMdct::new();
+        let mut estimator = DryMatrixEstimator::new(inputs.len());
+        (0..frames)
+            .map(|k| {
+                // 输入采样 base + n，越界时 expect 报错。
+                let at = |base: i64, n: usize| {
+                    i64::try_from(n)
+                        .ok()
+                        .and_then(|n| base.checked_add(n))
+                        .expect("采样坐标不溢出")
+                };
+                let start = i64::try_from(k)
+                    .ok()
+                    .and_then(|k| k.checked_mul(2048))
+                    .expect("帧号");
+                let block_start = start.checked_sub(2048).expect("不溢出");
+                let spectra = core::array::from_fn(|channel| {
+                    let block: [f64; LONG_BLOCK_WINDOW] =
+                        core::array::from_fn(|n| downmix(channel, at(block_start, n)));
+                    let lines = mdct.forward(&block);
+                    let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor);
+                    LongFrameSpectrum::quantize(&lines, scale_factor).expect("应能量化")
+                });
+                let window_start = start.checked_add(window_offset).expect("不溢出");
+                let windows = core::array::from_fn(|channel| {
+                    Box::new(core::array::from_fn(|n| {
+                        downmix(channel, at(window_start, n))
+                    }))
+                });
+                let essences: Vec<_> = (0..inputs.len())
+                    .map(|object| {
+                        Box::new(core::array::from_fn(|n| {
+                            essence(object, at(window_start, n))
+                        }))
+                    })
+                    .collect();
+                (
+                    spectra,
+                    estimator.frame(&windows, &essences),
+                    schedule.frame(k),
+                )
+            })
+            .collect()
+    }
+
+    fn write_parts(parts: &[Parts]) -> Vec<Vec<u8>> {
+        let mut counter = SequenceCounter::FIRST;
+        parts
+            .iter()
+            .map(|(spectra, dry, oamd)| {
+                let frame = write_ajoc_frame(counter, spectra, dry, oamd, CONFIG.frame_limit_bytes)
+                    .expect("应能写帧");
+                counter = counter.next();
+                frame
+            })
+            .collect()
+    }
+
+    const LEFT_FRONT: RoomPosition = RoomPosition {
+        x: -1.0,
+        y: 1.0,
+        z: 0.0,
+    };
+
+    /// 输入坐标 (15/31, −7/31, 0)，即 AC-4 房间坐标的码值 (46, 38, 0)。
+    const RIGHT_REAR: RoomPosition = RoomPosition {
+        x: 15.0 / 31.0,
+        y: -7.0 / 31.0,
+        z: 0.0,
+    };
+
+    /// 编码器的每帧都等于从完整输入独立排出的结果，与送入的分块无关；参数窗前后各移一个采样或一个时隙时结果不同。
+    #[test]
+    fn frames_follow_the_core_blocks_and_parameter_windows() {
+        let objects = [fixed(LEFT_FRONT, 0.0), fixed(RIGHT_REAR, -6.0)];
+        let length = 5000;
+        let mut first = pcm(length, 1, 997.0);
+        // 帧边界附近的脉冲使参数窗的位置可分辨。
+        for (index, value) in [(1311, 0.9), (3359, -0.9)] {
+            *first.get_mut(index).expect("采样") = value;
+        }
+        let inputs = [first, pcm(length, 2, 4500.0)];
+        let (frames, record) = encode(&objects, &inputs, 777);
+        assert_eq!(frames.len(), 5); // ceil((3392 + 5000) / 2048)
+        assert_eq!(
+            record,
+            M3Record {
+                first_window_start: -2048,
+                delay: 3392,
+                frame_origin: -2048,
+                parameter_window_start: -736,
+                input_samples: 5000,
+                frames: 5,
+            }
+        );
+        let expected = |offset| write_parts(&expected_parts(&objects, &inputs, offset));
+        assert_eq!(frames, expected(PARAMETER_WINDOW_OFFSET));
+        for shift in [-64, -1, 1, 64] {
+            assert_ne!(
+                frames,
+                expected(PARAMETER_WINDOW_OFFSET.checked_add(shift).expect("不溢出")),
+                "参数窗移动 {shift} 个采样"
+            );
+        }
+        let (whole, _) = encode(&objects, &inputs, length);
+        assert_eq!(whole, frames);
+    }
+
+    /// 首帧的参数窗止于输入采样 1312。时隙内最新的采样乘以 `QWIN[0] = 0`（表 D.3），下一时隙才进入分析，
+    /// 所以第 0 帧最后看到的是采样 1310：在 1310 发声时 L 列出现单位系数的最近级 60，在 1311 或 1312 时全为 50。
+    #[test]
+    fn the_first_parameter_window_ends_at_sample_1312() {
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let first_frame = |impulse: usize| {
+            let mut input = vec![0.0_f32; 4096];
+            *input.get_mut(impulse).expect("采样") = 0.5;
+            let (frames, _) = encode(&objects, core::slice::from_ref(&input), 4096);
+            let parts = expected_parts(&objects, &[input], PARAMETER_WINDOW_OFFSET);
+            assert_eq!(frames, write_parts(&parts));
+            parts.into_iter().next().expect("首帧").1
+        };
+        for late in [1311, 1312] {
+            assert_eq!(
+                first_frame(late),
+                vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]],
+                "采样 {late}"
+            );
+        }
+        let early = first_frame(1310);
+        let [row] = early.as_slice() else {
+            panic!("一个对象")
+        };
+        let [left, rest @ ..] = row;
+        assert!(left.contains(&60), "{left:?}");
+        assert!(rest.iter().flatten().all(|&q| q == 50), "{rest:?}");
+    }
+
+    #[test]
+    fn configurations_and_inputs_are_checked() {
+        let one = [fixed(LEFT_FRONT, 0.0)];
+        let r_steps = M3Config {
+            gain_ramps: GainRamps::RSteps,
+            ..CONFIG
+        };
+        assert_eq!(
+            M3Encoder::new(r_steps, &one).map(|_| ()),
+            Err(Error::GainRampsUnsupported)
+        );
+        let sixteen: Vec<_> = (0..16).map(|_| fixed(LEFT_FRONT, 0.0)).collect();
+        assert_eq!(
+            M3Encoder::new(CONFIG, &sixteen).map(|_| ()),
+            Err(Error::UnsupportedObjectCount {
+                objects: 16,
+                max: 15
+            })
+        );
+        assert!(M3Encoder::new(CONFIG, sixteen.get(..15).expect("15 个")).is_ok());
+        let mut encoder = M3Encoder::new(CONFIG, &one).expect("配置合法");
+        assert_eq!(encoder.objects(), 1);
+        assert_eq!(
+            encoder.push(&[&[0.0; 4], &[0.0; 4]]),
+            Err(Error::ObjectInputMismatch {
+                objects: 1,
+                slices: 2
+            })
+        );
+        assert_eq!(
+            encoder.push(&[&[0.0, f32::INFINITY]]),
+            Err(Error::NonFiniteObjectSample {
+                object: 0,
+                sample: 1
+            })
+        );
+        let encoder = M3Encoder::new(CONFIG, &one).expect("配置合法");
+        let (frames, record) = encoder.finish().expect("空输入");
+        assert!(frames.is_empty());
+        assert_eq!(record.frames, 0);
+    }
+
+    /// 渐变按 `R + 1` 写入 OAMD，静态下混跟随同一条轨迹。事件晚于输入时在结束时报告。
+    #[test]
+    fn gain_ramps_and_late_events() {
+        let config = M3Config {
+            gain_ramps: GainRamps::RPlusOneSteps,
+            ..CONFIG
+        };
+        let ramping = ObjectMetadata {
+            position: Timeline::fixed(LEFT_FRONT),
+            gain_db: Timeline {
+                initial: -6.0,
+                events: vec![Event {
+                    sample: 63,
+                    duration: 32,
+                    target: 0.0,
+                }],
+            },
+        };
+        let input = pcm(3000, 3, 440.0);
+        let mut encoder =
+            M3Encoder::new(config, core::slice::from_ref(&ramping)).expect("配置合法");
+        let mut frames = encoder.push(&[&input]).expect("应能编码");
+        frames.extend(encoder.finish().expect("应能编码").0);
+        let schedule = ObjectSchedule::with_object_limit(&[ramping], GainRamps::RPlusOneSteps, 15)
+            .expect("排块");
+        assert_eq!(schedule.frame(1).blocks().len(), 2);
+        assert_eq!(frames.len(), 4);
+
+        let late = ObjectMetadata {
+            position: Timeline::fixed(LEFT_FRONT),
+            gain_db: Timeline {
+                initial: 0.0,
+                events: vec![Event {
+                    sample: 3000,
+                    duration: 0,
+                    target: -6.0,
+                }],
+            },
+        };
+        let mut encoder = M3Encoder::new(CONFIG, &[late]).expect("配置合法");
+        encoder.push(&[&input]).expect("应能编码");
+        assert!(matches!(
+            encoder.finish(),
+            Err(Error::Metadata {
+                object: 0,
+                sample: 3000,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn the_rear_test_position_is_on_the_grid() {
+        let schedule =
+            ObjectSchedule::with_object_limit(&[fixed(RIGHT_REAR, 0.0)], GainRamps::Reject, 15)
+                .expect("排块");
+        let (_, position) = schedule.trajectory(0, 0).expect("对象存在");
+        assert_eq!(position, ObjectPosition::new(46, 38, 0).expect("网格"));
+    }
+}

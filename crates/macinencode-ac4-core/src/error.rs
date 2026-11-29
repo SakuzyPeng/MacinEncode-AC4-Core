@@ -89,6 +89,8 @@ pub enum Error {
     FiveOnePayloadTooLarge { bytes: usize, limit_bytes: usize },
     /// M2 或 M3 一帧的全部子流合计 `bytes` 字节，超过 ADR-0004、ADR-0008 的互操作上限 `limit_bytes`。
     SubstreamPayloadTooLarge { bytes: usize, limit_bytes: usize },
+    /// M3 的静态下混按 `R + 1` 步渲染增益渐变（ADR-0008 第 5 条），不接受 `ramps r` 的步数约定。
+    GainRampsUnsupported,
     /// M3 一帧给出 `parameter_rows` 个对象的 dry 参数，OAMD 每块有 `oamd_objects` 个对象。
     AjocObjectMismatch {
         parameter_rows: usize,
@@ -308,6 +310,10 @@ impl fmt::Display for Error {
             Self::SubstreamPayloadTooLarge { bytes, limit_bytes } => write!(
                 f,
                 "substreams total {bytes} bytes, exceeding the compatibility limit of {limit_bytes} bytes"
+            ),
+            Self::GainRampsUnsupported => write!(
+                f,
+                "the A-JOC static downmix renders gain ramps in R + 1 steps; use `ramps r+1` or `ramps reject`"
             ),
             Self::AjocObjectMismatch {
                 parameter_rows,
