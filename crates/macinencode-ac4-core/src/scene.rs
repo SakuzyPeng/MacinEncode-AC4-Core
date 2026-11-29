@@ -216,6 +216,33 @@ impl ObjectSchedule {
         Some((curves.gain(sample), curves.position(sample)))
     }
 
+    /// 闭区间内各对象走过的位置，以及整段保持的增益；跨增益更新或渐变时返回 None。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    pub(crate) fn window_properties(
+        &self,
+        first: i64,
+        last: i64,
+    ) -> impl Iterator<
+        Item = (
+            impl Iterator<Item = ObjectPosition> + '_,
+            Option<ObjectGain>,
+        ),
+    > {
+        self.curves.iter().map(move |curve| {
+            let begin = curve.positions.partition_point(|moved| moved.at <= first);
+            let end = curve.positions.partition_point(|moved| moved.at <= last);
+            let changes = curve.positions.get(begin..end).expect("区间端点有序");
+            let positions =
+                core::iter::once(curve.position(first)).chain(changes.iter().map(|moved| moved.to));
+            let gain = match curve.active_gain(last) {
+                Some(moved) if moved.end > first => None,
+                Some(moved) => Some(moved.target),
+                None => Some(curve.initial_gain),
+            };
+            (positions, gain)
+        })
+    }
+
     /// 核对事件起点都在输入采样 `[0, input_samples)` 内。
     ///
     /// # Errors

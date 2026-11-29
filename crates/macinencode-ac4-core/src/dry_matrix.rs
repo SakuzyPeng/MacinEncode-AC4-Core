@@ -5,14 +5,16 @@
 //! `R_xx = Σ Re(x xᴴ)`、`R_sx = Σ Re(s xᴴ)`，令 `T = tr(R_xx)`：
 //!
 //! - `T = 0` 时该带全部写细量化索引 50；
-//! - 否则解 `(R_xx / T + λI) Cᵀ = (R_sx / T)ᵀ`，`λ = 0.001`，各系数取表 30 的最近级，超出两端取端点，等距取较小索引。
+//! - 独占核心声道的对象在该列有能量时用单列解，避免其他声道的能量压低弱对象；其余对象解 `(R_xx / T + λI) Cᵀ = (R_sx / T)ᵀ`，`λ = 0.001`，各系数取表 30 的最近级，超出两端取端点，等距取较小索引。
 //!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 未决问题）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
 use crate::ajoc::{AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, nearest_fine_dry_index};
-use crate::downmix::CORE_CHANNELS;
+use crate::downmix::{CORE_CHANNELS, pan_5_0};
 use crate::mdct::Complex;
-use crate::qmf::{QMF_SUBBANDS, QmfAnalysis};
+use crate::oamd::ObjectGain;
+use crate::qmf::{HISTORY, QMF_SUBBANDS, QmfAnalysis};
+use crate::scene::ObjectSchedule;
 
 /// 参数带数：`ajoc_num_bands_code = 0`（表 78）。
 pub(crate) const PARAMETER_BANDS: usize = crate::frame::AJOC_PARAMETER_BANDS;
@@ -30,6 +32,52 @@ pub(crate) type DryRow = crate::frame::AjocDryRow;
 
 type Matrix = [[f64; CORE_CHANNELS]; CORE_CHANNELS];
 type Vector = [f64; CORE_CHANNELS];
+
+/// 分析窗和滤波器历史中，一个对象只送往这一核心声道，且该声道只接收这个对象。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ExclusiveChannel {
+    pub(crate) channel: usize,
+    pub(crate) fixed_gain: Option<ObjectGain>,
+}
+
+/// 计算每个对象在当前参数窗中可单独恢复的核心声道。位置跳变前的 QMF 历史也参与判定。
+pub(crate) fn exclusive_channels(
+    schedule: &ObjectSchedule,
+    window_start: i64,
+) -> Vec<Option<ExclusiveChannel>> {
+    let first = window_start.saturating_sub(HISTORY as i64);
+    let last = window_start.saturating_add((PARAMETER_WINDOW - 1) as i64);
+    let mut contributors = [0_usize; CORE_CHANNELS];
+    let candidates: Vec<_> = schedule
+        .window_properties(first, last)
+        .map(|(positions, gain)| {
+            if gain == Some(ObjectGain::SILENT) {
+                return None;
+            }
+            let mut used = [false; CORE_CHANNELS];
+            for position in positions {
+                for (active, pan) in used.iter_mut().zip(pan_5_0(position)) {
+                    *active |= pan != 0.0;
+                }
+            }
+            for (count, active) in contributors.iter_mut().zip(used) {
+                if active {
+                    *count = count.saturating_add(1);
+                }
+            }
+            let mut active = used.iter().enumerate().filter(|&(_, &used)| used);
+            let (channel, _) = active.next()?;
+            active.next().is_none().then_some(ExclusiveChannel {
+                channel,
+                fixed_gain: gain,
+            })
+        })
+        .collect();
+    candidates
+        .into_iter()
+        .map(|route| route.filter(|r| contributors.get(r.channel) == Some(&1)))
+        .collect()
+}
 
 /// 跨帧保留 QMF 状态的估计器。由零状态开始，等价于在首帧参数窗之前补零。
 #[derive(Debug, Clone)]
@@ -63,8 +111,10 @@ impl DryMatrixEstimator {
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
+        exclusive: &[Option<ExclusiveChannel>],
     ) -> Vec<DryRow> {
         assert_eq!(objects.len(), self.objects.len(), "对象数与构造时相同");
+        assert_eq!(exclusive.len(), objects.len(), "每个对象对应一路路由说明");
         let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
         let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; objects.len()];
         let mut x = [[Complex::ZERO; QMF_SUBBANDS]; CORE_CHANNELS];
@@ -105,11 +155,25 @@ impl DryMatrixEstimator {
                 continue;
             }
             let normalized = normalized_system(moments, trace);
-            for (row, moments) in rows.iter_mut().zip(&sx) {
-                let target = moments
-                    .get(band)
-                    .expect("参数带")
-                    .map(|value| value / trace);
+            for ((row, cross), &route) in rows.iter_mut().zip(&sx).zip(exclusive) {
+                let cross = cross.get(band).expect("参数带");
+                if let Some(route) = route {
+                    let channel = route.channel;
+                    let power = entry(moments, channel, channel);
+                    if power > 0.0 {
+                        // 该列 x = g·s。增益在窗中变化时，以实际二阶矩求单列最小二乘解。
+                        let reciprocal = route.fixed_gain.map_or_else(
+                            || cross.get(channel).expect("核心声道") / power,
+                            |gain| 1.0 / gain.linear(),
+                        );
+                        let index = nearest_fine_dry_index(reciprocal / (1.0 + REGULARIZATION));
+                        *row.get_mut(channel)
+                            .and_then(|bands| bands.get_mut(band))
+                            .expect("核心声道和参数带") = index;
+                    }
+                    continue;
+                }
+                let target = cross.map(|value| value / trace);
                 let coefficients = solve_positive_definite(&normalized, &target);
                 for (channel, value) in row.iter_mut().zip(coefficients) {
                     *channel.get_mut(band).expect("参数带") = nearest_fine_dry_index(value);
@@ -237,7 +301,7 @@ mod tests {
                 .zip(objects)
                 .map(|(essence, &(_, gains))| (&**essence, gains))
                 .collect();
-            rows = estimator.frame(&mix(&mixed), &essences);
+            rows = estimator.frame(&mix(&mixed), &essences, &vec![None; objects.len()]);
         }
         rows
     }
@@ -301,12 +365,80 @@ mod tests {
         }
     }
 
+    fn front_object(x: f64) -> crate::scene::ObjectMetadata {
+        use crate::scene::{ObjectMetadata, RoomPosition, Timeline};
+        ObjectMetadata {
+            position: Timeline::fixed(RoomPosition { x, y: 1.0, z: 0.0 }),
+            gain_db: Timeline::fixed(0.0),
+        }
+    }
+
+    #[test]
+    fn weak_separate_channel_survives_a_loud_object_in_the_same_band() {
+        let metadata = [front_object(-1.0), front_object(1.0)];
+        let schedule =
+            ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
+        let routes = exclusive_channels(&schedule, 0);
+        let mut estimator = DryMatrixEstimator::new(2);
+        let window = |amplitude: f64, phase: f64| {
+            Box::new(core::array::from_fn(|n| {
+                amplitude * libm::sin(2.0 * PI * 4500.0 * n as f64 / 48_000.0 + phase)
+            }))
+        };
+        // 相位相同或正交时，两个物理声道都各自完整保留对应对象。
+        for phase in [0.0, PI / 2.0] {
+            let objects = [window(16000.0, 0.0), window(80.0, phase)];
+            let [left, right] = &objects;
+            let core = mix(&[
+                (left, [1.0, 0.0, 0.0, 0.0, 0.0]),
+                (right, [0.0, 1.0, 0.0, 0.0, 0.0]),
+            ]);
+            let rows = estimator.frame(&core, &objects, &routes);
+            for (object, row) in rows.iter().enumerate() {
+                assert_eq!(
+                    row.map(|bands| *bands.get(11).expect("4500 Hz 所在的带")),
+                    core::array::from_fn(|channel| if object == channel { 60 } else { 50 })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exclusive_channel_checks_head_and_tail_of_the_qmf_support() {
+        use crate::scene::{Event, GainRamps, RoomPosition};
+        let left = front_object(-1.0);
+        let mut moving = left.clone();
+        for (sample, x) in [(4096, 1.0), (8192, -1.0)] {
+            moving.position.events.push(Event {
+                sample,
+                duration: 0,
+                target: RoomPosition { x, y: 1.0, z: 0.0 },
+            });
+        }
+        let schedule =
+            ObjectSchedule::new(&[left, moving], GainRamps::Reject).expect("两个跳变合法");
+        let separate = [0, 1].map(|channel| {
+            Some(ExclusiveChannel {
+                channel,
+                fixed_gain: Some(ObjectGain::UNITY),
+            })
+        });
+        assert_eq!(exclusive_channels(&schedule, 4096 + 575), [None; 2]);
+        assert_eq!(exclusive_channels(&schedule, 4096 + 576), separate);
+        assert_eq!(exclusive_channels(&schedule, 8192 - 2048), separate);
+        assert_eq!(exclusive_channels(&schedule, 8192 - 2047), [None; 2]);
+    }
+
     /// 全静音时每个带的 T 都为 0，全部写 50。
     #[test]
     fn silence_writes_zero_everywhere() {
         let mut estimator = DryMatrixEstimator::new(2);
         let silent = || Box::new([0.0; PARAMETER_WINDOW]);
-        let rows = estimator.frame(&core::array::from_fn(|_| silent()), &[silent(), silent()]);
+        let rows = estimator.frame(
+            &core::array::from_fn(|_| silent()),
+            &[silent(), silent()],
+            &[None; 2],
+        );
         assert_eq!(
             rows,
             vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; 2]

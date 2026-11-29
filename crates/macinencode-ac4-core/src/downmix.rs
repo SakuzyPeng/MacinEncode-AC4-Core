@@ -55,7 +55,7 @@ fn axis_gain(this: f64, others: impl Iterator<Item = f64>, position: f64) -> f64
     };
     match other {
         None => 1.0,
-        Some(other) if sign(other - position) == sign(this - position) => 0.0,
+        Some(other) if other == position || sign(other - position) == sign(this - position) => 0.0,
         Some(other) => libm::cos((this - position) / (other - this) * FRAC_PI_2),
     }
 }
@@ -232,7 +232,7 @@ mod tests {
             ObjectSchedule::with_object_limit(&[object], GainRamps::Reject, 15).expect("应能排块");
         let mut downmix = StaticDownmix::new(1);
         let half = libm::pow(10.0, -6.0 / 20.0);
-        // cos(π/2) 在浮点下约为 6 × 10⁻¹⁷，相邻扬声器因此有可忽略的残余增益，与伪代码逐字计算的结果相同。
+        // 网格正好命中扬声器时，其他声道的增益为零。
         let close = |got: [f64; CORE_CHANNELS], want: [f64; CORE_CHANNELS]| {
             got.iter().zip(&want).all(|(g, w)| (g - w).abs() < 1e-15)
         };

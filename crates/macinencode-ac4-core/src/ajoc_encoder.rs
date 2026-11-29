@@ -16,7 +16,7 @@
 use crate::asf::block_scale_factor;
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
-use crate::dry_matrix::{DryMatrixEstimator, PARAMETER_WINDOW};
+use crate::dry_matrix::{DryMatrixEstimator, PARAMETER_WINDOW, exclusive_channels};
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
@@ -305,7 +305,11 @@ impl M3Encoder {
             spectra.try_into().expect("核心五路");
         let downmix = self.core.each_ref().map(Signal::parameter_window);
         let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
-        let dry = self.estimator.frame(&downmix, &essences);
+        let routes = exclusive_channels(
+            &self.schedule,
+            start.saturating_add(PARAMETER_WINDOW_OFFSET),
+        );
+        let dry = self.estimator.frame(&downmix, &essences, &routes);
         let oamd = self.schedule.frame(self.frames);
         let frame = write_ajoc_frame(
             self.counter,
@@ -461,7 +465,11 @@ mod tests {
                     .collect();
                 (
                     spectra,
-                    estimator.frame(&windows, &essences),
+                    estimator.frame(
+                        &windows,
+                        &essences,
+                        &exclusive_channels(&schedule, window_start),
+                    ),
                     schedule.frame(k),
                 )
             })

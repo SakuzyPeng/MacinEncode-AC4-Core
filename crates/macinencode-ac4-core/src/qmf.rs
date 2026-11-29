@@ -17,7 +17,7 @@ pub(crate) const QMF_SUBBANDS: usize = 64;
 const WINDOW: usize = 640;
 
 /// 时隙之间保留在 `qmf_filt` 中的旧采样数。
-const HISTORY: usize = 576;
+pub(crate) const HISTORY: usize = 576;
 
 /// 折叠后 `u` 的长度 `2 × num_qmf_subbands`。
 const FOLDED: usize = 128;
