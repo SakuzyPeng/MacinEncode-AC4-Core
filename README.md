@@ -21,6 +21,8 @@ M4-1 测试逐字节复现了 20 条历史 SIMPLE 码流。`write_ajoc_frame` �
 
 M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接复现 4 条时序对照，测试辅助函数按历史缺省 trim 构造另外 2 条高频对照。编码器按输入能量估计子带 59–61 的包络和噪声底。ICLForge 实解中置对象，两档稳态噪声的目标带能量偏差均为 −0.41 dB，复制源缺失时的两组偏差均在 0.68 dB 以内。[M4-2 实现与实解记录](docs/decisions/0009-mainstream-ajoc-route.md#m4-2-编码器输出复测)
 
+M5 拟在动态五点核心上加入一路独立 LFE，尚未实现。LFE 在两份 OAMD 中都是对象 0，`dac4` 和 `md_compat = 1` 不变。提案同时定下 ADR-0005 留下的 LFE 边界帧验收口径。[ADR-0010（Proposed）](docs/decisions/0010-dynamic-core-lfe.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
