@@ -5,6 +5,7 @@ use super::*;
 use crate::ajoc::{
     AJOC_NUM_BANDS, AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data,
 };
+use crate::aspx::AspxEnvelope;
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::oamd::{
     OamdBlock, ObjectGain, ObjectPosition, ObjectProperties, write_object_info_block,
@@ -445,6 +446,8 @@ struct M4Control {
     /// 量化前把零基 MDCT 谱线 1888–2047 置零，使 A-SPX 对照共用同一核心谱。
     zero_high: bool,
     frame12: Frame12,
+    /// 动态核心改用 A-SPX 时，五路共用的包络与噪声索引。
+    aspx: Option<AspxEnvelope>,
 }
 
 impl M4Control {
@@ -455,6 +458,7 @@ impl M4Control {
             step: false,
             zero_high: false,
             frame12: Frame12::Independent,
+            aspx: None,
         }
     }
 
@@ -502,6 +506,11 @@ impl M4Control {
         trim: ObjectTrim,
         mdct: &LongFrameMdct,
     ) -> Result<Vec<Vec<u8>>> {
+        let envelopes = self.aspx.map(|envelope| [envelope; AJOC_CORE_CHANNELS]);
+        let aspx = envelopes.as_ref().map(|envelopes| AspxCore {
+            envelopes,
+            settings: &M4_2_ASPX_SETTINGS,
+        });
         let mut frames = Vec::new();
         for k in 0..26 {
             let core = self.core(k, mdct)?;
@@ -518,7 +527,7 @@ impl M4Control {
                 }
                 AjocDownmix::Dynamic => {
                     audio.write_bool(false)?; // b_some_signals_inactive
-                    write_dynamic_core(&mut audio, &core)?;
+                    write_dynamic_core(&mut audio, &core, !dependent, aspx)?;
                     audio.write_bool(true)?; // b_dmx_timing
                     let core_oamd = dynamic_core_oamd()?;
                     write_timing_data(&mut audio, &core_oamd)?;
@@ -556,7 +565,8 @@ impl M4Control {
         Ok(frames)
     }
 
-    /// 用 [`write_ajoc_frame`] 重建同一组帧，上混块逐对象关闭 trim。负对照无法由写帧器写出。
+    /// 用 [`write_ajoc_frame`] 或 [`write_aspx_ajoc_frame`] 重建同一组帧，上混块逐对象关闭 trim。
+    /// 负对照无法由写帧器写出。
     fn library_frames(self, downmix: AjocDownmix, mdct: &LongFrameMdct) -> Result<Vec<Vec<u8>>> {
         let mut frames = Vec::new();
         for k in 0..26 {
@@ -566,23 +576,25 @@ impl M4Control {
                 60
             };
             let dry = [[[index; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
-            let raw = write_ajoc_frame(
-                SequenceCounter::new(k)?,
-                downmix,
-                &self.core(k, mdct)?,
-                &dry,
-                &self.upmix_oamd(k)?,
-                8192,
-            )?;
+            let counter = SequenceCounter::new(k)?;
+            let core = self.core(k, mdct)?;
+            let oamd = self.upmix_oamd(k)?;
+            let raw = match self.aspx {
+                None => write_ajoc_frame(counter, downmix, &core, &dry, &oamd, 8192)?,
+                Some(envelope) => {
+                    let envelopes = [envelope; AJOC_CORE_CHANNELS];
+                    write_aspx_ajoc_frame(counter, &core, &envelopes, &dry, &oamd, 8192)?
+                }
+            };
             frames.push(crate::write_sync_frame(&raw)?);
         }
         Ok(frames)
     }
 }
 
-/// ADR-0009 的动态 SIMPLE 对照。各摘要来自 docs/verification/m4-controls-6a9f915.json 中 DRP 实解的输入。
-/// 五锚点与依赖帧对照的上混块沿用 ADR-0008 历史对照的缺省 trim，时序对照的上混块逐对象关闭 trim，
-/// 后者直接由 [`write_ajoc_frame`] 写出。
+/// ADR-0009 的动态 SIMPLE 与 A-SPX 对照。各摘要来自 docs/verification/m4-controls-6a9f915.json 中 DRP 实解的输入。
+/// 五锚点、依赖帧和高频包络对照的上混块沿用 ADR-0008 历史对照的缺省 trim；时序对照的上混块逐对象关闭 trim，
+/// 直接由 [`write_ajoc_frame`] 或 [`write_aspx_ajoc_frame`] 写出。
 #[test]
 fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>> {
     use AjocDownmix::{Dynamic, Static};
@@ -689,6 +701,7 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
             step,
             zero_high: true,
             frame12: Frame12::Independent,
+            aspx: None,
         };
         for (downmix, label, expected) in [
             (Static, "static", static_sha),
@@ -726,6 +739,76 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
         dependent(Frame12::Shared).library_frames(Dynamic, &mdct)?,
         dependent(Frame12::Shared).frames(Dynamic, ObjectTrim::Disabled, &mdct)?
     );
+    // M4-2 的动态 A-SPX 对照，五路共用一组索引。时序对照用信号 0、噪声 29，与 SIMPLE 版本共用置零后的核心谱；
+    // 高频包络对照取五锚点的中置底稿，只把信号索引从 0 改为 32，噪声均为 12。
+    let aspx_timing = [
+        (
+            "23552-always",
+            23552,
+            false,
+            "db784372f62fa8758341a243c8df095fc936149684a9169e33fc190355bb590c",
+        ),
+        (
+            "23552-step",
+            23552,
+            true,
+            "5cd6ded7385778804da05fa7d53bea8009bb63ceb9a532237438bf49d58e32b5",
+        ),
+        (
+            "23744-always",
+            23744,
+            false,
+            "f8eac8402206ee0b2ffcc9bb37bc50c32b796401545f150208be372bc7fad35f",
+        ),
+        (
+            "23744-step",
+            23744,
+            true,
+            "a53f9b9f4bbee2e7ed544ecbd6cd0e0f327f4b53cf01c2f97bc3de96692138b8",
+        ),
+    ];
+    for (name, sample, step, expected) in aspx_timing {
+        let control = M4Control {
+            channel: 2,
+            sample,
+            step,
+            zero_high: true,
+            frame12: Frame12::Independent,
+            aspx: Some(AspxEnvelope::new(0, 29)?),
+        };
+        let frames = control.library_frames(Dynamic, &mdct)?;
+        verify(&format!("timing/{name}-aspx.ac4"), &frames, expected)?;
+        assert_eq!(
+            frames,
+            control.frames(Dynamic, ObjectTrim::Disabled, &mdct)?
+        );
+    }
+    for (signal, expected) in [
+        (
+            0,
+            "5f49fc89732fab115634dbc093c2b42b75ee52c477f40e1a6029b395ca69b516",
+        ),
+        (
+            32,
+            "af9fe69defe498b6762b4fe1b1f56cbac735b8f12020b5f815a7915511b3951d",
+        ),
+    ] {
+        let control = M4Control {
+            aspx: Some(AspxEnvelope::new(signal, 12)?),
+            ..M4Control::anchor(2)
+        };
+        let path = format!("envelope/env-{signal}-12.ac4");
+        verify(
+            &path,
+            &control.frames(Dynamic, ObjectTrim::Default, &mdct)?,
+            expected,
+        )?;
+        assert_eq!(
+            control.library_frames(Dynamic, &mdct)?,
+            control.frames(Dynamic, ObjectTrim::Disabled, &mdct)?,
+            "{path}"
+        );
+    }
     if let Some(dir) = output {
         eprintln!("M4 controls: {}", dir.keep().display());
     }

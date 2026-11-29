@@ -14,6 +14,7 @@
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
 //! - [`frame`]：M1、M2、5.1、M3 和 M4-1 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
 //! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
+//! - `aspx`：M4-2 动态核心的最小 A-SPX 配置与逐元素数据，开启 `ajoc-tables` 时可用。
 //! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
@@ -30,6 +31,8 @@ mod ajoc;
 pub mod ajoc_encoder;
 #[cfg(feature = "spec-tables")]
 mod asf;
+#[cfg(feature = "ajoc-tables")]
+pub mod aspx;
 pub mod bits;
 pub mod crc;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
@@ -58,6 +61,8 @@ mod tables;
 
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 pub use ajoc_encoder::{M3Config, M3Encoder, M3GainDeviation, M3Record};
+#[cfg(feature = "ajoc-tables")]
+pub use aspx::{AspxEnvelope, MAX_ASPX_NOISE_INDEX, MAX_ASPX_SIGNAL_INDEX};
 pub use bits::BitWriter;
 pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]
@@ -65,13 +70,13 @@ pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
 pub use error::{Error, MetadataIssue, Power, Result};
 #[cfg(feature = "spec-tables")]
 pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
-#[cfg(feature = "ajoc-tables")]
-pub use frame::write_ajoc_frame;
 pub use frame::{
     AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, AjocDownmix, AjocDryRow, DYNAMIC_CORE_POSITIONS,
     FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB, LongFrameSpectrum, MAX_AJOC_OBJECTS, SAMPLE_RATE,
     SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
 };
+#[cfg(feature = "ajoc-tables")]
+pub use frame::{write_ajoc_frame, write_aspx_ajoc_frame};
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};

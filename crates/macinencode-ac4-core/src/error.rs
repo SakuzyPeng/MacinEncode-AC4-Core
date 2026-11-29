@@ -113,6 +113,12 @@ pub enum Error {
     /// 待编码的 A-JOC 量化索引或时间差分的参考在第 `band` 带取 `index`，不小于该矩阵与量化方式的等级数 `levels`
     /// （`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
     AjocIndexOutOfRange { band: usize, index: u8, levels: u8 },
+    /// A-SPX 量化索引超出本子集所用 F0 码本的范围；`field` 是字段名。
+    AspxIndexOutOfRange {
+        field: &'static str,
+        index: u8,
+        max: u8,
+    },
     /// 时间差分的参考有 `reference_bands` 个参数带，待编码的参数有 `bands` 个。
     AjocReferenceMismatch {
         bands: usize,
@@ -375,6 +381,9 @@ impl fmt::Display for Error {
                 f,
                 "A-JOC index {index} in band {band} is not below the {levels} quantization levels"
             ),
+            Self::AspxIndexOutOfRange { field, index, max } => {
+                write!(f, "A-SPX {field} index {index} exceeds {max}")
+            }
             Self::AjocReferenceMismatch {
                 bands,
                 reference_bands,
