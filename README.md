@@ -13,7 +13,7 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 在上限 136 和 160 下，五个全带声道在 DRP 和 Librempeg 上各通过 110/110 项音频检查。LFE 的 60、100、200 Hz 和带限噪声通过。300 Hz 整周期输入的首尾帧 SNR 低于本轮门限，不量化的 28 线截断也是如此，边界帧的验收口径留到 M3 扩展 LFE 时再定。macOS arm64 与 Linux x86_64 的 246 份输出逐字节相同。 [ADR-0005 六声道验收](docs/decisions/0005-5x-channel-element-subset.md#六声道音频与跨平台哈希验收)
 
-**M3 的受限 A-JOC 子集已提出，尚未实现。** 核心为由对象渲染得到的静态 5.0 下混，上混 1 到 15 个动态对象，只用 dry 子矩阵。核心不含 LFE，进入 M3 的条件以 5.1 子集的全带声道和跨平台哈希为准，已满足。 [ADR-0008](docs/decisions/0008-restricted-ajoc-subset.md)
+**M3 可把 1 到 15 个动态对象编成受限 A-JOC 码流的两种封装，尚待独立解码验收。** 核心为按 TS 103 448 点声源声像渲染的静态 5.0 下混，不含 LFE，上混参数只用 dry 子矩阵。写帧器逐字节重建了 DRP 已解码的九条受控码流，编码器每帧与从完整输入独立排出的结果相同。 [ADR-0008 编码器实现](docs/decisions/0008-restricted-ajoc-subset.md#编码器实现与自查)
 
 ## 项目目标
 
@@ -62,6 +62,8 @@ cargo test --locked --workspace
 目前的测试覆盖 bit writer、CRC、M1、M2 与声道式 5.1 帧语法、OAMD、两种封装和长帧 MDCT，其中包括逐字节复现 ADR-0003 互操作记录中的正例，
 以及按规范 IMDCT 伪代码重建 MDCT 的输入。M2 和 5.1 的帧与 `dac4` 均与测试外的位级原型逐字节一致；元数据排块用独立的逐采样参考轨迹
 和两种步数约定的渲染模拟核对。5.1 的全带声道与同一 PCM 的 M1 编码逐帧对照，LFE 预检用测试外 numpy 程序给出的功率参考值核对。
+M3 的写帧器逐字节重建 DRP 已解码的受控码流，QMF 分析按伪代码逐项求和核对，静态下混的声像与测试外 Python 原型对照，
+编码器每帧与从完整输入独立排出的结果对照。
 例程的测试覆盖 WAV 读取、场景文件解析、音频验收信号的 SHA-256 和比较指标。
 CI 使用默认 feature。本地可按需验证依赖规范资料的编码路径。
 
@@ -134,6 +136,16 @@ LFE 高斯脉冲的首峰随脉冲宽度变化，σ 为 127 个采样时提前 3
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example five_one_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
 ```
 
+以下命令按 `m2_encode` 的场景格式把 1 到 15 路 48 kHz 单声道 WAV 编成 ADR-0008 的受限 A-JOC 码流，在已有目录 `OUT_DIR` 下写出
+与场景文件同名的 `.ac4` 和 `.mp4`，需要两部分码表（`--tables all`）。各对象按输入轨迹渲染到静态 5.0 下混，五路核心沿用 M1 的块自适应量化，
+`SCALE_FACTOR` 为上限，缺省为 160。dry 矩阵由下混和增益前的对象本体在 `[k × 2048 − 736, (k + 1) × 2048 − 736)` 上的 QMF 二阶矩估计，
+23 个参数带、细量化、只用频率差分。增益渐变只接受 `ramps r+1`，`ramps r` 返回错误。两个子流每帧合计最多 8192 字节。
+例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
+
+```bash
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+```
+
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
 [ADR-0003 块自适应比例因子试验](docs/decisions/0003-minimal-encoding-subset.md#块自适应比例因子试验)
 
@@ -182,9 +194,9 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 
 ## 目录
 
-- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1、M2 与声道式 5.1 帧语法、OAMD、对象元数据排块、两种封装、
-  长帧 MDCT，以及依赖码表的 ASF 谱编码和 M1、M2、5.1 编码器（`spec-tables` feature）；`examples/` 下是写出结构验收样本、
-  编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
+- `crates/macinencode-ac4-core/`：编码核心 crate，含 bit writer、CRC、M1、M2、声道式 5.1 与 M3 帧语法、OAMD、对象元数据排块、两种封装、
+  长帧 MDCT，以及依赖码表的 ASF 谱编码和 M1、M2、5.1 编码器（`spec-tables` feature）、A-JOC 参数编码（`ajoc-tables`）和
+  M3 编码器（两者同时开启）；`examples/` 下是写出结构验收样本、编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
