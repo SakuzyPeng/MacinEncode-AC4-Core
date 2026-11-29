@@ -8,6 +8,9 @@
 //!
 //! ADR-0005 的声道式 5.1 沿用 M1 的两个子流，音频子流改为 SIMPLE 模式的 `5_X_channel_element`：五个全带声道
 //! 各自写 M1 的 ASF 长帧语法，LFE 写 `sf_info_lfe`。
+//!
+//! ADR-0008 的 M3 也只有两个子流：A-JOC 音频子流的 `audio_data_ajoc` 依次写不含 LFE 的 5.0 核心、只有 dry 子矩阵的
+//! `ajoc`、对话增强配置和 OAMD 的定时与动态数据，OAMD 公共数据在 TOC 中。开启 `ajoc-tables` 时可用。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
 //!
 //! 谱数据由 [`LongFrameSpectrum`] 给出，其中已是编码好的位，写帧时不查码表。
@@ -15,9 +18,13 @@
 //! 长度字段由子结构的实际长度得出：`audio_size` 和 `substream_size` 以字节计，`tools_metadata_size` 和
 //! `drc_metadata_size` 以位计。各段先写进单独的 [`BitWriter`]，量出长度再拼接。出错时整帧作废。
 
+#[cfg(feature = "ajoc-tables")]
+use crate::ajoc::{AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data};
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::oamd::{OamdFrame, write_oamd_substream};
+#[cfg(feature = "ajoc-tables")]
+use crate::oamd::{write_oamd_common_data, write_object_major_dyndata, write_timing_data};
 
 /// 每帧对应的输入采样数：48 kHz 下 `frame_rate_index = 13` 的帧长（`TS103190-1:v1.4.1:4.3.3.2.6` 表 83）。
 pub const FRAME_LENGTH: u32 = 2048;
@@ -39,6 +46,18 @@ pub const MAX_OBJECTS: usize = 2;
 /// 5.1 的声道数。声道依次是 L、R、C、LFE、Ls、Rs，与 WAVE 的 5.1 声道顺序一致（ADR-0005 第 7 条）。
 pub const FIVE_ONE_CHANNELS: usize = 6;
 
+/// M3 一帧可上混的对象数：`n_fullband_upmix_signals_minus1` 不用扩展位（ADR-0008 第 1 条）。
+pub const MAX_AJOC_OBJECTS: usize = 15;
+
+/// M3 静态核心的声道数，依次为 L、R、C、Ls、Rs，也是 dry 矩阵各列的顺序（ADR-0008 第 3 条）。
+pub const AJOC_CORE_CHANNELS: usize = 5;
+
+/// M3 每组 dry 参数的参数带数，即 `ajoc_num_bands_code = 0`（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
+pub const AJOC_PARAMETER_BANDS: usize = 23;
+
+/// 一个对象一帧的 dry 参数：每路核心声道、每个参数带一个细量化索引 `mtx_dry_q`（0–100）。
+pub type AjocDryRow = [[u8; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+
 /// M2 与声道式 5.1 每帧子流的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值
 /// （ADR-0004、ADR-0005）。计入帧内全部子流的字节，即 TOC 中各 `substream_size` 之和。
 /// TOC 单独计入调用方的整帧上限。
@@ -57,6 +76,9 @@ enum Layout {
     Objects { count: usize, oamd_ndot: bool },
     /// ADR-0005：一个声道式的 5.1 子流。
     FiveOne,
+    /// ADR-0008：一个载 5.0 核心和 1–15 个上混对象的 A-JOC 子流。`independent` 即 `b_iframe_global`。
+    #[cfg(feature = "ajoc-tables")]
+    Ajoc { objects: usize, independent: bool },
 }
 
 impl Layout {
@@ -64,6 +86,8 @@ impl Layout {
     const fn audio_substreams(self) -> usize {
         match self {
             Self::Mono | Self::FiveOne => 1,
+            #[cfg(feature = "ajoc-tables")]
+            Self::Ajoc { .. } => 1,
             Self::Objects { count, .. } => count,
         }
     }
@@ -72,6 +96,8 @@ impl Layout {
     const fn presentation_index(self) -> usize {
         match self {
             Self::Mono | Self::FiveOne => 1,
+            #[cfg(feature = "ajoc-tables")]
+            Self::Ajoc { .. } => 1,
             Self::Objects { count, .. } => count.saturating_add(1),
         }
     }
@@ -84,6 +110,19 @@ enum AudioElement<'a> {
     Mono(&'a LongFrameSpectrum),
     /// ADR-0005 的 `5_X_channel_element`，谱依次是 L、R、C、LFE、Ls、Rs。
     FiveOne(&'a [LongFrameSpectrum; FIVE_ONE_CHANNELS]),
+    /// ADR-0008 的 `audio_data_ajoc`。
+    #[cfg(feature = "ajoc-tables")]
+    Ajoc(AjocContent<'a>),
+}
+
+/// `audio_data_ajoc` 的内容。`independent` 即传入的 `b_iframe`，等于 `b_audio_ndot`（ADR-0008 第 3 条）。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+struct AjocContent<'a> {
+    core: &'a [LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    dry: &'a [AjocDryRow],
+    oamd: &'a OamdFrame,
+    independent: bool,
 }
 
 /// `sequence_counter` 的取值（`TS103190-1:v1.4.1:4.3.3.2.2`）。
@@ -292,6 +331,69 @@ pub fn write_object_frame(
     assemble(sequence_counter, layout, &substreams, limit_bytes)
 }
 
+/// 写出一帧 M3 的 `raw_ac4_frame`（ADR-0008），总长不超过 `limit_bytes`。
+///
+/// `core` 依次是 5.0 核心 L、R、C、Ls、Rs 的谱。`dry` 按对象顺序给出各对象的细量化 dry 索引，列与 `core` 同序；
+/// `oamd` 是这一帧的 OAMD，每块的对象顺序与 `dry` 相同。帧内依次是 `ac4_toc`、A-JOC 音频子流和 presentation 子流，
+/// 不写 `fill_area`。OAMD 需要前值的帧写作依赖帧，A-JOC 参数只用频率差分，不另外产生依赖。
+///
+/// # Errors
+///
+/// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
+/// - `oamd` 每块的对象数与 `dry` 不同：[`Error::AjocObjectMismatch`]。
+/// - 序号 0 的首帧需要前帧元数据：[`Error::FirstFrameNeedsPreroll`]。
+/// - dry 索引超过 100：[`Error::AjocIndexOutOfRange`]。
+/// - 两个子流合计超过 8192 字节：[`Error::SubstreamPayloadTooLarge`]。
+/// - 帧或任一子结构超过 `limit_bytes`：[`Error::CapacityExceeded`]。
+/// - `limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
+#[cfg(feature = "ajoc-tables")]
+pub fn write_ajoc_frame(
+    sequence_counter: SequenceCounter,
+    core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    dry: &[AjocDryRow],
+    oamd: &OamdFrame,
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
+    let objects = dry.len();
+    if objects == 0 || objects > MAX_AJOC_OBJECTS {
+        return Err(Error::UnsupportedObjectCount {
+            objects,
+            max: MAX_AJOC_OBJECTS,
+        });
+    }
+    if oamd.objects() != objects {
+        return Err(Error::AjocObjectMismatch {
+            parameter_rows: objects,
+            oamd_objects: oamd.objects(),
+        });
+    }
+    let independent = oamd.is_independent();
+    if sequence_counter == SequenceCounter::FIRST && !independent {
+        return Err(Error::FirstFrameNeedsPreroll);
+    }
+    let layout = Layout::Ajoc {
+        objects,
+        independent,
+    };
+    let content = AjocContent {
+        core,
+        dry,
+        oamd,
+        independent,
+    };
+    let substreams = [
+        audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
+        presentation_substream(layout, limit_bytes)?,
+    ];
+    if let Some(bytes) = oversized_substream_payload(&substreams) {
+        return Err(Error::SubstreamPayloadTooLarge {
+            bytes,
+            limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
+        });
+    }
+    assemble(sequence_counter, layout, &substreams, limit_bytes)
+}
+
 /// 一帧全部子流的合计字节数超过互操作上限时，返回实际字节数。
 fn oversized_substream_payload(substreams: &[Vec<u8>]) -> Option<usize> {
     let bytes = substreams
@@ -333,6 +435,8 @@ fn write_toc(
     let independent = match layout {
         Layout::Mono | Layout::FiveOne => true,
         Layout::Objects { oamd_ndot, .. } => oamd_ndot,
+        #[cfg(feature = "ajoc-tables")]
+        Layout::Ajoc { independent, .. } => independent,
     };
     w.write_bool(independent)?; // b_iframe_global
     w.write_bool(true)?; // b_single_presentation
@@ -368,9 +472,12 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(false)?;
     // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
     // 5.1 有 5 个 track（不计 mono_data 中置 b_lfe 的 LFE），超过 md_compat = 0 的 2 个，取 1。
+    // M3 的核心 5 路，至多 15 个 A-JOC 对象，取 1（ADR-0008 第 2 条）。
     let md_compat = match layout {
         Layout::Mono => 0,
         Layout::Objects { .. } | Layout::FiveOne => 1,
+        #[cfg(feature = "ajoc-tables")]
+        Layout::Ajoc { .. } => 1,
     };
     w.write_bits(md_compat, 3)?;
     w.write_bool(false)?; // b_presentation_id
@@ -406,6 +513,7 @@ fn write_emdf_info(w: &mut BitWriter) -> Result<()> {
 ///
 /// M1 和 5.1 写 `ac4_substream_info_chan`（6.2.1.8）。M2 写 `oamd_substream_info`（6.2.1.13）和每个对象的
 /// `ac4_substream_info_obj`（6.2.1.11）；这一分支没有 `sus_ver` 位，由 `ac4_substream_info_obj` 末尾置 1。
+/// M3 不设 OAMD 子流，唯一子流写 `ac4_substream_info_ajoc`（6.2.1.9），OAMD 公共数据写在其中（ADR-0008 第 2 条）。
 fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_substreams_present
     w.write_bool(false)?; // b_hsf_ext
@@ -452,6 +560,28 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
                 w.write_bool(true)?; // b_audio_ndot，frame_rate_factor = 1
                 write_substream_index(w, index)?;
             }
+        }
+        #[cfg(feature = "ajoc-tables")]
+        Layout::Ajoc {
+            objects,
+            independent,
+        } => {
+            w.write_bool(true)?; // b_single_substream
+            w.write_bool(false)?; // b_channel_coded
+            w.write_bool(false)?; // b_oamd_substream：OAMD 放在 A-JOC 一侧（表 7）
+            w.write_bool(true)?; // b_ajoc
+            // ac4_substream_info_ajoc()
+            w.write_bool(false)?; // b_lfe
+            w.write_bool(true)?; // b_static_dmx：n_fullband_dmx_signals = 5
+            w.write_bool(true)?; // b_oamd_common_data_present
+            write_oamd_common_data(w)?;
+            let minus1 = objects.checked_sub(1).and_then(|n| u64::try_from(n).ok());
+            w.write_bits(minus1.unwrap_or(u64::MAX), 4)?; // n_fullband_upmix_signals_minus1
+            w.write_bool(true)?; // bed_dyn_obj_assignment()：b_dyn_objects_only
+            w.write_bool(false)?; // b_sf_multiplier，fs_index = 1 时出现
+            w.write_bool(false)?; // b_bitrate_info
+            w.write_bool(independent)?; // b_audio_ndot，frame_rate_factor = 1
+            write_substream_index(w, 0)?;
         }
     }
     w.write_bool(false)?; // b_content_type
@@ -505,6 +635,8 @@ fn audio_substream(element: AudioElement<'_>, limit_bytes: usize) -> Result<Vec<
     match element {
         AudioElement::Mono(spectrum) => write_single_channel_element(&mut audio, spectrum)?,
         AudioElement::FiveOne(spectra) => write_five_x_channel_element(&mut audio, spectra)?,
+        #[cfg(feature = "ajoc-tables")]
+        AudioElement::Ajoc(content) => write_audio_data_ajoc(&mut audio, content)?,
     }
     audio.byte_align();
     let (low, high) = split_length(whole_bytes(&audio), 15);
@@ -539,6 +671,52 @@ fn write_five_x_channel_element(
     write_sf_info_lfe(w, lfe)?;
     write_sf_data(w, lfe)?;
     write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])
+}
+
+/// `audio_data_ajoc(N, 1, 5, 0, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条。
+#[cfg(feature = "ajoc-tables")]
+fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<()> {
+    let [left, right, centre, left_surround, right_surround] = content.core;
+    // audio_data_chan(5.0)：b_has_lfe = 0 的 5_X_channel_element。SIMPLE 没有 aspx_config()，与 b_iframe 无关。
+    w.write_bits(0, 3)?; // 5_X_codec_mode = SIMPLE
+    write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])?;
+    // ajoc(5, N)（6.2.5.1）：ajoc_ctrl_info() 与 ajoc_data()。
+    w.write_bits(0, 3)?; // ajoc_num_decorr
+    for _ in content.dry {
+        w.write_bool(true)?; // ajoc_object_present
+    }
+    // ajoc_data_point_info()：一个数据点，从时隙 0 起一步切换。
+    w.write_bits(1, 2)?; // ajoc_num_dpoints
+    w.write_bits(0, 5)?; // ajoc_start_pos
+    w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
+    for _ in content.dry {
+        w.write_bits(0, 3)?; // ajoc_num_bands_code：23 个参数带
+        w.write_bool(false)?; // ajoc_quant_select：细量化
+        w.write_bool(false)?; // ajoc_sparse_select
+    }
+    w.write_bool(true)?; // ajoc_b_nodt：唯一的数据点只用频率差分（b_dfonly）
+    for row in content.dry {
+        for values in row {
+            write_ajoc_huff_data(
+                w,
+                AjocMatrix::Dry,
+                AjocQuantization::Fine,
+                values,
+                AjocDiffCoding::ImplicitFrequency,
+            )?;
+        }
+    }
+    // ajoc_dmx_de_data(5, N)（6.2.3.5）：没有对话对象，不写对话下混系数。
+    w.write_bool(true)?; // b_dmx_de_cfg
+    w.write_bool(false)?; // b_keep_dmx_de_coeffs
+    w.write_bits(0, 2)?; // de_max_gain
+    for _ in content.dry {
+        w.write_bool(false)?; // de_main_dlg_flag
+    }
+    w.write_bool(true)?; // b_umx_timing
+    write_timing_data(w, content.oamd)?;
+    // oamd_dyndata_single(N, …, b_iframe, b_alternative = 0, …)（6.2.8.3）。
+    write_object_major_dyndata(w, content.oamd, content.independent)
 }
 
 /// 5.X SIMPLE 的五路全带信号，按 L、R、C、Ls、Rs 接收，按表 180 的元素顺序写出。
@@ -635,6 +813,8 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
     // 5.1 的 pres_ch_mode = 4、pres_ch_mode_core = −1（表 71 的其他情形，ADR-0005 第 5 条）：custom_dmx_data() 中
     // bs_ch_config = −1，只因 pres_ch_mode ≥ 3 写 b_stereo_dmx_coeff；loud_corr() 中 b_objects = 0，
     // 只因 pres_ch_mode > 1 写两个下混响度补偿标志。
+    // M3 的 pres_ch_mode = −1、pres_ch_mode_core = 3（伪代码 25、26）：custom_dmx_data() 因核心写 b_stereo_dmx_coeff，
+    // loud_corr() 写 b_obj_loud_corr 后再为核心写两个 b_loud_comp（ADR-0008 第 2 条）。
     match layout {
         Layout::Mono => {}
         Layout::Objects { .. } => w.write_bool(false)?, // b_obj_loud_corr
@@ -642,6 +822,13 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
             w.write_bool(false)?; // b_stereo_dmx_coeff
             w.write_bool(false)?; // b_loro_loud_comp
             w.write_bool(false)?; // b_ltrt_loud_comp
+        }
+        #[cfg(feature = "ajoc-tables")]
+        Layout::Ajoc { .. } => {
+            w.write_bool(false)?; // b_stereo_dmx_coeff
+            w.write_bool(false)?; // b_obj_loud_corr
+            w.write_bool(false)?; // b_loud_comp：loud_corr_core_5_X
+            w.write_bool(false)?; // b_loud_comp：loud_corr_core_loro 与 loud_corr_core_ltrt
         }
     }
     w.byte_align();
@@ -1016,6 +1203,158 @@ pub(crate) mod tests {
                 Err(Error::FiveOnePayloadTooLarge {
                     bytes: 8193,
                     limit_bytes: 8192,
+                })
+            );
+        }
+    }
+
+    #[cfg(feature = "ajoc-tables")]
+    mod ajoc {
+        use super::*;
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, ObjectGain};
+
+        fn zero_core() -> [LongFrameSpectrum; AJOC_CORE_CHANNELS] {
+            [101, 102, 103, 104, 105].map(LongFrameSpectrum::zero)
+        }
+
+        fn zero_rows(objects: usize) -> Vec<AjocDryRow> {
+            vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; objects]
+        }
+
+        fn oamd(sample_offset: u8, objects: usize) -> OamdFrame {
+            let centre = props(ObjectGain::UNITY, at(31, 0, 0));
+            OamdFrame::new(
+                sample_offset,
+                vec![OamdBlock::new(0, 0, vec![centre; objects]).expect("块合法")],
+            )
+            .expect("帧合法")
+        }
+
+        #[test]
+        fn object_counts_and_rows_are_checked() {
+            let write = |objects: usize, rows: usize| {
+                write_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    &zero_core(),
+                    &zero_rows(rows),
+                    &oamd(0, objects),
+                    16_384,
+                )
+            };
+            assert!(write(1, 1).is_ok());
+            assert!(write(15, 15).is_ok());
+            for objects in [0, 16] {
+                assert_eq!(
+                    write(objects.max(1), objects),
+                    Err(Error::UnsupportedObjectCount { objects, max: 15 })
+                );
+            }
+            assert_eq!(
+                write(2, 3),
+                Err(Error::AjocObjectMismatch {
+                    parameter_rows: 3,
+                    oamd_objects: 2
+                })
+            );
+        }
+
+        /// OAMD 需要前值时写作依赖帧：`b_iframe_global` 和 `b_audio_ndot` 都为 0，第 0 块写出差分标志。
+        #[test]
+        fn dependent_frames_need_a_previous_frame() {
+            let dependent = oamd(1, 2);
+            assert_eq!(
+                write_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    &zero_core(),
+                    &zero_rows(2),
+                    &dependent,
+                    256
+                ),
+                Err(Error::FirstFrameNeedsPreroll)
+            );
+            let counter = SequenceCounter::new(1).expect("合法");
+            let frame = write_ajoc_frame(counter, &zero_core(), &zero_rows(2), &dependent, 256)
+                .expect("非首帧可以依赖前帧");
+            let independent =
+                write_ajoc_frame(counter, &zero_core(), &zero_rows(2), &oamd(0, 2), 256)
+                    .expect("应放得下");
+            assert_eq!(toc_sync_flag(&frame), Some(false));
+            assert_eq!(toc_sync_flag(&independent), Some(true));
+            // 两个对象的第 0 块各多 3 个标志位，定时数据的 sample_offset 另多 6 位。
+            assert!(frame.len() > independent.len());
+        }
+
+        #[test]
+        fn dry_indices_above_100_are_rejected() {
+            let mut rows = zero_rows(1);
+            if let Some(value) = rows
+                .get_mut(0)
+                .and_then(|row| row.get_mut(4))
+                .and_then(|column| column.get_mut(22))
+            {
+                *value = 101;
+            }
+            assert_eq!(
+                write_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    &zero_core(),
+                    &rows,
+                    &oamd(0, 1),
+                    256
+                ),
+                Err(Error::AjocIndexOutOfRange {
+                    band: 22,
+                    index: 101,
+                    levels: 101
+                })
+            );
+        }
+
+        /// 两个子流合计 8192 字节时可写，8193 字节时在写帧前报错。在 L 声道的合成谱中加入整字节，单独改变载荷长度。
+        #[test]
+        fn ajoc_payload_limit_counts_both_substreams() {
+            let rows = zero_rows(1);
+            let metadata = oamd(0, 1);
+            let core_with = |count: usize| {
+                let mut core = zero_core();
+                let mut sections = BitWriter::new(count.max(1)).expect("上限合法");
+                sections.write_bytes(&vec![0; count]).expect("放得下");
+                let [left, ..] = &mut core;
+                *left = LongFrameSpectrum::from_coded(1, 100, sections, BitWriter::empty());
+                core
+            };
+            let core = core_with(0);
+            let content = AjocContent {
+                core: &core,
+                dry: &rows,
+                oamd: &metadata,
+                independent: true,
+            };
+            let layout = Layout::Ajoc {
+                objects: 1,
+                independent: true,
+            };
+            let base = audio_substream(AudioElement::Ajoc(content), 1024)
+                .expect("放得下")
+                .len()
+                + presentation_substream(layout, 64).expect("放得下").len();
+            let extra = 8192 - base;
+            let write = |count| {
+                write_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    &core_with(count),
+                    &rows,
+                    &metadata,
+                    16_384,
+                )
+            };
+            assert!(write(extra).is_ok(), "8192 字节载荷应能编码");
+            assert_eq!(
+                write(extra + 1),
+                Err(Error::SubstreamPayloadTooLarge {
+                    bytes: 8193,
+                    limit_bytes: 8192
                 })
             );
         }

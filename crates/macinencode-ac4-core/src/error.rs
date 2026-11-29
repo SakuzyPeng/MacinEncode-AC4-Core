@@ -87,8 +87,13 @@ pub enum Error {
     LfeBandsOutOfRange { max_sfb: u8 },
     /// 声道式 5.1 的音频与 presentation 子流合计超过 ADR-0005 的互操作上限。
     FiveOnePayloadTooLarge { bytes: usize, limit_bytes: usize },
-    /// M2 一帧的音频、OAMD 与 presentation 子流合计 `bytes` 字节，超过 ADR-0004 的互操作上限 `limit_bytes`。
+    /// M2 或 M3 一帧的全部子流合计 `bytes` 字节，超过 ADR-0004、ADR-0008 的互操作上限 `limit_bytes`。
     SubstreamPayloadTooLarge { bytes: usize, limit_bytes: usize },
+    /// M3 一帧给出 `parameter_rows` 个对象的 dry 参数，OAMD 每块有 `oamd_objects` 个对象。
+    AjocObjectMismatch {
+        parameter_rows: usize,
+        oamd_objects: usize,
+    },
     /// 一组 A-JOC 参数有 `bands` 个参数带，不是 `ajoc_num_bands` 的取值之一（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
     UnsupportedAjocBandCount { bands: usize },
     /// 待编码的 A-JOC 量化索引或时间差分的参考在第 `band` 带取 `index`，不小于该矩阵与量化方式的等级数 `levels`
@@ -303,6 +308,13 @@ impl fmt::Display for Error {
             Self::SubstreamPayloadTooLarge { bytes, limit_bytes } => write!(
                 f,
                 "substreams total {bytes} bytes, exceeding the compatibility limit of {limit_bytes} bytes"
+            ),
+            Self::AjocObjectMismatch {
+                parameter_rows,
+                oamd_objects,
+            } => write!(
+                f,
+                "A-JOC parameters for {parameter_rows} objects do not match {oamd_objects} objects in the OAMD"
             ),
             Self::UnsupportedAjocBandCount { bands } => write!(
                 f,

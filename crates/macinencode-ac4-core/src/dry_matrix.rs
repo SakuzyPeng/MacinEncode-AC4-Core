@@ -20,7 +20,7 @@ use crate::mdct::Complex;
 use crate::qmf::{QMF_SUBBANDS, QmfAnalysis};
 
 /// 参数带数：`ajoc_num_bands_code = 0`（表 78）。
-pub(crate) const PARAMETER_BANDS: usize = 23;
+pub(crate) const PARAMETER_BANDS: usize = crate::frame::AJOC_PARAMETER_BANDS;
 
 /// 每帧参数所用的新采样数，即 32 个 QMF 时隙（表 189）。
 pub(crate) const PARAMETER_WINDOW: usize = 2048;
@@ -31,7 +31,7 @@ pub(crate) const REGULARIZATION: f64 = 0.001;
 const _: () = assert!(PARAMETER_WINDOW.is_multiple_of(QMF_SUBBANDS));
 
 /// 一个对象一帧的 dry 参数：每路核心声道、每个参数带一个细量化索引。
-pub(crate) type DryRow = [[u8; PARAMETER_BANDS]; CORE_CHANNELS];
+pub(crate) type DryRow = crate::frame::AjocDryRow;
 
 type Matrix = [[f64; CORE_CHANNELS]; CORE_CHANNELS];
 type Vector = [f64; CORE_CHANNELS];

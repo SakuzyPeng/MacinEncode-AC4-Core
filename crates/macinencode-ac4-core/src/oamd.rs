@@ -316,14 +316,31 @@ impl OamdFrame {
 pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(limit_bytes)?;
     w.write_bool(true)?; // b_oamd_common_data_present
-    // oamd_common_data()（`TS103190-2:v1.3.1:6.2.8.1`、`TS103190-2:v1.3.1:6.3.9.2`）
-    w.write_bool(true)?; // b_default_screen_size_ratio
-    w.write_bool(false)?; // b_bed_object_chan_distribute
-    w.write_bool(false)?; // b_additional_data
+    write_oamd_common_data(&mut w)?;
     w.write_bool(true)?; // b_oamd_timing_present
     write_timing_data(&mut w, frame)?;
-    // oamd_dyndata_multi()：逐个对象写出它在各块的属性。b_alternative = 0 时才出现。
-    let independent = frame.is_independent();
+    // oamd_dyndata_multi()：b_alternative = 0 时才出现。
+    write_object_major_dyndata(&mut w, frame, frame.is_independent())?;
+    w.byte_align();
+    w.finish()
+}
+
+/// `oamd_common_data()`（`TS103190-2:v1.3.1:6.2.8.1`、`TS103190-2:v1.3.1:6.3.9.2`），取值见 ADR-0004 第 4 条。
+/// M2 写在 OAMD 子流中，M3 写在 `ac4_substream_info_ajoc` 中。
+pub(crate) fn write_oamd_common_data(w: &mut BitWriter) -> Result<()> {
+    w.write_bool(true)?; // b_default_screen_size_ratio
+    w.write_bool(false)?; // b_bed_object_chan_distribute
+    w.write_bool(false) // b_additional_data
+}
+
+/// 逐个对象写出它在各块的属性：M2 的 `oamd_dyndata_multi` 与 M3 的 `oamd_dyndata_single` 在 `b_alternative = 0`
+/// 时相同（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.4`）。第 0 块在 `independent` 时省去复用和差分标志，
+/// 即 `b_no_delta = b_iframe && b == 0`，`independent` 分别取 `b_oamd_ndot` 和 `b_audio_ndot`。
+pub(crate) fn write_object_major_dyndata(
+    w: &mut BitWriter,
+    frame: &OamdFrame,
+    independent: bool,
+) -> Result<()> {
     for object in 0..frame.objects() {
         for (index, block) in frame.blocks.iter().enumerate() {
             let properties = block
@@ -334,12 +351,10 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
                     expected: frame.objects(),
                     found: block.objects.len(),
                 })?;
-            // b_no_delta = b_oamd_ndot && b == 0（`TS103190-2:v1.3.1:6.2.8.4`）。
-            write_object_info_block(&mut w, *properties, independent && index == 0)?;
+            write_object_info_block(w, *properties, independent && index == 0)?;
         }
     }
-    w.byte_align();
-    w.finish()
+    Ok(())
 }
 
 /// `oamd_timing_data`（`TS103190-2:v1.3.1:6.2.8.2`）。

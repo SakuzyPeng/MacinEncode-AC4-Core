@@ -18,7 +18,7 @@ use crate::scene::ObjectSchedule;
 use core::f64::consts::FRAC_PI_2;
 
 /// 静态下混的声道数，依次为 L、R、C、Ls、Rs，即核心与 dry 矩阵各列的顺序（ADR-0008 第 3 条）。
-pub(crate) const CORE_CHANNELS: usize = 5;
+pub(crate) const CORE_CHANNELS: usize = crate::frame::AJOC_CORE_CHANNELS;
 
 /// 伪代码 5、6 判断同一平面、同一排所用的容差 `epsilon`。
 const EPSILON: f64 = 0.001;

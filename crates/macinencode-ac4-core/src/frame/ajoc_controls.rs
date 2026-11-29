@@ -1,5 +1,6 @@
 //! 重建 ADR-0007、0008 的 DRP 对照。A-JOC 核心只有中置发声，矩阵系数由用例指定。
 //! 固定字段见 `TS103190-2:v1.3.1:6.2.1.9`、`6.2.3.4`、`6.2.5`。
+//! 细量化、23 个参数带且全为独立帧的对照，另由 M3 的 [`write_ajoc_frame`] 重建，须逐字节相同。
 use super::*;
 use crate::ajoc::{
     AJOC_NUM_BANDS, AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data,
@@ -68,6 +69,39 @@ impl Control {
         Ok(stream)
     }
 
+    /// M3 写帧器能表达的用例在第 `k` 帧写的细量化索引：五列相同。粗量化切换用例返回 `None`。
+    fn fine_index(self, k: u16) -> Option<u8> {
+        match self {
+            Self::Impulse { step, .. } => Some(if step && k < SWITCH_FRAME { 50 } else { 60 }),
+            Self::Gain { index, .. } => Some(index),
+            Self::CrossQuantization(_) => None,
+        }
+    }
+
+    /// 用 [`write_ajoc_frame`] 重建同一条码流。
+    fn library_stream(self, mdct: &LongFrameMdct) -> Result<Option<Vec<u8>>> {
+        let gain = match self {
+            Self::Gain { db, .. } => ObjectGain::from_db(db)?,
+            _ => ObjectGain::UNITY,
+        };
+        let centre = ObjectProperties {
+            gain,
+            position: ObjectPosition::new(31, 0, 0)?,
+        };
+        let oamd = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![centre])?])?;
+        let mut stream = Vec::new();
+        for k in 0..26 {
+            let Some(index) = self.fine_index(k) else {
+                return Ok(None);
+            };
+            let core = centre_core(self.centre_spectrum(k, mdct)?);
+            let dry = [[[index; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
+            let raw = write_ajoc_frame(SequenceCounter::new(k)?, &core, &dry, &oamd, 8192)?;
+            stream.extend(crate::write_sync_frame(&raw)?);
+        }
+        Ok(Some(stream))
+    }
+
     fn write_parameters(self, w: &mut BitWriter, k: u16) -> Result<()> {
         use AjocDiffCoding::ImplicitFrequency;
         use AjocQuantization::{Coarse, Fine};
@@ -99,6 +133,38 @@ impl Control {
         }
         Ok(())
     }
+}
+
+/// 只有中置的 5.0 核心，静音声道与 [`write_centre_core`] 的相同。
+fn centre_core(centre: LongFrameSpectrum) -> [LongFrameSpectrum; AJOC_CORE_CHANNELS] {
+    let silent = LongFrameSpectrum::zero(136);
+    [
+        silent.clone(),
+        silent.clone(),
+        centre,
+        silent.clone(),
+        silent,
+    ]
+}
+
+/// 用 [`write_ajoc_frame`] 重建 15 对象的电平对照：只有第 14 行的中置列写 `centre_index`。
+fn library_marker(
+    spectrum: &LongFrameSpectrum,
+    centre: ObjectProperties,
+    centre_index: u8,
+) -> Result<Vec<u8>> {
+    let core = centre_core(spectrum.clone());
+    let mut dry = vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; 15];
+    if let Some(column) = dry.get_mut(14).and_then(|row| row.get_mut(2)) {
+        *column = [centre_index; AJOC_PARAMETER_BANDS];
+    }
+    let oamd = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![centre; 15])?])?;
+    let mut stream = Vec::new();
+    for k in 0..12 {
+        let raw = write_ajoc_frame(SequenceCounter::new(k)?, &core, &dry, &oamd, 8192)?;
+        stream.extend(crate::write_sync_frame(&raw)?);
+    }
+    Ok(stream)
 }
 
 fn write_centre_core(w: &mut BitWriter, centre: &LongFrameSpectrum) -> Result<()> {
@@ -264,9 +330,16 @@ fn reproduce_drp_controls() -> std::result::Result<(), Box<dyn std::error::Error
         }
         Ok(())
     };
+    let digest = |stream: &[u8]| format!("{:x}", Sha256::digest(stream));
+    let mut rebuilt = 0;
     for (name, control, expected) in cases {
         verify(name, &control.stream(&mdct)?, expected)?;
+        if let Some(stream) = control.library_stream(&mdct)? {
+            assert_eq!(digest(&stream), expected, "{name} 由 write_ajoc_frame 重建");
+            rebuilt += 1;
+        }
     }
+    assert_eq!(rebuilt, 7, "四条脉冲和三条增益对照");
     let block = std::array::from_fn(|i| {
         4096.0 * libm::sin(std::f64::consts::TAU * 4500.0 * i as f64 / 48000.0)
     });
@@ -309,6 +382,12 @@ fn reproduce_drp_controls() -> std::result::Result<(), Box<dyn std::error::Error
             stream.extend(sync_frame(k, true, 14, &sub)?);
         }
         verify(name, &stream, expected)?;
+        let library = library_marker(&spectrum, centre, q)?;
+        assert_eq!(
+            digest(&library),
+            expected,
+            "{name} 由 write_ajoc_frame 重建"
+        );
     }
     if let Some(dir) = output {
         eprintln!("A-JOC controls: {}", dir.keep().display());

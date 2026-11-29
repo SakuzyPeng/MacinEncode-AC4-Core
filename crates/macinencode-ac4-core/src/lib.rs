@@ -10,7 +10,7 @@
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
-//! - [`frame`]：M1、M2 和 5.1 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
+//! - [`frame`]：M1、M2、5.1 和 M3 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
 //! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
 //! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
@@ -59,8 +59,11 @@ pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
 pub use error::{Error, MetadataIssue, Power, Result};
 #[cfg(feature = "spec-tables")]
 pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
+#[cfg(feature = "ajoc-tables")]
+pub use frame::write_ajoc_frame;
 pub use frame::{
-    FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB, LongFrameSpectrum, SAMPLE_RATE, SequenceCounter,
+    AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, AjocDryRow, FIVE_ONE_CHANNELS, FRAME_LENGTH,
+    LFE_MAX_SFB, LongFrameSpectrum, MAX_AJOC_OBJECTS, SAMPLE_RATE, SequenceCounter,
     write_five_one_frame, write_object_frame, write_raw_frame,
 };
 pub use mdct::LongFrameMdct;
