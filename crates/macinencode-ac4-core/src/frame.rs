@@ -22,11 +22,9 @@
 use crate::ajoc::{AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data};
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
-use crate::oamd::{OamdFrame, write_oamd_substream};
+use crate::oamd::{OamdFrame, write_oamd_common_data, write_oamd_substream};
 #[cfg(feature = "ajoc-tables")]
-use crate::oamd::{
-    ObjectTrim, write_oamd_common_data, write_object_major_dyndata, write_timing_data,
-};
+use crate::oamd::{ObjectTrim, write_object_major_dyndata, write_timing_data};
 
 /// 每帧对应的输入采样数：48 kHz 下 `frame_rate_index = 13` 的帧长（`TS103190-1:v1.4.1:4.3.3.2.6` 表 83）。
 pub const FRAME_LENGTH: u32 = 2048;
@@ -79,7 +77,6 @@ enum Layout {
     /// ADR-0005：一个声道式的 5.1 子流。
     FiveOne,
     /// ADR-0008：一个载 5.0 核心和 1–15 个上混对象的 A-JOC 子流。`independent` 即 `b_iframe_global`。
-    #[cfg(feature = "ajoc-tables")]
     Ajoc { objects: usize, independent: bool },
 }
 
@@ -88,7 +85,6 @@ impl Layout {
     const fn audio_substreams(self) -> usize {
         match self {
             Self::Mono | Self::FiveOne => 1,
-            #[cfg(feature = "ajoc-tables")]
             Self::Ajoc { .. } => 1,
             Self::Objects { count, .. } => count,
         }
@@ -98,7 +94,6 @@ impl Layout {
     const fn presentation_index(self) -> usize {
         match self {
             Self::Mono | Self::FiveOne => 1,
-            #[cfg(feature = "ajoc-tables")]
             Self::Ajoc { .. } => 1,
             Self::Objects { count, .. } => count.saturating_add(1),
         }
@@ -431,7 +426,6 @@ fn write_toc(
     let independent = match layout {
         Layout::Mono | Layout::FiveOne => true,
         Layout::Objects { oamd_ndot, .. } => oamd_ndot,
-        #[cfg(feature = "ajoc-tables")]
         Layout::Ajoc { independent, .. } => independent,
     };
     w.write_bool(independent)?; // b_iframe_global
@@ -460,6 +454,70 @@ pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
     fixed_header.then_some(flags & 0x20 != 0)
 }
 
+/// 读回 ADR-0008 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界。
+/// 不依赖谱或 Huffman 码表，因而也可单独复用已有的 M3 帧。
+pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<(usize, bool)> {
+    // 此子集的 substream_index_table 从第 80 位开始。在它之前，序号占位 2..12，
+    // n_fullband_upmix_signals_minus1 占位 69..73（TS103190-2:v1.3.1:6.2.1.9）。
+    // 其他布局的位偏移不同，由下方的完整 TOC 对照排除。
+    let (&[seq_hi, seq_lo, _, _, _, _, _, _, count_hi, count_lo], table) =
+        raw.split_first_chunk::<10>()?;
+    let seq = (u16::from_be_bytes([seq_hi, seq_lo]) >> 4) & 0x03ff;
+    let counter = SequenceCounter::new(seq).ok()?;
+    let count_minus_one = (u16::from_be_bytes([count_hi, count_lo]) >> 7) & 15;
+    let objects = usize::from(count_minus_one).checked_add(1)?;
+    let independent = toc_sync_flag(raw)?;
+    let mut bits = table
+        .iter()
+        .flat_map(|byte| (0..8).rev().map(move |shift| (byte >> shift) & 1));
+    let mut read = |width: usize| {
+        (0..width).try_fold(0_usize, |value, _| {
+            Some((value << 1) | usize::from(bits.next()?))
+        })
+    };
+    if objects > MAX_AJOC_OBJECTS || read(2)? != 2 {
+        return None;
+    }
+    let mut sizes = [0; 2];
+    for size in &mut sizes {
+        let extended = read(1)? != 0;
+        let low = read(10)?;
+        let mut high = 0_usize;
+        if extended {
+            // variable_bits(2)，每个续组前将 (值 + 1) 乘以 4。
+            loop {
+                high = high.checked_add(read(2)?)?;
+                if high > SUBSTREAM_PAYLOAD_LIMIT_BYTES >> 10 {
+                    return None;
+                }
+                if read(1)? == 0 {
+                    break;
+                }
+                high = high.checked_add(1)?.checked_mul(4)?;
+            }
+        }
+        *size = low.checked_add(high << 10)?;
+    }
+    let [audio, presentation] = sizes;
+    let payload = audio.checked_add(presentation)?;
+    if audio == 0 || presentation == 0 || payload > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
+        return None;
+    }
+    let header_len = raw.len().checked_sub(payload)?;
+    let mut header = BitWriter::new(header_len).ok()?;
+    write_toc(
+        &mut header,
+        counter,
+        Layout::Ajoc {
+            objects,
+            independent,
+        },
+        &sizes,
+    )
+    .ok()?;
+    (header.finish().ok()? == raw.get(..header_len)?).then_some((objects, independent))
+}
+
 /// `ac4_presentation_v1_info`（`TS103190-2:v1.3.1:6.2.1.3`），含 `ac4_presentation_substream_info`。
 fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_single_substream_group
@@ -472,7 +530,6 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     let md_compat = match layout {
         Layout::Mono => 0,
         Layout::Objects { .. } | Layout::FiveOne => 1,
-        #[cfg(feature = "ajoc-tables")]
         Layout::Ajoc { .. } => 1,
     };
     w.write_bits(md_compat, 3)?;
@@ -557,7 +614,6 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
                 write_substream_index(w, index)?;
             }
         }
-        #[cfg(feature = "ajoc-tables")]
         Layout::Ajoc {
             objects,
             independent,
@@ -819,7 +875,6 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
             w.write_bool(false)?; // b_loro_loud_comp
             w.write_bool(false)?; // b_ltrt_loud_comp
         }
-        #[cfg(feature = "ajoc-tables")]
         Layout::Ajoc { .. } => {
             w.write_bool(false)?; // b_stereo_dmx_coeff
             w.write_bool(false)?; // b_obj_loud_corr
@@ -1352,6 +1407,29 @@ pub(crate) mod tests {
                     limit_bytes: 8192
                 })
             );
+        }
+    }
+
+    #[test]
+    fn ajoc_toc_reads_short_and_extended_substream_sizes() {
+        for audio_size in [64, 1023, 1024, 4095, 4096, 8189] {
+            let mut toc = BitWriter::new(64).unwrap();
+            let counter = SequenceCounter::new(1020).unwrap();
+            write_toc(
+                &mut toc,
+                counter,
+                Layout::Ajoc {
+                    objects: 15,
+                    independent: false,
+                },
+                &[audio_size, 3],
+            )
+            .unwrap();
+            let mut raw = toc.finish().unwrap();
+            raw.resize(raw.len().saturating_add(audio_size).saturating_add(3), 0);
+            assert_eq!(ajoc_sample_info(&raw), Some((15, false)));
+            raw.push(0);
+            assert_eq!(ajoc_sample_info(&raw), None);
         }
     }
 

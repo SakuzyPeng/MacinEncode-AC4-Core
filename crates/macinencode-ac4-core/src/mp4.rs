@@ -16,7 +16,9 @@
 
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
-use crate::frame::{FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE, toc_sync_flag};
+use crate::frame::{
+    FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE, ajoc_sample_info, toc_sync_flag,
+};
 
 /// 一条编辑的呈现区间，单位为 48 kHz 采样。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +102,7 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
 ///
 /// - `objects` 不是 1–15：[`Error::UnsupportedObjectCount`]。
 /// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
+/// - 任一样本并非本子集的完整 TOC，或对象数与轨道不同：[`Error::InvalidObjectToc`]、[`Error::AjocTrackObjectCountMismatch`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     raw_frames: &[F],
@@ -155,7 +158,21 @@ fn write_track<F: AsRef<[u8]>>(
     let mdat_size = mdat_size(samples.iter().map(|sample| sample.len()))?;
     let stss = match config {
         StreamConfig::Mono | StreamConfig::FiveOne => Vec::new(),
-        StreamConfig::Objects(_) | StreamConfig::Ajoc(_) => object_sync_sample_box(&samples)?,
+        StreamConfig::Objects(_) => object_sync_sample_box(&samples, |index, sample| {
+            toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })
+        })?,
+        StreamConfig::Ajoc(expected) => object_sync_sample_box(&samples, |index, sample| {
+            let (found, independent) =
+                ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
+            if found != expected {
+                return Err(Error::AjocTrackObjectCountMismatch {
+                    index,
+                    expected,
+                    found,
+                });
+            }
+            Ok(independent)
+        })?,
     };
     let track = Track {
         config,
@@ -200,10 +217,13 @@ fn write_track<F: AsRef<[u8]>>(
 }
 
 /// 按实际 TOC 的 `b_iframe_global` 列出全部同步样本（`TS103190-2:v1.3.1:E.2`、E.3）。
-fn object_sync_sample_box(samples: &[&[u8]]) -> Result<Vec<u8>> {
+fn object_sync_sample_box(
+    samples: &[&[u8]],
+    sync_flag: impl Fn(usize, &[u8]) -> Result<bool>,
+) -> Result<Vec<u8>> {
     let mut entries = Vec::new();
     for (index, sample) in samples.iter().enumerate() {
-        if toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })? {
+        if sync_flag(index, sample)? {
             entries.push(u32_field(index.saturating_add(1), "stss sample_number")?);
         } else if index == 0 {
             return Err(Error::FirstFrameNeedsPreroll);
@@ -1059,6 +1079,77 @@ mod tests {
                 Err(Error::UnsupportedObjectCount { objects, max: 15 })
             );
         }
+    }
+
+    #[test]
+    fn ajoc_mux_checks_the_toc_even_without_codebooks() {
+        // 取自 90 字节旧版单对象受控帧的完整 TOC。此检查只读取 TOC，载荷按声明的长度填充。
+        let mut frame = hex("80077310080002d2e048825003");
+        frame.resize(90, 0);
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        assert!(write_ajoc_mp4(&[&frame], edit, 1).is_ok());
+        assert_eq!(
+            write_ajoc_mp4(&[&frame], edit, 15),
+            Err(Error::AjocTrackObjectCountMismatch {
+                index: 0,
+                expected: 15,
+                found: 1
+            })
+        );
+        for length in [3, 10, 12, 89] {
+            assert_eq!(
+                write_ajoc_mp4(&[frame.get(..length).expect("截断")], edit, 1),
+                Err(Error::InvalidObjectToc { index: 0 })
+            );
+        }
+        assert_eq!(
+            write_ajoc_mp4(&silent_frames(1), edit, 1),
+            Err(Error::InvalidObjectToc { index: 0 })
+        );
+        let mut other = frame.clone();
+        *other.get_mut(7).expect("布局字段") ^= 1; // 改变 b_lfe
+        assert_eq!(
+            write_ajoc_mp4(&[frame, other], edit, 1),
+            Err(Error::InvalidObjectToc { index: 1 })
+        );
+    }
+
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn ajoc_mux_rejects_a_later_change_in_upmix_count() {
+        use crate::frame::{AJOC_PARAMETER_BANDS, write_ajoc_frame};
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, OamdFrame, ObjectGain};
+        let core = [100; 5].map(LongFrameSpectrum::zero);
+        let row = [[50; AJOC_PARAMETER_BANDS]; 5];
+        let object = props(ObjectGain::UNITY, at(31, 0, 0));
+        let mut frames = Vec::new();
+        for count in [1, 15] {
+            let oamd = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![object; count]).unwrap()])
+                .unwrap();
+            let counter = if frames.is_empty() {
+                SequenceCounter::FIRST
+            } else {
+                SequenceCounter::FIRST.next()
+            };
+            frames.push(write_ajoc_frame(counter, &core, &vec![row; count], &oamd, 8192).unwrap());
+        }
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        assert_eq!(
+            write_ajoc_mp4(&frames, edit, 1),
+            Err(Error::AjocTrackObjectCountMismatch {
+                index: 1,
+                expected: 1,
+                found: 15
+            })
+        );
+        assert!(write_ajoc_mp4(frames.get(1..).unwrap(), edit, 15).is_ok());
     }
 
     /// 混有依赖帧时只列出独立帧，首帧依赖前帧时报错。

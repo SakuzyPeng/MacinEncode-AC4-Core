@@ -73,6 +73,7 @@ A-JOC 只在完整解码时使用，核心解码时不做对象重建（表 6，
      任一子流组为 `b_channel_coded = 0`、`b_ajoc = 1` 时这一标志为真。ADR-0006 为 M1、M2 和 5.1 写的都是 0。
    - `ac4_substream_group_dsi`（`TS103190-2:v1.3.1:E.11`）：`b_channel_coded = 0`、`n_substreams = 1`。子流写 `b_ajoc = 1`、
      `b_static_dmx = 1`、`n_umx_objects_minus1 = N − 1`、`b_substream_contains_dynamic_objects = 1`，bed 和 ISF 两个标志为 0。
+   - 封装器逐样本读回受限 TOC 的对象数、独立标志及两个子流的长度，核对固定字段与样本边界。对象数与轨道声明不一致时，错误带样本序号和两种计数。
    - `channelcount` 仍为 2（ADR-0006）。
 
 5. **静态下混。** 规范只规定核心是静态 5.0 bed，没有规定如何由对象得到核心。本决定按 TS 103 448 的点声源声像

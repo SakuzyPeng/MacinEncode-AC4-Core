@@ -38,6 +38,12 @@ pub enum Error {
     FirstFrameNeedsPreroll,
     /// 第 `index` 个样本的 TOC 头过短或不符合 M2、M3 的固定字段，无法读取同步标志。
     InvalidObjectToc { index: usize },
+    /// M3 的实际样本 TOC 与轨道 dac4 声明的上混对象数不同。
+    AjocTrackObjectCountMismatch {
+        index: usize,
+        expected: usize,
+        found: usize,
+    },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
         delay: u64,
@@ -233,13 +239,23 @@ impl fmt::Display for Error {
                 f.write_str("the first object frame requires preceding metadata")
             }
             Self::InvalidObjectToc { index } => {
-                write!(f, "sample {index} has no supported M2 TOC header")
+                write!(f, "sample {index} has no supported object TOC header")
             }
             Self::SyncFrameTooLarge { bytes } => write!(
                 f,
                 "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"
             ),
             Self::EmptyTrack => write!(f, "an MP4 track needs at least one frame"),
+            Self::AjocTrackObjectCountMismatch {
+                index,
+                expected,
+                found,
+            } => {
+                write!(
+                    f,
+                    "A-JOC sample {index} has {found} upmix objects; the track declares {expected}"
+                )
+            }
             Self::EditOutOfRange {
                 delay,
                 samples,
