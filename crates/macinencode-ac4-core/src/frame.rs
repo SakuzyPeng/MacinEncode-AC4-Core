@@ -413,7 +413,8 @@ pub fn write_ajoc_frame(
 /// 写出一帧 ADR-0009 M4-2 的 `raw_ac4_frame`：在 M4-1 的动态五点核心上改用 A-SPX，`aspx` 依次是核心 L、R、C、
 /// 后左、后右的包络与噪声索引。其余参数和帧结构同 [`write_ajoc_frame`]。`core` 的谱应只含交叉子带以下的成分，
 /// 即零基 MDCT 谱线 1888 以下（ADR-0009 第 3 条）。I 帧写 `aspx_config()` 和各元素的交叉子带偏移，
-/// 依赖帧省略二者；A-SPX 数据只按频率方向编码，不另外产生依赖。
+/// 依赖帧省略二者。写同步帧序列时，其最近的 I 帧须已写入 A-SPX 配置及交叉偏移。
+/// [`crate::write_ajoc_mp4`] 在封装时核对该配置依赖。
 ///
 /// # Errors
 ///
@@ -584,7 +585,7 @@ pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
     fixed_header.then_some(flags & 0x20 != 0)
 }
 
-/// 一个 A-JOC 样本的 TOC 中随帧变化的字段。
+/// A-JOC 组轨所需的 TOC 字段和动态核心的编码模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AjocSampleInfo {
     /// `b_static_dmx` 对应的核心写法。
@@ -593,6 +594,8 @@ pub(crate) struct AjocSampleInfo {
     pub(crate) objects: usize,
     /// `b_iframe_global`。
     pub(crate) independent: bool,
+    /// 动态核心的 `var_codec_mode = ASPX`。静态核心沿用 M3 的 SIMPLE 模式。
+    pub(crate) aspx: bool,
 }
 
 /// 读回 ADR-0008、ADR-0009 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界，
@@ -655,17 +658,38 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
         return None;
     }
     let (audio, presentation) = payload.split_at_checked(audio_bytes)?;
-    check_ajoc_substreams(layout, audio, presentation)?;
+    let data = ajoc_audio_payload(layout, audio, presentation)?;
+    let aspx = downmix == AjocDownmix::Dynamic && dynamic_core_uses_aspx(data, independent)?;
     Some(AjocSampleInfo {
         downmix,
         objects,
         independent,
+        aspx,
     })
+}
+
+/// 动态五点核心的 `audio_data_ajoc()` 从活动标志和可选的五位掩码开始，其后是
+/// `var_codec_mode`。A-SPX 的 I 帧接 15 位 `aspx_config()`（`TS103190-2:v1.3.1:6.2.3.4`、
+/// `TS103190-2:v1.3.1:6.2.4.4`、`TS103190-1:v1.4.1:4.2.12.1`）。
+fn dynamic_core_uses_aspx(data: &[u8], independent: bool) -> Option<bool> {
+    let mut bits = TocReader::new(data);
+    if bits.read(1)? != 0 {
+        bits.skip(AJOC_CORE_CHANNELS)?;
+    }
+    let aspx = bits.read(1)? != 0;
+    if aspx && independent {
+        bits.read(15)?;
+    }
+    Some(aspx)
 }
 
 /// 按两个 TOC 切片各自的边界核对 `audio_size`、音频末尾的 `metadata()` 和本子集的 presentation 字段
 /// （`TS103190-2:v1.3.1:6.2.2.2`、`TS103190-2:v1.3.1:6.2.2.3`；ADR-0008、ADR-0009）。
-fn check_ajoc_substreams(layout: Layout, audio: &[u8], presentation: &[u8]) -> Option<()> {
+fn ajoc_audio_payload<'a>(
+    layout: Layout,
+    audio: &'a [u8],
+    presentation: &[u8],
+) -> Option<&'a [u8]> {
     let (header, body) = audio.split_first_chunk::<2>()?;
     let size_field = u16::from_be_bytes(*header);
     let audio_size = usize::from(size_field >> 1);
@@ -678,17 +702,17 @@ fn check_ajoc_substreams(layout: Layout, audio: &[u8], presentation: &[u8]) -> O
     if audio_size == 0 {
         return None;
     }
-    let metadata = body.get(audio_size..)?;
+    let (data, metadata) = body.split_at_checked(audio_size)?;
     let mut expected = BitWriter::new(metadata.len()).ok()?;
     write_metadata(&mut expected).ok()?;
     expected.byte_align();
     if expected.finish().ok()? != metadata {
         return None;
     }
-    (presentation_substream(layout, presentation.len()).ok()? == presentation).then_some(())
+    (presentation_substream(layout, presentation.len()).ok()? == presentation).then_some(data)
 }
 
-/// 高位在前读取字节串中的位，只用于读回本子集 TOC 的少数字段。越界时返回 `None`。
+/// 高位在前读取本子集的 TOC 与音频头字段。越界时返回 `None`。
 struct TocReader<'a> {
     data: &'a [u8],
     position: usize,
@@ -1702,6 +1726,7 @@ pub(crate) mod tests {
                         downmix: AjocDownmix::Dynamic,
                         objects: 1,
                         independent: flag,
+                        aspx: false,
                     })
                 );
             }
@@ -1851,6 +1876,16 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn dynamic_aspx_header_stays_within_audio_data() {
+        assert_eq!(dynamic_core_uses_aspx(&[0x40, 0], true), None);
+        assert_eq!(dynamic_core_uses_aspx(&[0x40, 0, 0], true), Some(true));
+        assert_eq!(dynamic_core_uses_aspx(&[0x40], false), Some(true));
+        // 有活动掩码时先跨过五位，模式在第七位。
+        assert_eq!(dynamic_core_uses_aspx(&[0x82, 0, 0], true), Some(true));
+        assert_eq!(dynamic_core_uses_aspx(&[0xc0], true), Some(false));
+    }
+
+    #[test]
     fn ajoc_toc_reads_short_and_extended_substream_sizes() {
         for audio_bytes in [64_u16, 1023, 1024, 4095, 4096, 8189] {
             let counter = SequenceCounter::new(1020).unwrap();
@@ -1871,6 +1906,7 @@ pub(crate) mod tests {
                     downmix,
                     objects: 15,
                     independent: false,
+                    aspx: false,
                 };
                 assert_eq!(ajoc_sample_info(&raw), Some(expected));
                 raw.push(0);

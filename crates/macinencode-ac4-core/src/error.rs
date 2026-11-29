@@ -50,6 +50,8 @@ pub enum Error {
         expected: crate::frame::AjocDownmix,
         found: crate::frame::AjocDownmix,
     },
+    /// 从最近的同步样本开始解码时，第 `index` 个样本需要尚未建立的 A-SPX 配置（从 0 起算）。
+    AjocTrackMissingAspxConfig { index: usize },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
         delay: u64,
@@ -263,6 +265,10 @@ impl fmt::Display for Error {
                 "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"
             ),
             Self::EmptyTrack => write!(f, "an MP4 track needs at least one frame"),
+            Self::AjocTrackMissingAspxConfig { index } => write!(
+                f,
+                "A-JOC sample {index} requires an A-SPX configuration from its preceding sync sample"
+            ),
             Self::AjocTrackObjectCountMismatch {
                 index,
                 expected,
