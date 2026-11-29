@@ -15,7 +15,7 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **M3 可把 1 到 15 个动态对象编成静态 5.0 核心的 A-JOC 同步帧和 MP4。** DRP 已实解五个扬声器锚点和两组同带强弱对象，ICLForge 已单独核对 7 和 15 个对象的频率标记。路由分离时，同相、相差 45°、正交和失谐四组的弱对象输出与单编参照在稳态窗内逐采样一致。21 份输入的两种封装在 macOS arm64 与 Linux x86_64 上逐字节相同。共享环绕声道的剩余衰减、固定增益偏差与其余验收项目见 [ADR-0008 定向复测](docs/decisions/0008-restricted-ajoc-subset.md#编码器输出的定向复测)。
 
-**M4 拟先验证五点动态下混，再加入长帧 A-SPX。** 核对的 12 份 Dolby A-JOC 样本均使用动态下混和长帧 A-SPX，核心全带路数为 5、7、9 或 11。其中 11 份重建 20 个全带对象加 LFE，DME L3 的一份重建 15 个加 LFE。两个子集的设计、受控码流实测和编码器验收条件见 [ADR-0009（Proposed）](docs/decisions/0009-mainstream-ajoc-route.md)。
+**M4 拟先验证五点动态下混，再加入长帧 A-SPX。** 核对的 12 份 Dolby A-JOC 样本均使用动态下混和长帧 A-SPX，核心全带路数为 5、7、9 或 11。其中 11 份重建 20 个全带对象加 LFE，DME L3 的一份重建 15 个加 LFE。两个子集的设计、受控码流实测和编码器验收条件见 [ADR-0009（Proposed）](docs/decisions/0009-mainstream-ajoc-route.md)。M4-1 的动态五点核心已实现，写帧器逐字节复现了其中 DRP 实解过的 20 条受控码流。编码器输出的 DRP 验收尚未进行，见 [M4-1 实现与自查](docs/decisions/0009-mainstream-ajoc-route.md#m4-1-实现与自查)。
 
 ## 项目目标
 
@@ -145,9 +145,10 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 增益渐变只接受 `ramps r+1`，`ramps r` 返回错误。两个子流每帧合计最多 8192 字节。
 固定增益对象独占一个核心声道时，若 dry 量化的预测电平偏差超出 ±0.10 dB，例程在标准错误输出报告对象序号、增益、首次帧号和预测偏差。
 库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
+`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，对应 `M3Config::downmix = AjocDownmix::Dynamic`，核心谱、dry 索引和上混 OAMD 不变。
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
