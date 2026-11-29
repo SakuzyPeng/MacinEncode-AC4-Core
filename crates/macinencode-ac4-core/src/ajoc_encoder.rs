@@ -9,6 +9,9 @@
 //!   （ADR-0008 第 6 条）；
 //! - 写入 [`ObjectSchedule::frame`] 给出的 OAMD。
 //!
+//! [`M3Config::downmix`] 取 [`AjocDownmix::Dynamic`] 时，同样的五路核心谱改按 ADR-0009 的 M4-1 写成动态五点核心，
+//! 下混声像、dry 估计和上混 OAMD 都不变。
+//!
 //! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
@@ -47,6 +50,8 @@ const _: () = assert!(PREVIOUS_TAIL as i64 + PARAMETER_WINDOW_OFFSET == 576);
 /// M3 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M3Config {
+    /// 核心的写法：ADR-0008 的静态 5.0 核心，或 ADR-0009 M4-1 的动态五点核心。两者的核心谱和 dry 索引相同。
+    pub downmix: AjocDownmix,
     /// 核心五路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
@@ -347,7 +352,7 @@ impl M3Encoder {
         let oamd = self.schedule.frame(self.frames);
         let frame = write_ajoc_frame(
             self.counter,
-            AjocDownmix::Static,
+            self.config.downmix,
             &spectra,
             &dry,
             &oamd,
@@ -411,6 +416,7 @@ mod tests {
     use crate::scene::{Event, RoomPosition, Timeline};
 
     const CONFIG: M3Config = M3Config {
+        downmix: AjocDownmix::Static,
         scale_factor: 160,
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::Reject,
@@ -445,7 +451,16 @@ mod tests {
         inputs: &[Vec<f32>],
         chunk: usize,
     ) -> (Vec<Vec<u8>>, M3Record) {
-        let mut encoder = M3Encoder::new(CONFIG, objects).expect("配置合法");
+        encode_with(CONFIG, objects, inputs, chunk)
+    }
+
+    fn encode_with(
+        config: M3Config,
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        chunk: usize,
+    ) -> (Vec<Vec<u8>>, M3Record) {
+        let mut encoder = M3Encoder::new(config, objects).expect("配置合法");
         let length = inputs.first().map_or(0, Vec::len);
         let mut frames = Vec::new();
         let mut offset = 0;
@@ -555,13 +570,17 @@ mod tests {
     }
 
     fn write_parts(parts: &[Parts]) -> Vec<Vec<u8>> {
+        write_parts_with(parts, AjocDownmix::Static)
+    }
+
+    fn write_parts_with(parts: &[Parts], downmix: AjocDownmix) -> Vec<Vec<u8>> {
         let mut counter = SequenceCounter::FIRST;
         parts
             .iter()
             .map(|(spectra, dry, oamd)| {
                 let frame = write_ajoc_frame(
                     counter,
-                    AjocDownmix::Static,
+                    downmix,
                     spectra,
                     dry,
                     oamd,
@@ -641,6 +660,39 @@ mod tests {
         }
         let (whole, _) = encode(&objects, &inputs, length);
         assert_eq!(whole, frames);
+    }
+
+    /// 动态核心与静态核心写同一组核心谱、dry 索引和上混 OAMD，只换核心写法（ADR-0009 第 2 条的验收）。
+    /// 两路对象之一含增益跳变，覆盖上混 OAMD 的多块帧。
+    #[test]
+    fn the_dynamic_core_keeps_the_m3_spectra_and_dry_indices() {
+        let objects = [
+            fixed(LEFT_FRONT, 0.0),
+            ObjectMetadata {
+                position: Timeline::fixed(RIGHT_REAR),
+                gain_db: Timeline {
+                    initial: -6.0,
+                    events: vec![Event {
+                        sample: 3000,
+                        duration: 0,
+                        target: 0.0,
+                    }],
+                },
+            },
+        ];
+        let length = 5000;
+        let inputs = [pcm(length, 3, 997.0), pcm(length, 4, 4500.0)];
+        let dynamic = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            ..CONFIG
+        };
+        let (frames, record) = encode_with(dynamic, &objects, &inputs, 1000);
+        let (static_frames, static_record) = encode(&objects, &inputs, 1000);
+        assert_eq!(record, static_record);
+        let parts = expected_parts(&objects, &inputs, PARAMETER_WINDOW_OFFSET);
+        assert_eq!(static_frames, write_parts(&parts));
+        assert_eq!(frames, write_parts_with(&parts, AjocDownmix::Dynamic));
+        assert!(frames.iter().zip(&static_frames).all(|(a, b)| a != b));
     }
 
     /// 首帧的参数窗止于输入采样 1312。时隙内最新的采样乘以 `QWIN[0] = 0`（表 D.3），下一时隙才进入分析，

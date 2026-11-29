@@ -2,12 +2,13 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
-//! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的静态 5.0 下混，
-//! 五路按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
+//! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的五路下混，
+//! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
+//! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，核心谱和 dry 索引不变。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str = "usage: m3_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str = "usage: m3_encode [--dynamic-core] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -49,6 +50,11 @@ fn main() -> ExitCode {
 
 fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut args = args.peekable();
+    let downmix = if args.next_if(|arg| arg == "--dynamic-core").is_some() {
+        AjocDownmix::Dynamic
+    } else {
+        AjocDownmix::Static
+    };
     let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
     let scale_factor = match args.next() {
@@ -68,6 +74,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         .map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let config = M3Config {
+        downmix,
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
@@ -101,8 +108,8 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = write_ajoc_mp4(&raw_frames, edit, AjocDownmix::Static, metadata.len())
-        .map_err(|e| e.to_string())?;
+    let mp4 =
+        write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len()).map_err(|e| e.to_string())?;
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
@@ -112,8 +119,12 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
             diagnostic.object, diagnostic.gain_db, diagnostic.first_frame, diagnostic.predicted_db
         );
     }
+    let core = match downmix {
+        AjocDownmix::Static => "a static 5.0 core",
+        AjocDownmix::Dynamic => "a dynamic five-point core",
+    };
     Ok(format!(
-        "wrote {} frames of {} A-JOC objects over a static 5.0 core for {} samples (D = {}, frame origin {}, \
+        "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
          parameter window at {}, block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): \
          {} ({} bytes), {} ({} bytes)",
         record.frames,
@@ -159,10 +170,22 @@ mod tests {
     }
 
     fn encode_scene(dir: &Path, name: &str, scene: &str) -> Result<String, String> {
+        encode_scene_with(dir, name, scene, &[])
+    }
+
+    fn encode_scene_with(
+        dir: &Path,
+        name: &str,
+        scene: &str,
+        flags: &[&str],
+    ) -> Result<String, String> {
         let scene_path = dir.join(name);
         std::fs::write(&scene_path, scene).expect("写入场景");
-        let args = [scene_path.into_os_string(), dir.as_os_str().to_owned()];
-        run(args.into_iter())
+        let args = flags
+            .iter()
+            .map(OsString::from)
+            .chain([scene_path.into_os_string(), dir.as_os_str().to_owned()]);
+        run(args)
     }
 
     /// 从场景文件到两种封装：三个对象，含一次增益跳变；MP4 的 dac4 声明 A-JOC。
@@ -184,6 +207,31 @@ mod tests {
         assert_eq!(sync.get(..2), Some([0xAC, 0x41].as_slice()));
         let mp4 = std::fs::read(dir.path().join("three.mp4")).expect("MP4");
         assert!(mp4.windows(4).any(|w| w == b"dac4"));
+    }
+
+    /// `--dynamic-core` 写动态五点核心：同一场景的帧数不变，dac4 改写动态核心的对象数。
+    #[test]
+    fn encodes_a_dynamic_core_scene() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "rear.wav"], 3000);
+        let scene = "object left.wav\nposition -1 1 0\nobject rear.wav\nposition 1 -1 0\n";
+        let summary = encode_scene_with(dir.path(), "dynamic.txt", scene, &["--dynamic-core"])
+            .expect("应能编码");
+        assert!(
+            summary.contains(
+                "wrote 4 frames of 2 A-JOC objects over a dynamic five-point core for 3000 samples"
+            ),
+            "{summary}"
+        );
+        let mp4 = std::fs::read(dir.path().join("dynamic.mp4")).expect("MP4");
+        let at = mp4.windows(4).position(|w| w == b"dac4").expect("dac4 盒");
+        // dac4 载荷从盒类型后开始，第 18–21 字节含子流 DSI 的 b_ajoc = 1、b_static_dmx = 0、
+        // n_dmx_objects_minus1 = 4 和 n_umx_objects_minus1 = 1。
+        let payload = mp4.get(at.saturating_add(4)..).expect("dac4 载荷");
+        assert_eq!(
+            payload.get(18..22),
+            Some([0x80, 0x22, 0x40, 0x50].as_slice())
+        );
     }
 
     #[test]
