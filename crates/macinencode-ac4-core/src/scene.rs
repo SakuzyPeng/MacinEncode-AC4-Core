@@ -147,9 +147,25 @@ impl ObjectSchedule {
     /// - 对象数不是 1 或 2：[`Error::UnsupportedObjectCount`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     pub fn new(objects: &[ObjectMetadata], ramps: GainRamps) -> Result<Self> {
-        if objects.is_empty() || objects.len() > MAX_OBJECTS {
+        Self::build(objects, ramps, MAX_OBJECTS)
+    }
+
+    /// 同 [`Self::new`]，对象数上限由调用方给出。M3 的 A-JOC 子集最多 15 个对象（ADR-0008 第 1 条），
+    /// 一帧的块共用定时，排块规则与对象数无关。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    pub(crate) fn with_object_limit(
+        objects: &[ObjectMetadata],
+        ramps: GainRamps,
+        max_objects: usize,
+    ) -> Result<Self> {
+        Self::build(objects, ramps, max_objects)
+    }
+
+    fn build(objects: &[ObjectMetadata], ramps: GainRamps, max_objects: usize) -> Result<Self> {
+        if objects.is_empty() || objects.len() > max_objects {
             return Err(Error::UnsupportedObjectCount {
                 objects: objects.len(),
+                max: max_objects,
             });
         }
         let curves = objects
@@ -189,6 +205,42 @@ impl ObjectSchedule {
             .collect();
         let block = OamdBlock::new(0, 0, objects).expect("重发块的偏移、时长和对象数都在范围内");
         OamdFrame::new(0, vec![block]).expect("一块、偏移 0 的帧总是合法的")
+    }
+
+    /// 对象 `object` 在输入采样 `sample` 的线性增益和位置，即排块所保持的输入轨迹（ADR-0002 第 5 条）。
+    /// 所选步数约定下，按 OAMD 回放得到的增益和位置与之逐采样相同（ADR-0004 第 6 条）。
+    /// 首个采样之前取初值。对象序号越界时返回 `None`。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    pub(crate) fn trajectory(&self, object: usize, sample: i64) -> Option<(f64, ObjectPosition)> {
+        let curves = self.curves.get(object)?;
+        Some((curves.gain(sample), curves.position(sample)))
+    }
+
+    /// 闭区间内各对象走过的位置，以及整段保持的增益；跨增益更新或渐变时返回 None。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    pub(crate) fn window_properties(
+        &self,
+        first: i64,
+        last: i64,
+    ) -> impl Iterator<
+        Item = (
+            impl Iterator<Item = ObjectPosition> + '_,
+            Option<ObjectGain>,
+        ),
+    > {
+        self.curves.iter().map(move |curve| {
+            let begin = curve.positions.partition_point(|moved| moved.at <= first);
+            let end = curve.positions.partition_point(|moved| moved.at <= last);
+            let changes = curve.positions.get(begin..end).expect("区间端点有序");
+            let positions =
+                core::iter::once(curve.position(first)).chain(changes.iter().map(|moved| moved.to));
+            let gain = match curve.active_gain(last) {
+                Some(moved) if moved.end > first => None,
+                Some(moved) => Some(moved.target),
+                None => Some(curve.initial_gain),
+            };
+            (positions, gain)
+        })
     }
 
     /// 核对事件起点都在输入采样 `[0, input_samples)` 内。
@@ -625,6 +677,13 @@ impl Curves {
     fn active_position(&self, sample: i64) -> Option<&PositionMove> {
         let count = self.positions.partition_point(|moved| moved.at <= sample);
         self.positions.get(..count)?.last()
+    }
+
+    /// 输入增益轨迹在采样 `sample` 的线性倍率。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    fn gain(&self, sample: i64) -> f64 {
+        self.active_gain(sample)
+            .map_or_else(|| self.initial_gain.linear(), |moved| moved.value(sample))
     }
 
     /// 输入位置轨迹在采样 `sample` 的值。
@@ -1387,11 +1446,11 @@ mod tests {
         ];
         assert_eq!(
             ObjectSchedule::new(&objects, GainRamps::Reject),
-            Err(Error::UnsupportedObjectCount { objects: 3 })
+            Err(Error::UnsupportedObjectCount { objects: 3, max: 2 })
         );
         assert_eq!(
             ObjectSchedule::new(&[], GainRamps::Reject),
-            Err(Error::UnsupportedObjectCount { objects: 0 })
+            Err(Error::UnsupportedObjectCount { objects: 0, max: 2 })
         );
     }
 
@@ -1424,5 +1483,55 @@ mod tests {
                 issue: MetadataIssue::EventAfterInput
             })
         );
+    }
+
+    /// M3 最多 15 个对象，排块与对象数无关；M2 的入口仍只接受 1 或 2 个。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    #[test]
+    fn the_object_limit_is_set_by_the_caller() {
+        let objects: Vec<_> = (0..16).map(|_| object(0.0, Vec::new())).collect();
+        let take = |count: usize| objects.get(..count).expect("最多 16 个");
+        assert_eq!(
+            ObjectSchedule::new(take(3), GainRamps::Reject).map(|_| ()),
+            Err(Error::UnsupportedObjectCount { objects: 3, max: 2 })
+        );
+        assert!(ObjectSchedule::with_object_limit(take(15), GainRamps::Reject, 15).is_ok());
+        assert_eq!(
+            ObjectSchedule::with_object_limit(take(16), GainRamps::Reject, 15).map(|_| ()),
+            Err(Error::UnsupportedObjectCount {
+                objects: 16,
+                max: 15
+            })
+        );
+    }
+
+    /// 输入轨迹与按 OAMD 回放的结果逐采样相同，三个对象同时渐变、跳变和改变位置。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    #[test]
+    fn the_trajectory_matches_the_oamd_playback() {
+        let objects = [
+            object(SILENT, vec![ramp(63, 32, 0.0)]),
+            object(-6.0, vec![ramp(63, 32, -12.0), jump(4000, 0.0)]),
+            moving(LEFT_FRONT, vec![jump(1312, RIGHT_FRONT)]),
+        ];
+        let len = 6000;
+        let schedule = ObjectSchedule::with_object_limit(&objects, GainRamps::RPlusOneSteps, 15)
+            .expect("应能排块");
+        for (index, metadata) in objects.iter().enumerate() {
+            let (gains, positions) = render(&schedule, index, GainRamps::RPlusOneSteps, len);
+            let reference = reference_gain(&metadata.gain_db, len);
+            for (sample, ((gain, position), want)) in
+                gains.iter().zip(&positions).zip(&reference).enumerate()
+            {
+                let coordinate = i64::try_from(sample).expect("采样序号");
+                let (value, at) = schedule.trajectory(index, coordinate).expect("对象存在");
+                assert!((value - gain).abs() <= 1e-9 && (value - want).abs() <= 1e-9);
+                assert_eq!(at, *position, "对象 {index} 采样 {sample}");
+            }
+            // 首个采样之前取初值。
+            let (before, _) = schedule.trajectory(index, -1).expect("对象存在");
+            assert_eq!(Some(&before), reference.first());
+        }
+        assert_eq!(schedule.trajectory(3, 0), None);
     }
 }

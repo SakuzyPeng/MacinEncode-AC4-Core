@@ -23,31 +23,26 @@
 //! 缺省只接受增益跳变。位置只接受跳变。编码前检查全部元数据，无法表达时报告对象序号、事件采样和原因。
 
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use macinencode_ac4_core::scene::{Event, Timeline};
 use macinencode_ac4_core::{
-    EditWindow, Error, GainRamps, M2Config, M2Encoder, ObjectMetadata, RoomPosition,
-    write_object_mp4, write_sync_frame,
+    EditWindow, Error, M2Config, M2Encoder, write_object_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
 mod outputs;
+#[path = "support/scene_file.rs"]
+mod scene_file;
 #[path = "support/wav.rs"]
 mod wav;
 
-use wav::{Wav, skip};
+use scene_file::{ObjectInputs, parse_scene};
 
 const USAGE: &str = "usage: m2_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与 `m1_encode` 相同。写帧器另按 ADR-0004 限制全部子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
-
-/// 每次从每个 WAV 读取的采样数。
-const READ_SAMPLES: usize = 8192;
 
 /// M2 的 MIME codecs 参数：码流版本 2、presentation 版本 1、`md_compat = 1`（`TS103190-2:v1.3.1:E.13`）。
 const CODECS: &str = "ac-4.02.01.01";
@@ -85,67 +80,26 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let text = std::fs::read_to_string(&scene_path)
         .map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
-    let base = scene_path.parent().unwrap_or_else(|| Path::new("."));
+    let inputs = ObjectInputs::open(&scene_path, &scene)?;
 
-    let mut inputs = Vec::with_capacity(scene.objects.len());
-    for (index, object) in scene.objects.iter().enumerate() {
-        let path = base.join(&object.path);
-        let file = File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let metadata = file
-            .metadata()
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut reader = BufReader::new(file);
-        let wav = read_header(&mut reader, metadata.is_file().then_some(metadata.len()))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        if let Some((first, _, _)) = inputs.first()
-            && samples_of(first) != samples_of(&wav)
-        {
-            return Err(format!(
-                "object {index} ({}) has {} samples, object 0 has {}",
-                path.display(),
-                samples_of(&wav),
-                samples_of(first)
-            ));
-        }
-        inputs.push((wav, reader, path));
-    }
-
-    let metadata: Vec<ObjectMetadata> = scene.objects.iter().map(|o| o.metadata.clone()).collect();
+    let metadata = scene.metadata();
     let config = M2Config {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
     };
     let mut encoder = M2Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
-    let total = inputs.first().map_or(0, |(wav, _, _)| samples_of(wav));
     encoder
-        .check_events_within(total)
+        .check_events_within(inputs.samples())
         .map_err(|e| e.to_string())?;
     let mut raw_frames = Vec::new();
-    let mut done = 0_u64;
-    while done < total {
-        let take = usize::try_from(total.saturating_sub(done))
-            .map_or(READ_SAMPLES, |left| left.min(READ_SAMPLES));
-        let mut pieces = Vec::with_capacity(inputs.len());
-        for (wav, reader, path) in &mut inputs {
-            let mut chunk = vec![0_u8; take.saturating_mul(wav.encoding.bytes())];
-            reader
-                .read_exact(&mut chunk)
-                .map_err(|e| format!("{}: data chunk: {e}", path.display()))?;
-            pieces.push(wav.encoding.decode(&chunk, |sample| sample as f32));
-        }
-        let slices: Vec<&[f32]> = pieces.iter().map(Vec::as_slice).collect();
-        raw_frames.extend(
-            encoder
-                .push(&slices)
-                .map_err(|e| frame_error(e, encoder.frames_written()))?,
-        );
-        done = done.saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
-    }
-    for (wav, reader, path) in &mut inputs {
-        skip(reader, wav.data_bytes % 2)
-            .map_err(|e| format!("{}: data padding: {e}", path.display()))?;
-    }
+    inputs.stream(|slices| {
+        let frames = encoder
+            .push(slices)
+            .map_err(|e| frame_error(e, encoder.frames_written()))?;
+        raw_frames.extend(frames);
+        Ok(())
+    })?;
     let record = encoder
         .finish_into(&mut raw_frames)
         .map_err(|e| frame_error(e, raw_frames.len()))?;
@@ -189,12 +143,6 @@ fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     }
 }
 
-/// 一个 WAV 每声道的采样数。
-fn samples_of(wav: &Wav) -> u64 {
-    let bytes = u64::try_from(wav.encoding.bytes()).unwrap_or(u64::MAX);
-    wav.data_bytes.checked_div(bytes).unwrap_or(0)
-}
-
 /// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。
 fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf {
     let mut name = stem.to_os_string();
@@ -202,253 +150,10 @@ fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf 
     out_dir.join(name)
 }
 
-/// 读到 `data` 块开头为止，要求单声道、48 kHz。对象的位置由场景给出，WAV 的声道掩码不参与编码。
-fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
-    let wav = wav::read_header(reader, file_bytes)?;
-    if wav.channels != 1 {
-        return Err(format!("expected 1 channel, found {}", wav.channels));
-    }
-    if wav.sample_rate != 48_000 {
-        return Err(format!("expected 48000 Hz, found {} Hz", wav.sample_rate));
-    }
-    Ok(wav)
-}
-
-/// 解析后的场景。
-#[derive(Debug, Clone, PartialEq)]
-struct Scene {
-    ramps: GainRamps,
-    objects: Vec<SceneObject>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct SceneObject {
-    path: PathBuf,
-    metadata: ObjectMetadata,
-}
-
-/// 解析场景文本，错误信息带行号。
-fn parse_scene(text: &str) -> Result<Scene, String> {
-    let mut ramps: Option<GainRamps> = None;
-    let mut objects: Vec<(PathBuf, Option<RoomPosition>, Option<f64>, ObjectMetadata)> = Vec::new();
-    for (number, line) in text.lines().enumerate() {
-        let number = number.saturating_add(1);
-        let content = line.split('#').next().unwrap_or("");
-        let words: Vec<&str> = content.split_whitespace().collect();
-        let error = |message: &str| format!("line {number}: {message}");
-        let current = objects.last_mut();
-        match (words.as_slice(), current) {
-            ([], _) => {}
-            (["ramps", mode], None) => {
-                if ramps.is_some() {
-                    return Err(error("ramps is given twice"));
-                }
-                ramps = Some(match *mode {
-                    "reject" => GainRamps::Reject,
-                    "r" => GainRamps::RSteps,
-                    "r+1" => GainRamps::RPlusOneSteps,
-                    _ => return Err(error("ramps must be reject, r or r+1")),
-                });
-            }
-            (["ramps", ..], _) => {
-                return Err(error("ramps takes one value before the first object"));
-            }
-            (["object", path], _) => objects.push((
-                PathBuf::from(path),
-                None,
-                None,
-                ObjectMetadata {
-                    position: Timeline::fixed(RoomPosition {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 0.0,
-                    }),
-                    gain_db: Timeline::fixed(0.0),
-                },
-            )),
-            (["position", x, y, z], Some((_, initial, _, _))) => {
-                if initial.is_some() {
-                    return Err(error("the initial position is given twice"));
-                }
-                *initial = Some(parse_position(x, y, z).map_err(|e| error(&e))?);
-            }
-            (["gain", db], Some((_, _, initial, _))) => {
-                if initial.is_some() {
-                    return Err(error("the initial gain is given twice"));
-                }
-                *initial = Some(parse_gain(db).map_err(|e| error(&e))?);
-            }
-            (["event", sample, duration, property, rest @ ..], Some((_, _, _, metadata))) => {
-                let sample = sample
-                    .parse::<u64>()
-                    .map_err(|_| error("the event sample must be a non-negative integer"))?;
-                let duration = duration
-                    .parse::<u64>()
-                    .map_err(|_| error("the event duration must be a non-negative integer"))?;
-                match (*property, rest) {
-                    ("position", [x, y, z]) => metadata.position.events.push(Event {
-                        sample,
-                        duration,
-                        target: parse_position(x, y, z).map_err(|e| error(&e))?,
-                    }),
-                    ("gain", [db]) => metadata.gain_db.events.push(Event {
-                        sample,
-                        duration,
-                        target: parse_gain(db).map_err(|e| error(&e))?,
-                    }),
-                    _ => return Err(error("an event targets `position X Y Z` or `gain DB`")),
-                }
-            }
-            (["position" | "gain" | "event", ..], None) => {
-                return Err(error("properties and events follow an object line"));
-            }
-            _ => return Err(error("unknown directive")),
-        }
-    }
-    if objects.is_empty() {
-        return Err("the scene has no objects".to_owned());
-    }
-    let objects = objects
-        .into_iter()
-        .enumerate()
-        .map(|(index, (path, position, gain, mut metadata))| {
-            metadata.position.initial =
-                position.ok_or_else(|| format!("object {index} has no initial position"))?;
-            metadata.gain_db.initial = gain.unwrap_or(0.0);
-            Ok(SceneObject { path, metadata })
-        })
-        .collect::<Result<_, String>>()?;
-    Ok(Scene {
-        ramps: ramps.unwrap_or_default(),
-        objects,
-    })
-}
-
-fn parse_position(x: &str, y: &str, z: &str) -> Result<RoomPosition, String> {
-    Ok(RoomPosition {
-        x: parse_number(x)?,
-        y: parse_number(y)?,
-        z: parse_number(z)?,
-    })
-}
-
-/// 十进制数或分数 `a/b`。
-fn parse_number(text: &str) -> Result<f64, String> {
-    let invalid = || format!("{text} is not a number or a fraction a/b");
-    match text.split_once('/') {
-        Some((numerator, denominator)) => {
-            let numerator = numerator.parse::<f64>().map_err(|_| invalid())?;
-            let denominator = denominator.parse::<f64>().map_err(|_| invalid())?;
-            if denominator == 0.0 {
-                return Err(invalid());
-            }
-            Ok(numerator / denominator)
-        }
-        None => text.parse::<f64>().map_err(|_| invalid()),
-    }
-}
-
-/// dB 值，`-inf` 为静音。
-fn parse_gain(text: &str) -> Result<f64, String> {
-    if text == "-inf" {
-        return Ok(f64::NEG_INFINITY);
-    }
-    let value = text
-        .parse::<f64>()
-        .map_err(|_| format!("{text} is not a gain in dB or -inf"))?;
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(format!("{text} is not a gain in dB or -inf"))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
-    use wav::tests::{extensible_format, wav_file, wav_with_format};
-
-    const SCENE: &str = "\
-# 双对象
-ramps r
-object left.wav
-position -1 1 0      # 左前
-object right.wav
-position 1 1 0
-gain -6
-event 18944 0 position -16/31 1 0
-event 19999 512 gain -inf
-";
-
-    #[test]
-    fn parses_objects_initial_values_and_events() {
-        let scene = parse_scene(SCENE).expect("场景合法");
-        assert_eq!(scene.ramps, GainRamps::RSteps);
-        let [left, right] = scene.objects.as_slice() else {
-            panic!("应有两个对象");
-        };
-        assert_eq!(left.path, Path::new("left.wav"));
-        assert_eq!(left.metadata.gain_db, Timeline::fixed(0.0));
-        assert_eq!(
-            left.metadata.position.initial,
-            RoomPosition {
-                x: -1.0,
-                y: 1.0,
-                z: 0.0
-            }
-        );
-        assert_eq!(right.metadata.gain_db.initial, -6.0);
-        let moved = right.metadata.position.events.first().expect("位置事件");
-        assert_eq!((moved.sample, moved.duration), (18_944, 0));
-        assert!((moved.target.x - (-16.0 / 31.0)).abs() < 1e-15);
-        assert_eq!(
-            right.metadata.gain_db.events,
-            [Event {
-                sample: 19_999,
-                duration: 512,
-                target: f64::NEG_INFINITY
-            }]
-        );
-        let metadata: Vec<_> = scene.objects.into_iter().map(|obj| obj.metadata).collect();
-        macinencode_ac4_core::ObjectSchedule::new(&metadata, scene.ramps).expect("示例事件可排块");
-    }
-
-    #[test]
-    fn reports_scene_errors_with_line_numbers() {
-        let cases = [
-            ("position 0 1 0\n", "line 1"),
-            ("object a.wav\n", "no initial position"),
-            ("", "no objects"),
-            ("object a.wav\nposition 0 1 0\nramps r\n", "line 3"),
-            ("ramps fast\n", "reject, r or r+1"),
-            ("object a.wav\nposition 0 1\n", "unknown directive"),
-            ("object a.wav\nposition 0 1/0 0\n", "fraction"),
-            ("object a.wav\nposition 0 1 0\ngain loud\n", "-inf"),
-            (
-                "object a.wav\nposition 0 1 0\nevent -1 0 gain 0\n",
-                "non-negative",
-            ),
-            (
-                "object a.wav\nposition 0 1 0\nevent 0 0 size 1\n",
-                "position X Y Z",
-            ),
-        ];
-        for (text, expected) in cases {
-            let message = parse_scene(text).expect_err(text);
-            assert!(message.contains(expected), "{text:?}: {message}");
-        }
-    }
-
-    #[test]
-    fn accepts_mono_48_khz_with_any_channel_mask() {
-        let read = |file: &[u8]| read_header(&mut Cursor::new(file), Some(file.len() as u64));
-        assert!(read(&wav_file(1, 1, 48_000, 16, &[0; 2])).is_ok());
-        let fmt = extensible_format(1, 1, 16, 16, 0x1);
-        assert!(read(&wav_with_format(&fmt, &[0; 2])).is_ok());
-        assert!(read(&wav_file(1, 2, 48_000, 16, &[0; 4])).is_err_and(|e| e.contains("1 channel")));
-        assert!(read(&wav_file(1, 1, 44_100, 16, &[0; 2])).is_err_and(|e| e.contains("48000")));
-    }
+    use wav::tests::wav_file;
 
     /// 从场景文件到两种封装：每帧都是带 CRC 的同步帧，MP4 写入两个对象的样本条目。
     #[test]

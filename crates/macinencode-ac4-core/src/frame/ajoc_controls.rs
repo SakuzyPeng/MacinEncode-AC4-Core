@@ -1,5 +1,6 @@
 //! 重建 ADR-0007、0008 的 DRP 对照。A-JOC 核心只有中置发声，矩阵系数由用例指定。
 //! 固定字段见 `TS103190-2:v1.3.1:6.2.1.9`、`6.2.3.4`、`6.2.5`。
+//! 历史对照保留原 SHA-256。逐对象关闭 trim 后的同一组参数另与 M3 的 [`write_ajoc_frame`] 逐字节核对。
 use super::*;
 use crate::ajoc::{
     AJOC_NUM_BANDS, AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data,
@@ -38,7 +39,7 @@ impl Control {
         }
     }
 
-    fn stream(self, mdct: &LongFrameMdct) -> Result<Vec<u8>> {
+    fn stream(self, mdct: &LongFrameMdct, trim: ObjectTrim) -> Result<Vec<u8>> {
         let gain = match self {
             Self::Gain { db, .. } => ObjectGain::from_db(db)?,
             _ => ObjectGain::UNITY,
@@ -57,7 +58,7 @@ impl Control {
             audio.write_bits(0b10000, 5)?; // DE config, keep=0, max_gain=0, main_dlg=0
             audio.write_bool(true)?; // b_umx_timing
             write_timing_data(&mut audio, &timing)?;
-            write_object_info_block(&mut audio, centre, !dependent)?;
+            write_object_info_block(&mut audio, centre, !dependent, trim)?;
             stream.extend(sync_frame(
                 k,
                 !dependent,
@@ -66,6 +67,39 @@ impl Control {
             )?);
         }
         Ok(stream)
+    }
+
+    /// M3 写帧器能表达的用例在第 `k` 帧写的细量化索引：五列相同。粗量化切换用例返回 `None`。
+    fn fine_index(self, k: u16) -> Option<u8> {
+        match self {
+            Self::Impulse { step, .. } => Some(if step && k < SWITCH_FRAME { 50 } else { 60 }),
+            Self::Gain { index, .. } => Some(index),
+            Self::CrossQuantization(_) => None,
+        }
+    }
+
+    /// 用 [`write_ajoc_frame`] 重建同一条码流。
+    fn library_stream(self, mdct: &LongFrameMdct) -> Result<Option<Vec<u8>>> {
+        let gain = match self {
+            Self::Gain { db, .. } => ObjectGain::from_db(db)?,
+            _ => ObjectGain::UNITY,
+        };
+        let centre = ObjectProperties {
+            gain,
+            position: ObjectPosition::new(31, 0, 0)?,
+        };
+        let oamd = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![centre])?])?;
+        let mut stream = Vec::new();
+        for k in 0..26 {
+            let Some(index) = self.fine_index(k) else {
+                return Ok(None);
+            };
+            let core = centre_core(self.centre_spectrum(k, mdct)?);
+            let dry = [[[index; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
+            let raw = write_ajoc_frame(SequenceCounter::new(k)?, &core, &dry, &oamd, 8192)?;
+            stream.extend(crate::write_sync_frame(&raw)?);
+        }
+        Ok(Some(stream))
     }
 
     fn write_parameters(self, w: &mut BitWriter, k: u16) -> Result<()> {
@@ -99,6 +133,38 @@ impl Control {
         }
         Ok(())
     }
+}
+
+/// 只有中置的 5.0 核心，静音声道与 [`write_centre_core`] 的相同。
+fn centre_core(centre: LongFrameSpectrum) -> [LongFrameSpectrum; AJOC_CORE_CHANNELS] {
+    let silent = LongFrameSpectrum::zero(136);
+    [
+        silent.clone(),
+        silent.clone(),
+        centre,
+        silent.clone(),
+        silent,
+    ]
+}
+
+/// 用 [`write_ajoc_frame`] 重建 15 对象的电平对照：只有第 14 行的中置列写 `centre_index`。
+fn library_marker(
+    spectrum: &LongFrameSpectrum,
+    centre: ObjectProperties,
+    centre_index: u8,
+) -> Result<Vec<u8>> {
+    let core = centre_core(spectrum.clone());
+    let mut dry = vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; 15];
+    if let Some(column) = dry.get_mut(14).and_then(|row| row.get_mut(2)) {
+        *column = [centre_index; AJOC_PARAMETER_BANDS];
+    }
+    let oamd = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![centre; 15])?])?;
+    let mut stream = Vec::new();
+    for k in 0..12 {
+        let raw = write_ajoc_frame(SequenceCounter::new(k)?, &core, &dry, &oamd, 8192)?;
+        stream.extend(crate::write_sync_frame(&raw)?);
+    }
+    Ok(stream)
 }
 
 fn write_centre_core(w: &mut BitWriter, centre: &LongFrameSpectrum) -> Result<()> {
@@ -155,6 +221,7 @@ fn marker_substream(
     timing: &OamdFrame,
     centre: ObjectProperties,
     centre_index: u8,
+    trim: ObjectTrim,
 ) -> Result<Vec<u8>> {
     let mut audio = BitWriter::new(8192)?;
     write_centre_core(&mut audio, spectrum)?;
@@ -187,7 +254,7 @@ fn marker_substream(
     audio.write_bool(true)?; // b_umx_timing
     write_timing_data(&mut audio, timing)?;
     for _ in 0..15 {
-        write_object_info_block(&mut audio, centre, true)?;
+        write_object_info_block(&mut audio, centre, true, trim)?;
     }
     audio_substream_bytes(audio)
 }
@@ -264,9 +331,19 @@ fn reproduce_drp_controls() -> std::result::Result<(), Box<dyn std::error::Error
         }
         Ok(())
     };
+    let mut rebuilt = 0;
     for (name, control, expected) in cases {
-        verify(name, &control.stream(&mdct)?, expected)?;
+        verify(name, &control.stream(&mdct, ObjectTrim::Default)?, expected)?;
+        if let Some(stream) = control.library_stream(&mdct)? {
+            assert_eq!(
+                stream,
+                control.stream(&mdct, ObjectTrim::Disabled)?,
+                "{name}"
+            );
+            rebuilt += 1;
+        }
     }
+    assert_eq!(rebuilt, 7, "四条脉冲和三条增益对照");
     let block = std::array::from_fn(|i| {
         4096.0 * libm::sin(std::f64::consts::TAU * 4500.0 * i as f64 / 48000.0)
     });
@@ -303,12 +380,20 @@ fn reproduce_drp_controls() -> std::result::Result<(), Box<dyn std::error::Error
             "827e943471127b691f1bf111aaedf136a81d4d70deaffd0d4f0c17ba106a7657",
         ),
     ] {
-        let sub = marker_substream(&spectrum, &timing, centre, q)?;
-        let mut stream = Vec::new();
-        for k in 0..12 {
-            stream.extend(sync_frame(k, true, 14, &sub)?);
-        }
-        verify(name, &stream, expected)?;
+        let stream = |trim| -> Result<Vec<u8>> {
+            let sub = marker_substream(&spectrum, &timing, centre, q, trim)?;
+            let mut stream = Vec::new();
+            for k in 0..12 {
+                stream.extend(sync_frame(k, true, 14, &sub)?);
+            }
+            Ok(stream)
+        };
+        verify(name, &stream(ObjectTrim::Default)?, expected)?;
+        assert_eq!(
+            library_marker(&spectrum, centre, q)?,
+            stream(ObjectTrim::Disabled)?,
+            "{name}"
+        );
     }
     if let Some(dir) = output {
         eprintln!("A-JOC controls: {}", dir.keep().display());

@@ -30,7 +30,7 @@ const KBD_ALPHA: f64 = 3.0;
 /// I0 级数的项数。自变量为 3π 时，第 40 项与首项之比已小于 1e-30；项数固定，结果不随收敛判断变化。
 const BESSEL_TERMS: u32 = 60;
 
-/// 复数，只用于 FFT 和旋转因子。
+/// 复数，用于 FFT、旋转因子和 QMF 子带样本。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Complex {
     pub(crate) re: f64,
@@ -38,17 +38,17 @@ pub(crate) struct Complex {
 }
 
 impl Complex {
-    const ZERO: Self = Self { re: 0.0, im: 0.0 };
+    pub(crate) const ZERO: Self = Self { re: 0.0, im: 0.0 };
 
     /// `exp(i · angle)`。
-    fn from_angle(angle: f64) -> Self {
+    pub(crate) fn from_angle(angle: f64) -> Self {
         Self {
             re: libm::cos(angle),
             im: libm::sin(angle),
         }
     }
 
-    fn plus(self, other: Self) -> Self {
+    pub(crate) fn plus(self, other: Self) -> Self {
         Self {
             re: self.re + other.re,
             im: self.im + other.im,
@@ -62,14 +62,14 @@ impl Complex {
         }
     }
 
-    fn times(self, other: Self) -> Self {
+    pub(crate) fn times(self, other: Self) -> Self {
         Self {
             re: self.re * other.re - self.im * other.im,
             im: self.re * other.im + self.im * other.re,
         }
     }
 
-    fn conj(self) -> Self {
+    pub(crate) fn conj(self) -> Self {
         Self {
             re: self.re,
             im: -self.im,
@@ -241,7 +241,7 @@ impl LongFrameMdct {
     }
 }
 
-/// 预计算旋转因子的基 2 Stockham 正向 FFT，不归一化。MDCT 和局部细化的频带分析分别使用 1024 和 2048 点。
+/// 预计算旋转因子的基 2 Stockham 正向 FFT，不归一化。MDCT、局部细化的频带分析和 QMF 分析分别使用 1024、2048 和 128 点。
 #[derive(Debug, Clone)]
 pub(crate) struct Fft<const POINTS: usize> {
     twiddles: Vec<Complex>,

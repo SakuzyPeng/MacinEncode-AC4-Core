@@ -1,0 +1,261 @@
+{
+  "encoder_commit": "56aff5bb8ddfaeb24eb9bc5fda206ceee1a2599d",
+  "reference_decoder": "Dolby Reference Player 4.3.0.19350",
+  "drp_options": [
+    "--print-info",
+    "--out-ch-config",
+    "5.1",
+    "--volume",
+    "1",
+    "--ac4dec-out-ref-level",
+    "-31",
+    "--ac4dec-dap-enabled",
+    "false",
+    "--ac4dec-drc-enabled",
+    "false",
+    "--ac4dec-limiter-enabled",
+    "false",
+    "--disable-oar",
+    "false",
+    "--oar-limiter-enable",
+    "false",
+    "--ac4dec-drop-delay",
+    "false",
+    "--oar-drop-delay",
+    "false",
+    "--ac4dec-ajoc-core-enabled",
+    "false",
+    "--ac4dec-out-cplx-level",
+    "objects",
+    "--audio-out-file",
+    "OUTPUT.wav",
+    "INPUT.ac4"
+  ],
+  "core_overrides": {
+    "--ac4dec-ajoc-core-enabled": "true",
+    "--ac4dec-out-cplx-level": "5.1"
+  },
+  "format": "48 kHz PCM16, round-to-nearest-even sine or cosine, scale-factor ceiling 160. Marker amplitudes are 2/N times the absolute complex projection over each stated half-open output window.",
+  "reproduction": "Build the m3_encode release example with both table features, then run python3 tools/check_m3_levels.py --encoder <m3_encode>. Pass --keep <new-directory> to retain the seven DRP scenes and encoded files.",
+  "windows": {
+    "anchors": [
+      24000,
+      32192
+    ],
+    "weak_and_weak_split": [
+      32768,
+      65536
+    ],
+    "gains": [
+      16384,
+      32768
+    ]
+  },
+  "baseline": {
+    "commit": "bbf727f2642cfb32987d9fdc39d59c5bdec0a9ba",
+    "drp_anchors_full_db": [
+      -0.02175037,
+      0.01097694,
+      -0.0207647,
+      -2.49330571,
+      -2.48517006
+    ],
+    "drp_weak_right_full_pcm16": 0.11241562,
+    "drp_weak_right_core_pcm16": 79.86062601
+  },
+  "drp": {
+    "anchors": {
+      "sha256": {
+        ".ac4": "5474e49139314b0a6771ee840b3181c1ccedabd9a707b8b9b3dbed10c73fb601",
+        ".mp4": "0203b0f5fa3159e4f72d3f69ccf6ad42138f8dc183ae551e333b08b2ed00e40b"
+      },
+      ".ac4": {
+        "target_db": [
+          -0.02176,
+          0.011,
+          -0.02077,
+          0.00422,
+          0.0123
+        ],
+        "worst_leakage_db": -92.99722
+      },
+      ".mp4": {
+        "target_db": [
+          -0.02176,
+          0.011,
+          -0.02077,
+          0.00422,
+          0.0123
+        ],
+        "worst_leakage_db": -92.99722
+      },
+      "core": {
+        "target_db": [
+          -0.03023,
+          0.00249,
+          -0.02928,
+          -0.0043,
+          0.00382
+        ],
+        "worst_leakage_db": -93.59333
+      }
+    },
+    "weak": {
+      "sha256": {
+        ".ac4": "460588230a15a3233b6dd5835b0bca823b487d38f83e578f4b60f43b3e3049fc",
+        ".mp4": "c335b36173dbf84db11c717c58fc83a60cc844c36b0023d7be8b1c1c4defdda7"
+      },
+      "objects_pcm16": [
+        16028.58726,
+        79.92741
+      ],
+      "core_pcm16": [
+        16012.98246,
+        79.86063
+      ]
+    },
+    "weak-split": {
+      "sha256": {
+        ".ac4": "f8e17630683455c903d12ef682057b86dc99723ee58f7e09b2826486e20703af",
+        ".mp4": "2ead88ebe45f916a0bdeb4f7501f5d76e1c7b689a425800248bf22d16b9a2eed"
+      },
+      "objects_pcm16": [
+        16021.24038,
+        80.35843
+      ],
+      "core_pcm16": [
+        16005.63358,
+        80.26819
+      ]
+    },
+    "gain0": {
+      "sha256": {
+        ".ac4": "6a118ac207f0362592fec4f651600ddd8a0a6b161d54a345360556c4c35d8db2",
+        ".mp4": "f4fb542f54af2fce4106b9f304af9d6fe801c0b72746ac1f7cfe794aed584833"
+      },
+      "predicted_db": 0.00848,
+      "drp_db": 0.00357,
+      "diagnostic": ""
+    },
+    "gain6": {
+      "sha256": {
+        ".ac4": "bc9217098639bfc06beac10b7015ea2cb328fd02def5076d644a1723a54ea0d9",
+        ".mp4": "d0cef9bcd5718cfb6be7034016b5adda79c73baeb6d8a1ef4dd9d9b08aaa71c6"
+      },
+      "predicted_db": -0.01212,
+      "drp_db": -0.01782,
+      "diagnostic": ""
+    },
+    "gain12": {
+      "sha256": {
+        ".ac4": "1f1bf5732897ff53ed19961b0570a09d8b070b897dcf95e41cefc8c577a97e74",
+        ".mp4": "a482b5bc3d0edab00e11c63a60c2bc209c1b447bde4e10df7bdd7c97ee327a6b"
+      },
+      "predicted_db": 1.5509,
+      "drp_db": 1.54568,
+      "diagnostic": "warning: object 0 at gain +12 dB, first frame 0: predicted level deviation +1.551 dB exceeds ±0.10 dB"
+    },
+    "gain-20": {
+      "sha256": {
+        ".ac4": "731cd5f795fddc43f256a9f2e2b50c2c9c546ee65f8d5b4383ab96e2e6995f52",
+        ".mp4": "7b4b2ef8450d65549364937937660f5bc1c9a7242e7197b858b34e18e137bc0f"
+      },
+      "predicted_db": -6.01212,
+      "drp_db": -6.02991,
+      "diagnostic": "warning: object 0 at gain -20 dB, first frame 0: predicted level deviation -6.012 dB exceeds ±0.10 dB"
+    }
+  },
+  "iclforge_weak_object_pcm16": {
+    "weak": 79.91734,
+    "weak-split": 80.42481
+  },
+  "iclforge_separate_markers": {
+    "decoder": "ICLForge",
+    "revision": "5b4d9cd23663458b4d3b84d1666383eca310c957",
+    "probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "window": [
+      16384,
+      32768
+    ],
+    "sample_recipe": "48 kHz PCM16, 48000 samples, peak 768, rounded sine at each listed frequency. All objects at scene (0, 1, 0), gain 0 dB. Scale-factor ceiling 160.",
+    "7": {
+      "frequencies_hz": [
+        187.5,
+        937.5,
+        1687.5,
+        2437.5,
+        3187.5,
+        3937.5,
+        4687.5
+      ],
+      "sha256": {
+        ".ac4": "95be15d502ce695ea6f5b58423194c927cc97f38764f660e33fadae294bb3943",
+        ".mp4": "ff1e5d0cc78fd756ff6c11ea3eacac9d6f03689cdce71767f0de56ec71dd7dd7"
+      },
+      "own_marker_db": [
+        -0.02772,
+        0.04827,
+        0.033,
+        -0.00507,
+        0.03053,
+        -0.02247,
+        0.03158
+      ],
+      "worst_other_marker_db": -73.62286
+    },
+    "15": {
+      "frequencies_hz": [
+        187.5,
+        937.5,
+        1687.5,
+        2437.5,
+        3187.5,
+        3937.5,
+        4687.5,
+        5437.5,
+        6187.5,
+        6937.5,
+        8062.5,
+        9187.5,
+        10312.5,
+        12187.5,
+        15937.5
+      ],
+      "sha256": {
+        ".ac4": "621a5c55890c0d0ad292f9dc3e4fe7b97a3adf55a3e6ec24ac8de7ca45a9909c",
+        ".mp4": "9dc7a8172e7d4eca66a45d864cbb412bcb2b2ba529626e1cd29cfcd45c4ac601"
+      },
+      "own_marker_db": [
+        -0.02772,
+        0.04826,
+        0.03299,
+        -0.00513,
+        0.0305,
+        -0.02263,
+        0.02977,
+        0.02548,
+        0.04469,
+        -0.01031,
+        -0.01403,
+        0.02151,
+        0.01227,
+        -0.03801,
+        -0.01403
+      ],
+      "worst_other_marker_db": -73.57892
+    }
+  },
+  "public_mp4_mux": {
+    "input": "gain0.ac4",
+    "objects_1": "MP4 identical to encoder output",
+    "objects_15": "A-JOC sample 0 has 1 upmix objects; the track declares 15"
+  },
+  "determinism": {
+    "platforms": [
+      "macOS arm64",
+      "Linux x86_64 (Debian bookworm, OrbStack amd64 execution)"
+    ],
+    "rust": "1.98.0",
+    "result": "All 9 scenes produced byte-identical .ac4 and .mp4 output. SHA-256 values appear with each scene."
+  }
+}

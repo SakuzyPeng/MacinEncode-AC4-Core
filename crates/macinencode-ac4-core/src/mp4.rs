@@ -16,7 +16,9 @@
 
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
-use crate::frame::{FRAME_LENGTH, MAX_OBJECTS, SAMPLE_RATE, toc_sync_flag};
+use crate::frame::{
+    FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE, ajoc_sample_info, toc_sync_flag,
+};
 
 /// 一条编辑的呈现区间，单位为 48 kHz 采样。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,8 @@ enum StreamConfig {
     Objects(usize),
     /// ADR-0005：一个声道式 5.1 子流。
     FiveOne,
+    /// ADR-0008：一个 A-JOC 子流，静态 5.0 核心上混 1–15 个动态对象。
+    Ajoc(usize),
 }
 
 /// 写出 M1 的 MP4 文件。`raw_frames` 是按顺序排列的 `raw_ac4_frame`。
@@ -83,9 +87,35 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
     objects: usize,
 ) -> Result<Vec<u8>> {
     if objects == 0 || objects > MAX_OBJECTS {
-        return Err(Error::UnsupportedObjectCount { objects });
+        return Err(Error::UnsupportedObjectCount {
+            objects,
+            max: MAX_OBJECTS,
+        });
     }
     write_track(raw_frames, edit, StreamConfig::Objects(objects))
+}
+
+/// 写出 M3 的 MP4 文件：`raw_frames` 是 `write_ajoc_frame` 写出的帧，每帧上混 `objects` 个对象（ADR-0008 第 4 条）。
+/// 混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。
+///
+/// # Errors
+///
+/// - `objects` 不是 1–15：[`Error::UnsupportedObjectCount`]。
+/// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
+/// - 任一样本并非本子集的完整 TOC，或对象数与轨道不同：[`Error::InvalidObjectToc`]、[`Error::AjocTrackObjectCountMismatch`]。
+/// - 其余同 [`write_mp4`]。
+pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
+    raw_frames: &[F],
+    edit: EditWindow,
+    objects: usize,
+) -> Result<Vec<u8>> {
+    if objects == 0 || objects > MAX_AJOC_OBJECTS {
+        return Err(Error::UnsupportedObjectCount {
+            objects,
+            max: MAX_AJOC_OBJECTS,
+        });
+    }
+    write_track(raw_frames, edit, StreamConfig::Ajoc(objects))
 }
 
 /// 写出 ADR-0005 声道式 5.1 的 MP4 文件：`raw_frames` 是 [`crate::write_five_one_frame`] 写出的帧，全部为同步样本。
@@ -128,7 +158,21 @@ fn write_track<F: AsRef<[u8]>>(
     let mdat_size = mdat_size(samples.iter().map(|sample| sample.len()))?;
     let stss = match config {
         StreamConfig::Mono | StreamConfig::FiveOne => Vec::new(),
-        StreamConfig::Objects(_) => object_sync_sample_box(&samples)?,
+        StreamConfig::Objects(_) => object_sync_sample_box(&samples, |index, sample| {
+            toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })
+        })?,
+        StreamConfig::Ajoc(expected) => object_sync_sample_box(&samples, |index, sample| {
+            let (found, independent) =
+                ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
+            if found != expected {
+                return Err(Error::AjocTrackObjectCountMismatch {
+                    index,
+                    expected,
+                    found,
+                });
+            }
+            Ok(independent)
+        })?,
     };
     let track = Track {
         config,
@@ -173,10 +217,13 @@ fn write_track<F: AsRef<[u8]>>(
 }
 
 /// 按实际 TOC 的 `b_iframe_global` 列出全部同步样本（`TS103190-2:v1.3.1:E.2`、E.3）。
-fn object_sync_sample_box(samples: &[&[u8]]) -> Result<Vec<u8>> {
+fn object_sync_sample_box(
+    samples: &[&[u8]],
+    sync_flag: impl Fn(usize, &[u8]) -> Result<bool>,
+) -> Result<Vec<u8>> {
     let mut entries = Vec::new();
     for (index, sample) in samples.iter().enumerate() {
-        if toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })? {
+        if sync_flag(index, sample)? {
             entries.push(u32_field(index.saturating_add(1), "stss sample_number")?);
         } else if index == 0 {
             return Err(Error::FirstFrameNeedsPreroll);
@@ -431,13 +478,14 @@ fn ac4_dsi_v1(config: StreamConfig) -> Result<Vec<u8>> {
 ///
 /// M2 的字段取值见 ADR-0004 第 8 条：`md_compat = 1`，presentation 不是声道式的，不写声道模式和声道组；
 /// 子流组的 `n_substreams` 等于音频子流数，每个子流只含动态对象。5.1 见 ADR-0005 第 6 条：`md_compat = 1`，
-/// 声道模式 5.1，presentation 与唯一子流的声道组相同。核心解码标志见 ADR-0006，三个子集相同。
+/// 声道模式 5.1，presentation 与唯一子流的声道组相同。M1、M2 与 5.1 的核心解码标志见 ADR-0006。
+/// M3 见 ADR-0008 第 4 条：presentation 不是声道式的，另声明 5.0 核心；唯一子流写 A-JOC 的对象数。
 fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(32)?;
     w.write_bits(0x1F, 5)?; // presentation_config_v1：b_single_substream_group = 1
     let md_compat = match config {
         StreamConfig::Mono => 0,
-        StreamConfig::Objects(_) | StreamConfig::FiveOne => 1,
+        StreamConfig::Objects(_) | StreamConfig::FiveOne | StreamConfig::Ajoc(_) => 1,
     };
     w.write_bits(md_compat, 3)?; // md_compat，与 TOC 相同
     w.write_bool(false)?; // b_presentation_id
@@ -459,12 +507,19 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
             w.write_bits(0, 6)?; // reserved_zero
             w.write_bits(CHANNEL_GROUPS_FIVE_ONE, 18)?; // presentation_v1_channel_groups
         }
-        StreamConfig::Objects(_) => w.write_bool(false)?, // b_presentation_channel_coded
+        StreamConfig::Objects(_) | StreamConfig::Ajoc(_) => w.write_bool(false)?, // b_presentation_channel_coded
     }
-    // 三个子集的 pres_ch_mode_core 都为 −1，表 E.11 的编码栏在此条件下要求 b_presentation_core_differs = 1，
-    // ADR-0006 采用 Dolby 公开复用器的互操作取值 0。于是不写 b_presentation_core_channel_coded 和
-    // dsi_presentation_channel_mode_core，直接写 b_presentation_filter（E.10.1）。
-    w.write_bool(false)?; // b_presentation_core_differs
+    if let StreamConfig::Ajoc(_) = config {
+        // E.10.2：任一子流组为 b_channel_coded = 0、b_ajoc = 1 时该标志为真。核心是 pres_ch_mode_core = 3 的 5.0（表 E.14）。
+        w.write_bool(true)?; // b_presentation_core_differs
+        w.write_bool(true)?; // b_presentation_core_channel_coded
+        w.write_bits(0, 2)?; // dsi_presentation_channel_mode_core
+    } else {
+        // M1、M2 与 5.1 的 pres_ch_mode_core 都为 −1，表 E.11 的编码栏在此条件下要求 b_presentation_core_differs = 1，
+        // ADR-0006 采用 Dolby 公开复用器的互操作取值 0。于是不写 b_presentation_core_channel_coded 和
+        // dsi_presentation_channel_mode_core，直接写 b_presentation_filter（E.10.1）。
+        w.write_bool(false)?; // b_presentation_core_differs
+    }
     w.write_bool(false)?; // b_presentation_filter
     // presentation_config_v1 = 0x1F：一个 ac4_substream_group_dsi。
     w.write_bool(true)?; // b_substreams_present
@@ -498,6 +553,25 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
                 w.write_bool(false)?; // b_substream_contains_ISF_objects
                 w.write_bool(false)?; // reserved
             }
+        }
+        StreamConfig::Ajoc(objects) => {
+            w.write_bool(false)?; // b_channel_coded
+            w.write_bits(1, 8)?; // n_substreams：一个 A-JOC 子流
+            w.write_bits(0, 2)?; // dsi_sf_multiplier
+            w.write_bool(false)?; // b_substream_bitrate_indicator
+            w.write_bool(true)?; // b_ajoc
+            w.write_bool(true)?; // b_static_dmx
+            let minus1 = objects
+                .checked_sub(1)
+                .and_then(|n| u64::try_from(n).ok())
+                .ok_or(Error::ContainerFieldOverflow {
+                    field: "n_umx_objects_minus1",
+                })?;
+            w.write_bits(minus1, 6)?; // n_umx_objects_minus1
+            w.write_bool(false)?; // b_substream_contains_bed_objects
+            w.write_bool(true)?; // b_substream_contains_dynamic_objects
+            w.write_bool(false)?; // b_substream_contains_ISF_objects
+            w.write_bool(false)?; // reserved
         }
     }
     w.write_bool(false)?; // b_content_type
@@ -823,7 +897,7 @@ mod tests {
         for objects in [0, 3] {
             assert_eq!(
                 write_object_mp4(&frames, edit, objects),
-                Err(Error::UnsupportedObjectCount { objects })
+                Err(Error::UnsupportedObjectCount { objects, max: 2 })
             );
         }
         assert!(write_object_mp4(&frames, edit, 2).is_ok());
@@ -974,5 +1048,153 @@ mod tests {
         assert_eq!(file.get(..start), m1.get(..start));
         assert_eq!(file.get(end..), m1.get(end..));
         assert_ne!(file.get(start..end), m1.get(start..end));
+    }
+
+    /// 以下两个向量取自测试外按附录 E 语法表另写的 Python 位级原型，原型同时复现了 `EXPECTED_DSI` 和
+    /// `EXPECTED_OBJECT_DSI`。与单对象 M2 相比，多出核心模式的 4 位和 A-JOC 子流的 8 位。
+    const EXPECTED_AJOC_DSI: [(usize, &str); 2] = [
+        (1, "20ba01600000001fffffffe0010af90000062008c0400000"),
+        (15, "20ba01600000001fffffffe0010af90000062008ce400000"),
+    ];
+
+    #[test]
+    fn ajoc_dsi_matches_the_bit_level_derivation() {
+        for (objects, expected) in EXPECTED_AJOC_DSI {
+            let dsi = ac4_dsi_v1(StreamConfig::Ajoc(objects)).expect("DSI 应放得下");
+            assert_eq!(dsi, hex(expected), "{objects} 个对象");
+            assert_eq!(dsi.get(12..14), Some([1, 10].as_slice()));
+        }
+    }
+
+    #[test]
+    fn ajoc_tracks_take_one_to_fifteen_objects() {
+        let frames = silent_frames(1);
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        for objects in [0, 16] {
+            assert_eq!(
+                write_ajoc_mp4(&frames, edit, objects),
+                Err(Error::UnsupportedObjectCount { objects, max: 15 })
+            );
+        }
+    }
+
+    #[test]
+    fn ajoc_mux_checks_the_toc_even_without_codebooks() {
+        // 取自 90 字节旧版单对象受控帧的完整 TOC。此检查只读取 TOC，载荷按声明的长度填充。
+        let mut frame = hex("80077310080002d2e048825003");
+        frame.resize(90, 0);
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        assert!(write_ajoc_mp4(&[&frame], edit, 1).is_ok());
+        assert_eq!(
+            write_ajoc_mp4(&[&frame], edit, 15),
+            Err(Error::AjocTrackObjectCountMismatch {
+                index: 0,
+                expected: 15,
+                found: 1
+            })
+        );
+        for length in [3, 10, 12, 89] {
+            assert_eq!(
+                write_ajoc_mp4(&[frame.get(..length).expect("截断")], edit, 1),
+                Err(Error::InvalidObjectToc { index: 0 })
+            );
+        }
+        assert_eq!(
+            write_ajoc_mp4(&silent_frames(1), edit, 1),
+            Err(Error::InvalidObjectToc { index: 0 })
+        );
+        let mut other = frame.clone();
+        *other.get_mut(7).expect("布局字段") ^= 1; // 改变 b_lfe
+        assert_eq!(
+            write_ajoc_mp4(&[frame, other], edit, 1),
+            Err(Error::InvalidObjectToc { index: 1 })
+        );
+    }
+
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn ajoc_mux_rejects_a_later_change_in_upmix_count() {
+        use crate::frame::{AJOC_PARAMETER_BANDS, write_ajoc_frame};
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, OamdFrame, ObjectGain};
+        let core = [100; 5].map(LongFrameSpectrum::zero);
+        let row = [[50; AJOC_PARAMETER_BANDS]; 5];
+        let object = props(ObjectGain::UNITY, at(31, 0, 0));
+        let mut frames = Vec::new();
+        for count in [1, 15] {
+            let oamd = OamdFrame::new(0, vec![OamdBlock::new(0, 0, vec![object; count]).unwrap()])
+                .unwrap();
+            let counter = if frames.is_empty() {
+                SequenceCounter::FIRST
+            } else {
+                SequenceCounter::FIRST.next()
+            };
+            frames.push(write_ajoc_frame(counter, &core, &vec![row; count], &oamd, 8192).unwrap());
+        }
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        assert_eq!(
+            write_ajoc_mp4(&frames, edit, 1),
+            Err(Error::AjocTrackObjectCountMismatch {
+                index: 1,
+                expected: 1,
+                found: 15
+            })
+        );
+        assert!(write_ajoc_mp4(frames.get(1..).unwrap(), edit, 15).is_ok());
+    }
+
+    /// 混有依赖帧时只列出独立帧，首帧依赖前帧时报错。
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn ajoc_tracks_index_only_independent_frames() {
+        use crate::frame::{AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, write_ajoc_frame};
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, OamdFrame, ObjectGain};
+        let core = [100; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
+        let dry = [[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
+        let object = props(ObjectGain::UNITY, at(0, 0, 0));
+        let mut counter = SequenceCounter::FIRST;
+        let mut frames = Vec::new();
+        for offset in [0, 1, 0] {
+            let oamd = OamdFrame::new(
+                offset,
+                vec![OamdBlock::new(0, 0, vec![object]).expect("块合法")],
+            )
+            .expect("帧合法");
+            frames.push(write_ajoc_frame(counter, &core, &dry, &oamd, 256).expect("帧应放得下"));
+            counter = counter.next();
+        }
+        let edit = EditWindow {
+            delay: 3392,
+            samples: 1000,
+        };
+        let file = write_ajoc_mp4(&frames, edit, 1).expect("文件应能写出");
+        let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+        let stss = child(stbl, b"stss");
+        // entry_count = 2，样本序号 1 和 3。
+        assert_eq!(
+            stss.get(4..),
+            Some([0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 3].as_slice())
+        );
+        let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
+        let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
+        assert_eq!(dac4, hex(EXPECTED_AJOC_DSI[0].1));
+        let short = EditWindow {
+            delay: 0,
+            samples: 1000,
+        };
+        assert_eq!(
+            write_ajoc_mp4(frames.get(1..).expect("后两帧"), short, 1),
+            Err(Error::FirstFrameNeedsPreroll)
+        );
     }
 }

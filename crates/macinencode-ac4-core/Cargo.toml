@@ -43,6 +43,11 @@ required-features = ["spec-tables"]
 test = true
 
 [[example]]
+name = "m3_encode"
+required-features = ["spec-tables", "ajoc-tables"]
+test = true
+
+[[example]]
 name = "m1_signals"
 test = true
 

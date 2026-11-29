@@ -36,8 +36,14 @@ pub enum Error {
     EmptyTrack,
     /// M2 码流或轨道的首帧必须能独立建立对象状态。
     FirstFrameNeedsPreroll,
-    /// 第 `index` 个样本的 TOC 头过短或不符合 M2，无法读取同步标志。
+    /// 第 `index` 个样本的 TOC 头过短或不符合 M2、M3 的固定字段，无法读取同步标志。
     InvalidObjectToc { index: usize },
+    /// M3 的实际样本 TOC 与轨道 dac4 声明的上混对象数不同。
+    AjocTrackObjectCountMismatch {
+        index: usize,
+        expected: usize,
+        found: usize,
+    },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
         delay: u64,
@@ -64,8 +70,8 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
-    /// 直接编码对象的子集 M2 只支持 1 或 2 个对象（ADR-0004 第 1 条）。
-    UnsupportedObjectCount { objects: usize },
+    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），M3 为 15（ADR-0008 第 1 条）。
+    UnsupportedObjectCount { objects: usize, max: usize },
     /// 音频子流数与 OAMD 每块的对象数不同。
     ObjectSubstreamMismatch {
         substreams: usize,
@@ -87,8 +93,15 @@ pub enum Error {
     LfeBandsOutOfRange { max_sfb: u8 },
     /// 声道式 5.1 的音频与 presentation 子流合计超过 ADR-0005 的互操作上限。
     FiveOnePayloadTooLarge { bytes: usize, limit_bytes: usize },
-    /// M2 一帧的音频、OAMD 与 presentation 子流合计 `bytes` 字节，超过 ADR-0004 的互操作上限 `limit_bytes`。
+    /// M2 或 M3 一帧的全部子流合计 `bytes` 字节，超过 ADR-0004、ADR-0008 的互操作上限 `limit_bytes`。
     SubstreamPayloadTooLarge { bytes: usize, limit_bytes: usize },
+    /// M3 的静态下混按 `R + 1` 步渲染增益渐变（ADR-0008 第 5 条），不接受 `ramps r` 的步数约定。
+    GainRampsUnsupported,
+    /// M3 一帧给出 `parameter_rows` 个对象的 dry 参数，OAMD 每块有 `oamd_objects` 个对象。
+    AjocObjectMismatch {
+        parameter_rows: usize,
+        oamd_objects: usize,
+    },
     /// 一组 A-JOC 参数有 `bands` 个参数带，不是 `ajoc_num_bands` 的取值之一（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
     UnsupportedAjocBandCount { bands: usize },
     /// 待编码的 A-JOC 量化索引或时间差分的参考在第 `band` 带取 `index`，不小于该矩阵与量化方式的等级数 `levels`
@@ -226,13 +239,23 @@ impl fmt::Display for Error {
                 f.write_str("the first object frame requires preceding metadata")
             }
             Self::InvalidObjectToc { index } => {
-                write!(f, "sample {index} has no supported M2 TOC header")
+                write!(f, "sample {index} has no supported object TOC header")
             }
             Self::SyncFrameTooLarge { bytes } => write!(
                 f,
                 "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"
             ),
             Self::EmptyTrack => write!(f, "an MP4 track needs at least one frame"),
+            Self::AjocTrackObjectCountMismatch {
+                index,
+                expected,
+                found,
+            } => {
+                write!(
+                    f,
+                    "A-JOC sample {index} has {found} upmix objects; the track declares {expected}"
+                )
+            }
             Self::EditOutOfRange {
                 delay,
                 samples,
@@ -270,8 +293,8 @@ impl fmt::Display for Error {
                 f,
                 "OAMD block {block} describes {found} objects instead of {expected}"
             ),
-            Self::UnsupportedObjectCount { objects } => {
-                write!(f, "{objects} objects are outside the supported 1 or 2")
+            Self::UnsupportedObjectCount { objects, max } => {
+                write!(f, "{objects} objects are outside the supported 1 to {max}")
             }
             Self::ObjectSubstreamMismatch {
                 substreams,
@@ -303,6 +326,17 @@ impl fmt::Display for Error {
             Self::SubstreamPayloadTooLarge { bytes, limit_bytes } => write!(
                 f,
                 "substreams total {bytes} bytes, exceeding the compatibility limit of {limit_bytes} bytes"
+            ),
+            Self::GainRampsUnsupported => write!(
+                f,
+                "the A-JOC static downmix renders gain ramps in R + 1 steps; use `ramps r+1` or `ramps reject`"
+            ),
+            Self::AjocObjectMismatch {
+                parameter_rows,
+                oamd_objects,
+            } => write!(
+                f,
+                "A-JOC parameters for {parameter_rows} objects do not match {oamd_objects} objects in the OAMD"
             ),
             Self::UnsupportedAjocBandCount { bands } => write!(
                 f,
