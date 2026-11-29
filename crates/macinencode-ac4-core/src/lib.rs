@@ -39,6 +39,8 @@ pub mod mp4;
 pub mod oamd;
 #[cfg(feature = "spec-tables")]
 pub mod object_encoder;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+mod qmf;
 #[cfg(feature = "spec-tables")]
 mod refinement;
 pub mod scene;
