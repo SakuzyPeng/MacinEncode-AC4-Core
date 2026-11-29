@@ -176,6 +176,7 @@ DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 
 3. **M4-2：最小 A-SPX。** 在 M4-1 的基础上改为 `var_codec_mode = ASPX`，继续使用无 LFE、仅 dry 矩阵、无活动对话增强的五点核心。
    - **配置。**
      - I 帧在 `var_channel_element()` 中写一份公共 `aspx_config()`，取 `aspx_master_freq_scale = 1`、`aspx_start_freq = 7`、`aspx_stop_freq = 0`（表 50，`TS103190-1:v1.4.1:4.2.12.1`）。
+       同一 `aspx_config()` 取 `aspx_interpolation = 1`、`aspx_preflat = 0`、`aspx_limiter = 0`，即使用插值、不做预平坦化、关闭限幅器（表 120–122，`TS103190-1:v1.4.1:4.3.10.1.5`、`TS103190-1:v1.4.1:4.3.10.1.6`、`TS103190-1:v1.4.1:4.3.10.1.7`）。这三项与总延迟和 dry 切换复测中的动态 A-SPX 码流相同。[A-SPX 复测设置](../verification/m4-controls-6a9f915.json)
      - 同一 I 帧的两个 `aspx_data_2ch()` 和一个 `aspx_data_1ch()` **各在元素开头写一次** 3 位的 `aspx_xover_subband_offset = 7`。依赖帧省略该字段，各元素沿用自己最近 I 帧的值。三个元素均得到 `sbx = 59`（表 51、52，`TS103190-1:v1.4.1:4.2.12.2`、`TS103190-1:v1.4.1:4.2.12.3`）。
      - 使用 FIXFIX 单包络，双声道取独立电平（`aspx_balance = 0`），从 I 帧独立建立包络和噪声的差分参照。关闭正弦添加、TNA、FIC/TIC 交织和压扩。核心 ASF 编码 `sbx` 以下的频带。
    - **包络与噪声。** 由输入在 A-SPX 频段内的 QMF 信号估计，再分别量化。FIXFIX 单包络的信号级差为 `10 log10(2)/2 ≈ 1.505` dB（表 51、52 和伪代码 82）。用不同输入电平检验估计器的输出。
