@@ -13,7 +13,7 @@ M1 的结构、时间、音频和确定性四层验收均已通过。扩展瞬�
 
 **声道式 5.1 可把六声道 PCM 编成两种封装，作为 M3 的前置子集。** 在上限 136 和 160 下，五个全带声道在 DRP 和 Librempeg 上各通过 110/110 项音频检查。LFE 的 60、100、200 Hz 和带限噪声通过。300 Hz 整周期输入的首尾帧 SNR 低于本轮门限，不量化的 28 线截断也是如此，边界帧的验收口径留到 M3 扩展 LFE 时再定。macOS arm64 与 Linux x86_64 的 246 份输出逐字节相同。 [ADR-0005 六声道验收](docs/decisions/0005-5x-channel-element-subset.md#六声道音频与跨平台哈希验收)
 
-**M3 可把 1 到 15 个动态对象编成受限 A-JOC 码流的两种封装，尚待独立解码验收。** 核心为按 TS 103 448 点声源声像渲染的静态 5.0 下混，不含 LFE，上混参数只用 dry 子矩阵。M3 对每个对象显式关闭 trim；写帧器与九条受控码流采用相同 trim 后逐字节一致，编码器每帧与从完整输入独立排出的结果相同。 [ADR-0008 编码器实现](docs/decisions/0008-restricted-ajoc-subset.md#编码器实现与自查)
+**M3 可把 1 到 15 个动态对象编成静态 5.0 核心的 A-JOC 同步帧和 MP4。** DRP 已实解五个扬声器锚点和两组同带强弱对象，ICLForge 已单独核对 7 和 15 个对象的频率标记。九个场景的两种封装在 macOS arm64 与 Linux x86_64 上逐字节相同。固定增益的量化偏差、诊断与其余验收项目见 [ADR-0008 定向复测](docs/decisions/0008-restricted-ajoc-subset.md#编码器输出的定向复测)。
 
 ## 项目目标
 
@@ -200,6 +200,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
   M3 编码器（两者同时开启）；`examples/` 下是写出结构验收样本、编码 WAV、对象场景和六声道 WAV、生成音频验收信号和比较解码输出的例程。
 - `tools/gen_spec_tables.py`：从本地规范文件生成码表。
 - `tools/check_m2_presentation_index.py`：用 pymediainfo 复跑 ADR-0004 的单对象首帧索引变异。
+- `tools/check_m3_levels.py` 用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象和固定增益诊断。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
 - `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
 - `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)

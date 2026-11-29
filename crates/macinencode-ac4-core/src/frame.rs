@@ -422,7 +422,7 @@ fn write_toc(
     w.write_bool(false)?; // b_wait_frames
     w.write_bits(FS_INDEX, 1)?;
     w.write_bits(FRAME_RATE_INDEX, 4)?;
-    // 音频和 presentation 子流始终独立（`TS103190-2:v1.3.1:6.3.2.1.3`）。
+    // presentation 子流逐帧独立，对象码流由 OAMD 决定全局 I 帧（`TS103190-2:v1.3.1:6.3.2.1.3`）。
     let independent = match layout {
         Layout::Mono | Layout::FiveOne => true,
         Layout::Objects { oamd_ndot, .. } => oamd_ndot,

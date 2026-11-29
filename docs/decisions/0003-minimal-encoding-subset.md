@@ -717,7 +717,7 @@ DRP 全频带历史口径下两档各通过 8/11。
     LFE 未通过的边界用例留到 M3 扩展 LFE 时处理，不含 LFE 的元素按 ADR-0005 第 1 条在 M3 验收中补测。
     码本与 `ajoc_huff_data` 的写法按 [ADR-0007](0007-ajoc-parameter-codebooks.md) 接入，已有单对象受控码流的独立解码记录。
   - M3 的码流配置、编码端处理和验收方法见 [ADR-0008](0008-restricted-ajoc-subset.md)（Proposed）。以上条件均已满足，
-    编码器已按该决定实现，尚待独立解码验收。
+    编码器已按该决定实现。五个锚点、同带强弱对象与固定增益的独立解码结果见 [ADR-0008 定向复测](0008-restricted-ajoc-subset.md#编码器输出的定向复测)。
 
 ## 未决问题
 

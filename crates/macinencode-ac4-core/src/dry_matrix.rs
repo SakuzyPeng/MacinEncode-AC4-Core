@@ -7,7 +7,7 @@
 //! - `T = 0` 时该带全部写细量化索引 50；
 //! - 独占核心声道的对象在该列有能量时用单列解，避免其他声道的能量压低弱对象；其余对象解 `(R_xx / T + λI) Cᵀ = (R_sx / T)ᵀ`，`λ = 0.001`，各系数取表 30 的最近级，超出两端取端点，等距取较小索引。
 //!
-//! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 未决问题）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
+//! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
 use crate::ajoc::{AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, nearest_fine_dry_index};
 use crate::downmix::{CORE_CHANNELS, pan_5_0};
