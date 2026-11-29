@@ -558,18 +558,27 @@ mod tests {
     };
 
     /// 编码器的每帧都等于从完整输入独立排出的结果，与送入的分块无关；参数窗前后各移一个采样或一个时隙时结果不同。
+    /// 第三个对象是独占 C 的探针，只在 1311 和 5406 各有一个脉冲。第 k 帧最后看到的采样是 1310 + 2048k（见下一个测试），
+    /// 参数窗后移时第 0 帧开始看到 1311，前移时第 2 帧看不到 5406，这两帧的探针行随之在全 50 与非零之间切换。
     #[test]
     fn frames_follow_the_core_blocks_and_parameter_windows() {
-        let objects = [fixed(LEFT_FRONT, 0.0), fixed(RIGHT_REAR, -6.0)];
-        let length = 5000;
-        let mut first = pcm(length, 1, 997.0);
-        // 帧边界附近的脉冲使参数窗的位置可分辨。
-        for (index, value) in [(1311, 0.9), (3359, -0.9)] {
-            *first.get_mut(index).expect("采样") = value;
+        let centre = RoomPosition {
+            x: 0.0,
+            ..LEFT_FRONT
+        };
+        let objects = [
+            fixed(LEFT_FRONT, 0.0),
+            fixed(RIGHT_REAR, -6.0),
+            fixed(centre, 0.0),
+        ];
+        let length = 6000;
+        let mut probe = vec![0.0; length];
+        for index in [1311, 5406] {
+            *probe.get_mut(index).expect("采样") = 0.5;
         }
-        let inputs = [first, pcm(length, 2, 4500.0)];
+        let inputs = [pcm(length, 1, 997.0), pcm(length, 2, 4500.0), probe];
         let (frames, record) = encode(&objects, &inputs, 777);
-        assert_eq!(frames.len(), 5); // ceil((3392 + 5000) / 2048)
+        assert_eq!(frames.len(), 5); // ceil((3392 + 6000) / 2048)
         assert_eq!(
             record,
             M3Record {
@@ -577,19 +586,28 @@ mod tests {
                 delay: 3392,
                 frame_origin: -2048,
                 parameter_window_start: -736,
-                input_samples: 5000,
+                input_samples: 6000,
                 frames: 5,
                 gain_deviations: Vec::new(),
             }
         );
-        let expected = |offset| write_parts(&expected_parts(&objects, &inputs, offset));
-        assert_eq!(frames, expected(PARAMETER_WINDOW_OFFSET));
-        for shift in [-64, -1, 1, 64] {
-            assert_ne!(
-                frames,
-                expected(PARAMETER_WINDOW_OFFSET.checked_add(shift).expect("不溢出")),
-                "参数窗移动 {shift} 个采样"
-            );
+        let parts = [0, -64, -1, 1, 64].map(|shift: i64| {
+            let offset = PARAMETER_WINDOW_OFFSET.checked_add(shift).expect("不溢出");
+            (shift, expected_parts(&objects, &inputs, offset))
+        });
+        let [(_, base), (_, _), (_, earlier), (_, later), (_, _)] = &parts;
+        let probe_row = |parts: &[Parts], frame: usize| -> AjocDryRow {
+            let (_, dry, _) = parts.get(frame).expect("帧");
+            *dry.get(2).expect("探针对象")
+        };
+        let silent = [[FINE_DRY_ZERO; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+        assert_eq!(probe_row(base, 0), silent);
+        assert_ne!(probe_row(later, 0), silent);
+        assert_ne!(probe_row(base, 2), silent);
+        assert_eq!(probe_row(earlier, 2), silent);
+        assert_eq!(frames, write_parts(base));
+        for (shift, shifted) in parts.iter().skip(1) {
+            assert_ne!(frames, write_parts(shifted), "参数窗移动 {shift} 个采样");
         }
         let (whole, _) = encode(&objects, &inputs, length);
         assert_eq!(whole, frames);
