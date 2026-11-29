@@ -1,0 +1,665 @@
+{
+  "title": "A-JOC 核心 OAMD 固定网格与环绕目标的 Y 坐标",
+  "repo": "11a43f0042c7be82700352860830267e006cb2eb",
+  "corpus_inputs": "docs/verification/m4-controls-6a9f915.json, dolby_corpus (referenced revision 15f2975af79488daf8d64a5010f6f91d20b6519d)",
+  "oamd_reader_git": "5b3df51d96bc613fcbe9f5fef12af4482f4b9069",
+  "corpus_method": "用 ffprobe 读取含预卷的全部 MP4 样本，逐文件核对 SHA-256，再逐帧还原核心 OAMD 的有效状态。按全带列序比较 (X, Y, 带符号 Z)，LFE 对象 0 单列。各核心全带对象均活动，使用标准精度和默认 0 dB 增益。",
+  "counts": {
+    "files": 12,
+    "frames": 1140,
+    "fullband_object_updates": 10252,
+    "files_by_width": {
+      "11": 2,
+      "9": 7,
+      "7": 2,
+      "5": 1
+    }
+  },
+  "positions_by_fullband_core_width": {
+    "11": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        62,
+        0,
+        0
+      ],
+      [
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        31,
+        0
+      ],
+      [
+        62,
+        31,
+        0
+      ],
+      [
+        0,
+        0,
+        15
+      ],
+      [
+        62,
+        0,
+        15
+      ],
+      [
+        0,
+        62,
+        15
+      ],
+      [
+        62,
+        62,
+        15
+      ],
+      [
+        0,
+        62,
+        0
+      ],
+      [
+        62,
+        62,
+        0
+      ]
+    ],
+    "9": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        62,
+        0,
+        0
+      ],
+      [
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        62,
+        0
+      ],
+      [
+        62,
+        62,
+        0
+      ],
+      [
+        0,
+        0,
+        15
+      ],
+      [
+        62,
+        0,
+        15
+      ],
+      [
+        0,
+        62,
+        15
+      ],
+      [
+        62,
+        62,
+        15
+      ]
+    ],
+    "7": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        62,
+        0,
+        0
+      ],
+      [
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        62,
+        0
+      ],
+      [
+        62,
+        62,
+        0
+      ],
+      [
+        0,
+        31,
+        15
+      ],
+      [
+        62,
+        31,
+        15
+      ]
+    ],
+    "5": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        62,
+        0,
+        0
+      ],
+      [
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        62,
+        0
+      ],
+      [
+        62,
+        62,
+        0
+      ]
+    ]
+  },
+  "samples": [
+    {
+      "input": "probe_axes_single_object/master_ac4_1500K.m4a",
+      "sha256": "04794aa9a8fe98fb16c1565e3e5221d31ad399076eec9f874b4b60d1a374f633",
+      "frames": 143,
+      "fullband_core_width": 11
+    },
+    {
+      "input": "probe_axes_single_object/master_ac4_768K.m4a",
+      "sha256": "e7e6f1cbf5e646b686bc005c369abeaf12799a1b53a0170ccf2242405951f705",
+      "frames": 143,
+      "fullband_core_width": 9
+    },
+    {
+      "input": "probe_axes_single_object/master_ac4_dme_l3_768K.m4a",
+      "sha256": "43dcaaa3e2d7c7438ada6b5d2d8e0cfbfbccc9eea7fadd9790c169a587f6c881",
+      "frames": 143,
+      "fullband_core_width": 7
+    },
+    {
+      "input": "probe_axes_single_object/master_ac4_dme_l4_1500K.m4a",
+      "sha256": "2dbff4388486d63c196500fcf80df4cd52602c2dcffd9dad55f314552aca5658",
+      "frames": 143,
+      "fullband_core_width": 11
+    },
+    {
+      "input": "probe_axes_single_object/master_ac4_dme_l4_768K_3dof.m4a",
+      "sha256": "561e04bb381d48915bd18ae2fe807c72a34628dc4f050b80df6a308135fe5b1e",
+      "frames": 143,
+      "fullband_core_width": 9
+    },
+    {
+      "input": "probe_bed_only/master_ac4_256K.m4a",
+      "sha256": "4831735e2463b4a98b44d0b6c4f5d137175d8a1fba874878f70a6adb3ac527dc",
+      "frames": 49,
+      "fullband_core_width": 5
+    },
+    {
+      "input": "probe_bed_only/master_ac4_448K.m4a",
+      "sha256": "f46bc25e128c1d5b10d624d52029f59649c52a95c94bc2f9aa60c1978f1d8a55",
+      "frames": 49,
+      "fullband_core_width": 7
+    },
+    {
+      "input": "probe_delayed_onset/master_ac4_768K.m4a",
+      "sha256": "68f0c0b0324ac24762c97cbc8d0a4ea72fba8c67a61706afd7b1eb4669c62475",
+      "frames": 143,
+      "fullband_core_width": 9
+    },
+    {
+      "input": "probe_ramp_control/master_ac4_768K.m4a",
+      "sha256": "0b8fe220a94216d3e35df87f0479e90874ecc5dd41cacf0327ec21037f1f0eb2",
+      "frames": 42,
+      "fullband_core_width": 9
+    },
+    {
+      "input": "probe_ramp_lengths/master_ac4_768K.m4a",
+      "sha256": "376bd2eebe012b95326272b5b72f396c3b5c6c8855e7316f9fe08bf1c6804284",
+      "frames": 42,
+      "fullband_core_width": 9
+    },
+    {
+      "input": "probe_subframe_control/master_ac4_768K.m4a",
+      "sha256": "4476cce1536142b8aaf6e78d38b70f0af7942b58795c1843d19cf4dddc6877f0",
+      "frames": 50,
+      "fullband_core_width": 9
+    },
+    {
+      "input": "probe_subframe_updates/master_ac4_768K.m4a",
+      "sha256": "b436cd89ea87d953fabb6e25d36d0da2d1fa6a5e19bffa54e314292c44b84818",
+      "frames": 50,
+      "fullband_core_width": 9
+    }
+  ],
+  "coordinate_references": [
+    "TS103190-2:v1.3.1:4.8.3.4.2",
+    "TS103190-2:v1.3.1:5.7.2.1",
+    "TS103190-2:v1.3.1:6.3.9.8.4",
+    "TS103448:v1.1.1:5.2.2",
+    "TS103448:v1.1.1:A.3 (tables A.3 and A.4)"
+  ],
+  "drp": "Dolby Reference Player 4.3.0.19350",
+  "drp_base_options": [
+    "--print-info",
+    "--out-ch-config",
+    "5.1",
+    "--volume",
+    "1",
+    "--ac4dec-out-ref-level",
+    "-31",
+    "--ac4dec-dap-enabled",
+    "false",
+    "--ac4dec-drc-enabled",
+    "false",
+    "--ac4dec-limiter-enabled",
+    "false",
+    "--disable-oar",
+    "false",
+    "--oar-limiter-enable",
+    "false",
+    "--ac4dec-drop-delay",
+    "false",
+    "--oar-drop-delay",
+    "false",
+    "--ac4dec-ajoc-core-enabled",
+    "false",
+    "--ac4dec-out-cplx-level",
+    "objects",
+    "--audio-out-file",
+    "OUTPUT.wav",
+    "INPUT.ac4"
+  ],
+  "controlled_input": "26 帧无 LFE 的动态 SIMPLE 码流取自 m4-controls-6a9f915.json 的本地对照包。核心试验在 q3、q4 脉冲码流中只修改两个后排对象的 Y 码，逐对象关闭 trim，重算同步帧 CRC 并重新读回 OAMD。完整模式的单对象对照取 timing/23552-always-simple.ac4，只改该上混对象的位置。",
+  "drp_core": {
+    "complexity": "5.1",
+    "ajoc_core_enabled": true,
+    "terminal_layouts": [
+      "5.1",
+      "7.1"
+    ],
+    "results": {
+      "tests": {
+        "q3_5.1_31": {
+          "sha256": "8eb7eb69895ef0d2dd724cf05017152380399c8a4178d0c47720f32972d9eed3",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            12291,
+            0
+          ],
+          "pcm16le_sha256": "7081f250e53d4357420ba2da2c5b3498e9bff2884dea012513791936054faf66"
+        },
+        "q3_5.1_62": {
+          "sha256": "f830a7e9d95bc8c281b26baa060eb45d48faf2e5d9db40e9e66a67d3cbca5994",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            12291,
+            0
+          ],
+          "pcm16le_sha256": "7081f250e53d4357420ba2da2c5b3498e9bff2884dea012513791936054faf66"
+        },
+        "q3_7.1_31": {
+          "sha256": "8eb7eb69895ef0d2dd724cf05017152380399c8a4178d0c47720f32972d9eed3",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            12291,
+            0,
+            0,
+            0
+          ],
+          "pcm16le_sha256": "35cb8ec1ffabbcfb2f1e2ad5b1bf75f81e2f36ba8f641b447cf73880032dae98"
+        },
+        "q3_7.1_62": {
+          "sha256": "f830a7e9d95bc8c281b26baa060eb45d48faf2e5d9db40e9e66a67d3cbca5994",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            12291,
+            0,
+            0,
+            0
+          ],
+          "pcm16le_sha256": "35cb8ec1ffabbcfb2f1e2ad5b1bf75f81e2f36ba8f641b447cf73880032dae98"
+        },
+        "q4_5.1_31": {
+          "sha256": "5cef70019631e3319eadae6b1bee1e385c19977238d9dad1e6d2f4b872ca10f8",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            12291
+          ],
+          "pcm16le_sha256": "f50ee4ef2c2f58cc4b944a92436c69fc99cfceb2fb5edc926401a2489c64e99e"
+        },
+        "q4_5.1_62": {
+          "sha256": "0ac488eb6c59ec5d40a5f652ebf0b787b4fed0e282d3da050d69aab2f1479189",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            12291
+          ],
+          "pcm16le_sha256": "f50ee4ef2c2f58cc4b944a92436c69fc99cfceb2fb5edc926401a2489c64e99e"
+        },
+        "q4_7.1_31": {
+          "sha256": "5cef70019631e3319eadae6b1bee1e385c19977238d9dad1e6d2f4b872ca10f8",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            12291,
+            0,
+            0
+          ],
+          "pcm16le_sha256": "3889ee632863d2a9b44dd183a3eb3ae44d762c7ddf81945bca448548e42bc3f2"
+        },
+        "q4_7.1_62": {
+          "sha256": "0ac488eb6c59ec5d40a5f652ebf0b787b4fed0e282d3da050d69aab2f1479189",
+          "frames": 57344,
+          "peak_pcm16": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            12291,
+            0,
+            0
+          ],
+          "pcm16le_sha256": "3889ee632863d2a9b44dd183a3eb3ae44d762c7ddf81945bca448548e42bc3f2"
+        }
+      },
+      "comparison": {
+        "q3_5.1": {
+          "max_pcm16_sample_difference": 0
+        },
+        "q3_7.1": {
+          "max_pcm16_sample_difference": 0
+        },
+        "q4_5.1": {
+          "max_pcm16_sample_difference": 0
+        },
+        "q4_7.1": {
+          "max_pcm16_sample_difference": 0
+        }
+      }
+    }
+  },
+  "other_drp_core_complexities_left_7_1": {
+    "7.1.4": {
+      "31": {
+        "code": 1,
+        "result": "decoder open failed"
+      }
+    },
+    "5.1.4": {
+      "31": {
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          12291,
+          0,
+          0,
+          0
+        ],
+        "sha256": "35cb8ec1ffabbcfb2f1e2ad5b1bf75f81e2f36ba8f641b447cf73880032dae98"
+      },
+      "62": {
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          12291,
+          0,
+          0,
+          0
+        ],
+        "sha256": "35cb8ec1ffabbcfb2f1e2ad5b1bf75f81e2f36ba8f641b447cf73880032dae98"
+      }
+    },
+    "5.1.2": {
+      "31": {
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          12291,
+          0,
+          0,
+          0
+        ],
+        "sha256": "35cb8ec1ffabbcfb2f1e2ad5b1bf75f81e2f36ba8f641b447cf73880032dae98"
+      },
+      "62": {
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          12291,
+          0,
+          0,
+          0
+        ],
+        "sha256": "35cb8ec1ffabbcfb2f1e2ad5b1bf75f81e2f36ba8f641b447cf73880032dae98"
+      }
+    },
+    "objects": {
+      "31": {
+        "code": 1,
+        "result": "decoder open failed"
+      }
+    }
+  },
+  "drp_full_7_1_object_control": {
+    "complexity": "objects",
+    "ajoc_core_enabled": false,
+    "render_layout": "7.1",
+    "channel_order_from_drp_cli": [
+      "L",
+      "R",
+      "C",
+      "LFE",
+      "Ls",
+      "Rs",
+      "Lrs",
+      "Rrs"
+    ],
+    "results": {
+      "0,31,0": {
+        "encoded_sha256": "f9ccc98a69bdbc9af18f0b44d4d66689cb17bf8bb51198e3db1e4c378058da61",
+        "pcm16le_sha256": "93acec91e54e8b4358d8c76fbb55647efa0a2100940b5f1cb4cbdffc86fe2837",
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          12303,
+          0,
+          0,
+          0
+        ]
+      },
+      "0,62,0": {
+        "encoded_sha256": "7115a317f04938de431f46ffc3ee58c932153fb4fa5f1a13c18936e93660d066",
+        "pcm16le_sha256": "7199c93020c46afc4daa774b09d05cfe63240e68179bfe5e70a5be834ea39cfe",
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          12303,
+          0
+        ]
+      },
+      "62,31,0": {
+        "encoded_sha256": "fa3f581c4eef8aff38e44747571e197e3be4ead3dc1108f43b121db96a81b441",
+        "pcm16le_sha256": "5ac7e2d0bc4e89969f57cca48729fc3f1175739731f343a2350453db7dc7b069",
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          12303,
+          0,
+          0
+        ]
+      },
+      "62,62,0": {
+        "encoded_sha256": "4be667066b74220e1ecdc2a9867286b1c3062b6ff4b8330970871105b33bf9e3",
+        "pcm16le_sha256": "400e4b8c85e3093944ceaf3fd07f81e69caedb60cc9947b38c1c1fd8d6031941",
+        "peaks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          12303
+        ]
+      }
+    }
+  },
+  "iclforge": "5b4d9cd23663458b4d3b84d1666383eca310c957; DecoderConfig::decoding=kCore + Ac4ObjectRenderer(k5X or k7X0). Float peaks times 32768, speaker names from renderer.speakers().",
+  "iclforge_core_peak_by_speaker": {
+    "q3_5.1_31": {
+      "L": 6020.09,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 15243.4,
+      "Rs": 0.0
+    },
+    "q3_7.1_31": {
+      "L": 0.0,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 16389.1,
+      "Rs": 0.0,
+      "Lb": 0.0,
+      "Rb": 0.0
+    },
+    "q3_5.1_62": {
+      "L": 0.0,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 14853.6,
+      "Rs": 6926.34
+    },
+    "q3_7.1_62": {
+      "L": 0.0,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 5633.33,
+      "Rs": 0.0,
+      "Lb": 15390.5,
+      "Rb": 0.0
+    },
+    "q4_5.1_31": {
+      "L": 0.0,
+      "R": 6020.09,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 0.0,
+      "Rs": 15243.4
+    },
+    "q4_7.1_31": {
+      "L": 0.0,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 0.0,
+      "Rs": 16389.1,
+      "Lb": 0.0,
+      "Rb": 0.0
+    },
+    "q4_5.1_62": {
+      "L": 0.0,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 6926.34,
+      "Rs": 14853.6
+    },
+    "q4_7.1_62": {
+      "L": 0.0,
+      "R": 0.0,
+      "C": 0.0,
+      "LFE": 0.0,
+      "Ls": 0.0,
+      "Rs": 5633.33,
+      "Lb": 0.0,
+      "Rb": 15390.5
+    }
+  },
+  "recorded_on": "2026-11-29",
+  "reproduction": {
+    "local_archive": "artifacts/adr-0009-core-grid/replay-sources.zip",
+    "archive_sha256": "ee6b036f0433428d9887682b3ad9e61f1e6adc86b6dd7e7dcd9079f52d82b7d3",
+    "local_summary_sha256": "0a2344614b3386a52f4bf73ca3b0381aa21647a61d4bfa7015b2726ef44c6f60",
+    "command": "将本地归档解压至临时目录，在编码仓库根目录运行 python3 <解压目录>/replay.py。",
+    "pcm_units": "DRP 对照记录逐声道 PCM16 绝对峰值及交错小端 PCM16 哈希。ICLForge 记录各命名扬声器的 float 输出绝对峰值乘 32768。"
+  }
+}
