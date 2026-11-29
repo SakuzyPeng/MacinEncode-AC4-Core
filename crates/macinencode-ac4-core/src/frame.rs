@@ -24,7 +24,9 @@ use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::oamd::{OamdFrame, write_oamd_substream};
 #[cfg(feature = "ajoc-tables")]
-use crate::oamd::{write_oamd_common_data, write_object_major_dyndata, write_timing_data};
+use crate::oamd::{
+    ObjectTrim, write_oamd_common_data, write_object_major_dyndata, write_timing_data,
+};
 
 /// 每帧对应的输入采样数：48 kHz 下 `frame_rate_index = 13` 的帧长（`TS103190-1:v1.4.1:4.3.3.2.6` 表 83）。
 pub const FRAME_LENGTH: u32 = 2048;
@@ -115,14 +117,13 @@ enum AudioElement<'a> {
     Ajoc(AjocContent<'a>),
 }
 
-/// `audio_data_ajoc` 的内容。`independent` 即传入的 `b_iframe`，等于 `b_audio_ndot`（ADR-0008 第 3 条）。
+/// `audio_data_ajoc` 的内容（ADR-0008 第 3 条）。
 #[cfg(feature = "ajoc-tables")]
 #[derive(Debug, Clone, Copy)]
 struct AjocContent<'a> {
     core: &'a [LongFrameSpectrum; AJOC_CORE_CHANNELS],
     dry: &'a [AjocDryRow],
     oamd: &'a OamdFrame,
-    independent: bool,
 }
 
 /// `sequence_counter` 的取值（`TS103190-1:v1.4.1:4.3.3.2.2`）。
@@ -375,12 +376,7 @@ pub fn write_ajoc_frame(
         objects,
         independent,
     };
-    let content = AjocContent {
-        core,
-        dry,
-        oamd,
-        independent,
-    };
+    let content = AjocContent { core, dry, oamd };
     let substreams = [
         audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
         presentation_substream(layout, limit_bytes)?,
@@ -716,7 +712,7 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     w.write_bool(true)?; // b_umx_timing
     write_timing_data(w, content.oamd)?;
     // oamd_dyndata_single(N, …, b_iframe, b_alternative = 0, …)（6.2.8.3）。
-    write_object_major_dyndata(w, content.oamd, content.independent)
+    write_object_major_dyndata(w, content.oamd, ObjectTrim::Disabled)
 }
 
 /// 5.X SIMPLE 的五路全带信号，按 L、R、C、Ls、Rs 接收，按表 180 的元素顺序写出。
@@ -1329,7 +1325,6 @@ pub(crate) mod tests {
                 core: &core,
                 dry: &rows,
                 oamd: &metadata,
-                independent: true,
             };
             let layout = Layout::Ajoc {
                 objects: 1,

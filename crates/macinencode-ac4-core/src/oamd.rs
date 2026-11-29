@@ -320,7 +320,7 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
     w.write_bool(true)?; // b_oamd_timing_present
     write_timing_data(&mut w, frame)?;
     // oamd_dyndata_multi()：b_alternative = 0 时才出现。
-    write_object_major_dyndata(&mut w, frame, frame.is_independent())?;
+    write_object_major_dyndata(&mut w, frame, ObjectTrim::Default)?;
     w.byte_align();
     w.finish()
 }
@@ -333,14 +333,22 @@ pub(crate) fn write_oamd_common_data(w: &mut BitWriter) -> Result<()> {
     w.write_bool(false) // b_additional_data
 }
 
+/// 每个对象块传给渲染器的 trim 策略（TS103190-2:v1.3.1:6.2.8.10）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ObjectTrim {
+    Default,
+    Disabled,
+}
+
 /// 逐个对象写出它在各块的属性：M2 的 `oamd_dyndata_multi` 与 M3 的 `oamd_dyndata_single` 在 `b_alternative = 0`
 /// 时相同（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.4`）。第 0 块在 `independent` 时省去复用和差分标志，
 /// 即 `b_no_delta = b_iframe && b == 0`，`independent` 分别取 `b_oamd_ndot` 和 `b_audio_ndot`。
 pub(crate) fn write_object_major_dyndata(
     w: &mut BitWriter,
     frame: &OamdFrame,
-    independent: bool,
+    trim: ObjectTrim,
 ) -> Result<()> {
+    let independent = frame.is_independent();
     for object in 0..frame.objects() {
         for (index, block) in frame.blocks.iter().enumerate() {
             let properties = block
@@ -351,7 +359,7 @@ pub(crate) fn write_object_major_dyndata(
                     expected: frame.objects(),
                     found: block.objects.len(),
                 })?;
-            write_object_info_block(w, *properties, independent && index == 0)?;
+            write_object_info_block(w, *properties, independent && index == 0, trim)?;
         }
     }
     Ok(())
@@ -412,6 +420,7 @@ pub(super) fn write_object_info_block(
     w: &mut BitWriter,
     properties: ObjectProperties,
     no_delta: bool,
+    trim: ObjectTrim,
 ) -> Result<()> {
     w.write_bool(false)?; // b_object_not_active
     if !no_delta {
@@ -423,7 +432,13 @@ pub(super) fn write_object_info_block(
         w.write_bool(false)?; // b_render_info_partial_reuse
     }
     write_object_render_info(w, properties.position, no_delta)?;
-    w.write_bool(false)?; // b_add_table_data
+    let disable = trim == ObjectTrim::Disabled;
+    w.write_bool(disable)?; // b_add_table_data（TS103190-2:v1.3.1:6.2.8.5）
+    if disable {
+        w.write_bits(0, 4)?; // add_table_data_size_minus1：1 字节
+        // add_per_object_md：b_obj_trim_disable = 1，b_ext_prec_pos、b_headphone 和补位均为 0。
+        w.write_bits(0x80, 8)?;
+    }
     Ok(())
 }
 
@@ -494,6 +509,19 @@ pub(crate) mod tests {
 
     fn concat(parts: &[&str]) -> String {
         parts.concat()
+    }
+
+    #[test]
+    fn per_object_trim_override_is_one_byte_in_every_block() {
+        let rear = props(ObjectGain::UNITY, at(62, 31, 0));
+        for no_delta in [true, false] {
+            let legacy =
+                bits_of(|w| write_object_info_block(w, rear, no_delta, ObjectTrim::Default));
+            let disabled =
+                bits_of(|w| write_object_info_block(w, rear, no_delta, ObjectTrim::Disabled));
+            let prefix = legacy.strip_suffix('0').expect("历史写法不带附表");
+            assert_eq!(disabled, format!("{prefix}1000010000000"));
+        }
     }
 
     #[test]
