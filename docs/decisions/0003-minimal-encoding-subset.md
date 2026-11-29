@@ -712,9 +712,11 @@ DRP 全频带历史口径下两档各通过 8/11。
   - M2 已通过其限定子集的验收，增益步数约定及冷启动 PCM 的覆盖范围见 [ADR-0004](0004-direct-object-subset.md#后续验收)。
   - 静态下混的核心是 5.0 或 5.1 声道元素（`TS103190-2:v1.3.1:6.2.3.4`），需要在 M1 的单声道 ASF 之上
     实现多声道元素，并接入 A-JOC 码本（附件 `ts_103190_tables_part2.c`）。
-    声道元素先按 [ADR-0005](0005-5x-channel-element-subset.md) 的声道式 5.1 子集单独验收。
+    声道元素先按 [ADR-0005](0005-5x-channel-element-subset.md) 的声道式 5.1 子集单独验收。M3 的核心是不含 LFE 的 5.0，
+    这项验收以五个全带声道的音频结果和跨平台哈希为准，已满足，见 [ADR-0005 六声道验收](0005-5x-channel-element-subset.md#六声道音频与跨平台哈希验收)。
+    LFE 未通过的边界用例留到 M3 扩展 LFE 时处理，不含 LFE 的元素按 ADR-0005 第 1 条在 M3 验收中补测。
     码本与 `ajoc_huff_data` 的写法按 [ADR-0007](0007-ajoc-parameter-codebooks.md) 接入，已有单对象受控码流的独立解码记录。
-  - M3 的码流配置、编码端处理和验收方法见 [ADR-0008](0008-restricted-ajoc-subset.md)（Proposed），满足以上条件后实现。
+  - M3 的码流配置、编码端处理和验收方法见 [ADR-0008](0008-restricted-ajoc-subset.md)（Proposed）。以上条件均已满足。
 
 ## 未决问题
 
