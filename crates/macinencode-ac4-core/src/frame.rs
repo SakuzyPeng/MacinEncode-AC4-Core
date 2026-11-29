@@ -991,6 +991,13 @@ fn write_metadata(w: &mut BitWriter) -> Result<()> {
 /// `ac4_presentation_substream`（`TS103190-2:v1.3.1:6.2.2.3`），`b_alternative = 0`。
 fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(limit_bytes)?;
+    write_presentation_fields(&mut w, layout)?;
+    w.byte_align();
+    w.finish()
+}
+
+/// 写到 `loud_corr()` 末尾，由 presentation 子流补齐到字节边界。
+fn write_presentation_fields(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(false)?; // b_additional_data
     w.write_bits(DIALNORM_BITS, 7)?;
     w.write_bool(false)?; // b_further_loudness_info
@@ -1038,8 +1045,7 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
             w.write_bool(false)?; // b_loud_comp：loud_corr_core_loro 与 loud_corr_core_ltrt
         }
     }
-    w.byte_align();
-    w.finish()
+    Ok(())
 }
 
 /// 把长度拆成基本字段和 `variable_bits` 扩展：`length = low + (high << base_bits)`。
@@ -1603,19 +1609,6 @@ pub(crate) mod tests {
             assert_eq!(growth(AjocDownmix::Dynamic), 10 + 5 * 4);
         }
 
-        /// 两种核心的 presentation 附加位都是零，落在对齐位里，字节相同；结构检查须按字段边界读取。
-        #[test]
-        fn both_cores_share_the_presentation_bytes() {
-            for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
-                let layout = Layout::Ajoc {
-                    downmix,
-                    objects: 15,
-                    independent: false,
-                };
-                assert_eq!(presentation_substream(layout, 64), Ok(hex("7c0400")));
-            }
-        }
-
         /// 两个子流合计 8192 字节时可写，8193 字节时在写帧前报错。在 L 声道的合成谱中加入整字节，单独改变载荷长度。
         #[test]
         fn ajoc_payload_limit_counts_both_substreams() {
@@ -1665,6 +1658,23 @@ pub(crate) mod tests {
                     limit_bytes: 8192
                 })
             );
+        }
+    }
+
+    #[test]
+    fn ajoc_presentation_fields_end_before_byte_alignment() {
+        // b_associated 结束于第 17 位。动态核心只写 b_obj_loud_corr；静态核心另写
+        // b_stereo_dmx_coeff 和两个核心 b_loud_comp（ADR-0009 第 2 条）。
+        for (downmix, field_bits) in [(AjocDownmix::Static, 21), (AjocDownmix::Dynamic, 18)] {
+            let layout = Layout::Ajoc {
+                downmix,
+                objects: 15,
+                independent: false,
+            };
+            let mut fields = BitWriter::new(3).unwrap();
+            write_presentation_fields(&mut fields, layout).unwrap();
+            assert_eq!(fields.bit_len(), field_bits, "{downmix:?}");
+            assert_eq!(presentation_substream(layout, 3), Ok(hex("7c0400")));
         }
     }
 
