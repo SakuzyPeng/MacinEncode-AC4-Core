@@ -11,6 +11,8 @@
 //!
 //! ADR-0008 的 M3 也只有两个子流：A-JOC 音频子流的 `audio_data_ajoc` 依次写不含 LFE 的 5.0 核心、只有 dry 子矩阵的
 //! `ajoc`、对话增强配置和 OAMD 的定时与动态数据，OAMD 公共数据在 TOC 中。开启 `ajoc-tables` 时可用。
+//! ADR-0009 的 M4-1 改用动态核心：同样的五路核心谱写进 SIMPLE 的 `var_channel_element`，后接五个固定在五点网格的
+//! 核心对象的 OAMD；两份 OAMD 共用音频子流的帧标志。见 [`AjocDownmix`]。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
 //!
 //! 谱数据由 [`LongFrameSpectrum`] 给出，其中已是编码好的位，写帧时不查码表。
@@ -22,9 +24,12 @@
 use crate::ajoc::{AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data};
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
-use crate::oamd::{OamdFrame, write_oamd_common_data, write_oamd_substream};
 #[cfg(feature = "ajoc-tables")]
-use crate::oamd::{ObjectTrim, write_object_major_dyndata, write_timing_data};
+use crate::oamd::{
+    OamdBlock, ObjectGain, ObjectPosition, ObjectProperties, ObjectTrim,
+    write_object_major_dyndata, write_timing_data,
+};
+use crate::oamd::{OamdFrame, write_oamd_common_data, write_oamd_substream};
 
 /// 每帧对应的输入采样数：48 kHz 下 `frame_rate_index = 13` 的帧长（`TS103190-1:v1.4.1:4.3.3.2.6` 表 83）。
 pub const FRAME_LENGTH: u32 = 2048;
@@ -58,6 +63,23 @@ pub const AJOC_PARAMETER_BANDS: usize = 23;
 /// 一个对象一帧的 dry 参数：每路核心声道、每个参数带一个细量化索引 `mtx_dry_q`（0–100）。
 pub type AjocDryRow = [[u8; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
 
+/// A-JOC 核心的组织方式，即 `ac4_substream_info_ajoc` 的 `b_static_dmx`（`TS103190-2:v1.3.1:6.2.1.9`）。
+///
+/// 两种写法的核心都是五路全带信号，列序为 L、R、C、后左、后右，也是 dry 矩阵各列的顺序。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AjocDownmix {
+    /// ADR-0008 的静态 5.0 核心：`5_X_channel_element`，核心没有 OAMD。
+    Static,
+    /// ADR-0009 M4-1 的动态核心：五个动态对象固定在 [`DYNAMIC_CORE_POSITIONS`]，增益 0 dB。核心谱写进 SIMPLE 的
+    /// `var_channel_element`，每帧在采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim。
+    Dynamic,
+}
+
+/// 动态核心五个对象的标准精度坐标码，依次为 L、R、C、后左、后右（ADR-0009 第 2 条）。
+/// 后两点取 Dolby 五点核心样本读回的后角坐标；下混声像仍按 ADR-0008 第 5 条把 Ls、Rs 放在 `Y = 31`。
+pub const DYNAMIC_CORE_POSITIONS: [(u8, u8, i8); AJOC_CORE_CHANNELS] =
+    [(0, 0, 0), (62, 0, 0), (31, 0, 0), (0, 62, 0), (62, 62, 0)];
+
 /// M2 与声道式 5.1 每帧子流的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值
 /// （ADR-0004、ADR-0005）。计入帧内全部子流的字节，即 TOC 中各 `substream_size` 之和。
 /// TOC 单独计入调用方的整帧上限。
@@ -76,8 +98,12 @@ enum Layout {
     Objects { count: usize, oamd_ndot: bool },
     /// ADR-0005：一个声道式的 5.1 子流。
     FiveOne,
-    /// ADR-0008：一个载 5.0 核心和 1–15 个上混对象的 A-JOC 子流。`independent` 即 `b_iframe_global`。
-    Ajoc { objects: usize, independent: bool },
+    /// ADR-0008、ADR-0009：一个载五路核心和 1–15 个上混对象的 A-JOC 子流。`independent` 即 `b_iframe_global`。
+    Ajoc {
+        downmix: AjocDownmix,
+        objects: usize,
+        independent: bool,
+    },
 }
 
 impl Layout {
@@ -112,13 +138,17 @@ enum AudioElement<'a> {
     Ajoc(AjocContent<'a>),
 }
 
-/// `audio_data_ajoc` 的内容（ADR-0008 第 3 条）。
+/// `audio_data_ajoc` 的内容（ADR-0008 第 3 条、ADR-0009 第 2 条）。
 #[cfg(feature = "ajoc-tables")]
 #[derive(Debug, Clone, Copy)]
 struct AjocContent<'a> {
     core: &'a [LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    /// 动态核心的 OAMD；静态核心为 `None`。
+    core_oamd: Option<&'a OamdFrame>,
     dry: &'a [AjocDryRow],
     oamd: &'a OamdFrame,
+    /// 音频子流的 `b_iframe = b_audio_ndot`，两份 OAMD 共用（`TS103190-2:v1.3.1:6.2.3.4`）。
+    iframe: bool,
 }
 
 /// `sequence_counter` 的取值（`TS103190-1:v1.4.1:4.3.3.2.2`）。
@@ -327,11 +357,14 @@ pub fn write_object_frame(
     assemble(sequence_counter, layout, &substreams, limit_bytes)
 }
 
-/// 写出一帧 M3 的 `raw_ac4_frame`（ADR-0008），总长不超过 `limit_bytes`。
+/// 写出一帧 A-JOC 的 `raw_ac4_frame`，总长不超过 `limit_bytes`。`downmix` 取 [`AjocDownmix::Static`] 时为
+/// ADR-0008 的 M3，取 [`AjocDownmix::Dynamic`] 时为 ADR-0009 的 M4-1。
 ///
-/// `core` 依次是 5.0 核心 L、R、C、Ls、Rs 的谱。`dry` 按对象顺序给出各对象的细量化 dry 索引，列与 `core` 同序；
-/// `oamd` 是这一帧的 OAMD，每块的对象顺序与 `dry` 相同。帧内依次是 `ac4_toc`、A-JOC 音频子流和 presentation 子流，
-/// 不写 `fill_area`。OAMD 需要前值的帧写作依赖帧，A-JOC 参数只用频率差分，不另外产生依赖。
+/// `core` 依次是核心 L、R、C、后左、后右的谱。`dry` 按对象顺序给出各对象的细量化 dry 索引，列与 `core` 同序；
+/// `oamd` 是这一帧上混对象的 OAMD，每块的对象顺序与 `dry` 相同。帧内依次是 `ac4_toc`、A-JOC 音频子流和
+/// presentation 子流，不写 `fill_area`。OAMD 需要前值的帧写作依赖帧，A-JOC 参数只用频率差分，不另外产生依赖。
+/// 动态核心的 OAMD 每帧都从采样 0 独立建立，所以依赖与否仍由 `oamd` 决定；依赖帧中两份 OAMD 的首块都显式写复用和
+/// 差分标志（ADR-0009 第 2 条）。
 ///
 /// # Errors
 ///
@@ -345,6 +378,7 @@ pub fn write_object_frame(
 #[cfg(feature = "ajoc-tables")]
 pub fn write_ajoc_frame(
     sequence_counter: SequenceCounter,
+    downmix: AjocDownmix,
     core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
     dry: &[AjocDryRow],
     oamd: &OamdFrame,
@@ -363,15 +397,28 @@ pub fn write_ajoc_frame(
             oamd_objects: oamd.objects(),
         });
     }
-    let independent = oamd.is_independent();
+    let core_oamd = match downmix {
+        AjocDownmix::Static => None,
+        AjocDownmix::Dynamic => Some(dynamic_core_oamd()?),
+    };
+    // 两侧都能从帧首独立建立状态时才是 I 帧（ADR-0009 第 2 条）。
+    let independent =
+        oamd.is_independent() && core_oamd.as_ref().is_none_or(OamdFrame::is_independent);
     if sequence_counter == SequenceCounter::FIRST && !independent {
         return Err(Error::FirstFrameNeedsPreroll);
     }
     let layout = Layout::Ajoc {
+        downmix,
         objects,
         independent,
     };
-    let content = AjocContent { core, dry, oamd };
+    let content = AjocContent {
+        core,
+        core_oamd: core_oamd.as_ref(),
+        dry,
+        oamd,
+        iframe: independent,
+    };
     let substreams = [
         audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
         presentation_substream(layout, limit_bytes)?,
@@ -383,6 +430,19 @@ pub fn write_ajoc_frame(
         });
     }
     assemble(sequence_counter, layout, &substreams, limit_bytes)
+}
+
+/// 动态核心每帧的 OAMD：采样 0 的一个零时长斜坡块，五个对象依次位于 [`DYNAMIC_CORE_POSITIONS`]，增益 0 dB。
+#[cfg(feature = "ajoc-tables")]
+fn dynamic_core_oamd() -> Result<OamdFrame> {
+    let mut objects = Vec::with_capacity(AJOC_CORE_CHANNELS);
+    for (x, y, z) in DYNAMIC_CORE_POSITIONS {
+        objects.push(ObjectProperties {
+            gain: ObjectGain::UNITY,
+            position: ObjectPosition::new(x, y, z)?,
+        });
+    }
+    OamdFrame::new(0, vec![OamdBlock::new(0, 0, objects)?])
 }
 
 /// 一帧全部子流的合计字节数超过互操作上限时，返回实际字节数。
@@ -454,43 +514,53 @@ pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
     fixed_header.then_some(flags & 0x20 != 0)
 }
 
-/// 读回 ADR-0008 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界。
-/// 不依赖谱或 Huffman 码表，因而也可单独复用已有的 M3 帧。
-pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<(usize, bool)> {
-    // 此子集的 substream_index_table 从第 80 位开始。在它之前，序号占位 2..12，
-    // n_fullband_upmix_signals_minus1 占位 69..73（TS103190-2:v1.3.1:6.2.1.9）。
-    // 其他布局的位偏移不同，由下方的完整 TOC 对照排除。
-    let (&[seq_hi, seq_lo, _, _, _, _, _, _, count_hi, count_lo], table) =
-        raw.split_first_chunk::<10>()?;
-    let seq = (u16::from_be_bytes([seq_hi, seq_lo]) >> 4) & 0x03ff;
-    let counter = SequenceCounter::new(seq).ok()?;
-    let count_minus_one = (u16::from_be_bytes([count_hi, count_lo]) >> 7) & 15;
-    let objects = usize::from(count_minus_one).checked_add(1)?;
-    let independent = toc_sync_flag(raw)?;
-    let mut bits = table
-        .iter()
-        .flat_map(|byte| (0..8).rev().map(move |shift| (byte >> shift) & 1));
-    let mut read = |width: usize| {
-        (0..width).try_fold(0_usize, |value, _| {
-            Some((value << 1) | usize::from(bits.next()?))
-        })
+/// 一个 A-JOC 样本的 TOC 中随帧变化的字段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AjocSampleInfo {
+    /// `b_static_dmx` 对应的核心写法。
+    pub(crate) downmix: AjocDownmix,
+    /// 上混对象数 `n_fullband_upmix_signals`。
+    pub(crate) objects: usize,
+    /// `b_iframe_global`。
+    pub(crate) independent: bool,
+}
+
+/// 读回 ADR-0008、ADR-0009 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界，
+/// 动态核心的路数和对象分配也由这一对照核对。不依赖谱或 Huffman 码表，因而也可单独复用已有的帧。
+pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
+    // 序号占位 2..12，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。静态核心的
+    // n_fullband_upmix_signals_minus1 占位 69..73，substream_index_table 从位 80 开始；动态核心在 b_static_dmx 后
+    // 多出 4 位核心路数和 1 位 b_dyn_objects_only，两者各后移 5 位。其他布局的位偏移不同，由下方的完整 TOC 对照排除。
+    let mut bits = TocReader::new(raw);
+    bits.skip(2)?;
+    let counter = SequenceCounter::new(u16::try_from(bits.read(10)?).ok()?).ok()?;
+    bits.skip(52)?;
+    let downmix = if bits.read(1)? == 1 {
+        AjocDownmix::Static
+    } else {
+        bits.skip(5)?; // n_fullband_dmx_signals_minus1 与 bed_dyn_obj_assignment()
+        AjocDownmix::Dynamic
     };
-    if objects > MAX_AJOC_OBJECTS || read(2)? != 2 {
+    bits.skip(4)?; // b_oamd_common_data_present 与 oamd_common_data()
+    let objects = bits.read(4)?.checked_add(1)?;
+    bits.skip(7)?; // 上混的 bed_dyn_obj_assignment() 至 b_content_type
+    let independent = toc_sync_flag(raw)?;
+    if objects > MAX_AJOC_OBJECTS || bits.read(2)? != 2 {
         return None;
     }
     let mut sizes = [0; 2];
     for size in &mut sizes {
-        let extended = read(1)? != 0;
-        let low = read(10)?;
+        let extended = bits.read(1)? != 0;
+        let low = bits.read(10)?;
         let mut high = 0_usize;
         if extended {
             // variable_bits(2)，每个续组前将 (值 + 1) 乘以 4。
             loop {
-                high = high.checked_add(read(2)?)?;
+                high = high.checked_add(bits.read(2)?)?;
                 if high > SUBSTREAM_PAYLOAD_LIMIT_BYTES >> 10 {
                     return None;
                 }
-                if read(1)? == 0 {
+                if bits.read(1)? == 0 {
                     break;
                 }
                 high = high.checked_add(1)?.checked_mul(4)?;
@@ -498,24 +568,88 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<(usize, bool)> {
         }
         *size = low.checked_add(high << 10)?;
     }
-    let [audio, presentation] = sizes;
-    let payload = audio.checked_add(presentation)?;
-    if audio == 0 || presentation == 0 || payload > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
+    let [audio_bytes, presentation_bytes] = sizes;
+    let payload_bytes = audio_bytes.checked_add(presentation_bytes)?;
+    if payload_bytes > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
         return None;
     }
-    let header_len = raw.len().checked_sub(payload)?;
-    let mut header = BitWriter::new(header_len).ok()?;
-    write_toc(
-        &mut header,
-        counter,
-        Layout::Ajoc {
-            objects,
-            independent,
-        },
-        &sizes,
-    )
-    .ok()?;
-    (header.finish().ok()? == raw.get(..header_len)?).then_some((objects, independent))
+    let (toc, payload) = raw.split_at_checked(raw.len().checked_sub(payload_bytes)?)?;
+    let mut header = BitWriter::new(toc.len()).ok()?;
+    let layout = Layout::Ajoc {
+        downmix,
+        objects,
+        independent,
+    };
+    write_toc(&mut header, counter, layout, &sizes).ok()?;
+    if header.finish().ok()? != toc {
+        return None;
+    }
+    let (audio, presentation) = payload.split_at_checked(audio_bytes)?;
+    check_ajoc_substreams(layout, audio, presentation)?;
+    Some(AjocSampleInfo {
+        downmix,
+        objects,
+        independent,
+    })
+}
+
+/// 按两个 TOC 切片各自的边界核对 `audio_size`、音频末尾的 `metadata()` 和本子集的 presentation 字段
+/// （`TS103190-2:v1.3.1:6.2.2.2`、`TS103190-2:v1.3.1:6.2.2.3`；ADR-0008、ADR-0009）。
+fn check_ajoc_substreams(layout: Layout, audio: &[u8], presentation: &[u8]) -> Option<()> {
+    let (header, body) = audio.split_first_chunk::<2>()?;
+    let size_field = u16::from_be_bytes(*header);
+    let audio_size = usize::from(size_field >> 1);
+    // b_more_bits 后的 variable_bits(7) 以整字节编码。在 8192 字节上限内，高位只能取零。
+    let body = if size_field & 1 != 0 {
+        body.strip_prefix(&[0])?
+    } else {
+        body
+    };
+    if audio_size == 0 {
+        return None;
+    }
+    let metadata = body.get(audio_size..)?;
+    let mut expected = BitWriter::new(metadata.len()).ok()?;
+    write_metadata(&mut expected).ok()?;
+    expected.byte_align();
+    if expected.finish().ok()? != metadata {
+        return None;
+    }
+    (presentation_substream(layout, presentation.len()).ok()? == presentation).then_some(())
+}
+
+/// 高位在前读取字节串中的位，只用于读回本子集 TOC 的少数字段。越界时返回 `None`。
+struct TocReader<'a> {
+    data: &'a [u8],
+    position: usize,
+}
+
+impl<'a> TocReader<'a> {
+    const fn new(data: &'a [u8]) -> Self {
+        Self { data, position: 0 }
+    }
+
+    /// 跳过 `width` 位，不检查是否越界；越界由其后的读取报告。
+    fn skip(&mut self, width: usize) -> Option<()> {
+        self.position = self.position.checked_add(width)?;
+        Some(())
+    }
+
+    /// 读取 `width` 位无符号数，`width` 不超过 32。
+    fn read(&mut self, width: usize) -> Option<usize> {
+        if width > 32 {
+            return None;
+        }
+        let mut value = 0_usize;
+        for _ in 0..width {
+            let byte = self.data.get(self.position / 8)?;
+            let shift = 7_usize.checked_sub(self.position % 8)?;
+            let bit = byte.checked_shr(u32::try_from(shift).ok()?)? & 1;
+            value = value.checked_mul(2)?.checked_add(usize::from(bit))?;
+            self.position = self.position.checked_add(1)?;
+        }
+        Some(value)
+    }
 }
 
 /// `ac4_presentation_v1_info`（`TS103190-2:v1.3.1:6.2.1.3`），含 `ac4_presentation_substream_info`。
@@ -615,6 +749,7 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             }
         }
         Layout::Ajoc {
+            downmix,
             objects,
             independent,
         } => {
@@ -624,7 +759,14 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             w.write_bool(true)?; // b_ajoc
             // ac4_substream_info_ajoc()
             w.write_bool(false)?; // b_lfe
-            w.write_bool(true)?; // b_static_dmx：n_fullband_dmx_signals = 5
+            match downmix {
+                AjocDownmix::Static => w.write_bool(true)?, // b_static_dmx：n_fullband_dmx_signals = 5
+                AjocDownmix::Dynamic => {
+                    w.write_bool(false)?; // b_static_dmx
+                    w.write_bits(4, 4)?; // n_fullband_dmx_signals_minus1：五路核心
+                    w.write_bool(true)?; // bed_dyn_obj_assignment()：b_dyn_objects_only（6.2.1.10）
+                }
+            }
             w.write_bool(true)?; // b_oamd_common_data_present
             write_oamd_common_data(w)?;
             let minus1 = objects.checked_sub(1).and_then(|n| u64::try_from(n).ok());
@@ -725,13 +867,24 @@ fn write_five_x_channel_element(
     write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])
 }
 
-/// `audio_data_ajoc(N, 1, 5, 0, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条。
+/// `audio_data_ajoc(N, b_static_dmx, 5, 0, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条和
+/// ADR-0009 第 2 条。
 #[cfg(feature = "ajoc-tables")]
 fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<()> {
     let [left, right, centre, left_surround, right_surround] = content.core;
-    // audio_data_chan(5.0)：b_has_lfe = 0 的 5_X_channel_element。SIMPLE 没有 aspx_config()，与 b_iframe 无关。
-    w.write_bits(0, 3)?; // 5_X_codec_mode = SIMPLE
-    write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])?;
+    if let Some(core_oamd) = content.core_oamd {
+        w.write_bool(false)?; // b_some_signals_inactive
+        write_dynamic_core(w, content.core)?;
+        w.write_bool(true)?; // b_dmx_timing
+        write_timing_data(w, core_oamd)?;
+        // oamd_dyndata_single(5, …, b_iframe, b_alternative = 0, …)：五个动态对象，b_lfe = 0。
+        write_object_major_dyndata(w, core_oamd, content.iframe, ObjectTrim::Disabled)?;
+        w.write_bool(false)?; // b_oamd_extension_present
+    } else {
+        // audio_data_chan(5.0)：b_has_lfe = 0 的 5_X_channel_element。SIMPLE 没有 aspx_config()，与 b_iframe 无关。
+        w.write_bits(0, 3)?; // 5_X_codec_mode = SIMPLE
+        write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])?;
+    }
     // ajoc(5, N)（6.2.5.1）：ajoc_ctrl_info() 与 ajoc_data()。
     w.write_bits(0, 3)?; // ajoc_num_decorr
     for _ in content.dry {
@@ -768,7 +921,25 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     w.write_bool(true)?; // b_umx_timing
     write_timing_data(w, content.oamd)?;
     // oamd_dyndata_single(N, …, b_iframe, b_alternative = 0, …)（6.2.8.3）。
-    write_object_major_dyndata(w, content.oamd, ObjectTrim::Disabled)
+    write_object_major_dyndata(w, content.oamd, content.iframe, ObjectTrim::Disabled)
+}
+
+/// 动态核心的 `var_channel_element(b_iframe, 5, 0)`（`TS103190-2:v1.3.1:6.2.4.4`），SIMPLE 模式。
+/// `core` 依次是 L、R、C、后左、后右。伪代码 14a 把编码顺序 `[a, b]`、`[c, d]`、`e` 排成
+/// `Qin_AJOC = [c, d, e, a, b]`（`TS103190-2:v1.3.1:5.7.2.1`），所以第一个 `two_channel_data()` 载后方一对，
+/// 第二个载 L、R，`mono_data(0)` 载 C，dry 矩阵的列序与静态核心相同（ADR-0009 第 2 条）。
+#[cfg(feature = "ajoc-tables")]
+fn write_dynamic_core(
+    w: &mut BitWriter,
+    core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
+) -> Result<()> {
+    let [left, right, centre, left_surround, right_surround] = core;
+    // var_codec_mode = SIMPLE（表 77）；SIMPLE 没有 aspx_config() 和 companding_control()，与 b_iframe 无关。
+    w.write_bits(0, 1)?;
+    write_two_channel_data(w, left_surround, right_surround)?;
+    w.write_bits(0, 1)?; // var_coding_config = 0：再写一个 two_channel_data() 和 mono_data(0)
+    write_two_channel_data(w, left, right)?;
+    write_mono_data(w, centre)
 }
 
 /// 5.X SIMPLE 的五路全带信号，按 L、R、C、Ls、Rs 接收，按表 180 的元素顺序写出。
@@ -781,16 +952,23 @@ fn write_five_fullband_channels(
     // 2ch_mode = 0：两个 two_channel_data 依次载 [L, R] 和 [Ls, Rs]，mono_data 载 C
     // （`TS103190-1:v1.4.1:5.3.4.3.1` 表 180）。
     w.write_bits(0, 1)?;
-    for (first, second) in [(left, right), (left_surround, right_surround)] {
-        // two_channel_data()（`TS103190-1:v1.4.1:4.2.6.7` 表 26）：不做 MDCT 立体声处理时 ASF 前端由语法指定，
-        // 两个声道依次写 sf_info，再依次写 sf_data。
-        w.write_bool(false)?; // b_enable_mdct_stereo_proc
-        write_sf_info(w, first)?;
-        write_sf_info(w, second)?;
-        write_sf_data(w, first)?;
-        write_sf_data(w, second)?;
-    }
+    write_two_channel_data(w, left, right)?;
+    write_two_channel_data(w, left_surround, right_surround)?;
     write_mono_data(w, centre)
+}
+
+/// `two_channel_data()`（`TS103190-1:v1.4.1:4.2.6.7` 表 26）：不做 MDCT 立体声处理时 ASF 前端由语法指定，
+/// 两个声道依次写 sf_info，再依次写 sf_data。
+fn write_two_channel_data(
+    w: &mut BitWriter,
+    first: &LongFrameSpectrum,
+    second: &LongFrameSpectrum,
+) -> Result<()> {
+    w.write_bool(false)?; // b_enable_mdct_stereo_proc
+    write_sf_info(w, first)?;
+    write_sf_info(w, second)?;
+    write_sf_data(w, first)?;
+    write_sf_data(w, second)
 }
 
 /// `mono_data(0)`（`TS103190-1:v1.4.1:4.2.6.2`）：一位 `spec_frontend`，再写 `sf_info` 和 `sf_data`。
@@ -819,7 +997,7 @@ fn write_sf_data(w: &mut BitWriter, spectrum: &LongFrameSpectrum) -> Result<()> 
     w.write_bool(false) // asf_snf_data()：b_snf_data_exists
 }
 
-/// 音频子流的 `metadata`（`TS103190-2:v1.3.1:6.2.7.1`），`sus_ver = 1`、`b_alternative = 0`、`b_ajoc = 0`。
+/// 音频子流的 `metadata`（`TS103190-2:v1.3.1:6.2.7.1`），声道、直接对象与 A-JOC 子集均取 `sus_ver = 1`、`b_alternative = 0`。
 fn write_metadata(w: &mut BitWriter) -> Result<()> {
     w.write_bool(false)?; // basic_metadata()：b_more_basic_metadata
     w.write_bool(false)?; // extended_metadata()：b_dialog
@@ -843,6 +1021,13 @@ fn write_metadata(w: &mut BitWriter) -> Result<()> {
 /// `ac4_presentation_substream`（`TS103190-2:v1.3.1:6.2.2.3`），`b_alternative = 0`。
 fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(limit_bytes)?;
+    write_presentation_fields(&mut w, layout)?;
+    w.byte_align();
+    w.finish()
+}
+
+/// 写到 `loud_corr()` 末尾，由 presentation 子流补齐到字节边界。
+fn write_presentation_fields(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(false)?; // b_additional_data
     w.write_bits(DIALNORM_BITS, 7)?;
     w.write_bool(false)?; // b_further_loudness_info
@@ -867,23 +1052,30 @@ fn presentation_substream(layout: Layout, limit_bytes: usize) -> Result<Vec<u8>>
     // 只因 pres_ch_mode > 1 写两个下混响度补偿标志。
     // M3 的 pres_ch_mode = −1、pres_ch_mode_core = 3（伪代码 25、26）：custom_dmx_data() 因核心写 b_stereo_dmx_coeff，
     // loud_corr() 写 b_obj_loud_corr 后再为核心写两个 b_loud_comp（ADR-0008 第 2 条）。
+    // M4-1 的动态核心使 pres_ch_mode_core 也为 −1（表 71 与伪代码 26），与 M2 一样只写 b_obj_loud_corr（ADR-0009 第 2 条）。
     match layout {
         Layout::Mono => {}
-        Layout::Objects { .. } => w.write_bool(false)?, // b_obj_loud_corr
+        Layout::Objects { .. }
+        | Layout::Ajoc {
+            downmix: AjocDownmix::Dynamic,
+            ..
+        } => w.write_bool(false)?, // b_obj_loud_corr
         Layout::FiveOne => {
             w.write_bool(false)?; // b_stereo_dmx_coeff
             w.write_bool(false)?; // b_loro_loud_comp
             w.write_bool(false)?; // b_ltrt_loud_comp
         }
-        Layout::Ajoc { .. } => {
+        Layout::Ajoc {
+            downmix: AjocDownmix::Static,
+            ..
+        } => {
             w.write_bool(false)?; // b_stereo_dmx_coeff
             w.write_bool(false)?; // b_obj_loud_corr
             w.write_bool(false)?; // b_loud_comp：loud_corr_core_5_X
             w.write_bool(false)?; // b_loud_comp：loud_corr_core_loro 与 loud_corr_core_ltrt
         }
     }
-    w.byte_align();
-    w.finish()
+    Ok(())
 }
 
 /// 把长度拆成基本字段和 `variable_bits` 扩展：`length = low + (high << base_bits)`。
@@ -1287,6 +1479,7 @@ pub(crate) mod tests {
             let write = |objects: usize, rows: usize| {
                 write_ajoc_frame(
                     SequenceCounter::FIRST,
+                    AjocDownmix::Static,
                     &zero_core(),
                     &zero_rows(rows),
                     &oamd(0, objects),
@@ -1317,6 +1510,7 @@ pub(crate) mod tests {
             assert_eq!(
                 write_ajoc_frame(
                     SequenceCounter::FIRST,
+                    AjocDownmix::Static,
                     &zero_core(),
                     &zero_rows(2),
                     &dependent,
@@ -1325,14 +1519,27 @@ pub(crate) mod tests {
                 Err(Error::FirstFrameNeedsPreroll)
             );
             let counter = SequenceCounter::new(1).expect("合法");
-            let frame = write_ajoc_frame(counter, &zero_core(), &zero_rows(2), &dependent, 256)
-                .expect("非首帧可以依赖前帧");
-            let independent =
-                write_ajoc_frame(counter, &zero_core(), &zero_rows(2), &oamd(0, 2), 256)
-                    .expect("应放得下");
+            let frame = write_ajoc_frame(
+                counter,
+                AjocDownmix::Static,
+                &zero_core(),
+                &zero_rows(2),
+                &dependent,
+                256,
+            )
+            .expect("非首帧可以依赖前帧");
+            let independent = write_ajoc_frame(
+                counter,
+                AjocDownmix::Static,
+                &zero_core(),
+                &zero_rows(2),
+                &oamd(0, 2),
+                256,
+            )
+            .expect("应放得下");
             assert_eq!(toc_sync_flag(&frame), Some(false));
             assert_eq!(toc_sync_flag(&independent), Some(true));
-            // 两个对象的第 0 块各多 3 个标志位，定时数据的 sample_offset 另多 6 位。
+            // 两个对象的第 0 块各多 4 个复用和差分标志，定时数据的 sample_offset 另多 6 位。
             assert!(frame.len() > independent.len());
         }
 
@@ -1349,6 +1556,7 @@ pub(crate) mod tests {
             assert_eq!(
                 write_ajoc_frame(
                     SequenceCounter::FIRST,
+                    AjocDownmix::Static,
                     &zero_core(),
                     &rows,
                     &oamd(0, 1),
@@ -1360,6 +1568,75 @@ pub(crate) mod tests {
                     levels: 101
                 })
             );
+        }
+
+        /// 动态核心按伪代码 14a 的编码顺序写后方一对、L 与 R、C。各声道的 `reference_scale_factor` 不同，
+        /// 从位串能看出顺序。
+        #[test]
+        fn dynamic_core_writes_the_rear_pair_first() {
+            let mut w = BitWriter::new(64).expect("上限合法");
+            write_dynamic_core(&mut w, &zero_core()).expect("放得下");
+            // 全零谱的 sf_info 为 b_long_frame = 1 与 6 位 max_sfb = 0；sf_data 为 8 位参考比例因子与 b_snf_data_exists = 0。
+            let info = "1000000";
+            let data = |reference: u8| format!("{reference:08b}0");
+            let pair =
+                |first: u8, second: u8| format!("0{info}{info}{}{}", data(first), data(second));
+            // zero_core() 的 L、R、C、Ls、Rs 依次为 101–105。
+            let expected = format!("0{}0{}0{info}{}", pair(104, 105), pair(101, 102), data(103));
+            assert_eq!(w.bit_string(), expected);
+        }
+
+        /// 动态核心的帧标志由两份 OAMD 共同决定。核心每帧都从采样 0 建立，所以只有上混块依赖历史时才写依赖帧；
+        /// 依赖帧中五个核心对象的首块各多写 4 个标志位。
+        #[test]
+        fn dynamic_frames_share_the_audio_frame_flag() {
+            let write = |counter, metadata: &OamdFrame, downmix| {
+                write_ajoc_frame(
+                    counter,
+                    downmix,
+                    &zero_core(),
+                    &zero_rows(1),
+                    metadata,
+                    1024,
+                )
+            };
+            let second = SequenceCounter::new(1).expect("合法");
+            assert_eq!(
+                write(SequenceCounter::FIRST, &oamd(1, 1), AjocDownmix::Dynamic),
+                Err(Error::FirstFrameNeedsPreroll)
+            );
+            let independent = write(second, &oamd(0, 1), AjocDownmix::Dynamic).expect("放得下");
+            let dependent = write(second, &oamd(1, 1), AjocDownmix::Dynamic).expect("放得下");
+            for (frame, flag) in [(&independent, true), (&dependent, false)] {
+                assert_eq!(
+                    ajoc_sample_info(frame),
+                    Some(AjocSampleInfo {
+                        downmix: AjocDownmix::Dynamic,
+                        objects: 1,
+                        independent: flag,
+                    })
+                );
+            }
+            let audio_bits = |metadata: &OamdFrame, downmix| {
+                let core = zero_core();
+                let rows = zero_rows(1);
+                let core_oamd = dynamic_core_oamd().expect("核心 OAMD 合法");
+                let content = AjocContent {
+                    core: &core,
+                    core_oamd: (downmix == AjocDownmix::Dynamic).then_some(&core_oamd),
+                    dry: &rows,
+                    oamd: metadata,
+                    iframe: metadata.is_independent(),
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                write_audio_data_ajoc(&mut w, content).expect("放得下");
+                w.bit_len()
+            };
+            // 静态核心只在上混首块多 4 个复用和差分标志、在 sample_offset 多 6 位；动态核心另在五个核心首块各多 4 位。
+            let growth =
+                |downmix| audio_bits(&oamd(1, 1), downmix) - audio_bits(&oamd(0, 1), downmix);
+            assert_eq!(growth(AjocDownmix::Static), 10);
+            assert_eq!(growth(AjocDownmix::Dynamic), 10 + 5 * 4);
         }
 
         /// 两个子流合计 8192 字节时可写，8193 字节时在写帧前报错。在 L 声道的合成谱中加入整字节，单独改变载荷长度。
@@ -1378,10 +1655,13 @@ pub(crate) mod tests {
             let core = core_with(0);
             let content = AjocContent {
                 core: &core,
+                core_oamd: None,
                 dry: &rows,
                 oamd: &metadata,
+                iframe: true,
             };
             let layout = Layout::Ajoc {
+                downmix: AjocDownmix::Static,
                 objects: 1,
                 independent: true,
             };
@@ -1393,6 +1673,7 @@ pub(crate) mod tests {
             let write = |count| {
                 write_ajoc_frame(
                     SequenceCounter::FIRST,
+                    AjocDownmix::Static,
                     &core_with(count),
                     &rows,
                     &metadata,
@@ -1411,25 +1692,102 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn ajoc_presentation_fields_end_before_byte_alignment() {
+        // b_associated 结束于第 17 位。动态核心只写 b_obj_loud_corr；静态核心另写
+        // b_stereo_dmx_coeff 和两个核心 b_loud_comp（ADR-0009 第 2 条）。
+        for (downmix, field_bits) in [(AjocDownmix::Static, 21), (AjocDownmix::Dynamic, 18)] {
+            let layout = Layout::Ajoc {
+                downmix,
+                objects: 15,
+                independent: false,
+            };
+            let mut fields = BitWriter::new(3).unwrap();
+            write_presentation_fields(&mut fields, layout).unwrap();
+            assert_eq!(fields.bit_len(), field_bits, "{downmix:?}");
+            assert_eq!(presentation_substream(layout, 3), Ok(hex("7c0400")));
+        }
+    }
+
+    #[test]
     fn ajoc_toc_reads_short_and_extended_substream_sizes() {
-        for audio_size in [64, 1023, 1024, 4095, 4096, 8189] {
-            let mut toc = BitWriter::new(64).unwrap();
+        for audio_bytes in [64_u16, 1023, 1024, 4095, 4096, 8189] {
             let counter = SequenceCounter::new(1020).unwrap();
-            write_toc(
-                &mut toc,
-                counter,
-                Layout::Ajoc {
+            for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
+                let mut toc = BitWriter::new(64).unwrap();
+                let layout = Layout::Ajoc {
+                    downmix,
                     objects: 15,
                     independent: false,
-                },
-                &[audio_size, 3],
-            )
-            .unwrap();
-            let mut raw = toc.finish().unwrap();
-            raw.resize(raw.len().saturating_add(audio_size).saturating_add(3), 0);
-            assert_eq!(ajoc_sample_info(&raw), Some((15, false)));
-            raw.push(0);
-            assert_eq!(ajoc_sample_info(&raw), None);
+                };
+                write_toc(&mut toc, counter, layout, &[usize::from(audio_bytes), 3]).unwrap();
+                let mut raw = toc.finish().unwrap();
+                let audio_size = audio_bytes.checked_sub(4).unwrap(); // 两字节头和两字节 metadata
+                raw.extend((audio_size << 1).to_be_bytes());
+                raw.extend(std::iter::repeat_n(0, usize::from(audio_size)));
+                raw.extend(hex("0020 7c0400"));
+                let expected = AjocSampleInfo {
+                    downmix,
+                    objects: 15,
+                    independent: false,
+                };
+                assert_eq!(ajoc_sample_info(&raw), Some(expected));
+                raw.push(0);
+                assert_eq!(ajoc_sample_info(&raw), None);
+            }
+        }
+    }
+
+    #[test]
+    fn ajoc_mux_rejects_inconsistent_substream_boundaries() {
+        // ADR-0009 动态时序对照首帧的长度：audio_size = 61，两个子流分别占 65、3 字节。
+        // 这里用零填充音频数据，只核对它和两份元数据的边界。
+        let mut payload = hex("007a");
+        payload.extend([0; 61]);
+        payload.extend(hex("0020 7c0400"));
+        let edit = crate::EditWindow {
+            delay: 0,
+            samples: 2048,
+        };
+        for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
+            let layout = Layout::Ajoc {
+                downmix,
+                objects: 1,
+                independent: true,
+            };
+            let frame = |counter, sizes: [usize; 2], payload: &[u8]| {
+                let mut w = BitWriter::new(128).unwrap();
+                write_toc(&mut w, counter, layout, &sizes).unwrap();
+                w.write_bytes(payload).unwrap();
+                w.finish().unwrap()
+            };
+            let valid = frame(SequenceCounter::FIRST, [65, 3], &payload);
+            assert!(crate::write_ajoc_mp4(&[&valid], edit, downmix, 1).is_ok());
+            let reject = |sizes, data: &[u8]| {
+                let invalid = frame(SequenceCounter::FIRST.next(), sizes, data);
+                assert_eq!(
+                    crate::write_ajoc_mp4(&[&valid, &invalid], edit, downmix, 1).map(|_| ()),
+                    Err(Error::InvalidObjectToc { index: 1 }),
+                    "{downmix:?}, {sizes:?}"
+                );
+            };
+            // 依次切入音频数据、音频 metadata 和 presentation；三种情况下总长度都正确。
+            for sizes in [[62, 6], [64, 4], [66, 2]] {
+                reject(sizes, &payload);
+            }
+            let mut invalid = payload.clone();
+            *invalid.get_mut(1).unwrap() = 0x80; // audio_size 声明 64 字节，头后只有 63 字节
+            reject([65, 3], &invalid);
+            let mut invalid = payload.clone();
+            *invalid.get_mut(65).unwrap() |= 0x80; // 声明有额外的 presentation 数据
+            reject([65, 3], &invalid);
+
+            let mut extended = payload.clone();
+            *extended.get_mut(1).unwrap() |= 1; // b_more_bits
+            extended.insert(2, 0); // variable_bits(7) = 0，audio_size 仍为 61
+            let valid = frame(SequenceCounter::FIRST, [66, 3], &extended);
+            assert!(crate::write_ajoc_mp4(&[valid], edit, downmix, 1).is_ok());
+            *extended.get_mut(2).unwrap() = 2; // 高位取 1，超出 8192 字节上限
+            reject([66, 3], &extended);
         }
     }
 

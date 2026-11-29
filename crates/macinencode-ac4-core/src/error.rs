@@ -36,13 +36,19 @@ pub enum Error {
     EmptyTrack,
     /// M2 码流或轨道的首帧必须能独立建立对象状态。
     FirstFrameNeedsPreroll,
-    /// 第 `index` 个样本的 TOC 头过短或不符合 M2、M3 的固定字段，无法读取同步标志。
+    /// 第 `index` 个对象样本的 TOC 无效，或 A-JOC 子流边界及固定元数据与子集不符。
     InvalidObjectToc { index: usize },
-    /// M3 的实际样本 TOC 与轨道 dac4 声明的上混对象数不同。
+    /// A-JOC 的实际样本 TOC 与轨道 dac4 声明的上混对象数不同。
     AjocTrackObjectCountMismatch {
         index: usize,
         expected: usize,
         found: usize,
+    },
+    /// A-JOC 的实际样本 TOC 与轨道 dac4 声明的核心写法（`b_static_dmx`）不同。
+    AjocTrackDownmixMismatch {
+        index: usize,
+        expected: crate::frame::AjocDownmix,
+        found: crate::frame::AjocDownmix,
     },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
@@ -239,7 +245,10 @@ impl fmt::Display for Error {
                 f.write_str("the first object frame requires preceding metadata")
             }
             Self::InvalidObjectToc { index } => {
-                write!(f, "sample {index} has no supported object TOC header")
+                write!(
+                    f,
+                    "sample {index} has an invalid object TOC or A-JOC substream"
+                )
             }
             Self::SyncFrameTooLarge { bytes } => write!(
                 f,
@@ -254,6 +263,22 @@ impl fmt::Display for Error {
                 write!(
                     f,
                     "A-JOC sample {index} has {found} upmix objects; the track declares {expected}"
+                )
+            }
+            Self::AjocTrackDownmixMismatch {
+                index,
+                expected,
+                found,
+            } => {
+                let name = |downmix| match downmix {
+                    crate::frame::AjocDownmix::Static => "a static",
+                    crate::frame::AjocDownmix::Dynamic => "a dynamic",
+                };
+                write!(
+                    f,
+                    "A-JOC sample {index} has {} core; the track declares {} core",
+                    name(found),
+                    name(expected)
                 )
             }
             Self::EditOutOfRange {

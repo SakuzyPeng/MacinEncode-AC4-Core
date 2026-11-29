@@ -94,6 +94,12 @@ ICLForge 将核心对象直接渲染至 7.1 时，`Y = 31` 的脉冲只到同侧
 DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 内，Ls、Rs 的 RMS 电平相对原文件各低 3.00 dB。
 再将两个后角对象逐块设为 `b_obj_trim_disable = 1`，六个声道各 96001 个 PCM16 采样与原文件逐采样相同。[逐文件读回、四组 DRP 对照与复跑来源](../verification/m4-core-trim-e59b2b3.json)
 
+默认 trim 的上限只取决于输出布局的中层和顶层扬声器数：`max_trim = min(0, −4.5 + 3 × min(1, num_mid / 4) + 1.5 × min(1, num_top / 4))` dB。
+对象的 trim 增益为 `max_trim × clamp(gY + gZ)`，`gY` 在 `Y ≥ 0.6` 时取 1，`gZ` 在 `|Z| ≤ 0.2` 时为 0（`TS103448:v1.1.1:5.3.3` 伪代码 16）。
+两个后角对象位于 `Y = 1`（整数码 62）、`Z = 0`，取满上限。5.1 的上限为 −3 dB，与上述实测一致。
+表 A.1 的九种布局按表 7 映射到上述配置后，Dolby 样本在 5.X、7.X、3/2/2 和 3/2/4 关闭 trim，在 2.X、3/4/2、3/4/4、22.2 和 10.2 使用默认 trim。后五种的上限依次为 −4.5、−0.75、0、0 和 −0.375 dB（`TS103448:v1.1.1:A.3`）。
+索引 3、6 没有对应的表 A.1 布局，3/4/4、22.2 和 10.2 都映射到索引 8。
+
 ### 受控码流复测
 
 以下对照使用 48 kHz 音乐帧（`frame_rate_index = 13`）、每帧 2048 个采样的动态五点核心，完整模式重建一个中置对象。DRP 版本为 4.3.0.19350。各输入的构造、哈希、解码选项与测量值见[复测记录](../verification/m4-controls-6a9f915.json)。
@@ -163,11 +169,11 @@ DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 
      - 复用 5.X 声道元素已有的 `two_channel_data()` 和 `mono_data()` 写法。
      - 核心 OAMD 的对象按 `Qin_AJOC` 的顺序对应。DRP 的五个锚点脉冲已逐通道核对这一映射。
    - **`audio_data_ajoc`。**
-     - `b_some_signals_inactive = 0`，`b_dmx_timing = 1`。核心在每帧采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim，随后写 `b_oamd_extension_present = 0`。这一工程选择用于对照 M3 的 5.1 电平，在立体声输出上也会旁路 trim。上混使用 M3 的 dry 参数和元数据排块，写 `b_umx_timing = 1`。[Dolby 样本按布局设置 trim 的实测](#核心-trim-的布局与对象信令)
+     - `b_some_signals_inactive = 0`，`b_dmx_timing = 1`。核心在每帧采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim，随后写 `b_oamd_extension_present = 0`。这一工程选择用于对照 M3 的 5.1 电平。M3 的上混对象块也逐块关闭 trim（[ADR-0008 第 3 条](0008-restricted-ajoc-subset.md#决策)）。与 Dolby 样本相比，核心与完整模式在 2.X、3/4/2 和 10.2 输出上不施加默认 trim，在表 A.1 的其余布局上 trim 增益相同。上混使用 M3 的 dry 参数和元数据排块，写 `b_umx_timing = 1`。[Dolby 样本按布局设置 trim 的实测](#核心-trim-的布局与对象信令)
      - 写 TOC 前按两份排块共同确定 `b_audio_ndot`。两侧都能从帧首独立建立状态时取 1，任一侧依赖历史时取 0。该值传给两次 `oamd_dyndata_single()`，本单音频子流配置的 `b_iframe_global` 也取该值。
        依赖帧中，每个对象的首块写绝对属性时，将 `b_basic_info_reuse`、`b_render_info_reuse`、`b_render_info_partial_reuse` 和 `b_diff_pos_coding` 显式写为 0。核心位置固定时也要写这四位（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.5`、`TS103190-2:v1.3.1:6.2.8.7`）。
    - **MP4。** 样本条目沿用 `channelcount = 2`。本提案的 presentation DSI 采用表 E.11 的规范写法，`b_presentation_core_differs = 1` 后写 `b_presentation_core_channel_coded = 0`。子流 DSI 写 `b_static_dmx = 0`、`n_dmx_objects_minus1 = 4` 和 `n_umx_objects_minus1 = n_fullband_upmix_signals − 1`。读回上述 Dolby 样本时预期 `core_differs = 0` 且省略核心声道标志。[两种写法的 DRP 对照](#受控码流复测) · [ADR-0006 的互操作取值](0006-mp4-channel-signaling.md#取值依据)
-     - M3 的 `write_ajoc_mp4` 通过 `ajoc_sample_info` 按静态布局读取对象数，重建完整 TOC 并核对载荷边界。对照中的动态首帧返回 `InvalidObjectToc { index: 0 }`。M4 需按轨道声明的核心配置逐样本解析 TOC，核对静态/动态标志、动态核心路数与分配、上混对象数、子流长度及载荷边界，再按帧独立标志生成同步样本表。
+     - M3 基线 `046fb02` 的 `write_ajoc_mp4` 按静态布局读取对象数，对照中的动态首帧返回 `InvalidObjectToc { index: 0 }`。M4-1 按轨道声明逐样本核对静态或动态核心、动态核心路数与分配、上混对象数、子流长度及载荷边界，再按帧独立标志生成同步样本表。
    - **验收。**
      - 用编码器生成码流，逐帧对照 M3 的五路核心谱和 dry 索引。在相同输入和播放器设置下，比较 DRP 完整模式和 5.1 核心模式各自的 PCM16，五个锚点须逐采样一致。对象本体用 ICLForge 独立复核。
      - 加入核心和上混首块分别在采样 0、32 的依赖帧。逐位读回两份 OAMD 和中间的 A-JOC 参数，核对两侧位置和数据点数。将核心误写成独立帧的负对照须检出位置或参数错误。从 MP4 的 `stss` 入口定位时，两侧首块均须能独立读回。
@@ -176,6 +182,7 @@ DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 
 3. **M4-2：最小 A-SPX。** 在 M4-1 的基础上改为 `var_codec_mode = ASPX`，继续使用无 LFE、仅 dry 矩阵、无活动对话增强的五点核心。
    - **配置。**
      - I 帧在 `var_channel_element()` 中写一份公共 `aspx_config()`，取 `aspx_master_freq_scale = 1`、`aspx_start_freq = 7`、`aspx_stop_freq = 0`（表 50，`TS103190-1:v1.4.1:4.2.12.1`）。
+       同一 `aspx_config()` 取 `aspx_interpolation = 1`、`aspx_preflat = 0`、`aspx_limiter = 0`，即使用插值、不做预平坦化、关闭限幅器（表 120–122，`TS103190-1:v1.4.1:4.3.10.1.5`、`TS103190-1:v1.4.1:4.3.10.1.6`、`TS103190-1:v1.4.1:4.3.10.1.7`）。这三项与总延迟和 dry 切换复测中的动态 A-SPX 码流相同。[A-SPX 复测设置](../verification/m4-controls-6a9f915.json)
      - 同一 I 帧的两个 `aspx_data_2ch()` 和一个 `aspx_data_1ch()` **各在元素开头写一次** 3 位的 `aspx_xover_subband_offset = 7`。依赖帧省略该字段，各元素沿用自己最近 I 帧的值。三个元素均得到 `sbx = 59`（表 51、52，`TS103190-1:v1.4.1:4.2.12.2`、`TS103190-1:v1.4.1:4.2.12.3`）。
      - 使用 FIXFIX 单包络，双声道取独立电平（`aspx_balance = 0`），从 I 帧独立建立包络和噪声的差分参照。关闭正弦添加、TNA、FIC/TIC 交织和压扩。核心 ASF 编码 `sbx` 以下的频带。
    - **包络与噪声。** 由输入在 A-SPX 频段内的 QMF 信号估计，再分别量化。FIXFIX 单包络的信号级差为 `10 log10(2)/2 ≈ 1.505` dB（表 51、52 和伪代码 82）。用不同输入电平检验估计器的输出。
@@ -192,6 +199,28 @@ DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 
    - LFE：先定 ADR-0005 边界帧的验收口径；LFE 对象走 `object_info_block()` 的非动态分支。
    - 7 点、9 点网格，以及相应的 `md_compat`。
    - OAMD 子流和去相关器。
+
+## M4-1 实现与自查
+
+`write_ajoc_frame`、`write_ajoc_mp4` 和 `M3Config` 增加核心写法 `AjocDownmix`，取 `Dynamic` 时按第 2 条写动态五点核心。
+例程 `m3_encode` 用 `--dynamic-core` 选择这一写法。声像、dry 估计、核心谱和上混 OAMD 都与静态核心相同。
+以下核对在本仓库的测试中运行，不代替第 2 条的验收。
+
+- **受控码流。** 测试逐字节复现了[复测记录](../verification/m4-controls-6a9f915.json)中 DRP 实解过的 20 条 SIMPLE 码流，逐条核对 SHA-256。
+  - 五锚点的静态与动态版本各 5 条。依赖帧对照 2 条：一条两份 OAMD 共用帧标志，另一条是负对照。这 12 条的上混块沿用 ADR-0008 历史对照的缺省 trim，测试按复测写法逐段拼出。写帧器在上混块逐对象关闭 trim 后，与同一拼法逐字节相同。负对照只在依赖帧的核心首块上不同，写帧器写不出这种帧。
+  - 时序对照的静态与动态版本各 4 条，直接由 `write_ajoc_frame` 写出。
+- **dac4。** 与复测记录中 GPAC 重封装后改写的变体 1 相比，整份 `dac4` 只差 ADR-0003 第 8 条的两处既有取值：本仓库写 `bit_rate_mode = 3`，presentation DSI 的可选尾字节全为 0，对照分别为 0 和 `0xC0`。其余位逐位相同，包括 `b_presentation_core_differs = 1`、`b_presentation_core_channel_coded = 0` 和子流 DSI 的 `n_dmx_objects_minus1 = 4`。15 个对象只改变 `n_umx_objects_minus1` 所在的两个字节。
+- **写帧细节。** 编码顺序按伪代码 14a 依次为后方一对、L 与 R、C。依赖帧中五个核心首块各多写 4 个复用和差分标志。测试核对 presentation 字段的实际位数，动态核心为 18 位，静态核心为 21 位，对齐后均为 `7c0400`。
+- **编码器。** 同一输入下，动态核心的每帧都等于用 M3 的核心谱、dry 参数和 OAMD 写出的动态帧，时间记录与 M3 相同。
+- **MP4。** 封装器按 TOC 划分两个子流，在各自范围内核对 `audio_size`、音频末尾的固定元数据和 presentation 字段。动态时序对照首帧的两个子流各占 65、3 字节。将长度改为 62、6 会切入音频数据，改为 66、2 会截短 presentation。两种错误均报告首个出错样本的序号。动态轨按帧标志写 `stss`。
+
+## M4-1 编码器输出复测
+
+在 `b599520` 上，用同一编码器分别写静态与动态核心，每路输入为 48000 个采样，比例因子上限为 160。
+
+- 五锚点、同带强弱双对象和 15 对象位置跳变三个场景中，DRP 4.3.0.19350 在完整模式和 5.1 核心模式下，分别对同步帧和 MP4 逐采样比较，六声道 PCM16 的最大差均为 0。ICLForge 从同步帧提取的各对象全带 PCM 也逐采样相同。
+- 15 对象 MP4 共 26 帧，从 1 起算的样本 3 和 6 依赖历史。逐个从 `stss` 的 24 个入口启动新的元数据会话，核心与上混对象的块序号、位置、活动和 trim 字段均与连续读回一致。
+- MediaInfo 在自产轨读到 `core_differs = 1` 和 `core_channel_coded = 0`，在 Dolby 256 kbps 样本读到 `core_differs = 0`，其后直接进入 `b_presentation_filter`。两份首帧的核心与上混均按动态对象分配，五个全带核心的坐标和列序相同。[输入、复跑方法、码流及 PCM 哈希](../verification/m4-1-b599520.json)
 
 ## 后果
 
