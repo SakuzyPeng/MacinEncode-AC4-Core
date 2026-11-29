@@ -113,6 +113,8 @@ pub enum Error {
     /// 待编码的 A-JOC 量化索引或时间差分的参考在第 `band` 带取 `index`，不小于该矩阵与量化方式的等级数 `levels`
     /// （`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
     AjocIndexOutOfRange { band: usize, index: u8, levels: u8 },
+    /// A-SPX 只用于 ADR-0009 的动态核心，编码设置却选了静态核心。
+    AspxNeedsDynamicCore,
     /// A-SPX 量化索引超出本子集所用 F0 码本的范围；`field` 是字段名。
     AspxIndexOutOfRange {
         field: &'static str,
@@ -381,6 +383,9 @@ impl fmt::Display for Error {
                 f,
                 "A-JOC index {index} in band {band} is not below the {levels} quantization levels"
             ),
+            Self::AspxNeedsDynamicCore => {
+                f.write_str("A-SPX is only supported with the dynamic five-point core")
+            }
             Self::AspxIndexOutOfRange { field, index, max } => {
                 write!(f, "A-SPX {field} index {index} exceeds {max}")
             }

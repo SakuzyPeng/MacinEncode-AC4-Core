@@ -33,6 +33,8 @@ pub mod ajoc_encoder;
 mod asf;
 #[cfg(feature = "ajoc-tables")]
 pub mod aspx;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+mod aspx_estimate;
 pub mod bits;
 pub mod crc;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]

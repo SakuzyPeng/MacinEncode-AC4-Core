@@ -10,7 +10,8 @@
 //! - 写入 [`ObjectSchedule::frame`] 给出的 OAMD。
 //!
 //! [`M3Config::downmix`] 取 [`AjocDownmix::Dynamic`] 时，同样的五路核心谱改按 ADR-0009 的 M4-1 写成动态五点核心，
-//! 下混声像、dry 估计和上混 OAMD 都不变。
+//! 下混声像、dry 估计和上混 OAMD 都不变。再开启 [`M3Config::aspx`] 时按 M4-2 改用 A-SPX：核心只编码交叉子带
+//! 以下的谱线，各路按同一参数窗估计 A-SPX 频段的包络。
 //!
 //! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
@@ -18,6 +19,7 @@
 
 use crate::ajoc::{FINE_DRY_ZERO, fine_dry_value};
 use crate::asf::{block_scale_factor, encode, quantize_lines, reconstruct_lines};
+use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
@@ -28,7 +30,7 @@ use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
     AJOC_CORE_CHANNELS, AjocDownmix, LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter,
-    write_ajoc_frame,
+    write_ajoc_frame, write_aspx_ajoc_frame,
 };
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
@@ -52,6 +54,8 @@ const _: () = assert!(PREVIOUS_TAIL as i64 + PARAMETER_WINDOW_OFFSET == 576);
 pub struct M3Config {
     /// 核心的写法：ADR-0008 的静态 5.0 核心，或 ADR-0009 M4-1 的动态五点核心。两者的核心谱和 dry 索引相同。
     pub downmix: AjocDownmix,
+    /// 动态核心改用 ADR-0009 M4-2 的最小 A-SPX。只能与 [`AjocDownmix::Dynamic`] 同用。
+    pub aspx: bool,
     /// 核心五路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
@@ -143,6 +147,8 @@ pub struct M3Encoder {
     mdct: LongFrameMdct,
     downmix: StaticDownmix,
     estimator: DryMatrixEstimator,
+    /// 开启 A-SPX 时的包络估计器。
+    aspx: Option<AspxEnvelopeEstimator>,
     objects: Vec<Signal>,
     core: [Signal; AJOC_CORE_CHANNELS],
     /// 当前块已填入的采样数，各对象相同。
@@ -159,12 +165,16 @@ impl M3Encoder {
     /// # Errors
     ///
     /// - 增益渐变用了 [`GainRamps::RSteps`]：[`Error::GainRampsUnsupported`]。
+    /// - 静态核心开启 A-SPX：[`Error::AspxNeedsDynamicCore`]。
     /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
     pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
         if config.gain_ramps == GainRamps::RSteps {
             return Err(Error::GainRampsUnsupported);
+        }
+        if config.aspx && config.downmix != AjocDownmix::Dynamic {
+            return Err(Error::AspxNeedsDynamicCore);
         }
         BitWriter::new(config.frame_limit_bytes)?;
         let schedule =
@@ -175,6 +185,7 @@ impl M3Encoder {
             mdct: LongFrameMdct::new(),
             downmix: StaticDownmix::new(objects.len()),
             estimator: DryMatrixEstimator::new(objects.len()),
+            aspx: config.aspx.then(AspxEnvelopeEstimator::new),
             objects: objects.iter().map(|_| Signal::new()).collect(),
             core: core::array::from_fn(|_| Signal::new()),
             filled: 0,
@@ -333,7 +344,13 @@ impl M3Encoder {
             .contains(&None)
             .then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
         for channel in &self.core {
-            let lines = self.mdct.forward(&channel.block());
+            let mut lines = self.mdct.forward(&channel.block());
+            if self.aspx.is_some() {
+                // A-SPX 重建交叉子带以上的频段，核心只编码其下的谱线（ADR-0009 第 3 条）。
+                for line in lines.iter_mut().skip(CROSSOVER_LINE) {
+                    *line = 0.0;
+                }
+            }
             let scale_factor = block_scale_factor(&lines, self.config.scale_factor);
             let quantized = quantize_lines(&lines, scale_factor)?;
             if let Some(core_lines) = &mut core_lines {
@@ -350,14 +367,21 @@ impl M3Encoder {
             .map_or_else(CoreNoise::default, relative_core_noise);
         let dry = self.estimator.frame(&downmix, &essences, &routes, &noise);
         let oamd = self.schedule.frame(self.frames);
-        let frame = write_ajoc_frame(
-            self.counter,
-            self.config.downmix,
-            &spectra,
-            &dry,
-            &oamd,
-            self.config.frame_limit_bytes,
-        )?;
+        let limit = self.config.frame_limit_bytes;
+        let frame = match &mut self.aspx {
+            Some(estimator) => {
+                let envelopes = estimator.frame(&downmix);
+                write_aspx_ajoc_frame(self.counter, &spectra, &envelopes, &dry, &oamd, limit)?
+            }
+            None => write_ajoc_frame(
+                self.counter,
+                self.config.downmix,
+                &spectra,
+                &dry,
+                &oamd,
+                limit,
+            )?,
+        };
         for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
             if let Some(deviation) = route.and_then(|r| gain_deviation(r, row, object, self.frames))
                 && !self
@@ -410,6 +434,7 @@ fn gain_deviation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::aspx::AspxEnvelope;
     use crate::downmix::pan_5_0;
     use crate::frame::{AJOC_PARAMETER_BANDS, AjocDryRow};
     use crate::oamd::{OamdFrame, ObjectPosition};
@@ -417,6 +442,7 @@ mod tests {
 
     const CONFIG: M3Config = M3Config {
         downmix: AjocDownmix::Static,
+        aspx: false,
         scale_factor: 160,
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::Reject,
@@ -492,6 +518,16 @@ mod tests {
         inputs: &[Vec<f32>],
         window_offset: i64,
     ) -> Vec<Parts> {
+        expected_parts_with(objects, inputs, window_offset, false).0
+    }
+
+    /// 同 [`expected_parts`]。`aspx` 时核心谱线从 1888 起置零，并另按同一参数窗估计各路的 A-SPX 包络。
+    fn expected_parts_with(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        window_offset: i64,
+        aspx: bool,
+    ) -> (Vec<Parts>, Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>) {
         let length = inputs.first().map_or(0, Vec::len);
         let frames = M1_DELAY
             .saturating_add(u64::try_from(length).expect("长度"))
@@ -518,7 +554,9 @@ mod tests {
         };
         let mdct = LongFrameMdct::new();
         let mut estimator = DryMatrixEstimator::new(inputs.len());
-        (0..frames)
+        let mut envelopes = AspxEnvelopeEstimator::new();
+        let mut aspx_frames = Vec::new();
+        let parts = (0..frames)
             .map(|k| {
                 // 输入采样 base + n，越界时 expect 报错。
                 let at = |base: i64, n: usize| {
@@ -536,7 +574,10 @@ mod tests {
                 let spectra = core::array::from_fn(|channel| {
                     let block: [f64; LONG_BLOCK_WINDOW] =
                         core::array::from_fn(|n| downmix(channel, at(block_start, n)));
-                    let lines = mdct.forward(&block);
+                    let mut lines = mdct.forward(&block);
+                    if aspx {
+                        lines.iter_mut().skip(1888).for_each(|line| *line = 0.0);
+                    }
                     let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor);
                     let q = quantize_lines(&lines, scale_factor).expect("应能量化");
                     core_lines.push((lines, reconstruct_lines(&q, scale_factor)));
@@ -555,6 +596,9 @@ mod tests {
                         }))
                     })
                     .collect();
+                if aspx {
+                    aspx_frames.push(envelopes.frame(&windows));
+                }
                 (
                     spectra,
                     estimator.frame(
@@ -566,7 +610,8 @@ mod tests {
                     schedule.frame(k),
                 )
             })
-            .collect()
+            .collect();
+        (parts, aspx_frames)
     }
 
     fn write_parts(parts: &[Parts]) -> Vec<Vec<u8>> {
@@ -693,6 +738,52 @@ mod tests {
         assert_eq!(static_frames, write_parts(&parts));
         assert_eq!(frames, write_parts_with(&parts, AjocDownmix::Dynamic));
         assert!(frames.iter().zip(&static_frames).all(|(a, b)| a != b));
+    }
+
+    /// A-SPX 核心：每帧等于用置零后的核心谱、同一参数窗估计的包络和 M3 的 dry 参数写出的帧。核心只在
+    /// 交叉子带以上与 SIMPLE 不同，所以 dry 索引、OAMD 和时间记录不变。静态核心不接受 A-SPX。
+    #[test]
+    fn the_aspx_core_codes_the_band_above_the_crossover_separately() {
+        let objects = [fixed(LEFT_FRONT, 0.0), fixed(RIGHT_REAR, -6.0)];
+        let length = 5000;
+        let inputs = [pcm(length, 5, 997.0), pcm(length, 6, 21_000.0)];
+        let aspx = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            aspx: true,
+            ..CONFIG
+        };
+        let (frames, record) = encode_with(aspx, &objects, &inputs, 1000);
+        let (_, simple_record) = encode(&objects, &inputs, 1000);
+        assert_eq!(record, simple_record);
+        let (parts, envelopes) =
+            expected_parts_with(&objects, &inputs, PARAMETER_WINDOW_OFFSET, true);
+        let mut counter = SequenceCounter::FIRST;
+        for ((frame, (spectra, dry, oamd)), aspx) in frames.iter().zip(&parts).zip(&envelopes) {
+            let expected =
+                write_aspx_ajoc_frame(counter, spectra, aspx, dry, oamd, CONFIG.frame_limit_bytes)
+                    .expect("应能写帧");
+            assert_eq!(frame, &expected);
+            counter = counter.next();
+        }
+        assert_eq!(frames.len(), parts.len());
+        // 含 21 kHz 噪声的对象使各帧的 A-SPX 频段非零；静音的首帧取最低级。
+        assert!(
+            envelopes
+                .iter()
+                .skip(1)
+                .any(|frame| frame.iter().any(|e| e.signal() > 0))
+        );
+        assert_eq!(
+            M3Encoder::new(
+                M3Config {
+                    aspx: true,
+                    ..CONFIG
+                },
+                &objects
+            )
+            .map(|_| ()),
+            Err(Error::AspxNeedsDynamicCore)
+        );
     }
 
     /// 首帧的参数窗止于输入采样 1312。时隙内最新的采样乘以 `QWIN[0] = 0`（表 D.3），下一时隙才进入分析，

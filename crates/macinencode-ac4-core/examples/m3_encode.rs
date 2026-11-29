@@ -2,13 +2,14 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
 //! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的五路下混，
 //! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
 //! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，核心谱和 dry 索引不变。
+//! `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -27,7 +28,7 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -50,10 +51,9 @@ fn main() -> ExitCode {
 
 fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut args = args.peekable();
-    let downmix = if args.next_if(|arg| arg == "--dynamic-core").is_some() {
-        AjocDownmix::Dynamic
-    } else {
-        AjocDownmix::Static
+    let (downmix, aspx) = match args.next_if(|arg| arg == "--dynamic-core" || arg == "--aspx") {
+        Some(flag) => (AjocDownmix::Dynamic, flag == "--aspx"),
+        None => (AjocDownmix::Static, false),
     };
     let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
@@ -75,6 +75,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let config = M3Config {
         downmix,
+        aspx,
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
@@ -119,9 +120,10 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
             diagnostic.object, diagnostic.gain_db, diagnostic.first_frame, diagnostic.predicted_db
         );
     }
-    let core = match downmix {
-        AjocDownmix::Static => "a static 5.0 core",
-        AjocDownmix::Dynamic => "a dynamic five-point core",
+    let core = match (downmix, aspx) {
+        (AjocDownmix::Static, _) => "a static 5.0 core",
+        (AjocDownmix::Dynamic, false) => "a dynamic five-point core",
+        (AjocDownmix::Dynamic, true) => "a dynamic five-point core with A-SPX",
     };
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
@@ -232,6 +234,32 @@ mod tests {
             payload.get(18..22),
             Some([0x80, 0x22, 0x40, 0x50].as_slice())
         );
+    }
+
+    /// `--aspx` 写 A-SPX 动态核心：帧数与 SIMPLE 相同，dac4 与动态核心相同，同步帧不同。
+    #[test]
+    fn encodes_an_aspx_core_scene() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "rear.wav"], 3000);
+        let scene = "object left.wav\nposition -1 1 0\nobject rear.wav\nposition 1 -1 0\n";
+        let summary =
+            encode_scene_with(dir.path(), "aspx.txt", scene, &["--aspx"]).expect("应能编码");
+        assert!(
+            summary.contains(
+                "wrote 4 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX"
+            ),
+            "{summary}"
+        );
+        encode_scene_with(dir.path(), "simple.txt", scene, &["--dynamic-core"]).expect("应能编码");
+        let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出文件");
+        assert_ne!(read("aspx.ac4"), read("simple.ac4"));
+        let dac4 = |mp4: &[u8]| {
+            let at = mp4.windows(4).position(|w| w == b"dac4").expect("dac4 盒");
+            mp4.get(at..at.saturating_add(28))
+                .expect("dac4 载荷")
+                .to_vec()
+        };
+        assert_eq!(dac4(&read("aspx.mp4")), dac4(&read("simple.mp4")));
     }
 
     #[test]
