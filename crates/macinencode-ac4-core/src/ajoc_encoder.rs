@@ -24,7 +24,8 @@ use crate::dry_matrix::{
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter, write_ajoc_frame,
+    AJOC_CORE_CHANNELS, AjocDownmix, LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter,
+    write_ajoc_frame,
 };
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
@@ -346,6 +347,7 @@ impl M3Encoder {
         let oamd = self.schedule.frame(self.frames);
         let frame = write_ajoc_frame(
             self.counter,
+            AjocDownmix::Static,
             &spectra,
             &dry,
             &oamd,
@@ -557,8 +559,15 @@ mod tests {
         parts
             .iter()
             .map(|(spectra, dry, oamd)| {
-                let frame = write_ajoc_frame(counter, spectra, dry, oamd, CONFIG.frame_limit_bytes)
-                    .expect("应能写帧");
+                let frame = write_ajoc_frame(
+                    counter,
+                    AjocDownmix::Static,
+                    spectra,
+                    dry,
+                    oamd,
+                    CONFIG.frame_limit_bytes,
+                )
+                .expect("应能写帧");
                 counter = counter.next();
                 frame
             })

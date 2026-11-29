@@ -11,12 +11,12 @@
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
-//! - [`frame`]：M1、M2、5.1 和 M3 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
+//! - [`frame`]：M1、M2、5.1、M3 和 M4-1 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
 //! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
 //! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
-//! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2、5.1 与 M3 的 `dac4` 和编辑列表。
+//! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2、5.1、M3 与 M4-1 的 `dac4` 和编辑列表。
 //! - [`error`]：结构化错误。
 //!
 //! 对象聚类属于可选的上游场景处理，不是编码器的前置依赖。
@@ -67,9 +67,9 @@ pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
 #[cfg(feature = "ajoc-tables")]
 pub use frame::write_ajoc_frame;
 pub use frame::{
-    AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, AjocDryRow, FIVE_ONE_CHANNELS, FRAME_LENGTH,
-    LFE_MAX_SFB, LongFrameSpectrum, MAX_AJOC_OBJECTS, SAMPLE_RATE, SequenceCounter,
-    write_five_one_frame, write_object_frame, write_raw_frame,
+    AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, AjocDownmix, AjocDryRow, DYNAMIC_CORE_POSITIONS,
+    FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB, LongFrameSpectrum, MAX_AJOC_OBJECTS, SAMPLE_RATE,
+    SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
 };
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};

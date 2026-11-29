@@ -319,8 +319,8 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
     write_oamd_common_data(&mut w)?;
     w.write_bool(true)?; // b_oamd_timing_present
     write_timing_data(&mut w, frame)?;
-    // oamd_dyndata_multi()：b_alternative = 0 时才出现。
-    write_object_major_dyndata(&mut w, frame, ObjectTrim::Default)?;
+    // oamd_dyndata_multi()：b_alternative = 0 时才出现。b_oamd_ndot 由本帧 OAMD 自身决定。
+    write_object_major_dyndata(&mut w, frame, frame.is_independent(), ObjectTrim::Default)?;
     w.byte_align();
     w.finish()
 }
@@ -343,12 +343,13 @@ pub(super) enum ObjectTrim {
 /// 逐个对象写出它在各块的属性：M2 的 `oamd_dyndata_multi` 与 M3 的 `oamd_dyndata_single` 在 `b_alternative = 0`
 /// 时相同（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.4`）。第 0 块在 `independent` 时省去复用和差分标志，
 /// 即 `b_no_delta = b_iframe && b == 0`，`independent` 分别取 `b_oamd_ndot` 和 `b_audio_ndot`。
+/// A-JOC 动态核心的两份 OAMD 共用 `b_audio_ndot`，所以由调用方给出，而不是由 `frame` 自身推断。
 pub(crate) fn write_object_major_dyndata(
     w: &mut BitWriter,
     frame: &OamdFrame,
+    independent: bool,
     trim: ObjectTrim,
 ) -> Result<()> {
-    let independent = frame.is_independent();
     for object in 0..frame.objects() {
         for (index, block) in frame.blocks.iter().enumerate() {
             let properties = block
