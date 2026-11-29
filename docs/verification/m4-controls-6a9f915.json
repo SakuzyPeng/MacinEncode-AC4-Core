@@ -1,0 +1,516 @@
+{
+  "proposal_commit": "6a9f915c6b85886ef2d8377b008926b9d10fba8b",
+  "encoder_baseline_commit": "046fb028f799ee213dcb4eb407482886b0a1cadf",
+  "scope": "ADR-0009 的受控码流和 Dolby 样本读回。M4 编码器的端到端验收见 ADR 的决策部分。",
+  "control_archive": {
+    "local_file": "artifacts/review-adr-0009-6a9f915/controls.zip",
+    "sha256": "6864a0eba8346057ca42e2a4f4f7023c2bce0fc38bfca38e322fc5723b1efacf",
+    "files": 26
+  },
+  "drp": {
+    "version": "Dolby Reference Player 4.3.0.19350",
+    "options": [
+      "--print-info",
+      "--out-ch-config",
+      "5.1",
+      "--volume",
+      "1",
+      "--ac4dec-out-ref-level",
+      "-31",
+      "--ac4dec-dap-enabled",
+      "false",
+      "--ac4dec-drc-enabled",
+      "false",
+      "--ac4dec-limiter-enabled",
+      "false",
+      "--disable-oar",
+      "false",
+      "--oar-limiter-enable",
+      "false",
+      "--ac4dec-drop-delay",
+      "false",
+      "--oar-drop-delay",
+      "false",
+      "--ac4dec-ajoc-core-enabled",
+      "false",
+      "--ac4dec-out-cplx-level",
+      "objects",
+      "--audio-out-file",
+      "OUTPUT.wav",
+      "INPUT.ac4"
+    ]
+  },
+  "references": {
+    "spec_part_1": "https://www.etsi.org/deliver/etsi_ts/103100_103199/10319001/01.04.01_60/ts_10319001v010401p.pdf",
+    "spec_part_2": "https://www.etsi.org/deliver/etsi_ts/103100_103199/10319002/01.03.01_60/ts_10319002v010301p.pdf",
+    "vector_repo": "MacinDecode-AC4-Core",
+    "vector_commit": "15f2975af79488daf8d64a5010f6f91d20b6519d",
+    "baseline": "vectors/objects_baseline.json",
+    "mediainfo": "26.01",
+    "macinac4": "0.2.0",
+    "macinac4_binary_sha256": "81038c61596bfa5a8ee0f46555c967198ec39964885cc27b3381e77d71f8bbbb",
+    "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "iclforge_revision": "5b4d9cd23663458b4d3b84d1666383eca310c957"
+  },
+  "timing_controls": {
+    "conditions": "26 个独立 AC41 帧，48 kHz、2048 采样，五路核心、一个 0 dB 中置上混对象，无 LFE。按 ADR-0008 的时序对照生成峰值 16384 ASF 单位的单脉冲，长块比例因子 126，量化前将零基 MDCT 谱线 1888–2047 置零。三种写法共用核心谱。五列 dry 均取 23 个细量化带，每帧一个数据点，起点为时隙 0、斜坡长 1。always 全程写索引 60，step 在零基帧 12 从 50 切到 60。",
+    "results": [
+      {
+        "input_sample": 23552,
+        "dry": "always",
+        "full_decode": {
+          "static": {
+            "file": "timing/23552-always-static.ac4",
+            "sha256": "bbd4fc2ee549920e7c5077a5dcafd5160a6ca1fab2b5806085622b2d1f7b2555",
+            "centre_peak_at": 26944,
+            "peak_pcm16": 12303,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "simple": {
+            "file": "timing/23552-always-simple.ac4",
+            "sha256": "fb8cc52355ff959ad4475ed3cc716ca31198fe9e8502403f119e295c67b9db6b",
+            "centre_peak_at": 26944,
+            "peak_pcm16": 12303,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "aspx": {
+            "file": "timing/23552-always-aspx.ac4",
+            "sha256": "db784372f62fa8758341a243c8df095fc936149684a9169e33fc190355bb590c",
+            "centre_peak_at": 26944,
+            "peak_pcm16": 12303,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          }
+        }
+      },
+      {
+        "input_sample": 23552,
+        "dry": "step",
+        "full_decode": {
+          "static": {
+            "file": "timing/23552-step-static.ac4",
+            "sha256": "5027a1f3b51e96ac7baaa75fb4a46d5d782a6826a76569b938262771af5fdca5",
+            "centre_peak_at": 26944,
+            "peak_pcm16": 6319,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "simple": {
+            "file": "timing/23552-step-simple.ac4",
+            "sha256": "b74da924e5372b8d1bb4652a5245b0ca873665a6e3b64ce37b6ab7f8bfd4ca98",
+            "centre_peak_at": 26944,
+            "peak_pcm16": 6319,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "aspx": {
+            "file": "timing/23552-step-aspx.ac4",
+            "sha256": "5cd6ded7385778804da05fa7d53bea8009bb63ceb9a532237438bf49d58e32b5",
+            "centre_peak_at": 26944,
+            "peak_pcm16": 6319,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          }
+        }
+      },
+      {
+        "input_sample": 23744,
+        "dry": "always",
+        "full_decode": {
+          "static": {
+            "file": "timing/23744-always-static.ac4",
+            "sha256": "3bc5b0c69dbe1caa299eae140068689f5e1695970f984c52bc51f60186aa4713",
+            "centre_peak_at": 27136,
+            "peak_pcm16": 12289,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "simple": {
+            "file": "timing/23744-always-simple.ac4",
+            "sha256": "1a81283f0f90e7502d3964bc791df3a47fe98f4e94a46325f34ef9afb4ea0e00",
+            "centre_peak_at": 27136,
+            "peak_pcm16": 12289,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "aspx": {
+            "file": "timing/23744-always-aspx.ac4",
+            "sha256": "f8eac8402206ee0b2ffcc9bb37bc50c32b796401545f150208be372bc7fad35f",
+            "centre_peak_at": 27136,
+            "peak_pcm16": 12289,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          }
+        }
+      },
+      {
+        "input_sample": 23744,
+        "dry": "step",
+        "full_decode": {
+          "static": {
+            "file": "timing/23744-step-static.ac4",
+            "sha256": "3481c4e3f392bc1b1078c2eda9c8934df27f555af96b4c13233086f7e4154bcf",
+            "centre_peak_at": 27136,
+            "peak_pcm16": 12289,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "simple": {
+            "file": "timing/23744-step-simple.ac4",
+            "sha256": "6b15ced1a33f64303a49e3fc3c46dc703f00e2e3528bfa0a26de65435b2c130a",
+            "centre_peak_at": 27136,
+            "peak_pcm16": 12289,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          },
+          "aspx": {
+            "file": "timing/23744-step-aspx.ac4",
+            "sha256": "a53f9b9f4bbee2e7ed544ecbd6cd0e0f327f4b53cf01c2f97bc3de96692138b8",
+            "centre_peak_at": 27136,
+            "peak_pcm16": 12289,
+            "delay": 3392,
+            "max_difference_from_static_pcm16": 0
+          }
+        }
+      }
+    ],
+    "aspx_settings": {
+      "master_freq_scale": 1,
+      "start_freq": 7,
+      "stop_freq": 0,
+      "xover_offset_per_element": [
+        7,
+        7,
+        7
+      ],
+      "envelope": "FIXFIX，单包络，按频率方向编码",
+      "balance": 0,
+      "interpolation": 1,
+      "preflat": 0,
+      "limiter": 0,
+      "qscf_signal": 0,
+      "qscf_noise": 29,
+      "tna_mode": 0,
+      "added_harmonic": false,
+      "fic": false,
+      "tic": false,
+      "companding": false
+    }
+  },
+  "five_anchors": {
+    "drp_overrides": [
+      "--ac4dec-ajoc-core-enabled",
+      "true",
+      "--ac4dec-out-cplx-level",
+      "5.1"
+    ],
+    "results": [
+      {
+        "core_channel": "L",
+        "inputs": {
+          "static": {
+            "file": "anchors/pos-0-static.ac4",
+            "sha256": "362afcbe77855ee00a9baaa8c2a9eef7aba3b39befd533be55c7f0d7c9c68b27"
+          },
+          "simple": {
+            "file": "anchors/pos-0-simple.ac4",
+            "sha256": "93ce80a124fce5e8f6fcf857c8575aa8a7b60db699ee76a1d24dd9f83f2e7174"
+          }
+        },
+        "max_difference_pcm16": 0
+      },
+      {
+        "core_channel": "R",
+        "inputs": {
+          "static": {
+            "file": "anchors/pos-1-static.ac4",
+            "sha256": "02baa429f59b584d625cbc9041452ddb11635c93b6b7915ef934f82779d3d0de"
+          },
+          "simple": {
+            "file": "anchors/pos-1-simple.ac4",
+            "sha256": "16be0ca4a982c3408ee91ec62a86c9cc14708923601bc430f3dc8320eefeec3c"
+          }
+        },
+        "max_difference_pcm16": 0
+      },
+      {
+        "core_channel": "C",
+        "inputs": {
+          "static": {
+            "file": "anchors/23552-always-static.ac4",
+            "sha256": "d8a7992de2eb5a72bee769448dd51dfc2cd9f1b5a9b77a55bc17313f72b8d5d6"
+          },
+          "simple": {
+            "file": "anchors/23552-always-simple.ac4",
+            "sha256": "69601e45fcd1e497e92ba1972afbcea05dc31f84d73cddc3404bbb574ec102fb"
+          }
+        },
+        "max_difference_pcm16": 0
+      },
+      {
+        "core_channel": "Ls",
+        "inputs": {
+          "static": {
+            "file": "anchors/pos-3-static.ac4",
+            "sha256": "62058ec1522d66f6a86a6f92c58783fb2dc088b2985bdcfbb61e760dffe9f973"
+          },
+          "simple": {
+            "file": "anchors/pos-3-simple.ac4",
+            "sha256": "f830a7e9d95bc8c281b26baa060eb45d48faf2e5d9db40e9e66a67d3cbca5994"
+          }
+        },
+        "max_difference_pcm16": 0
+      },
+      {
+        "core_channel": "Rs",
+        "inputs": {
+          "static": {
+            "file": "anchors/pos-4-static.ac4",
+            "sha256": "f895e923f375727261a8ce1c2185c67ce8edd0f1ffdad02ade26b4f8cda57e73"
+          },
+          "simple": {
+            "file": "anchors/pos-4-simple.ac4",
+            "sha256": "0ac488eb6c59ec5d40a5f652ebf0b787b4fed0e282d3da050d69aab2f1479189"
+          }
+        },
+        "max_difference_pcm16": 0
+      }
+    ],
+    "conditions": "使用 ADR-0008 的 23552 脉冲对照，将同一份有声谱依次分配给 L、R、C、Ls、Rs，其他四路写零谱。动态版本的核心 OAMD 依 Qin_AJOC 顺序写五点坐标、0 dB，每块关闭 trim。逐采样比较 DRP 核心解码的六声道 PCM16。"
+  },
+  "highband_control": {
+    "conditions": "五路独立电平共用 FIXFIX 单包络，每路一个信号频带组（子带 59–61）。两条码流只改变各路的绝对信号包络索引。核心谱、A-JOC 参数及噪声索引相同。ICLForge 提取完整对象的 float32 本体，转 float64 后乘 32768，截取未裁剪采样 [8000,18000)，乘对称 Hann 窗，计算 10000 点实数 FFT。记录 [22125,23250) Hz 内各频点幅度平方之和。",
+    "pairs": [
+      {
+        "file": "envelope/env-0-12.ac4",
+        "sha256": "5f49fc89732fab115634dbc093c2b42b75ee52c477f40e1a6029b395ca69b516",
+        "qscf_signal": 0,
+        "qscf_noise": 12,
+        "band_bin_power_sum": 165495.82605221024
+      },
+      {
+        "file": "envelope/env-32-12.ac4",
+        "sha256": "af9fe69defe498b6762b4fe1b1f56cbac735b8f12020b5f815a7915511b3951d",
+        "qscf_signal": 32,
+        "qscf_noise": 12,
+        "band_bin_power_sum": 10845934456.15765
+      }
+    ],
+    "iclforge_band_db_difference": 48.16479930623699,
+    "drp_full_max_pcm16_difference": 0
+  },
+  "dependent_oamd": {
+    "shared_frame_flag": {
+      "file": "oamd/shared-frame.ac4",
+      "sha256": "6f921753b01b6393b82de5d0c8769979eba00b65fa35adbcdf12af83e39a9e57",
+      "coverage": {
+        "failures": 0,
+        "first_error": null,
+        "frames": 26,
+        "parsed": 26,
+        "parsed_substreams": 26,
+        "substreams": 26
+      },
+      "max_fill_bits": 7,
+      "ajoc_data_points_counts": {
+        "0": 0,
+        "1": 26,
+        "2": 0,
+        "3": 0
+      },
+      "full_position_changes": []
+    },
+    "independent_core_while_full_depends": {
+      "file": "oamd/core-local-frame.ac4",
+      "sha256": "4dc04488ed302db40123c1dc16961cb513a585710ba57c4f8a2656ac82464ab0",
+      "coverage": {
+        "failures": 0,
+        "first_error": null,
+        "frames": 26,
+        "parsed": 26,
+        "parsed_substreams": 26,
+        "substreams": 26
+      },
+      "max_fill_bits": 54,
+      "ajoc_data_points_counts": {
+        "0": 1,
+        "1": 25,
+        "2": 0,
+        "3": 0
+      },
+      "full_position_changes": [
+        {
+          "block": 0,
+          "frame": 12,
+          "object": 0,
+          "substream": 0,
+          "x": 0,
+          "y": 18,
+          "z": 0
+        },
+        {
+          "block": 0,
+          "frame": 13,
+          "object": 0,
+          "substream": 0,
+          "x": 31,
+          "y": 0,
+          "z": 0
+        }
+      ]
+    },
+    "conditions": "仅零基帧 12 为依赖帧。核心五个位置在帧首生效，上混对象在帧内采样 32 重发中置 (31,0,0)。两条流只在核心首块的复用和差分标志，以及相应长度和 CRC 上有差异。full_position_changes 记录相对前一帧的变动。"
+  },
+  "dolby_corpus": [
+    {
+      "name": "probe_axes_single_object/master_ac4_1500K.m4a",
+      "sha256": "04794aa9a8fe98fb16c1565e3e5221d31ad399076eec9f874b4b60d1a374f633",
+      "md_compat": 4,
+      "fullband_core": 11,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_axes_single_object/master_ac4_768K.m4a",
+      "sha256": "e7e6f1cbf5e646b686bc005c369abeaf12799a1b53a0170ccf2242405951f705",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_axes_single_object/master_ac4_dme_l3_768K.m4a",
+      "sha256": "43dcaaa3e2d7c7438ada6b5d2d8e0cfbfbccc9eea7fadd9790c169a587f6c881",
+      "md_compat": 3,
+      "fullband_core": 7,
+      "fullband_upmix": 15,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_axes_single_object/master_ac4_dme_l4_1500K.m4a",
+      "sha256": "2dbff4388486d63c196500fcf80df4cd52602c2dcffd9dad55f314552aca5658",
+      "md_compat": 4,
+      "fullband_core": 11,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_axes_single_object/master_ac4_dme_l4_768K_3dof.m4a",
+      "sha256": "561e04bb381d48915bd18ae2fe807c72a34628dc4f050b80df6a308135fe5b1e",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_bed_only/master_ac4_256K.m4a",
+      "sha256": "4831735e2463b4a98b44d0b6c4f5d137175d8a1fba874878f70a6adb3ac527dc",
+      "md_compat": 4,
+      "fullband_core": 5,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_bed_only/master_ac4_448K.m4a",
+      "sha256": "f46bc25e128c1d5b10d624d52029f59649c52a95c94bc2f9aa60c1978f1d8a55",
+      "md_compat": 4,
+      "fullband_core": 7,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_delayed_onset/master_ac4_768K.m4a",
+      "sha256": "68f0c0b0324ac24762c97cbc8d0a4ea72fba8c67a61706afd7b1eb4669c62475",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_ramp_control/master_ac4_768K.m4a",
+      "sha256": "0b8fe220a94216d3e35df87f0479e90874ecc5dd41cacf0327ec21037f1f0eb2",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_ramp_lengths/master_ac4_768K.m4a",
+      "sha256": "376bd2eebe012b95326272b5b72f396c3b5c6c8855e7316f9fe08bf1c6804284",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_subframe_control/master_ac4_768K.m4a",
+      "sha256": "4476cce1536142b8aaf6e78d38b70f0af7942b58795c1843d19cf4dddc6877f0",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    },
+    {
+      "name": "probe_subframe_updates/master_ac4_768K.m4a",
+      "sha256": "b436cd89ea87d953fabb6e25d36d0da2d1fa6a5e19bffa54e314292c44b84818",
+      "md_compat": 4,
+      "fullband_core": 9,
+      "fullband_upmix": 20,
+      "b_presentation_core_differs": false,
+      "lfe": true
+    }
+  ],
+  "m3_mp4_api": {
+    "test": "静态 SIMPLE 和动态 SIMPLE 分别取首个 raw 帧，调用 write_ajoc_mp4，objects = 1，EditWindow { delay: 0, samples: 2048 }。",
+    "static": "accepted",
+    "dynamic": "InvalidObjectToc { index: 0 }"
+  },
+  "channel_based_counterexample": {
+    "name": "probe_dme_native_highband/master_ac4_dme_channel_5_1_768K.m4a",
+    "sha256": "45447b102d092e56cd5b7cc9f5a1bb76986f5c2029eb9a8107b1ad9cf56caa78",
+    "dsi_presentation_ch_mode": 4,
+    "first_audio_data_chan_byte_offset": 1512,
+    "first_audio_data_chan_byte": "0xe",
+    "first_5_X_codec_mode": 0,
+    "meaning": "SIMPLE per Part 1 table 97"
+  },
+  "dynamic_core_dsi": {
+    "input_sha256": "fb8cc52355ff959ad4475ed3cc716ca31198fe9e8502403f119e295c67b9db6b",
+    "remux": "用 GPAC 26.02 的 MP4Box -add INPUT.ac4 -new OUTPUT.mp4 封装 26 个动态 SIMPLE 帧。两个版本均将 ac-4 样本条目的 channelcount 置 2。按 E.10.1 仅修改 presentation DSI 中的 core_differs 及其条件位，末尾对齐吸收这一位。其余盒子和样本数据相同。",
+    "readback": "MediaInfoLib 26.01 分别核对 core_differs 及条件位是否存在。两次 DRP 完整解码采用上列 drp.options，将输入换为相应 MP4。音频哈希覆盖六声道交错小端 PCM16 样本。",
+    "variants": {
+      "0": {
+        "b_presentation_core_differs": 0,
+        "b_presentation_core_channel_coded": null,
+        "dac4_payload_hex": "20ba01000000001fffffffe0010af90000010044802000c0",
+        "channels": 6,
+        "samples_per_channel": 53184,
+        "centre_peak_at": 26944,
+        "pcm16le_sha256": "988509b31fc8b76b974028a462252cef32df95ce1f3c869fab7cc584c001ed3a"
+      },
+      "1": {
+        "b_presentation_core_differs": 1,
+        "b_presentation_core_channel_coded": false,
+        "dac4_payload_hex": "20ba01000000001fffffffe0010af90000048022401000c0",
+        "channels": 6,
+        "samples_per_channel": 53184,
+        "centre_peak_at": 26944,
+        "pcm16le_sha256": "988509b31fc8b76b974028a462252cef32df95ce1f3c869fab7cc584c001ed3a"
+      }
+    },
+    "max_difference_pcm16": 0
+  }
+}
