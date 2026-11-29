@@ -329,6 +329,7 @@ impl M3Encoder {
         let routes = exclusive_channels(
             &self.schedule,
             start.saturating_add(PARAMETER_WINDOW_OFFSET),
+            self.input_samples,
         );
         let dry = self.estimator.frame(&downmix, &essences, &routes);
         let oamd = self.schedule.frame(self.frames);
@@ -522,7 +523,7 @@ mod tests {
                     estimator.frame(
                         &windows,
                         &essences,
-                        &exclusive_channels(&schedule, window_start),
+                        &exclusive_channels(&schedule, window_start, length as u64),
                     ),
                     schedule.frame(k),
                 )

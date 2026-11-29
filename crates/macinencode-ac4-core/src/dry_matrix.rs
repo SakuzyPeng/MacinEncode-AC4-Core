@@ -44,9 +44,16 @@ pub(crate) struct ExclusiveChannel {
 pub(crate) fn exclusive_channels(
     schedule: &ObjectSchedule,
     window_start: i64,
+    input_samples: u64,
 ) -> Vec<Option<ExclusiveChannel>> {
-    let first = window_start.saturating_sub(HISTORY as i64);
-    let last = window_start.saturating_add((PARAMETER_WINDOW - 1) as i64);
+    // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
+    let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
+    let first = window_start
+        .saturating_sub(HISTORY as i64)
+        .clamp(0, last_input);
+    let last = window_start
+        .saturating_add((PARAMETER_WINDOW - 1) as i64)
+        .clamp(0, last_input);
     let mut contributors = [0_usize; CORE_CHANNELS];
     let candidates: Vec<_> = schedule
         .window_properties(first, last)
@@ -378,7 +385,7 @@ mod tests {
         let metadata = [front_object(-1.0), front_object(1.0)];
         let schedule =
             ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
-        let routes = exclusive_channels(&schedule, 0);
+        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW as u64);
         let mut estimator = DryMatrixEstimator::new(2);
         let window = |amplitude: f64, phase: f64| {
             Box::new(core::array::from_fn(|n| {
@@ -423,10 +430,55 @@ mod tests {
                 fixed_gain: Some(ObjectGain::UNITY),
             })
         });
-        assert_eq!(exclusive_channels(&schedule, 4096 + 575), [None; 2]);
-        assert_eq!(exclusive_channels(&schedule, 4096 + 576), separate);
-        assert_eq!(exclusive_channels(&schedule, 8192 - 2048), separate);
-        assert_eq!(exclusive_channels(&schedule, 8192 - 2047), [None; 2]);
+        assert_eq!(exclusive_channels(&schedule, 4096 + 575, 10000), [None; 2]);
+        assert_eq!(exclusive_channels(&schedule, 4096 + 576, 10000), separate);
+        assert_eq!(exclusive_channels(&schedule, 8192 - 2048, 10000), separate);
+        assert_eq!(exclusive_channels(&schedule, 8192 - 2047, 10000), [None; 2]);
+    }
+
+    #[test]
+    fn zero_padding_has_no_routing_history_before_a_sample_zero_event() {
+        use crate::scene::{Event, GainRamps, RoomPosition};
+        let left = front_object(-1.0);
+        let mut right = left.clone();
+        right.position.events.push(Event {
+            sample: 0,
+            duration: 0,
+            target: RoomPosition {
+                x: 1.0,
+                y: 1.0,
+                z: 0.0,
+            },
+        });
+        let schedule = ObjectSchedule::new(&[left, right], GainRamps::Reject).unwrap();
+        assert_eq!(
+            exclusive_channels(&schedule, -736, 1),
+            [0, 1].map(|channel| Some(ExclusiveChannel {
+                channel,
+                fixed_gain: Some(ObjectGain::UNITY)
+            }))
+        );
+    }
+
+    #[test]
+    fn gain_ramp_after_the_last_pcm_sample_does_not_change_its_route() {
+        use crate::scene::{Event, GainRamps};
+        let mut object = front_object(0.0);
+        object.gain_db.initial = 12.0;
+        object.gain_db.events.push(Event {
+            sample: 1023,
+            duration: 32,
+            target: 0.0,
+        });
+        let schedule = ObjectSchedule::new(&[object], GainRamps::RPlusOneSteps).unwrap();
+        let only = exclusive_channels(&schedule, 0, 1024);
+        assert_eq!(
+            only,
+            [Some(ExclusiveChannel {
+                channel: 2,
+                fixed_gain: Some(ObjectGain::from_db(12).unwrap())
+            })]
+        );
     }
 
     /// 全静音时每个带的 T 都为 0，全部写 50。
