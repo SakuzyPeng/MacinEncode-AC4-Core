@@ -307,4 +307,5 @@ python3 tools/check_m3_levels.py --encoder "${CARGO_TARGET_DIR:-target}/release/
 - **核心解码与完整解码的空间一致性**取决于第 5 条的声像规则。二者在参考播放器上不一致时，以 TS 103 448 的参考算法评估差异来源。
 - **后续扩展。** 去相关器与 wet 子矩阵、LFE（先定边界帧的验收口径，见 [ADR-0005 未决问题](0005-5x-channel-element-subset.md#未决问题)）、
   位置渐变及与之同步的参数插值、码率优化（参数带数、粗量化、时间差分、每帧两个数据点），留给后续决定。
+  [ADR-0009](0009-mainstream-ajoc-route.md)（Proposed）提议改在动态下混的主流配置上做这些扩展，静态路径保留为基线。
   ADR-0007 第 3 条中 `ajoc_b_nodt` 的两种读法，在本子集中因每帧只有一个数据点而不会出现。
