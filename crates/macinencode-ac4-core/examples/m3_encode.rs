@@ -105,6 +105,12 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
+    for diagnostic in &record.gain_deviations {
+        eprintln!(
+            "warning: object {} at gain {:+} dB, first frame {}: predicted level deviation {:+.3} dB exceeds ±0.10 dB",
+            diagnostic.object, diagnostic.gain_db, diagnostic.first_frame, diagnostic.predicted_db
+        );
+    }
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over a static 5.0 core for {} samples (D = {}, frame origin {}, \
          parameter window at {}, block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): \

@@ -140,7 +140,8 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 与场景文件同名的 `.ac4` 和 `.mp4`，需要两部分码表（`--tables all`）。各对象按输入轨迹渲染到静态 5.0 下混，五路核心沿用 M1 的块自适应量化，
 `SCALE_FACTOR` 为上限，缺省为 160。dry 矩阵由下混和增益前的对象本体在 `[k × 2048 − 736, (k + 1) × 2048 − 736)` 上的 QMF 二阶矩估计，
 23 个参数带、细量化、只用频率差分。增益渐变只接受 `ramps r+1`，`ramps r` 返回错误。两个子流每帧合计最多 8192 字节。
-例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
+固定增益对象独占一个核心声道时，若 dry 量化的预测电平偏差超出 ±0.10 dB，例程在标准错误输出报告对象序号、增益、首次帧号和预测偏差。
+库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
 
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]

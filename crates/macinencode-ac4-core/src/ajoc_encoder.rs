@@ -13,10 +13,13 @@
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
 
+use crate::ajoc::{FINE_DRY_ZERO, fine_dry_value};
 use crate::asf::block_scale_factor;
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
-use crate::dry_matrix::{DryMatrixEstimator, PARAMETER_WINDOW, exclusive_channels};
+use crate::dry_matrix::{
+    DryMatrixEstimator, ExclusiveChannel, PARAMETER_WINDOW, exclusive_channels,
+};
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
@@ -50,8 +53,21 @@ pub struct M3Config {
     pub gain_ramps: GainRamps,
 }
 
-/// 编码结果的时间记录（ADR-0002 第 1 条、ADR-0008 第 6 条）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 固定增益的对象独占核心声道时，已写 dry 系数对目标呈现电平的预测偏差（ADR-0008 第 6 条）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct M3GainDeviation {
+    /// 对象序号，从 0 起。
+    pub object: usize,
+    /// 此对象的 OAMD 增益（dB）。
+    pub gain_db: i8,
+    /// 首个检出该偏差的帧号，从 0 起。
+    pub first_frame: u64,
+    /// 预测的有符号电平差，单位 dB，正值表示偏响。
+    pub predicted_db: f64,
+}
+
+/// 编码时间记录和超出 ±0.10 dB 的固定锚点增益诊断（ADR-0002 第 1 条、ADR-0008 第 6 条）。
+#[derive(Debug, Clone, PartialEq)]
 pub struct M3Record {
     /// 核心首个分析窗相对输入采样 0 的起点。
     pub first_window_start: i64,
@@ -65,6 +81,8 @@ pub struct M3Record {
     pub input_samples: u64,
     /// 写出的帧数。
     pub frames: u64,
+    /// 每个对象与增益组合只报告一次，按首次检出的顺序排列。
+    pub gain_deviations: Vec<M3GainDeviation>,
 }
 
 /// 一路信号的上一块和当前块，单位为 ASF 时域幅度。
@@ -125,6 +143,7 @@ pub struct M3Encoder {
     counter: SequenceCounter,
     input_samples: u64,
     frames: u64,
+    gain_deviations: Vec<M3GainDeviation>,
 }
 
 impl M3Encoder {
@@ -155,6 +174,7 @@ impl M3Encoder {
             counter: SequenceCounter::FIRST,
             input_samples: 0,
             frames: 0,
+            gain_deviations: Vec::new(),
         })
     }
 
@@ -268,6 +288,7 @@ impl M3Encoder {
             parameter_window_start: PARAMETER_WINDOW_OFFSET,
             input_samples: self.input_samples,
             frames: self.frames,
+            gain_deviations: self.gain_deviations,
         })
     }
 
@@ -318,6 +339,16 @@ impl M3Encoder {
             &oamd,
             self.config.frame_limit_bytes,
         )?;
+        for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
+            if let Some(deviation) = route.and_then(|r| gain_deviation(r, row, object, self.frames))
+                && !self
+                    .gain_deviations
+                    .iter()
+                    .any(|d| d.object == object && d.gain_db == deviation.gain_db)
+            {
+                self.gain_deviations.push(deviation);
+            }
+        }
         for signal in self.objects.iter_mut().chain(&mut self.core) {
             signal.advance();
         }
@@ -326,6 +357,29 @@ impl M3Encoder {
         self.frames = self.frames.saturating_add(1);
         Ok(frame)
     }
+}
+
+/// 固定锚点在所有正能量带写同一索引。取实际写出的第一项，以 a × D(q) 对照目标呈现电平。
+fn gain_deviation(
+    route: ExclusiveChannel,
+    row: &crate::frame::AjocDryRow,
+    object: usize,
+    first_frame: u64,
+) -> Option<M3GainDeviation> {
+    let gain = route.fixed_gain?;
+    let gain_db = gain.db()?;
+    let index = row
+        .get(route.channel)?
+        .iter()
+        .copied()
+        .find(|&q| q != FINE_DRY_ZERO)?;
+    let predicted_db = 20.0 * libm::log10(gain.linear() * fine_dry_value(index)?);
+    (predicted_db.abs() > 0.10).then_some(M3GainDeviation {
+        object,
+        gain_db,
+        first_frame,
+        predicted_db,
+    })
 }
 
 #[cfg(test)]
@@ -524,6 +578,7 @@ mod tests {
                 parameter_window_start: -736,
                 input_samples: 5000,
                 frames: 5,
+                gain_deviations: Vec::new(),
             }
         );
         let expected = |offset| write_parts(&expected_parts(&objects, &inputs, offset));
@@ -566,6 +621,40 @@ mod tests {
         let [left, rest @ ..] = row;
         assert!(left.contains(&60), "{left:?}");
         assert!(rest.iter().flatten().all(|&q| q == 50), "{rest:?}");
+    }
+
+    #[test]
+    fn fixed_anchor_reports_only_audible_out_of_tolerance_gains_once() {
+        let right = RoomPosition {
+            x: 1.0,
+            ..LEFT_FRONT
+        };
+        let tone = pcm(7000, 7, 4500.0);
+        let silent = vec![0.0; tone.len()];
+        let inputs = [tone.clone(), tone.clone()];
+        let (_, record) = encode(
+            &[fixed(LEFT_FRONT, 12.0), fixed(right, -20.0)],
+            &inputs,
+            513,
+        );
+        assert_eq!(record.gain_deviations.len(), 2);
+        for (deviation, (object, gain, predicted)) in record
+            .gain_deviations
+            .iter()
+            .zip([(0, 12, 1.550903), (1, -20, -6.012122)])
+        {
+            assert_eq!(
+                (deviation.object, deviation.gain_db, deviation.first_frame),
+                (object, gain, 0)
+            );
+            assert!((deviation.predicted_db - predicted).abs() < 1e-6);
+        }
+        let (_, record) = encode(
+            &[fixed(LEFT_FRONT, 6.0), fixed(right, 12.0)],
+            &[tone, silent],
+            2048,
+        );
+        assert!(record.gain_deviations.is_empty());
     }
 
     #[test]

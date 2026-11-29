@@ -56,7 +56,7 @@ pub mod syncframe;
 mod tables;
 
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
-pub use ajoc_encoder::{M3Config, M3Encoder, M3Record};
+pub use ajoc_encoder::{M3Config, M3Encoder, M3GainDeviation, M3Record};
 pub use bits::BitWriter;
 pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]
