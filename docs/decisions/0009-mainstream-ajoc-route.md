@@ -94,6 +94,12 @@ ICLForge 将核心对象直接渲染至 7.1 时，`Y = 31` 的脉冲只到同侧
 DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 内，Ls、Rs 的 RMS 电平相对原文件各低 3.00 dB。
 再将两个后角对象逐块设为 `b_obj_trim_disable = 1`，六个声道各 96001 个 PCM16 采样与原文件逐采样相同。[逐文件读回、四组 DRP 对照与复跑来源](../verification/m4-core-trim-e59b2b3.json)
 
+默认 trim 的上限只取决于输出布局的中层和顶层扬声器数：`max_trim = min(0, −4.5 + 3 × min(1, num_mid / 4) + 1.5 × min(1, num_top / 4))` dB。
+对象的 trim 增益为 `max_trim × clamp(gY + gZ)`，`gY` 在 `Y ≥ 0.6` 时取 1，`gZ` 在 `|Z| ≤ 0.2` 时为 0（`TS103448:v1.1.1:5.3.3` 伪代码 16）。
+两个后角对象位于 `Y = 1`（整数码 62）、`Z = 0`，取满上限。5.1 的上限为 −3 dB，与上述实测一致。
+表 A.1 的九种布局按表 7 映射到上述配置后，Dolby 样本在 5.X、7.X、3/2/2 和 3/2/4 关闭 trim，在 2.X、3/4/2、3/4/4、22.2 和 10.2 使用默认 trim。后五种的上限依次为 −4.5、−0.75、0、0 和 −0.375 dB（`TS103448:v1.1.1:A.3`）。
+索引 3、6 没有对应的表 A.1 布局，3/4/4、22.2 和 10.2 都映射到索引 8。
+
 ### 受控码流复测
 
 以下对照使用 48 kHz 音乐帧（`frame_rate_index = 13`）、每帧 2048 个采样的动态五点核心，完整模式重建一个中置对象。DRP 版本为 4.3.0.19350。各输入的构造、哈希、解码选项与测量值见[复测记录](../verification/m4-controls-6a9f915.json)。
@@ -163,7 +169,7 @@ DRP 4.3.0.19350 以核心模式渲染到 5.1，在输出采样 `[12000, 84000)` 
      - 复用 5.X 声道元素已有的 `two_channel_data()` 和 `mono_data()` 写法。
      - 核心 OAMD 的对象按 `Qin_AJOC` 的顺序对应。DRP 的五个锚点脉冲已逐通道核对这一映射。
    - **`audio_data_ajoc`。**
-     - `b_some_signals_inactive = 0`，`b_dmx_timing = 1`。核心在每帧采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim，随后写 `b_oamd_extension_present = 0`。这一工程选择用于对照 M3 的 5.1 电平，在立体声输出上也会旁路 trim。上混使用 M3 的 dry 参数和元数据排块，写 `b_umx_timing = 1`。[Dolby 样本按布局设置 trim 的实测](#核心-trim-的布局与对象信令)
+     - `b_some_signals_inactive = 0`，`b_dmx_timing = 1`。核心在每帧采样 0 写一个零时长斜坡的绝对块，逐对象关闭 trim，随后写 `b_oamd_extension_present = 0`。这一工程选择用于对照 M3 的 5.1 电平。M3 的上混对象块也逐块关闭 trim（[ADR-0008 第 3 条](0008-restricted-ajoc-subset.md#决策)）。与 Dolby 样本相比，核心与完整模式在 2.X、3/4/2 和 10.2 输出上不施加默认 trim，在表 A.1 的其余布局上 trim 增益相同。上混使用 M3 的 dry 参数和元数据排块，写 `b_umx_timing = 1`。[Dolby 样本按布局设置 trim 的实测](#核心-trim-的布局与对象信令)
      - 写 TOC 前按两份排块共同确定 `b_audio_ndot`。两侧都能从帧首独立建立状态时取 1，任一侧依赖历史时取 0。该值传给两次 `oamd_dyndata_single()`，本单音频子流配置的 `b_iframe_global` 也取该值。
        依赖帧中，每个对象的首块写绝对属性时，将 `b_basic_info_reuse`、`b_render_info_reuse`、`b_render_info_partial_reuse` 和 `b_diff_pos_coding` 显式写为 0。核心位置固定时也要写这四位（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.5`、`TS103190-2:v1.3.1:6.2.8.7`）。
    - **MP4。** 样本条目沿用 `channelcount = 2`。本提案的 presentation DSI 采用表 E.11 的规范写法，`b_presentation_core_differs = 1` 后写 `b_presentation_core_channel_coded = 0`。子流 DSI 写 `b_static_dmx = 0`、`n_dmx_objects_minus1 = 4` 和 `n_umx_objects_minus1 = n_fullband_upmix_signals − 1`。读回上述 Dolby 样本时预期 `core_differs = 0` 且省略核心声道标志。[两种写法的 DRP 对照](#受控码流复测) · [ADR-0006 的互操作取值](0006-mp4-channel-signaling.md#取值依据)
