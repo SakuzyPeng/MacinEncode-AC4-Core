@@ -10,6 +10,8 @@
 //! 码本与参数带数映射由 `tools/gen_spec_tables.py --tables ajoc` 从本地 Part 2 规范文件生成。构建读取环境变量
 //! `MACINENCODE_SPEC_TABLES` 所指目录下的 `ajoc_tables.rs`，其中按 `get_ajoc_hcb()` 的命名
 //! （`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）定义 12 本码本，以及只在测试中编入的 `SOURCES`。
+//! 同一文件还有 QMF 子带到参数带的映射（表 28）、细量化 dry 值（表 30），以及 M3 静态下混所用
+//! TS 103 448 表 A.3 的 5.0 声像目标。
 //!
 //! M3 的写帧器接入之前，这里只由测试调用。
 #![cfg_attr(
@@ -78,6 +80,31 @@ pub(crate) enum AjocDiffCoding<'a> {
         reference: &'a [u8],
         reference_quantization: AjocQuantization,
     },
+}
+
+/// 细量化 dry 系数 0 的索引 `(nquant − 1) / 2`（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16、表 30）。
+pub(crate) const FINE_DRY_ZERO: u8 = 50;
+
+/// 取表 30 中离 `value` 最近的细量化 dry 索引。超出两端的值取端点，恰好等距时取较小的索引（ADR-0008 第 6 条）。
+/// 调用方须保证 `value` 是有限值。
+pub(crate) fn nearest_fine_dry_index(value: f64) -> u8 {
+    debug_assert!(value.is_finite(), "dry 系数应为有限值");
+    let levels = AJOC_DRY_FINE_LEVELS.as_slice();
+    let above = levels.partition_point(|&level| level < value);
+    let index = match (
+        above.checked_sub(1).and_then(|i| levels.get(i)),
+        levels.get(above),
+    ) {
+        (Some(&lower), Some(&upper)) if upper - value < value - lower => above,
+        (Some(_), _) => above.saturating_sub(1),
+        (None, _) => 0,
+    };
+    u8::try_from(index).expect("表 30 只有 101 个等级")
+}
+
+/// 细量化 dry 索引的反量化值（表 30）。索引超出 0–100 时返回 `None`。
+pub(crate) fn fine_dry_value(index: u8) -> Option<f64> {
+    AJOC_DRY_FINE_LEVELS.get(usize::from(index)).copied()
 }
 
 /// 量化等级数 `nquant`：dry 粗量化 51、细量化 101，wet 粗量化 21、细量化 41（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
@@ -277,6 +304,81 @@ mod tests {
                 "{id} 的码表不是由当前 MANIFEST 中的文件生成的"
             );
         }
+    }
+
+    /// 表 28 的每一列把 64 个子带按顺序分成相邻的参数带，带数与表 78 一致。
+    #[test]
+    fn parameter_bands_split_the_subbands_in_order() {
+        for (column, &bands) in AJOC_SUBBAND_BANDS.iter().zip(&AJOC_NUM_BANDS) {
+            assert_eq!(column.first(), Some(&0));
+            assert_eq!(
+                column.last().map(|&band| usize::from(band)),
+                bands.checked_sub(1)
+            );
+            for pair in column.windows(2) {
+                let [lower, upper] = pair else {
+                    panic!("windows(2) 每次给出两项")
+                };
+                assert!(
+                    matches!(upper.checked_sub(*lower), Some(0 | 1)),
+                    "{column:?}"
+                );
+            }
+        }
+    }
+
+    /// 表 30 是以 0 为中心的均匀量化，生成脚本已核对印刷值并给出精确的 (q − 50) × 205/2048。
+    #[test]
+    fn fine_dry_levels_are_uniform_around_zero() {
+        let levels = AJOC_DRY_FINE_LEVELS;
+        assert_eq!(
+            levels.len(),
+            usize::from(ajoc_levels(AjocMatrix::Dry, AjocQuantization::Fine))
+        );
+        assert_eq!(fine_dry_value(FINE_DRY_ZERO), Some(0.0));
+        for (q, &level) in (-50_i32..=50).zip(&levels) {
+            assert_eq!(level, f64::from(q) * 205.0 / 2048.0);
+        }
+    }
+
+    /// 表 A.3 的 5.0 目标都在 Z = 0 的平面上，静态下混的 Z 增益因此恒为 1（`TS103448:v1.1.1:5.2.2.3` 伪代码 4）。
+    /// 前排三只、后排两只扬声器，各排按 X 从左到右；声道顺序与核心相同，左右两侧对称。
+    #[test]
+    fn panner_targets_are_a_planar_two_row_layout() {
+        let [left, right, centre, left_surround, right_surround] = PANNER_TARGETS_5_0;
+        assert!(
+            PANNER_TARGETS_5_0
+                .iter()
+                .all(|&[x, y, z]| z == 0.0 && (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y))
+        );
+        let front = [left, centre, right];
+        let back = [left_surround, right_surround];
+        assert!(front.iter().all(|target| target.get(1) == left.get(1)));
+        assert!(
+            back.iter()
+                .all(|target| target.get(1) == left_surround.get(1))
+        );
+        assert!(left.get(1) < left_surround.get(1));
+        assert!(left.first() < centre.first() && centre.first() < right.first());
+        for (one, other) in [(left, right), (left_surround, right_surround)] {
+            assert_eq!(one.first().map(|x| 1.0 - x), other.first().copied());
+        }
+    }
+
+    #[test]
+    fn nearest_index_rounds_ties_down_and_clips_at_both_ends() {
+        let level = |index| fine_dry_value(index).expect("索引在表内");
+        assert_eq!(nearest_fine_dry_index(0.0), FINE_DRY_ZERO);
+        // 单位系数取 60（1.0009766）；1/1.001 仍更接近 60 而不是 59。
+        assert_eq!(nearest_fine_dry_index(1.0), 60);
+        assert_eq!(nearest_fine_dry_index(1.0 / 1.001), 60);
+        let midpoint = (level(59) + level(60)) / 2.0;
+        assert_eq!(nearest_fine_dry_index(midpoint), 59);
+        assert_eq!(nearest_fine_dry_index(midpoint + 1e-9), 60);
+        assert_eq!(nearest_fine_dry_index(-midpoint), 40);
+        assert_eq!(nearest_fine_dry_index(10.0), 100);
+        assert_eq!(nearest_fine_dry_index(-10.0), 0);
+        assert_eq!(fine_dry_value(101), None);
     }
 
     #[test]

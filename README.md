@@ -71,10 +71,11 @@ CI 使用默认 feature。本地可按需验证依赖规范资料的编码路径
 | 用途 | 本地规范文件 | 生成命令 | Cargo feature |
 | --- | --- | --- | --- |
 | M1、M2、声道式 5.1 的 ASF 谱编码 | Part 1 | `python3 tools/gen_spec_tables.py` | `spec-tables` |
-| A-JOC 参数编码 | Part 2 | `python3 tools/gen_spec_tables.py --tables ajoc` | `ajoc-tables` |
-| 同时验证两条路径 | Part 1 和 Part 2 | `python3 tools/gen_spec_tables.py --tables all` | `spec-tables,ajoc-tables` |
+| A-JOC 参数编码与 M3 静态下混 | Part 2 和 TS 103 448 | `python3 tools/gen_spec_tables.py --tables ajoc` | `ajoc-tables` |
+| 同时验证两条路径 | Part 1、Part 2 和 TS 103 448 | `python3 tools/gen_spec_tables.py --tables all` | `spec-tables,ajoc-tables` |
 
 ASF 使用 `asf_tables.rs`，A-JOC 使用 `ajoc_tables.rs`。原有 ASF 码表可继续用于 M1、M2 和 5.1。
+`ajoc_tables.rs` 除码本外还含 Part 2 表 28 的参数带映射、表 30 的细量化 dry 值和 TS 103 448 表 A.3 的 5.0 声像目标。
 同时验证两者时，可在仓库根目录运行以下命令。
 
 ```bash

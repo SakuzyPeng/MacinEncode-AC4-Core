@@ -10,7 +10,8 @@
 - 48 kHz、2048 点变换的比例因子频带偏移：来自 PDF 正文表 B.4，频带数核对表 B.1；
 - QMF 窗 QWIN：来自附件 C 文件（表 D.3），用于局部细化回放和 QMF 延迟验证；
 - 选用 A-JOC 时，Part 2 附件提供 12 本 Huffman 码本的码长与码字，PDF 表 A.1–A.12 提供
-  codebook_length 与 cb_off，表 78 提供参数带数映射，共同生成 ajoc_tables.rs。
+  codebook_length 与 cb_off，表 78 提供参数带数映射，表 28 提供 QMF 子带到参数带的映射，
+  表 30 提供细量化 dry 值；M3 的静态下混另从 TS 103 448 表 A.3 读取 5.0 的声像目标，共同生成 ajoc_tables.rs。
 
 PDF 的页码按 MANIFEST 固定的文件取得；文件变了，哈希核对会先失败。
 
@@ -52,6 +53,8 @@ OUTPUT_NAME = "asf_tables.rs"
 PART2_PDF = "TS103190-2:v1.3.1"
 PART2_ATTACHMENT = "TS103190-2:v1.3.1:attachment"
 PART2_C_FILE = "ts_103190_tables_part2.c"
+PAGE_PART2_TABLE_28 = 82
+PAGES_PART2_TABLE_30 = (84, 85, 86)
 PAGE_PART2_TABLE_78 = 175
 PAGES_PART2_ANNEX_A11 = (209, 210)
 
@@ -60,6 +63,17 @@ AJOC_LEVELS = {("DRY", "COARSE"): 51, ("DRY", "FINE"): 101, ("WET", "COARSE"): 2
 AJOC_HCB_TYPES = ("F0", "DF", "DT")
 
 AJOC_OUTPUT_NAME = "ajoc_tables.rs"
+
+# M3 静态下混的点声源声像目标（ADR-0008 第 5 条）。
+OAR_PDF = "TS103448:v1.1.1"
+PAGE_OAR_TABLE_A3 = 35
+# 表 A.3 自上而下的 5.0 扬声器（`TS103448:v1.1.1:A.2`），也是 5.0 核心的声道顺序。
+OAR_5_0_SPEAKERS = ("L", "R", "C", "Ls", "Rs")
+
+# A-JOC 在 64 个 QMF 子带上工作（`TS103190-2:v1.3.1:5.7.3.1` 表 28）。
+QMF_SUBBANDS = 64
+# 表 30 的步长：印刷的两端为 −5,00488281 和 5,004882813，即 ±50 × 205/2048（`TS103190-2:v1.3.1:5.7.3.3`）。
+FINE_DRY_STEP = Fraction(205, 2048)
 
 
 def fail(message: str) -> None:
@@ -403,11 +417,81 @@ def parse_ajoc_band_counts(text: str) -> list[int]:
     return counts
 
 
+def parse_ajoc_band_mapping(text: str, band_counts: list[int]) -> list[list[int]]:
+    """Part 2 表 28：各参数带数下 64 个 QMF 子带所属的参数带，列按表 78 的码值顺序排列。"""
+    table = re.search(
+        r"Table 28: A-JOC parameter band to QMF subband mapping\s*\n"
+        r"QMF subband A-JOC parameter band mapping dependent on ajoc_num_bands\s*\n"
+        r"(.*?)\n\s*5\.7\.3\.2 Differential decoding", text, re.S,
+    )
+    if table is None:
+        fail("cannot locate table 28 in Part 2")
+    header, *rows = [line.strip() for line in table[1].splitlines() if line.strip()]
+    if [int(value) for value in header.split()] != band_counts:
+        fail(f"Part 2 table 28 columns {header!r} do not follow table 78 {band_counts}")
+    columns: list[list[int]] = [[] for _ in band_counts]
+    for row in rows:
+        match = re.fullmatch(r"(\d+)(?:\s*-\s*(\d+))?((?:\s+\d+){%d})" % len(band_counts), row)
+        if match is None:
+            fail(f"unexpected Part 2 table 28 row {row!r}")
+        first, last = int(match[1]), int(match[2] or match[1])
+        if first != len(columns[0]) or last < first:
+            fail(f"Part 2 table 28 row {row!r} does not continue at subband {len(columns[0])}")
+        for column, band in zip(columns, match[3].split()):
+            column.extend([int(band)] * (last - first + 1))
+    for count, column in zip(band_counts, columns):
+        # 每个参数带由相邻子带组成：子带 0 属于参数带 0，其后逐带不变或加 1，最后一个子带属于参数带 count − 1。
+        steps = {later - earlier for earlier, later in zip(column, column[1:])}
+        if len(column) != QMF_SUBBANDS or column[0] != 0 or column[-1] != count - 1 or not steps <= {0, 1}:
+            fail(f"Part 2 table 28 does not split {QMF_SUBBANDS} subbands into {count} contiguous bands")
+    return columns
+
+
+def parse_ajoc_fine_dry_levels(text: str) -> list[float]:
+    """Part 2 表 30：细量化 dry 索引 0–100 的反量化值。
+
+    5.7.3.3 称其为均匀量化。印刷值的末位精度不一，逐项核对它们都在末位的半个单位内等于
+    (q − 50) × FINE_DRY_STEP，输出该精确值，与 tools/check_ajoc_dry_quantization.py 的等级相同。
+    """
+    start = text.find("Table 30: Fine dequantization of A-JOC dry values")
+    end = text.find("Table 31:", start)
+    if start < 0 or end < 0:
+        fail("cannot locate table 30 in Part 2")
+    rows = re.findall(r"^(\d+) (-?\d+(?:,\d+)?)\s*$", text[start:end], re.M)
+    levels = AJOC_LEVELS[("DRY", "FINE")]
+    if [int(index) for index, _ in rows] != list(range(levels)):
+        fail(f"Part 2 table 30 should list indices 0 to {levels - 1} in order")
+    exact = [(index - levels // 2) * FINE_DRY_STEP for index in range(levels)]
+    for (index, printed), value in zip(rows, exact):
+        # 印刷值与真值之差不超过其末位的半个单位。
+        rounding = Fraction(1, 2 * 10 ** len(printed.partition(",")[2]))
+        if abs(Fraction(printed.replace(",", ".")) - value) > rounding:
+            fail(f"Part 2 table 30 index {index} value {printed} is not ({index} - {levels // 2}) x {FINE_DRY_STEP}")
+    return [float(value) for value in exact]
+
+
+def parse_panner_targets_5_0(text: str) -> list[tuple[float, float, float]]:
+    """TS 103 448 表 A.3：5.0 各扬声器的声像目标 X、Y、Z。LFE 不参与声像，须为 N/A。"""
+    start = text.find("Table A.3: 5.1 or 3/2/0 configuration")
+    end = text.find("Table A.4:", start)
+    if start < 0 or end < 0:
+        fail("cannot locate table A.3 in TS 103 448")
+    table = text[start:end]
+    coordinate = r"(\d(?:,\d+)?)"
+    rows = re.findall(r"^(\d+) [A-Za-z ]+? (\w+) M[+-]\d{3} %s %s %s\s*$" % ((coordinate,) * 3), table, re.M)
+    if [(int(index), name) for index, name, *_ in rows] != list(enumerate(OAR_5_0_SPEAKERS)):
+        fail(f"TS 103 448 table A.3 lists {rows}, expected {OAR_5_0_SPEAKERS} in order")
+    if not re.search(r"^LFE LFE1 N/A N/A N/A\s*$", table, re.M):
+        fail("TS 103 448 table A.3 should leave the LFE without a panner target")
+    return [tuple(float(value.replace(",", ".")) for value in row[2:]) for row in rows]
+
+
 def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
     documents = load_documents(spec_dir)
     pdf = verified_bytes(spec_dir, documents, PART2_PDF)
     attachment = verified_bytes(spec_dir, documents, PART2_ATTACHMENT)
-    sources = [(PART2_PDF, documents[PART2_PDF]["sha256"]), (PART2_ATTACHMENT, documents[PART2_ATTACHMENT]["sha256"])]
+    renderer = verified_bytes(spec_dir, documents, OAR_PDF)
+    sources = [(document_id, documents[document_id]["sha256"]) for document_id in (PART2_PDF, PART2_ATTACHMENT, OAR_PDF)]
 
     # get_ajoc_hcb() 按 AJOC_HCB_<data_type>_<quant_mode>_<hcb_type> 取码本（`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）。
     keys = [(kind, quant, hcb) for kind, quant in AJOC_LEVELS for hcb in AJOC_HCB_TYPES]
@@ -416,8 +500,12 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
         source = archive.read(PART2_C_FILE).decode("ascii")
     arrays = parse_c_arrays(source, {f"{name}_{part}" for name in names for part in ("LEN", "CW")}, PART2_C_FILE)
 
-    band_page, *annex_pages = page_texts(pdf, (PAGE_PART2_TABLE_78, *PAGES_PART2_ANNEX_A11))
+    mapping_page, *rest = page_texts(pdf, (PAGE_PART2_TABLE_28, *PAGES_PART2_TABLE_30, PAGE_PART2_TABLE_78, *PAGES_PART2_ANNEX_A11))
+    fine_pages, (band_page, *annex_pages) = rest[: len(PAGES_PART2_TABLE_30)], rest[len(PAGES_PART2_TABLE_30) :]
     band_counts = parse_ajoc_band_counts(band_page)
+    band_mapping = parse_ajoc_band_mapping(mapping_page, band_counts)
+    fine_dry = parse_ajoc_fine_dry_levels("\n".join(fine_pages))
+    targets = parse_panner_targets_5_0(page_texts(renderer, (PAGE_OAR_TABLE_A3,))[0])
     annex = "\n".join(annex_pages)
     if "A-JOC Huffman codebook tables" not in annex:
         fail(f"page {PAGES_PART2_ANNEX_A11[0]} of {PART2_PDF} is not clause A.1.1")
@@ -439,10 +527,10 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
             fail(f"{name}: {len(lengths)} entries and cb_off {offset} do not fit {levels} quantization levels")
         check_prefix_code(name, lengths, codes)
         codebooks.append((name, tables[name], offset, lengths, codes))
-    return render_ajoc(sources, codebooks, band_counts), sources
+    return render_ajoc(sources, codebooks, band_counts, band_mapping, fine_dry, targets), sources
 
 
-def render_ajoc(sources, codebooks, band_counts) -> str:
+def render_ajoc(sources, codebooks, band_counts, band_mapping, fine_dry, targets) -> str:
     lines = [
         "// @generated by tools/gen_spec_tables.py. Do not edit and do not commit (AGENTS.md, ADR-0003 item 10).",
     ]
@@ -459,6 +547,28 @@ def render_ajoc(sources, codebooks, band_counts) -> str:
         "",
         "/// 各 ajoc_num_bands_code 对应的参数带数（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。",
         f"pub(crate) const AJOC_NUM_BANDS: [usize; {len(band_counts)}] = {band_counts};",
+        "",
+        "/// 按 ajoc_num_bands_code 排列，各 QMF 子带所属的参数带（`TS103190-2:v1.3.1:5.7.3.1` 表 28）。",
+        f"pub(crate) const AJOC_SUBBAND_BANDS: [[u8; {QMF_SUBBANDS}]; {len(band_mapping)}] = [",
+    ]
+    lines += [f"    {column}," for column in band_mapping]
+    lines += [
+        "];",
+        "",
+        "/// 细量化 dry 索引 0–100 的反量化值 `mtx_dry_dq`（`TS103190-2:v1.3.1:5.7.3.3` 表 30）。",
+        f"/// 取 (q − 50) × {FINE_DRY_STEP.numerator}/{FINE_DRY_STEP.denominator} 的精确值，印刷值逐项在其末位的半个单位之内。",
+        f"pub(crate) const AJOC_DRY_FINE_LEVELS: [f64; {len(fine_dry)}] = [",
+    ]
+    lines += [f"    {value!r}," for value in fine_dry]
+    lines += [
+        "];",
+        "",
+        f"/// 5.0 各扬声器的声像目标 X、Y、Z，依次为 {'、'.join(OAR_5_0_SPEAKERS)}（`TS103448:v1.1.1:A.3` 表 A.3）。",
+        f"pub(crate) const PANNER_TARGETS_5_0: [[f64; 3]; {len(targets)}] = [",
+    ]
+    lines += [f"    [{', '.join(repr(value) for value in target)}]," for target in targets]
+    lines += [
+        "];",
     ]
     for name, table, offset, lengths, codes in codebooks:
         lines += [
