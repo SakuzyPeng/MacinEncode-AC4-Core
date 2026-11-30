@@ -21,6 +21,7 @@ use crate::frame::{
     AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE,
     ajoc_sample_info, toc_sync_flag,
 };
+use crate::rate::RateControl;
 
 /// 一条编辑的呈现区间，单位为 48 kHz 采样。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,11 +61,12 @@ enum StreamConfig {
     /// ADR-0005：一个声道式 5.1 子流。
     FiveOne,
     /// ADR-0008、ADR-0009：一个 A-JOC 子流，五路静态或动态核心上混 1–15 个动态对象。
-    /// `lfe` 为 ADR-0010 动态核心的独立 LFE，`dac4` 与无 LFE 时相同。
+    /// `lfe` 为 ADR-0010 动态核心的独立 LFE，`dac4` 与无 LFE 时相同。`rate` 为 ADR-0011 的码率模式。
     Ajoc {
         downmix: AjocDownmix,
         objects: usize,
         lfe: bool,
+        rate: RateControl,
     },
 }
 
@@ -102,19 +104,24 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
     write_track(raw_frames, edit, StreamConfig::Objects(objects))
 }
 
-/// 将 `write_ajoc_frame`、`write_aspx_ajoc_frame` 或 `write_dynamic_ajoc_frame` 写出的原始帧封装为 MP4。核心为 `downmix`，
-/// 每帧上混 `objects` 个全带对象，`lfe` 声明动态核心是否带独立 LFE（ADR-0008 第 4 条、ADR-0009 第 2、3 条、ADR-0010 第 3 条）。
+/// 将 `write_ajoc_frame`、`write_aspx_ajoc_frame`、`write_dynamic_ajoc_frame` 或 `write_constant_rate_ajoc_frame` 写出的
+/// 原始帧封装为 MP4。核心为 `downmix`，每帧上混 `objects` 个全带对象，`lfe` 声明动态核心是否带独立 LFE，`rate` 声明码率模式
+/// （ADR-0008 第 4 条、ADR-0009 第 2、3 条、ADR-0010 第 3 条、ADR-0011 第 4 条）。
+/// 恒定码率时逐样本核对 TOC 的 `wait_frames = 0` 和第 k 个样本长度等于 [`crate::rate::ConstantBitRate::frame_bytes`]，
+/// `dac4` 写 `bit_rate_mode = 1`、目标码率及其精度；固定量化时样本不得声明码率，`dac4` 写码率未知。
 /// 逐样本解析 TOC，核对核心写法、上混对象数和 `b_lfe`。按各子流的实际范围核对 `audio_size`、固定的音频 metadata 和
 /// presentation 字段。混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。`dac4` 只描述全带拓扑，不随 LFE 改变。
 ///
 /// # Errors
 ///
 /// - `objects` 不是 1–15：[`Error::UnsupportedObjectCount`]。
-/// - 静态核心声明了 LFE：[`Error::LfeNeedsDynamicCore`]。
+/// - 静态核心声明了 LFE 或恒定码率：[`Error::LfeNeedsDynamicCore`]、[`Error::ConstantRateNeedsDynamicCore`]。
 /// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
 /// - 样本的 TOC、子流边界或固定元数据与本子集不符：[`Error::InvalidObjectToc`]。
 /// - 样本的核心写法、对象数或 `b_lfe` 与轨道不同，报告首个不符的样本：[`Error::AjocTrackDownmixMismatch`]、
 ///   [`Error::AjocTrackObjectCountMismatch`]、[`Error::AjocTrackLfeMismatch`]。
+/// - 样本的码率信令与声明不同，或恒定码率样本的长度不符：[`Error::AjocTrackRateMismatch`]、
+///   [`Error::AjocTrackFrameSizeMismatch`]。
 /// - A-SPX 依赖帧所在的随机访问区间缺少配置：[`Error::AjocTrackMissingAspxConfig`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
@@ -123,6 +130,7 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     downmix: AjocDownmix,
     objects: usize,
     lfe: bool,
+    rate: RateControl,
 ) -> Result<Vec<u8>> {
     if objects == 0 || objects > MAX_AJOC_OBJECTS {
         return Err(Error::UnsupportedObjectCount {
@@ -133,10 +141,14 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     if lfe && downmix == AjocDownmix::Static {
         return Err(Error::LfeNeedsDynamicCore);
     }
+    if matches!(rate, RateControl::Constant(_)) && downmix == AjocDownmix::Static {
+        return Err(Error::ConstantRateNeedsDynamicCore);
+    }
     let config = StreamConfig::Ajoc {
         downmix,
         objects,
         lfe,
+        rate,
     };
     write_track(raw_frames, edit, config)
 }
@@ -188,6 +200,7 @@ fn write_track<F: AsRef<[u8]>>(
             downmix,
             objects,
             lfe,
+            rate,
         } => {
             let mut sync_sample_aspx = None;
             object_sync_sample_box(&samples, |index, sample| {
@@ -199,9 +212,24 @@ fn write_track<F: AsRef<[u8]>>(
                     lfe: found_lfe,
                     constant_rate,
                 } = ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
-                if constant_rate {
-                    // 恒定码率的轨道声明与样本长度核对尚未接入封装器。
-                    return Err(Error::InvalidObjectToc { index });
+                let declared = matches!(rate, RateControl::Constant(_));
+                if constant_rate != declared {
+                    return Err(Error::AjocTrackRateMismatch {
+                        index,
+                        expected: declared,
+                        found: constant_rate,
+                    });
+                }
+                if let RateControl::Constant(rate) = rate {
+                    let frame = u64::try_from(index).unwrap_or(u64::MAX);
+                    let expected = rate.frame_bytes(frame)?;
+                    if sample.len() != expected {
+                        return Err(Error::AjocTrackFrameSizeMismatch {
+                            index,
+                            expected,
+                            found: sample.len(),
+                        });
+                    }
                 }
                 if found_downmix != downmix {
                     return Err(Error::AjocTrackDownmixMismatch {
@@ -522,10 +550,23 @@ fn ac4_dsi_v1(config: StreamConfig) -> Result<Vec<u8>> {
     w.write_bits(13, 4)?; // frame_rate_index
     w.write_bits(1, 9)?; // n_presentations
     w.write_bool(false)?; // b_program_id，bitstream_version > 1 时出现
-    // ac4_bitrate_dsi（`TS103190-2:v1.3.1:E.7.1`）：b_wait_frames = 0 时 bit_rate_mode = 3，码率未知。
-    w.write_bits(3, 2)?; // bit_rate_mode
-    w.write_bits(0, 32)?; // bit_rate
-    w.write_bits(0xFFFF_FFFF, 32)?; // bit_rate_precision
+    // ac4_bitrate_dsi（`TS103190-2:v1.3.1:E.7.1`）：b_wait_frames = 0 时 bit_rate_mode = 3，码率未知。恒定码率的
+    // 全部样本写 wait_frames = 0，bit_rate_mode = 1，精度覆盖有限样本序列的平均码率（ADR-0011 第 4 条）。
+    match config {
+        StreamConfig::Ajoc {
+            rate: RateControl::Constant(rate),
+            ..
+        } => {
+            w.write_bits(1, 2)?; // bit_rate_mode
+            w.write_bits(u64::from(rate.bit_rate()), 32)?; // bit_rate
+            w.write_bits(u64::from(rate.precision()), 32)?; // bit_rate_precision
+        }
+        _ => {
+            w.write_bits(3, 2)?; // bit_rate_mode
+            w.write_bits(0, 32)?; // bit_rate
+            w.write_bits(0xFFFF_FFFF, 32)?; // bit_rate_precision
+        }
+    }
     w.byte_align();
     w.write_bits(1, 8)?; // presentation_version
     w.write_bits(u64::from(pres_bytes), 8)?; // pres_bytes，小于 255，不需要 add_pres_bytes
@@ -1140,6 +1181,7 @@ mod tests {
                 downmix: AjocDownmix::Static,
                 objects,
                 lfe: false,
+                rate: RateControl::Fixed,
             };
             let dsi = ac4_dsi_v1(config).expect("DSI 应放得下");
             assert_eq!(dsi, hex(expected), "{objects} 个对象");
@@ -1162,6 +1204,7 @@ mod tests {
                 downmix: AjocDownmix::Dynamic,
                 objects,
                 lfe: false,
+                rate: RateControl::Fixed,
             })
             .expect("DSI 应放得下")
         };
@@ -1210,8 +1253,15 @@ mod tests {
             delay: 3392,
             samples: 1000,
         };
-        let file =
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Dynamic, 1, false).expect("文件应能写出");
+        let file = write_ajoc_mp4(
+            &frames,
+            edit,
+            AjocDownmix::Dynamic,
+            1,
+            false,
+            RateControl::Fixed,
+        )
+        .expect("文件应能写出");
         let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
         assert_eq!(
             child(stbl, b"stss").get(4..),
@@ -1223,11 +1273,19 @@ mod tests {
             downmix: AjocDownmix::Dynamic,
             objects: 1,
             lfe: false,
+            rate: RateControl::Fixed,
         })
         .expect("DSI 应放得下");
         assert_eq!(dac4, declared);
         assert_eq!(
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1, false),
+            write_ajoc_mp4(
+                &frames,
+                edit,
+                AjocDownmix::Static,
+                1,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::AjocTrackDownmixMismatch {
                 index: 0,
                 expected: AjocDownmix::Static,
@@ -1238,7 +1296,14 @@ mod tests {
             *last = frame(SequenceCounter::FIRST.next().next(), AjocDownmix::Static, 0);
         }
         assert_eq!(
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Dynamic, 1, false),
+            write_ajoc_mp4(
+                &frames,
+                edit,
+                AjocDownmix::Dynamic,
+                1,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::AjocTrackDownmixMismatch {
                 index: 2,
                 expected: AjocDownmix::Dynamic,
@@ -1256,7 +1321,14 @@ mod tests {
         };
         for objects in [0, 16] {
             assert_eq!(
-                write_ajoc_mp4(&frames, edit, AjocDownmix::Static, objects, false),
+                write_ajoc_mp4(
+                    &frames,
+                    edit,
+                    AjocDownmix::Static,
+                    objects,
+                    false,
+                    RateControl::Fixed
+                ),
                 Err(Error::UnsupportedObjectCount { objects, max: 15 })
             );
         }
@@ -1299,6 +1371,7 @@ mod tests {
                 AjocDownmix::Dynamic,
                 1,
                 false,
+                RateControl::Fixed,
             )
         };
         assert_eq!(
@@ -1352,8 +1425,24 @@ mod tests {
             let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
             child(entry.get(28..).expect("样本项的子盒"), b"dac4").to_vec()
         };
-        let lfe_file = write_ajoc_mp4(&with, edit, AjocDownmix::Dynamic, 1, true).unwrap();
-        let plain_file = write_ajoc_mp4(&without, edit, AjocDownmix::Dynamic, 1, false).unwrap();
+        let lfe_file = write_ajoc_mp4(
+            &with,
+            edit,
+            AjocDownmix::Dynamic,
+            1,
+            true,
+            RateControl::Fixed,
+        )
+        .unwrap();
+        let plain_file = write_ajoc_mp4(
+            &without,
+            edit,
+            AjocDownmix::Dynamic,
+            1,
+            false,
+            RateControl::Fixed,
+        )
+        .unwrap();
         assert_eq!(dac4(&lfe_file), dac4(&plain_file));
         let [first_with, _] = &with;
         let [_, second_without] = &without;
@@ -1363,7 +1452,8 @@ mod tests {
                 edit,
                 AjocDownmix::Dynamic,
                 1,
-                true
+                true,
+                RateControl::Fixed
             ),
             Err(Error::AjocTrackLfeMismatch {
                 index: 1,
@@ -1372,7 +1462,14 @@ mod tests {
             })
         );
         assert_eq!(
-            write_ajoc_mp4(&with, edit, AjocDownmix::Dynamic, 1, false),
+            write_ajoc_mp4(
+                &with,
+                edit,
+                AjocDownmix::Dynamic,
+                1,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::AjocTrackLfeMismatch {
                 index: 0,
                 expected: false,
@@ -1380,8 +1477,129 @@ mod tests {
             })
         );
         assert_eq!(
-            write_ajoc_mp4(&with, edit, AjocDownmix::Static, 1, true),
+            write_ajoc_mp4(
+                &with,
+                edit,
+                AjocDownmix::Static,
+                1,
+                true,
+                RateControl::Fixed
+            ),
             Err(Error::LfeNeedsDynamicCore)
+        );
+    }
+
+    /// ADR-0011 第 4 条：恒定码率轨道逐样本核对 `wait_frames = 0` 和帧长，`dac4` 只在码率字段上不同：
+    /// `bit_rate_mode = 1`、目标码率和覆盖有限样本平均值的精度。
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn constant_rate_tracks_check_sizes_and_declare_the_bit_rate() {
+        use crate::oamd::tests::{at, props};
+        use crate::{
+            ConstantBitRate, DynamicCore, OamdBlock, OamdFrame, ObjectGain,
+            write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
+        };
+
+        let spectra = [100; crate::AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
+        let core = DynamicCore {
+            spectra: &spectra,
+            aspx: None,
+            lfe: None,
+        };
+        let dry = [[[60; crate::AJOC_PARAMETER_BANDS]; crate::AJOC_CORE_CHANNELS]];
+        let metadata = OamdFrame::new(
+            0,
+            vec![OamdBlock::new(0, 0, vec![props(ObjectGain::UNITY, at(31, 0, 0))]).unwrap()],
+        )
+        .unwrap();
+        let counters = [
+            SequenceCounter::FIRST,
+            SequenceCounter::FIRST.next(),
+            SequenceCounter::FIRST.next().next(),
+        ];
+        let rate = ConstantBitRate::new(256_000).unwrap();
+        let padded = |counter, bytes| {
+            write_constant_rate_ajoc_frame(counter, core, &dry, &metadata, bytes).unwrap()
+        };
+        let cbr: Vec<_> = counters
+            .iter()
+            .zip(0..)
+            .map(|(&counter, k)| padded(counter, rate.frame_bytes(k).unwrap()))
+            .collect();
+        assert_eq!(
+            cbr.iter().map(Vec::len).collect::<Vec<_>>(),
+            [1365, 1365, 1366]
+        );
+        let fixed: Vec<_> = counters
+            .iter()
+            .map(|&counter| write_dynamic_ajoc_frame(counter, core, &dry, &metadata, 1024).unwrap())
+            .collect();
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        let constant = RateControl::Constant(rate);
+        let dynamic = AjocDownmix::Dynamic;
+        let cbr_file = write_ajoc_mp4(&cbr, edit, dynamic, 1, false, constant).unwrap();
+        let fixed_file =
+            write_ajoc_mp4(&fixed, edit, dynamic, 1, false, RateControl::Fixed).unwrap();
+        let dac4_bits = |file: &[u8]| {
+            let stbl = path(file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+            let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
+            let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
+            dac4.iter()
+                .map(|byte| format!("{byte:08b}"))
+                .collect::<String>()
+        };
+        let (cbr_bits, fixed_bits) = (dac4_bits(&cbr_file), dac4_bits(&fixed_file));
+        // ac4_bitrate_dsi 在 ac4_dsi_v1 的第 25 位起：2 位模式、32 位码率、32 位精度。
+        assert_eq!(cbr_bits.get(..25), fixed_bits.get(..25));
+        assert_eq!(fixed_bits.get(25..27), Some("11"));
+        assert_eq!(cbr_bits.get(25..27), Some("01"));
+        assert_eq!(
+            cbr_bits.get(27..59),
+            Some(format!("{:032b}", 256_000).as_str())
+        );
+        assert_eq!(cbr_bits.get(59..91), Some(format!("{:032b}", 125).as_str()));
+        assert_eq!(cbr_bits.get(91..), fixed_bits.get(91..));
+        assert_eq!(
+            write_ajoc_mp4(&cbr, edit, dynamic, 1, false, RateControl::Fixed),
+            Err(Error::AjocTrackRateMismatch {
+                index: 0,
+                expected: false,
+                found: true
+            })
+        );
+        assert_eq!(
+            write_ajoc_mp4(&fixed, edit, dynamic, 1, false, constant),
+            Err(Error::AjocTrackRateMismatch {
+                index: 0,
+                expected: true,
+                found: false
+            })
+        );
+        let slower = RateControl::Constant(ConstantBitRate::new(128_000).unwrap());
+        assert_eq!(
+            write_ajoc_mp4(&cbr, edit, dynamic, 1, false, slower),
+            Err(Error::AjocTrackFrameSizeMismatch {
+                index: 0,
+                expected: 682,
+                found: 1365
+            })
+        );
+        let [first, second, _] = counters;
+        let uneven = [padded(first, 1365), padded(second, 1366)];
+        assert_eq!(
+            write_ajoc_mp4(&uneven, edit, dynamic, 1, false, constant),
+            Err(Error::AjocTrackFrameSizeMismatch {
+                index: 1,
+                expected: 1365,
+                found: 1366
+            })
+        );
+        assert_eq!(
+            write_ajoc_mp4(&cbr, edit, AjocDownmix::Static, 1, false, constant),
+            Err(Error::ConstantRateNeedsDynamicCore)
         );
     }
 
@@ -1395,9 +1613,26 @@ mod tests {
             delay: 0,
             samples: 1,
         };
-        assert!(write_ajoc_mp4(&[&frame], edit, AjocDownmix::Static, 1, false).is_ok());
+        assert!(
+            write_ajoc_mp4(
+                &[&frame],
+                edit,
+                AjocDownmix::Static,
+                1,
+                false,
+                RateControl::Fixed
+            )
+            .is_ok()
+        );
         assert_eq!(
-            write_ajoc_mp4(&[&frame], edit, AjocDownmix::Static, 15, false),
+            write_ajoc_mp4(
+                &[&frame],
+                edit,
+                AjocDownmix::Static,
+                15,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::AjocTrackObjectCountMismatch {
                 index: 0,
                 expected: 15,
@@ -1411,19 +1646,34 @@ mod tests {
                     edit,
                     AjocDownmix::Static,
                     1,
-                    false
+                    false,
+                    RateControl::Fixed
                 ),
                 Err(Error::InvalidObjectToc { index: 0 })
             );
         }
         assert_eq!(
-            write_ajoc_mp4(&silent_frames(1), edit, AjocDownmix::Static, 1, false),
+            write_ajoc_mp4(
+                &silent_frames(1),
+                edit,
+                AjocDownmix::Static,
+                1,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::InvalidObjectToc { index: 0 })
         );
         let mut other = frame.clone();
         *other.get_mut(7).expect("布局字段") ^= 1; // 改变 b_lfe
         assert_eq!(
-            write_ajoc_mp4(&[frame, other], edit, AjocDownmix::Static, 1, false),
+            write_ajoc_mp4(
+                &[frame, other],
+                edit,
+                AjocDownmix::Static,
+                1,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::InvalidObjectToc { index: 1 })
         );
     }
@@ -1463,7 +1713,14 @@ mod tests {
             samples: 1,
         };
         assert_eq!(
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1, false),
+            write_ajoc_mp4(
+                &frames,
+                edit,
+                AjocDownmix::Static,
+                1,
+                false,
+                RateControl::Fixed
+            ),
             Err(Error::AjocTrackObjectCountMismatch {
                 index: 1,
                 expected: 1,
@@ -1476,7 +1733,8 @@ mod tests {
                 edit,
                 AjocDownmix::Static,
                 15,
-                false
+                false,
+                RateControl::Fixed
             )
             .is_ok()
         );
@@ -1510,8 +1768,15 @@ mod tests {
             delay: 3392,
             samples: 1000,
         };
-        let file =
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1, false).expect("文件应能写出");
+        let file = write_ajoc_mp4(
+            &frames,
+            edit,
+            AjocDownmix::Static,
+            1,
+            false,
+            RateControl::Fixed,
+        )
+        .expect("文件应能写出");
         let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
         let stss = child(stbl, b"stss");
         // entry_count = 2，样本序号 1 和 3。
@@ -1532,7 +1797,8 @@ mod tests {
                 short,
                 AjocDownmix::Static,
                 1,
-                false
+                false,
+                RateControl::Fixed
             ),
             Err(Error::FirstFrameNeedsPreroll)
         );

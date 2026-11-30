@@ -2650,11 +2650,29 @@ pub(crate) mod tests {
                 w.finish().unwrap()
             };
             let valid = frame(SequenceCounter::FIRST, [65, 3], &payload);
-            assert!(crate::write_ajoc_mp4(&[&valid], edit, downmix, 1, false).is_ok());
+            assert!(
+                crate::write_ajoc_mp4(
+                    &[&valid],
+                    edit,
+                    downmix,
+                    1,
+                    false,
+                    crate::RateControl::Fixed
+                )
+                .is_ok()
+            );
             let reject = |sizes, data: &[u8]| {
                 let invalid = frame(SequenceCounter::FIRST.next(), sizes, data);
                 assert_eq!(
-                    crate::write_ajoc_mp4(&[&valid, &invalid], edit, downmix, 1, false).map(|_| ()),
+                    crate::write_ajoc_mp4(
+                        &[&valid, &invalid],
+                        edit,
+                        downmix,
+                        1,
+                        false,
+                        crate::RateControl::Fixed
+                    )
+                    .map(|_| ()),
                     Err(Error::InvalidObjectToc { index: 1 }),
                     "{downmix:?}, {sizes:?}"
                 );
@@ -2674,7 +2692,10 @@ pub(crate) mod tests {
             *extended.get_mut(1).unwrap() |= 1; // b_more_bits
             extended.insert(2, 0); // variable_bits(7) = 0，audio_size 仍为 61
             let valid = frame(SequenceCounter::FIRST, [66, 3], &extended);
-            assert!(crate::write_ajoc_mp4(&[valid], edit, downmix, 1, false).is_ok());
+            assert!(
+                crate::write_ajoc_mp4(&[valid], edit, downmix, 1, false, crate::RateControl::Fixed)
+                    .is_ok()
+            );
             *extended.get_mut(2).unwrap() = 2; // 高位取 1，超出 8192 字节上限
             reject([66, 3], &extended);
         }
