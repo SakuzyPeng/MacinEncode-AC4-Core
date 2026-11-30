@@ -1,16 +1,19 @@
 {
  "encoder_commit": "1cd980e0b483a922462f58cf4e5dfdfd71e4aaed",
- "platform": "Linux x86_64，rustc 1.98.0 (88d9e12ae 2026-08-18)",
+ "platform": "Linux x86_64，rustc 1.98.0 (88d9e12ae 2026-08-18)，以下 encoder_sha256 对应原始固定量化探针",
  "build": "按 README 生成全部码表，cargo build --locked --release --all-features --example m3_encode --example m1_signals。",
  "encoder_sha256": "d43417092be915b4ef611a11eafa478477c8f81639e080914e672d8dae73f0fe",
  "inputs": {
   "signals": "m1_signals OUT_DIR 写出的 pink_noise_rms_m20db.wav，与 m2-acceptance-0b86ebf.json 登记的同名文件相同。",
   "pink_noise_rms_m20db.wav": "96a462b2b018428d3d591625edd8eed706cd6bd74cb6df64d295c5d446afcd6b",
-  "prepare": "python3 probe.py prepare SIGNALS_DIR INPUTS。对象 k 取该粉噪循环右移 k × 13107 个采样，长 196608 个采样，float32 WAV。前 5 个对象位于五锚点，15 个对象的其余位置在标准精度网格上。",
+  "prepare": "python3 probe.py prepare SIGNALS_DIR INPUTS。对象 k 的第 n 个采样取 pink[(n + k × 13107) mod 196608]，即循环左移。每路为 196608 个 float32 采样，前 5 个对象位于五锚点，其余位置在标准精度网格上。",
   "scene_sha256": {
    "noise5.txt": "96756cf30f3e37d7687a8a05cab825720d53dd1fbd31b20eeffa079321e6fe97",
-   "noise15.txt": "07b91725b21e59f32e9d8d21dbe3e1f2c6eb4a9b86aa71d0924aa690f7121883"
-  }
+   "noise15.txt": "07b91725b21e59f32e9d8d21dbe3e1f2c6eb4a9b86aa71d0924aa690f7121883",
+   "noise5-lfe.txt": "c8850fe15fa94b7f8785155622ad82fb58540584cc797ac2050df10d177d3b16"
+  },
+  "pink-1.wav": "2e68662932050e12191376b7d653fb1701fc6f33a144b900d48b539b9062d59d",
+  "lfe-60.wav": "5dd3481b693982a8301391320b0b997247321355c58f786835372392a66e9408"
  },
  "fixed_quantization": {
   "method": "python3 probe.py encode M3_ENCODE INPUTS OUT。m3_encode --dynamic-core 或 --aspx，比例因子上限 160 和 136，均无 LFE。",
@@ -70,36 +73,41 @@
   ]
  },
  "core_side_split": {
-  "method": "core_side_split.rs，取每个输入的前 48000 个采样，上限 160，SIMPLE 动态核心。核心谱按单声道 M1 帧与零谱帧之差逐路求和；侧信息为零核心谱的动态核心 A-JOC 整帧，含 TOC、两份 OAMD、dry 参数和 presentation 子流。",
+  "method": "python3 probe.py measure INPUTS CONTROLS。取每路前 48000 个采样独立成片，上限 160、SIMPLE 动态核心。保留原序号和该次 dry，两次实际写 A-JOC 帧。零谱整帧计为侧信息，实谱整帧与零谱整帧的长度差计为核心谱。计量副本的子流上限放宽至 16384 字节以取得超限帧长度。",
   "rows": {
    "anchors": {
-    "frames": "26/26",
-    "core_mean_kbps": 54.7,
-    "core_max_bytes": 2755,
+    "frames": 26,
+    "core_mean_kbps": 55.1,
+    "core_max_bytes": 2756,
     "side_mean_kbps": 30.0,
     "side_max_bytes": 160
    },
    "event15": {
-    "frames": "24/26，依赖帧 2 和 5 不能单独写出",
-    "core_mean_kbps": 60.8,
-    "core_max_bytes": 2755,
-    "side_mean_kbps": 135.2,
-    "side_max_bytes": 804
+    "frames": 26,
+    "core_mean_kbps": 57.7,
+    "core_max_bytes": 2757,
+    "side_mean_kbps": 136.8,
+    "side_max_bytes": 854
    },
    "noise5": {
-    "frames": "26/26",
-    "core_mean_kbps": 1278.9,
-    "core_max_bytes": 7691,
+    "frames": 26,
+    "core_mean_kbps": 1279.4,
+    "core_max_bytes": 7694,
     "side_mean_kbps": 30.0,
     "side_max_bytes": 160
    },
    "noise15": {
-    "frames": "26/26",
-    "core_mean_kbps": 1339.3,
-    "core_max_bytes": 8498,
+    "frames": 26,
+    "core_mean_kbps": 1339.8,
+    "core_max_bytes": 8501,
     "side_mean_kbps": 125.9,
     "side_max_bytes": 1038
    }
+  },
+  "platform": "macOS arm64，rustc 1.98.0",
+  "event15_dependent_frames_side_bytes": {
+   "2": 854,
+   "5": 815
   }
  },
  "frame_budget_bytes_at_48k_2048": {
@@ -141,5 +149,83 @@
    157
   ],
   "anchors_simple_sync_sha256": "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5"
+ },
+ "cbr_controls": {
+  "platform": "macOS arm64，rustc 1.98.0",
+  "replay": "先运行 probe.py prepare，再运行 python3 probe.py measure INPUTS CONTROLS。从 1cd980e 导出临时源码，measure.patch 为计量测试使用独立库名并复用现有码表和 Cargo target。core_side_split.rs 以原例程加载输入。固定量化对照另用原始 m3_encode --aspx INPUTS/noise5-lfe.txt OUT 160。",
+  "decoders": "Dolby Reference Player 4.3.0.19350 的 5.1 输出，分别启用核心模式和显式对象模式，沿用 ADR-0010 解码选项。ICLForge 修订 5b4d9cd23663458b4d3b84d1666383eca310c957，forge-probe 的 SHA-256 为 499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd。",
+  "streams": {
+   "noise15-128-simple": {
+    "target_raw_bps": 128000,
+    "delta": 36,
+    "frames": 98,
+    "max_unpadded_raw_bytes": 654,
+    "sync_sha256": "c4cc3390ed865e2fee4f244a9725d3a387f3b8147cc4f5416bbc2927772937de",
+    "iclforge_objects_each_frame": 15,
+    "drp_core_and_objects_crc_and_eos": true
+   },
+   "noise15-128-aspx": {
+    "target_raw_bps": 128000,
+    "delta": 36,
+    "frames": 98,
+    "max_unpadded_raw_bytes": 672,
+    "sync_sha256": "9b5ed7a0c3dc77d2717643895bafe41cdf0cc1de3d28a16d5dc15e8fc2909b0b",
+    "iclforge_objects_each_frame": 15,
+    "drp_core_and_objects_crc_and_eos": true
+   },
+   "noise5-lfe-768-aspx": {
+    "target_raw_bps": 768000,
+    "delta": 20,
+    "frames": 98,
+    "max_unpadded_raw_bytes": 2411,
+    "sync_sha256": "ead1e8fe1ce5af09b0d6957c96eeefe7406d31d6d17212844daf6dffc0fc765d",
+    "iclforge_objects_each_frame": 6,
+    "drp_core_and_objects_crc_and_eos": true
+   }
+  },
+  "first_frame_search": {
+   "input": "noise15 各路从零基采样 6979 起取 2048 点，SIMPLE，上限 160。包含 CBR TOC，按每个候选重新量化并重算 dry。",
+   "offsets_checked": 256,
+   "minimum_unpadded_raw_bytes": 604,
+   "at_113250_bps": {
+    "frame": 0,
+    "budget_bytes": 604,
+    "first_fitting_delta": 41,
+    "dry_indices_sha256": "80fccb810daf66da7db6e94845fd5402d113358af8d1cbb19f4d3e2cbb29c7de",
+    "dry_order": "15 个对象 × 5 路核心 × 23 个带，每个索引一个字节。"
+   },
+   "all_zero_at_delta_64_bytes": 606,
+   "at_113100_bps": {
+    "frame": 0,
+    "budget_bytes": 603,
+    "required_bytes": 604
+   }
+  },
+  "ceiling_255": {
+   "input": "noise5 左前对象单独编码，取首 2048 点，SIMPLE，含 CBR TOC。其余四路静音，参考比例因子为 255。",
+   "frame": 0,
+   "budget_bytes_at_128000_bps": 682,
+   "bytes_at_delta_0": 1818,
+   "bytes_at_delta_36": 89
+  },
+  "lfe_comparison": {
+   "input": "noise5 的五路完整粉噪，另加长度相同的 float32 LFE，采样 n 取 0.1 × sin(2π × 60 × n / 48000)。A-SPX，上限 160。",
+   "fixed_sync_sha256": "1a368e1a632017509d292d26d7ea23897783d0ff68ce030ee5dfc71fe395a3f0",
+   "fixed_max_raw_bytes": 7847,
+   "fixed_frames_over_4096_bytes": 97,
+   "cbr_stream": "noise5-lfe-768-aspx",
+   "samples_compared_per_decoder": 196608,
+   "different_samples_per_decoder": {
+    "drp_core": 0,
+    "drp_objects": 0,
+    "iclforge": 0
+   },
+   "windows": "DRP 前置两个同拓扑静音 I 帧、重排序号并重算 CRC，从采样 7488 取 5.1 的 LFE（零基声道 3），PCM16 小端。ICLForge 从原始同步帧载荷取对象 0 的 float32 小端 PCM，节目起点 3361。两种写法按同一窗口比较。",
+   "lfe_window_sha256": {
+    "iclforge": "0e1d1f914dbe33f90881e32befd707b07e129a2c2b3fe72835c124594feca14d",
+    "drp_objects": "083755ead4a5b6acf7a0621d9dc2413dacf5b06145c3a8fde7676c2f2b452531",
+    "drp_core": "083755ead4a5b6acf7a0621d9dc2413dacf5b06145c3a8fde7676c2f2b452531"
+   }
+  }
  }
 }

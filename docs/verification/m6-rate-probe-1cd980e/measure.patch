@@ -1,0 +1,43 @@
+--- a/crates/macinencode-ac4-core/Cargo.toml
++++ b/crates/macinencode-ac4-core/Cargo.toml
+@@ -9,0 +10,3 @@
++
++[lib]
++name = "m6_rate_probe"
+--- a/crates/macinencode-ac4-core/src/lib.rs
++++ b/crates/macinencode-ac4-core/src/lib.rs
+@@ -92,0 +93,11 @@
++
++extern crate self as macinencode_ac4_core;
++#[path = "../examples/support/scene_file.rs"]
++mod m6_scene;
++#[path = "../examples/support/wav.rs"]
++mod wav;
++
++std::thread_local! {
++    static PROBE_DELTA: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++    static PROBE_CBR_TOC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
+--- a/crates/macinencode-ac4-core/src/frame.rs
++++ b/crates/macinencode-ac4-core/src/frame.rs
+@@ -91 +91 @@
+-const SUBSTREAM_PAYLOAD_LIMIT_BYTES: usize = 8192;
++const SUBSTREAM_PAYLOAD_LIMIT_BYTES: usize = 16_384; // 仅计量超限帧的实际长度
+@@ -619 +619,5 @@
+-    w.write_bool(false)?; // b_wait_frames
++    let cbr = crate::PROBE_CBR_TOC.get();
++    w.write_bool(cbr)?;
++    if cbr {
++        w.write_bits(0, 3)?; // wait_frames
++    }
+--- a/crates/macinencode-ac4-core/src/ajoc_encoder.rs
++++ b/crates/macinencode-ac4-core/src/ajoc_encoder.rs
+@@ -407 +407 @@
+-            let scale_factor = block_scale_factor(&lines, self.config.scale_factor);
++            let scale_factor = block_scale_factor(&lines, self.config.scale_factor).saturating_add(crate::PROBE_DELTA.get());
+@@ -511,0 +512,2 @@
++    include!(env!("M6_PROBE_SOURCE"));
++
+@@ -651 +653 @@
+-                    let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor);
++                    let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor).saturating_add(crate::PROBE_DELTA.get());
