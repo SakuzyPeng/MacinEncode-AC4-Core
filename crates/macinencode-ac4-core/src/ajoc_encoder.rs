@@ -1098,6 +1098,64 @@ mod tests {
         sync
     }
 
+    /// tools/check_m3_levels.py 写出的 48000 个 PCM16 正弦采样 `rint(peak × sin(2π × hz × n/48000 + φ))`，
+    /// 初相 φ 以度给出。按读入 WAV 的方式除以 32768。
+    fn pcm16_sine(hz: f64, peak: f64, degrees: f64) -> Vec<f32> {
+        (0..48_000_u32)
+            .map(|n| {
+                let phase = 2.0 * core::f64::consts::PI * hz * (f64::from(n) / 48_000.0);
+                let value = libm::rint(peak * libm::sin(phase + degrees.to_radians()));
+                (value / 32_768.0) as f32
+            })
+            .collect()
+    }
+
+    /// check_m3_levels.py 的五锚点：幅度 4096 的五个正弦依次位于 L、R、C、Ls、Rs，增益均为 0 dB。
+    fn anchors() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        [
+            ((-1.0, 1.0), 750.0),
+            ((1.0, 1.0), 2250.0),
+            ((0.0, 1.0), 4500.0),
+            ((-1.0, 0.0), 7500.0),
+            ((1.0, 0.0), 12_000.0),
+        ]
+        .into_iter()
+        .map(|((x, y), hz)| {
+            (
+                fixed(RoomPosition { x, y, z: 0.0 }, 0.0),
+                pcm16_sine(hz, 4096.0, 0.0),
+            )
+        })
+        .unzip()
+    }
+
+    /// M5 验收记录中的 float32 LFE：`10^(−10/20) × sin(2π × 60 × n/48000)`，共 48000 个采样。
+    fn lfe_60_hz() -> Vec<f32> {
+        let amplitude = libm::pow(10.0, -10.0 / 20.0);
+        (0..48_000_u32)
+            .map(|n| {
+                let time = f64::from(n) / 48_000.0;
+                (amplitude * libm::sin(2.0 * core::f64::consts::PI * 60.0 * time)) as f32
+            })
+            .collect()
+    }
+
+    /// 以动态五点核心、上限 160 编码，`lfe` 时最后一路输入是 LFE。
+    fn dynamic_frames(
+        aspx: bool,
+        lfe: bool,
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+    ) -> Vec<Vec<u8>> {
+        let config = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            aspx,
+            lfe,
+            ..CONFIG
+        };
+        encode_with(config, objects, inputs, 8192).0
+    }
+
     /// `docs/verification/m5-lfe-controls-8226468.json` 的五锚点：tools/check_m3_levels.py 的五个 PCM16 正弦，
     /// 加入 −10 dBFS、60 Hz 的 float32 LFE，比例因子上限 160。无 LFE 的两条同步帧分别等于 M4-1 和 M4-2 的编码器输出；
     /// 有 LFE 的两条由测试外程序把声道式 5.1 编码器的 LFE 谱位串插入前者得到。
@@ -1105,39 +1163,10 @@ mod tests {
     fn five_anchor_lfe_streams_match_the_registered_hashes() {
         use sha2::{Digest, Sha256};
 
-        const RATE: f64 = 48_000.0;
-        let positions = [(-1.0, 1.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)];
-        let objects: Vec<_> = positions
-            .iter()
-            .map(|&(x, y)| fixed(RoomPosition { x, y, z: 0.0 }, 0.0))
-            .collect();
-        let time = |n: usize| f64::from(u32::try_from(n).expect("不溢出")) / RATE;
-        let mut inputs: Vec<Vec<f32>> = [750.0, 2250.0, 4500.0, 7500.0, 12_000.0]
-            .iter()
-            .map(|&hz| {
-                (0..48_000)
-                    .map(|n| {
-                        let value = libm::rint(
-                            4096.0 * libm::sin(2.0 * core::f64::consts::PI * hz * time(n)),
-                        );
-                        (value / 32_768.0) as f32
-                    })
-                    .collect()
-            })
-            .collect();
-        let amplitude = libm::pow(10.0, -10.0 / 20.0);
-        let lfe: Vec<f32> = (0..48_000)
-            .map(|n| (amplitude * libm::sin(2.0 * core::f64::consts::PI * 60.0 * time(n))) as f32)
-            .collect();
+        let (objects, mut inputs) = anchors();
         // 返回同步帧和两帧预卷后的同步帧各自的 SHA-256。
         let stream = |aspx: bool, with_lfe: bool, inputs: &[Vec<f32>]| {
-            let config = M3Config {
-                downmix: AjocDownmix::Dynamic,
-                aspx,
-                lfe: with_lfe,
-                ..CONFIG
-            };
-            let (frames, _) = encode_with(config, &objects, inputs, 8192);
+            let frames = dynamic_frames(aspx, with_lfe, &objects, inputs);
             let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
             (hash(&sync_stream(&frames)), hash(&with_preroll(&frames)))
         };
@@ -1156,7 +1185,7 @@ mod tests {
                 "5902e3dbac2886d64d288e599b6fe91f3824d91815140fef1107cf3c3f008b41"
             )
         );
-        inputs.push(lfe);
+        inputs.push(lfe_60_hz());
         assert_eq!(
             stream(false, true, &inputs),
             pair(
@@ -1170,6 +1199,87 @@ mod tests {
                 "37c03fa8affac0ad6de19d39d315b5971e2749fb3e96a73f0675389d64d24383",
                 "0df39ae7758941be8e30e7ef5c103e13fb430e4774174e3cb568170cd81def81"
             )
+        );
+    }
+
+    /// 依次核对 SIMPLE 与 A-SPX 的同步流 SHA-256，每种核心先编码 `inputs`，再加入 [`lfe_60_hz`]。
+    fn assert_lfe_scene_hashes(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        expected: [[&str; 2]; 2],
+    ) {
+        use sha2::{Digest, Sha256};
+
+        let with_lfe: Vec<Vec<f32>> = inputs.iter().cloned().chain([lfe_60_hz()]).collect();
+        for (aspx, hashes) in [false, true].into_iter().zip(expected) {
+            for (lfe, sha256) in [false, true].into_iter().zip(hashes) {
+                let inputs = if lfe { with_lfe.as_slice() } else { inputs };
+                let hash = Sha256::digest(sync_stream(&dynamic_frames(aspx, lfe, objects, inputs)));
+                assert_eq!(format!("{hash:x}"), sha256, "A-SPX {aspx}，LFE {lfe}");
+            }
+        }
+    }
+
+    /// `docs/verification/m5-encoder-f2bc20f.json` 的 panned-45-pair，即 tools/check_m3_levels.py 中 `panned-45` 的双对象输入：
+    /// 前墙 x = 8/31 − 1 处幅度 80、初相 45° 的弱对象，右前幅度 16000 的强对象，均为 16687.5 Hz。
+    /// 本测试和下一个测试的 8 条同步流在 macOS arm64 写出，经 DRP、ICLForge 实解。
+    /// SIMPLE 无 LFE 的一条也等于 M4-1 记录的动态核心输出。
+    #[test]
+    fn panned_pair_lfe_streams_match_the_registered_hashes() {
+        let weak = RoomPosition {
+            x: 8.0 / 31.0 - 1.0,
+            ..LEFT_FRONT
+        };
+        let loud = RoomPosition {
+            x: 1.0,
+            ..LEFT_FRONT
+        };
+        assert_lfe_scene_hashes(
+            &[fixed(weak, 0.0), fixed(loud, 0.0)],
+            &[
+                pcm16_sine(16_687.5, 80.0, 45.0),
+                pcm16_sine(16_687.5, 16_000.0, 0.0),
+            ],
+            [
+                [
+                    "e6063d31d42b4996dba28d688c60248c969aeb4a64249ebbb0ac53e640bc96d1",
+                    "9e0d9d2864b5624a55825a555e3bd3925321b61f699853b4006f34b889533027",
+                ],
+                [
+                    "37991dc6428f63243ad9a220cf9e422b432447cffcafadf8f4710808f60a6e69",
+                    "f9357212a614795b2b927704dcd226dac2f65c0893a780dadfe6e91f37562be6",
+                ],
+            ],
+        );
+    }
+
+    /// 同一记录的 event15：五锚点输入依次重复三次，对象 0 在采样 2081 跳至右前、8193 跳回左前，增益均为 0 dB。
+    /// SIMPLE 无 LFE 的一条也等于 M4-1 记录的动态核心输出。
+    #[test]
+    fn event15_lfe_streams_match_the_registered_hashes() {
+        let (anchor_objects, anchor_inputs) = anchors();
+        let mut objects: Vec<_> = anchor_objects.iter().cycle().take(15).cloned().collect();
+        let jump = |sample, x| Event {
+            sample,
+            duration: 0,
+            target: RoomPosition { x, ..LEFT_FRONT },
+        };
+        objects.first_mut().expect("15 个对象").position.events =
+            vec![jump(2081, 1.0), jump(8193, -1.0)];
+        let inputs: Vec<_> = anchor_inputs.iter().cycle().take(15).cloned().collect();
+        assert_lfe_scene_hashes(
+            &objects,
+            &inputs,
+            [
+                [
+                    "a28a0e82ce3553c2f2138ea23f4968676ed90626f7c8261094a18666c68d4f5e",
+                    "f9cd0d97491ba63ec8e48781b548a2249708e8f4a623ed3cbd08c0c8e06e6626",
+                ],
+                [
+                    "6171e150cb140cf0effb1aea2fb781f1cc0450386aaa1c3ba5f11820b4fa13d3",
+                    "50733f7e1be26989879124066a17e135aa10802debb7f7638dc27ab15e07d150",
+                ],
+            ],
         );
     }
 
