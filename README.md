@@ -25,6 +25,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 五锚点、同带双对象和 15 对象场景加入 60 Hz LFE 后，DRP 两种渲染模式的五个全带声道和 ICLForge 的全带对象在规定窗口内均逐采样相同。五种 LFE 输入的 20 个编码组合均通过音质验收，最低帧 SNR 为 27.29 dB。DRP 在 2.0 和 5.1 输出上的 8 组 LFE trim 开关对照均逐采样相同。DRP 显式对象模式从原始同步帧直接起播时测得全带泄漏。[编码器输出复测](docs/decisions/0010-dynamic-core-lfe.md#m5-编码器输出复测) · [M5 音质、trim 与冷启动报告](docs/decisions/0010-dynamic-core-lfe.md#m5-音质与-trim-验收)
 38 个正例的同步流和 MP4 在 macOS arm64 与 Linux x86_64 上逐字节相同，1660 个随机访问入口均通过独立语法读回。[跨平台与结构验收](docs/decisions/0010-dynamic-core-lfe.md#m5-跨平台与结构验收)
 
+**M6 拟在动态五点核心上增加恒定码率模式。** 固定量化下，5 个或 15 个粉噪对象的 8 种编码组合有 7 种超出 DRP 每帧 8192 字节的兼容上限。15 个对象的侧信息平均约 126 kbps，最忙的一帧有 1038 字节。提案按目标码率给每帧分配字节，统一放粗五路核心的量化，再用 `fill_area` 补齐帧长。验收先覆盖 Dolby 样本的 1500 和 768 kbps 两档，256 和 128 kbps 只核对结构与报错。[码率探针与提案（ADR-0011，Proposed）](docs/decisions/0011-dynamic-core-constant-bit-rate.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。

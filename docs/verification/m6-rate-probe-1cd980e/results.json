@@ -1,0 +1,145 @@
+{
+ "encoder_commit": "1cd980e0b483a922462f58cf4e5dfdfd71e4aaed",
+ "platform": "Linux x86_64，rustc 1.98.0 (88d9e12ae 2026-08-18)",
+ "build": "按 README 生成全部码表，cargo build --locked --release --all-features --example m3_encode --example m1_signals。",
+ "encoder_sha256": "d43417092be915b4ef611a11eafa478477c8f81639e080914e672d8dae73f0fe",
+ "inputs": {
+  "signals": "m1_signals OUT_DIR 写出的 pink_noise_rms_m20db.wav，与 m2-acceptance-0b86ebf.json 登记的同名文件相同。",
+  "pink_noise_rms_m20db.wav": "96a462b2b018428d3d591625edd8eed706cd6bd74cb6df64d295c5d446afcd6b",
+  "prepare": "python3 probe.py prepare SIGNALS_DIR INPUTS。对象 k 取该粉噪循环右移 k × 13107 个采样，长 196608 个采样，float32 WAV。前 5 个对象位于五锚点，15 个对象的其余位置在标准精度网格上。",
+  "scene_sha256": {
+   "noise5.txt": "96756cf30f3e37d7687a8a05cab825720d53dd1fbd31b20eeffa079321e6fe97",
+   "noise15.txt": "07b91725b21e59f32e9d8d21dbe3e1f2c6eb4a9b86aa71d0924aa690f7121883"
+  }
+ },
+ "fixed_quantization": {
+  "method": "python3 probe.py encode M3_ENCODE INPUTS OUT。m3_encode --dynamic-core 或 --aspx，比例因子上限 160 和 136，均无 LFE。",
+  "rows": [
+   {
+    "scene": "noise5",
+    "mode": "simple",
+    "ceiling": 160,
+    "error": "frame 75: substreams total 8322 bytes, exceeding the compatibility limit of 8192 bytes"
+   },
+   {
+    "scene": "noise5",
+    "mode": "simple",
+    "ceiling": 136,
+    "error": "frame 0: substreams total 12388 bytes, exceeding the compatibility limit of 8192 bytes"
+   },
+   {
+    "scene": "noise5",
+    "mode": "aspx",
+    "ceiling": 160,
+    "frames": 98,
+    "max_raw_frame_bytes": 7831,
+    "mean_raw_kbps": 1313.4,
+    "sync_sha256": "a77417f304c733e5dc4f1dbec3a74ca539bca84be7547918c66ccd510f8dfe7b",
+    "mp4_sha256": "4267026e48a91584fe5a6ac5e8b936897f9cc1e609bc03a7d411d788aa76e0d6"
+   },
+   {
+    "scene": "noise5",
+    "mode": "aspx",
+    "ceiling": 136,
+    "error": "frame 0: substreams total 11557 bytes, exceeding the compatibility limit of 8192 bytes"
+   },
+   {
+    "scene": "noise15",
+    "mode": "simple",
+    "ceiling": 160,
+    "error": "frame 0: substreams total 8440 bytes, exceeding the compatibility limit of 8192 bytes"
+   },
+   {
+    "scene": "noise15",
+    "mode": "simple",
+    "ceiling": 136,
+    "error": "frame 0: substreams total 14206 bytes, exceeding the compatibility limit of 8192 bytes"
+   },
+   {
+    "scene": "noise15",
+    "mode": "aspx",
+    "ceiling": 160,
+    "error": "frame 9: substreams total 8334 bytes, exceeding the compatibility limit of 8192 bytes"
+   },
+   {
+    "scene": "noise15",
+    "mode": "aspx",
+    "ceiling": 136,
+    "error": "frame 0: substreams total 13295 bytes, exceeding the compatibility limit of 8192 bytes"
+   }
+  ]
+ },
+ "core_side_split": {
+  "method": "core_side_split.rs，取每个输入的前 48000 个采样，上限 160，SIMPLE 动态核心。核心谱按单声道 M1 帧与零谱帧之差逐路求和；侧信息为零核心谱的动态核心 A-JOC 整帧，含 TOC、两份 OAMD、dry 参数和 presentation 子流。",
+  "rows": {
+   "anchors": {
+    "frames": "26/26",
+    "core_mean_kbps": 54.7,
+    "core_max_bytes": 2755,
+    "side_mean_kbps": 30.0,
+    "side_max_bytes": 160
+   },
+   "event15": {
+    "frames": "24/26，依赖帧 2 和 5 不能单独写出",
+    "core_mean_kbps": 60.8,
+    "core_max_bytes": 2755,
+    "side_mean_kbps": 135.2,
+    "side_max_bytes": 804
+   },
+   "noise5": {
+    "frames": "26/26",
+    "core_mean_kbps": 1278.9,
+    "core_max_bytes": 7691,
+    "side_mean_kbps": 30.0,
+    "side_max_bytes": 160
+   },
+   "noise15": {
+    "frames": "26/26",
+    "core_mean_kbps": 1339.3,
+    "core_max_bytes": 8498,
+    "side_mean_kbps": 125.9,
+    "side_max_bytes": 1038
+   }
+  }
+ },
+ "frame_budget_bytes_at_48k_2048": {
+  "1500": 8000,
+  "768": 4096,
+  "256": "1365 1/3",
+  "128": "682 2/3"
+ },
+ "fullband_scene_frames": {
+  "source": "ADR-0010 的 12 条全带场景码流：五锚点、panned-45-pair、event15 各测有无 60 Hz LFE，SIMPLE 与 A-SPX，上限 160。文件的 SHA-256 均见 m5-acceptance-66e08f5/streams.json。",
+  "max_raw_frame_bytes": 3237,
+  "max_raw_frame_stream": "event15 加 LFE，SIMPLE",
+  "anchors_simple_raw_frame_bytes": [
+   1949,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   260,
+   1054,
+   2916,
+   157
+  ],
+  "anchors_simple_sync_sha256": "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5"
+ }
+}
