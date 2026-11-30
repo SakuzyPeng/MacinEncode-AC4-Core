@@ -776,9 +776,10 @@ fn read_toc_header(bits: &mut TocReader<'_>) -> Option<TocHeader> {
     })
 }
 
-/// 读回本配置 TOC 中的同步标志 `b_iframe_global`（`TS103190-2:v1.3.1:6.2.1.1`）。
-pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
-    read_toc_header(&mut TocReader::new(raw)).map(|header| header.independent)
+/// 码率声明符合轨道时，返回 TOC 的 `b_iframe_global`（`TS103190-2:v1.3.1:6.2.1.1`）。
+pub(crate) fn toc_sync_flag(raw: &[u8], expected_rate: TocRate) -> Option<bool> {
+    let header = read_toc_header(&mut TocReader::new(raw))?;
+    (header.rate == expected_rate).then_some(header.independent)
 }
 
 /// A-JOC 组轨所需的 TOC 字段和动态核心的编码模式。
@@ -1894,8 +1895,11 @@ pub(crate) mod tests {
                 256,
             )
             .expect("应放得下");
-            assert_eq!(toc_sync_flag(&frame), Some(false));
-            assert_eq!(toc_sync_flag(&independent), Some(true));
+            assert_eq!(toc_sync_flag(&frame, TocRate::Unspecified), Some(false));
+            assert_eq!(
+                toc_sync_flag(&independent, TocRate::Unspecified),
+                Some(true)
+            );
             // 两个对象的第 0 块各多 4 个复用和差分标志，定时数据的 sample_offset 另多 6 位。
             assert!(frame.len() > independent.len());
         }
@@ -2040,7 +2044,7 @@ pub(crate) mod tests {
                 1024,
             )
             .expect("放得下");
-            assert_eq!(toc_sync_flag(&frame), Some(false));
+            assert_eq!(toc_sync_flag(&frame, TocRate::Unspecified), Some(false));
             assert_eq!(
                 write_aspx_ajoc_frame(
                     SequenceCounter::FIRST,
@@ -2187,7 +2191,7 @@ pub(crate) mod tests {
             assert_eq!(fixed_payload.end, fixed.len());
             assert_eq!(cbr_payload.end, cbr.len());
             assert_eq!(cbr.get(cbr_payload), fixed.get(fixed_payload));
-            assert_eq!(toc_sync_flag(&cbr), Some(true));
+            assert_eq!(toc_sync_flag(&cbr, TocRate::Constant), Some(true));
         }
 
         #[test]
@@ -2240,7 +2244,7 @@ pub(crate) mod tests {
             let (_, mut abr) = frames(None);
             // 第 13–15 位是 wait_frames，位于第 1 字节的低 3 位。
             *abr.get_mut(1).expect("TOC") |= 0b001;
-            assert_eq!(toc_sync_flag(&abr), None);
+            assert_eq!(toc_sync_flag(&abr, TocRate::Constant), None);
             assert_eq!(ajoc_sample_info(&abr), None);
         }
     }

@@ -18,7 +18,7 @@
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::frame::{
-    AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE,
+    AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE, TocRate,
     ajoc_sample_info, toc_sync_flag,
 };
 use crate::rate::RateControl;
@@ -88,7 +88,8 @@ pub fn write_mp4<F: AsRef<[u8]>>(raw_frames: &[F], edit: EditWindow) -> Result<V
 /// # Errors
 ///
 /// - `objects` 不是 1 或 2：[`Error::UnsupportedObjectCount`]。
-/// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
+/// - TOC 的码率信令超出 M2 子集（`b_wait_frames = 0`）或同步标志不可读：[`Error::InvalidObjectToc`]。
+/// - 首样本依赖前帧：[`Error::FirstFrameNeedsPreroll`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_object_mp4<F: AsRef<[u8]>>(
     raw_frames: &[F],
@@ -194,7 +195,7 @@ fn write_track<F: AsRef<[u8]>>(
     let stss = match config {
         StreamConfig::Mono | StreamConfig::FiveOne => Vec::new(),
         StreamConfig::Objects(_) => object_sync_sample_box(&samples, |index, sample| {
-            toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })
+            toc_sync_flag(sample, TocRate::Unspecified).ok_or(Error::InvalidObjectToc { index })
         })?,
         StreamConfig::Ajoc {
             downmix,
@@ -994,7 +995,13 @@ mod tests {
             Err(Error::FirstFrameNeedsPreroll)
         );
         frames.truncate(1);
-        for invalid in [vec![0x80, 0x07], vec![0x80, 0x0f, 0x73]] {
+        // 将单对象原型的 TOC 改为 wait_frames = 0 并重新对齐，三个子流均沿用原型。
+        let cbr = hex("8008ee620100006ad188c038050060 00062032000020 c88027810c 7c0400");
+        assert_eq!(
+            write_object_mp4(std::slice::from_ref(&cbr), edit, 1),
+            Err(Error::InvalidObjectToc { index: 0 })
+        );
+        for invalid in [vec![0x80, 0x07], vec![0x80, 0x0f, 0x73], cbr] {
             frames.push(invalid);
             assert_eq!(
                 write_object_mp4(&frames, edit, 1),
