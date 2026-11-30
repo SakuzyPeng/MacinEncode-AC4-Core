@@ -47,6 +47,8 @@ pub mod error;
 #[cfg(feature = "spec-tables")]
 pub mod five_one_encoder;
 pub mod frame;
+#[cfg(feature = "spec-tables")]
+mod lfe;
 pub mod mdct;
 pub mod mp4;
 pub mod oamd;
