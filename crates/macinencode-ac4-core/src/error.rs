@@ -52,6 +52,12 @@ pub enum Error {
     },
     /// 从最近的同步样本开始解码时，第 `index` 个样本需要尚未建立的 A-SPX 配置（从 0 起算）。
     AjocTrackMissingAspxConfig { index: usize },
+    /// A-JOC 的实际样本 TOC 的 `b_lfe` 与轨道声明不同（ADR-0010 第 3 条）。
+    AjocTrackLfeMismatch {
+        index: usize,
+        expected: bool,
+        found: bool,
+    },
     /// 编辑列表的呈现区间 `[delay, delay + samples)` 为空，或超出媒体时长 `media_samples`。
     EditOutOfRange {
         delay: u64,
@@ -96,6 +102,10 @@ pub enum Error {
     ObjectInputMismatch { objects: usize, slices: usize },
     /// 第 `object` 个对象（从 0 起算）的输入采样 `sample` 不是有限值。
     NonFiniteObjectSample { object: usize, sample: u64 },
+    /// 开启 LFE 时，送入了 `slices` 段 PCM：须依次给出 `objects` 个对象的片段和一段 LFE，长度相同（ADR-0010 第 4 条）。
+    LfeInputMismatch { objects: usize, slices: usize },
+    /// LFE 的输入采样 `sample` 不是有限值。
+    NonFiniteLfeSample { sample: u64 },
     /// 5.1 的 LFE 谱用了 `max_sfb` 个比例因子带，超过 `sf_info_lfe` 能表示的 7 个
     /// （`TS103190-1:v1.4.1:4.2.7.2`，ADR-0005 第 4 条）。
     LfeBandsOutOfRange { max_sfb: u8 },
@@ -117,6 +127,8 @@ pub enum Error {
     AjocIndexOutOfRange { band: usize, index: u8, levels: u8 },
     /// A-SPX 只用于 ADR-0009 的动态核心，编码设置却选了静态核心。
     AspxNeedsDynamicCore,
+    /// 独立 LFE 只用于 ADR-0010 的动态核心，编码设置或轨道声明却选了静态核心。
+    LfeNeedsDynamicCore,
     /// A-SPX 量化索引超出本子集所用 F0 码本的范围；`field` 是字段名。
     AspxIndexOutOfRange {
         field: &'static str,
@@ -265,6 +277,16 @@ impl fmt::Display for Error {
                 "a raw frame of {bytes} bytes exceeds the 24-bit sync frame size"
             ),
             Self::EmptyTrack => write!(f, "an MP4 track needs at least one frame"),
+            Self::AjocTrackLfeMismatch {
+                index,
+                expected,
+                found,
+            } => write!(
+                f,
+                "A-JOC sample {index} has b_lfe = {}, but the track declares {}",
+                u8::from(found),
+                u8::from(expected)
+            ),
             Self::AjocTrackMissingAspxConfig { index } => write!(
                 f,
                 "A-JOC sample {index} requires an A-SPX configuration from its preceding sync sample"
@@ -351,6 +373,13 @@ impl fmt::Display for Error {
                 f,
                 "{slices} PCM slices of equal length are needed, one for each of {objects} objects"
             ),
+            Self::LfeInputMismatch { objects, slices } => write!(
+                f,
+                "{slices} PCM slices were given; {objects} object slices followed by one LFE slice of equal length are needed"
+            ),
+            Self::NonFiniteLfeSample { sample } => {
+                write!(f, "LFE sample {sample} is not finite")
+            }
             Self::NonFiniteObjectSample { object, sample } => {
                 write!(f, "sample {sample} of object {object} is not finite")
             }
@@ -391,6 +420,9 @@ impl fmt::Display for Error {
             ),
             Self::AspxNeedsDynamicCore => {
                 f.write_str("A-SPX is only supported with the dynamic five-point core")
+            }
+            Self::LfeNeedsDynamicCore => {
+                f.write_str("an independent LFE is only supported with the dynamic five-point core")
             }
             Self::AspxIndexOutOfRange { field, index, max } => {
                 write!(f, "A-SPX {field} index {index} exceeds {max}")

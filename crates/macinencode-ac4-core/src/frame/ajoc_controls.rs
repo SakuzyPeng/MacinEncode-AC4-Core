@@ -13,6 +13,8 @@ use crate::oamd::{
 };
 use sha2::{Digest, Sha256};
 
+mod lfe_timing;
+
 const SWITCH_FRAME: u16 = 12;
 
 #[derive(Clone, Copy)]
@@ -527,7 +529,7 @@ impl M4Control {
                 }
                 AjocDownmix::Dynamic => {
                     audio.write_bool(false)?; // b_some_signals_inactive
-                    write_dynamic_core(&mut audio, &core, !dependent, aspx)?;
+                    write_dynamic_core(&mut audio, &core, !dependent, aspx, None)?;
                     audio.write_bool(true)?; // b_dmx_timing
                     let core_oamd = dynamic_core_oamd()?;
                     write_timing_data(&mut audio, &core_oamd)?;

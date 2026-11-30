@@ -10,6 +10,8 @@
 //! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
 //! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，核心谱和 dry 索引不变。
 //! `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
+//! 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE：单声道 48 kHz，采样数与对象相同，
+//! 按 ADR-0005 第 4 条预检并只传前 7 个比例因子带。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -73,9 +75,11 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let text = std::fs::read_to_string(&scene_path)
         .map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
+    let lfe = scene.lfe.is_some();
     let config = M3Config {
         downmix,
         aspx,
+        lfe,
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
@@ -109,8 +113,8 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 =
-        write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len()).map_err(|e| e.to_string())?;
+    let mp4 = write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), lfe)
+        .map_err(|e| e.to_string())?;
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
@@ -120,10 +124,12 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
             diagnostic.object, diagnostic.gain_db, diagnostic.first_frame, diagnostic.predicted_db
         );
     }
-    let core = match (downmix, aspx) {
-        (AjocDownmix::Static, _) => "a static 5.0 core",
-        (AjocDownmix::Dynamic, false) => "a dynamic five-point core",
-        (AjocDownmix::Dynamic, true) => "a dynamic five-point core with A-SPX",
+    let core = match (downmix, aspx, lfe) {
+        (AjocDownmix::Static, _, _) => "a static 5.0 core",
+        (AjocDownmix::Dynamic, false, false) => "a dynamic five-point core",
+        (AjocDownmix::Dynamic, true, false) => "a dynamic five-point core with A-SPX",
+        (AjocDownmix::Dynamic, false, true) => "a dynamic five-point core with an LFE",
+        (AjocDownmix::Dynamic, true, true) => "a dynamic five-point core with A-SPX and an LFE",
     };
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
@@ -142,10 +148,10 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     ))
 }
 
-/// 写帧失败时标出帧号。元数据错误已给出对象序号和事件采样，不加帧号。
+/// LFE 预检报告实际分析窗，元数据错误报告对象与采样。其余写帧错误使用下一帧的序号。
 fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     match error {
-        Error::Metadata { .. } => error.to_string(),
+        Error::Metadata { .. } | Error::LfeOutOfBand { .. } => error.to_string(),
         _ => format!("frame {next_frame}: {error}"),
     }
 }
@@ -260,6 +266,71 @@ mod tests {
                 .to_vec()
         };
         assert_eq!(dac4(&read("aspx.mp4")), dac4(&read("simple.mp4")));
+    }
+
+    /// `lfe` 行加入动态核心的独立 LFE：TOC 的 `b_lfe` 置 1，dac4 与无 LFE 时相同；静态核心拒绝 LFE。
+    #[test]
+    fn encodes_a_dynamic_core_scene_with_an_lfe() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "rear.wav"], 3000);
+        // LFE 用 50 Hz 正弦，能通过 ADR-0005 第 4 条的带外功率预检。
+        let low: Vec<u8> = (0..3000_u16)
+            .flat_map(|i| {
+                let phase = core::f64::consts::TAU * 50.0 * f64::from(i) / 48_000.0;
+                ((8000.0 * phase.sin()) as i16).to_le_bytes()
+            })
+            .collect();
+        std::fs::write(dir.path().join("low.wav"), wav_file(1, 1, 48_000, 16, &low))
+            .expect("写入 WAV");
+        let objects = "object left.wav\nposition -1 1 0\nobject rear.wav\nposition 1 -1 0\n";
+        let scene = format!("{objects}lfe low.wav\n");
+        let summary =
+            encode_scene_with(dir.path(), "lfe.txt", &scene, &["--aspx"]).expect("应能编码");
+        assert!(
+            summary.contains(
+                "wrote 4 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX and an LFE"
+            ),
+            "{summary}"
+        );
+        encode_scene_with(dir.path(), "plain.txt", objects, &["--aspx"]).expect("应能编码");
+        let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出文件");
+        // 同步帧头 4 字节之后是 raw 帧，b_lfe 在 TOC 的第 63 位。
+        let lfe_bit = |sync: &[u8]| sync.get(4 + 7).map(|byte| byte & 1);
+        assert_eq!(lfe_bit(&read("lfe.ac4")), Some(1));
+        assert_eq!(lfe_bit(&read("plain.ac4")), Some(0));
+        let dac4 = |mp4: &[u8]| {
+            let at = mp4.windows(4).position(|w| w == b"dac4").expect("dac4 盒");
+            mp4.get(at..at.saturating_add(28))
+                .expect("dac4 载荷")
+                .to_vec()
+        };
+        assert_eq!(dac4(&read("lfe.mp4")), dac4(&read("plain.mp4")));
+        let message =
+            encode_scene(dir.path(), "static.txt", &scene).expect_err("静态核心不接受 LFE");
+        assert!(message.contains("dynamic five-point core"), "{message}");
+    }
+
+    #[test]
+    fn reports_the_failing_lfe_tail_window() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["centre.wav"], 3000);
+        // 60 Hz 底音的最后 96 个采样叠加 997 Hz，只有第二个尾窗（帧 2）超限。
+        let phase = core::f64::consts::TAU / 48_000.0;
+        let low: Vec<u8> = (0..3000_u16)
+            .flat_map(|n| {
+                let base = 0.35 * libm::cos(phase * 60.0 * (f64::from(n) + 0.5));
+                let tail = n
+                    .checked_sub(2904)
+                    .map_or(0.0, |i| 0.2 * libm::sin(phase * 997.0 * f64::from(i)));
+                ((base + tail) as f32).to_le_bytes()
+            })
+            .collect();
+        std::fs::write(dir.path().join("low.wav"), wav_file(3, 1, 48_000, 32, &low))
+            .expect("写入 LFE WAV");
+        let scene = "object centre.wav\nposition 0 1 0\nlfe low.wav\n";
+        let error = encode_scene_with(dir.path(), "tail.txt", scene, &["--dynamic-core"])
+            .expect_err("末个分析窗应超限");
+        assert!(error.starts_with("the LFE input of frame 2 "), "{error}");
     }
 
     #[test]

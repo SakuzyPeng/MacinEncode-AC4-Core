@@ -1,4 +1,5 @@
 //! 对象例程共用的场景文件解析与对象 WAV 读取，场景格式见 `m2_encode` 的说明（ADR-0004、ADR-0008 第 1 条）。
+//! `m3_encode` 另接受一行 `lfe FILE.wav`，指定动态核心的独立 LFE（ADR-0010 第 4 条）。
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -12,20 +13,27 @@ use crate::wav::{Wav, skip};
 /// 每次从每个 WAV 读取的采样数。
 const READ_SAMPLES: usize = 8192;
 
-/// 场景中各对象的 WAV，已读到 `data` 块开头，采样数相同。
+/// 场景中各对象的 WAV，有 LFE 时最后是 LFE 的 WAV，已读到 `data` 块开头，采样数相同。
 #[derive(Debug)]
 pub struct ObjectInputs {
     inputs: Vec<(Wav, BufReader<File>, PathBuf)>,
 }
 
 impl ObjectInputs {
-    /// 按场景的对象顺序打开 WAV。路径相对场景文件所在目录，各 WAV 须为单声道 48 kHz、采样数相同。
+    /// 按场景的对象顺序打开 WAV，有 LFE 时最后打开 LFE。路径相对场景文件所在目录，各 WAV 须为单声道 48 kHz、
+    /// 采样数相同。
     pub fn open(scene_path: &Path, scene: &Scene) -> Result<Self, String> {
         let base = scene_path.parent().unwrap_or_else(|| Path::new("."));
         let mut inputs: Vec<(Wav, BufReader<File>, PathBuf)> =
-            Vec::with_capacity(scene.objects.len());
-        for (index, object) in scene.objects.iter().enumerate() {
-            let path = base.join(&object.path);
+            Vec::with_capacity(scene.objects.len().saturating_add(1));
+        let paths = scene
+            .objects
+            .iter()
+            .enumerate()
+            .map(|(index, object)| (format!("object {index}"), &object.path))
+            .chain(scene.lfe.iter().map(|path| ("the LFE".to_owned(), path)));
+        for (name, relative) in paths {
+            let path = base.join(relative);
             let file = File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let metadata = file
                 .metadata()
@@ -37,7 +45,7 @@ impl ObjectInputs {
                 && samples_of(first) != samples_of(&wav)
             {
                 return Err(format!(
-                    "object {index} ({}) has {} samples, object 0 has {}",
+                    "{name} ({}) has {} samples, object 0 has {}",
                     path.display(),
                     samples_of(&wav),
                     samples_of(first)
@@ -53,7 +61,7 @@ impl ObjectInputs {
         self.inputs.first().map_or(0, |(wav, _, _)| samples_of(wav))
     }
 
-    /// 按块读出全部采样，每块按对象顺序交给 `push`，最后跳过 `data` 块的填充字节。
+    /// 按块读出全部采样，每块按对象顺序交给 `push`，有 LFE 时最后一段是 LFE，最后跳过 `data` 块的填充字节。
     pub fn stream(
         mut self,
         mut push: impl FnMut(&[&[f32]]) -> Result<(), String>,
@@ -116,6 +124,8 @@ pub fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wa
 pub struct Scene {
     pub ramps: GainRamps,
     pub objects: Vec<SceneObject>,
+    /// `lfe FILE.wav` 指定的独立 LFE，只用于 `m3_encode` 的动态核心。
+    pub lfe: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,6 +137,7 @@ pub struct SceneObject {
 /// 解析场景文本，错误信息带行号。
 pub fn parse_scene(text: &str) -> Result<Scene, String> {
     let mut ramps: Option<GainRamps> = None;
+    let mut lfe: Option<PathBuf> = None;
     let mut objects: Vec<(PathBuf, Option<RoomPosition>, Option<f64>, ObjectMetadata)> = Vec::new();
     for (number, line) in text.lines().enumerate() {
         let number = number.saturating_add(1);
@@ -149,6 +160,12 @@ pub fn parse_scene(text: &str) -> Result<Scene, String> {
             }
             (["ramps", ..], _) => {
                 return Err(error("ramps takes one value before the first object"));
+            }
+            (["lfe", path], _) => {
+                if lfe.is_some() {
+                    return Err(error("lfe is given twice"));
+                }
+                lfe = Some(PathBuf::from(path));
             }
             (["object", path], _) => objects.push((
                 PathBuf::from(path),
@@ -218,6 +235,7 @@ pub fn parse_scene(text: &str) -> Result<Scene, String> {
     Ok(Scene {
         ramps: ramps.unwrap_or_default(),
         objects,
+        lfe,
     })
 }
 
@@ -307,8 +325,18 @@ event 19999 512 gain -inf
                 target: f64::NEG_INFINITY
             }]
         );
+        assert_eq!(scene.lfe, None);
         let metadata: Vec<_> = scene.objects.into_iter().map(|obj| obj.metadata).collect();
         macinencode_ac4_core::ObjectSchedule::new(&metadata, scene.ramps).expect("示例事件可排块");
+    }
+
+    #[test]
+    fn parses_one_lfe_line() {
+        let scene = parse_scene("lfe low.wav\nobject a.wav\nposition 0 1 0\n").expect("场景合法");
+        assert_eq!(scene.lfe.as_deref(), Some(Path::new("low.wav")));
+        assert_eq!(scene.objects.len(), 1);
+        let twice = parse_scene("lfe a.wav\nobject b.wav\nposition 0 1 0\nlfe c.wav\n");
+        assert!(twice.is_err_and(|e| e.contains("line 4") && e.contains("twice")));
     }
 
     #[test]

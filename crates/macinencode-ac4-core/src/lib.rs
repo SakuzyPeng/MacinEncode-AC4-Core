@@ -47,6 +47,8 @@ pub mod error;
 #[cfg(feature = "spec-tables")]
 pub mod five_one_encoder;
 pub mod frame;
+#[cfg(feature = "spec-tables")]
+mod lfe;
 pub mod mdct;
 pub mod mp4;
 pub mod oamd;
@@ -78,7 +80,7 @@ pub use frame::{
     SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
 };
 #[cfg(feature = "ajoc-tables")]
-pub use frame::{write_ajoc_frame, write_aspx_ajoc_frame};
+pub use frame::{DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame, write_dynamic_ajoc_frame};
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};

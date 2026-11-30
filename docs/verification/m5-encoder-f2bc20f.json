@@ -1,0 +1,145 @@
+{
+  "encoder_commit": "f2bc20fbce3feb8883acb300d32fc52fca7a2f43",
+  "platform": "macOS arm64, Rust 1.98.0",
+  "reproduction": {
+    "build": "按 README 生成全部码表，cargo build --locked --release --all-features --example m3_encode。SIMPLE 用 --dynamic-core，A-SPX 用 --aspx。",
+    "local_audio_replay": "在仓库根目录运行 python3 -B artifacts/review-m5-f2bc20f.MTteQ5/pcm_check.py，复测三个全带场景和 300 Hz 余弦。脚本 SHA-256 为 66222175cd3f6b9610a345d8430d32861b0d4307f7323357a584fd142114d239。",
+    "three_scenes": "按 m4-1-b599520.json 的 inputs 重建 anchors、panned-45-pair、event15，每路 48000 个采样，上限 160。有 LFE 时增加单声道 FLOAT WAV，采样为 float32(10^(−10/20) × sin(2π × 60 × n/48000))。",
+    "only_lfe": "静音中置 0 dB 对象配独立 LFE。300 Hz 余弦为 float32(10^(−6/20) × cos(2π × 300 × (n+0.5)/48000))，共 102400 个采样。高斯脉冲为 float32(0.5 × exp(−0.5 × ((n−28800)/127)²))，共 48000 个采样。",
+    "packing": "ffprobe -ignore_editlist 1 读出 MP4 音频包的 pos、size，每个样本与 AC41 同步帧载荷逐字节相同。",
+    "drp": "Dolby Reference Player 4.3.0.19350，5.1 PCM16。参数取 tools/check_m3_levels.py 的 render()，依次测完整对象模式和核心模式。复制末尾静音 I 帧两次置于开头，其元数据与初始场景一致，重编序号及 CRC。节目窗口从 7488 开始。另在原始 MP4 的编辑窗口测高斯峰位。",
+    "iclforge": "修订 5b4d9cd23663458b4d3b84d1666383eca310c957，forge-probe SHA-256 为 499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd。从原始样本解码，对象 PCM 窗口从 3361 开始，有 LFE 时对象 0 为 LFE。",
+    "snr": "依 ADR-0010 第 5 条独立计算未量化的 28 线 MDCT、IMDCT 和重叠相加。102400 采样输入仅替换首末各 2048 个参照采样，全程以增益 1 比较。余弦表中的 SNR 适用于两种核心及两种 DRP 渲染模式。"
+  },
+  "three_scenes": {
+    "anchors": {
+      "simple": {
+        "sync_sha256_without_lfe": "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5",
+        "sync_sha256_with_lfe": "22d6cb797050cf83502fe8346e10b263e854863d930b673a59f09fbc1e1ffb77",
+        "drp_fullband_different_samples_objects_core": [
+          0,
+          0
+        ],
+        "iclforge_fullband_different_samples": 0,
+        "drp_lfe_different_samples_between_render_modes": 0
+      },
+      "aspx": {
+        "sync_sha256_without_lfe": "d689b9dd0def42835cc023f0a747c0c272891524857055acfa1265fee54106fa",
+        "sync_sha256_with_lfe": "37c03fa8affac0ad6de19d39d315b5971e2749fb3e96a73f0675389d64d24383",
+        "drp_fullband_different_samples_objects_core": [
+          0,
+          0
+        ],
+        "iclforge_fullband_different_samples": 0,
+        "drp_lfe_different_samples_between_render_modes": 0
+      },
+      "lfe_different_samples_between_codecs_iclforge_drp_objects_core": [
+        0,
+        0,
+        0
+      ]
+    },
+    "panned-45-pair": {
+      "simple": {
+        "sync_sha256_without_lfe": "e6063d31d42b4996dba28d688c60248c969aeb4a64249ebbb0ac53e640bc96d1",
+        "sync_sha256_with_lfe": "9e0d9d2864b5624a55825a555e3bd3925321b61f699853b4006f34b889533027",
+        "drp_fullband_different_samples_objects_core": [
+          0,
+          0
+        ],
+        "iclforge_fullband_different_samples": 0,
+        "drp_lfe_different_samples_between_render_modes": 0
+      },
+      "aspx": {
+        "sync_sha256_without_lfe": "37991dc6428f63243ad9a220cf9e422b432447cffcafadf8f4710808f60a6e69",
+        "sync_sha256_with_lfe": "f9357212a614795b2b927704dcd226dac2f65c0893a780dadfe6e91f37562be6",
+        "drp_fullband_different_samples_objects_core": [
+          0,
+          0
+        ],
+        "iclforge_fullband_different_samples": 0,
+        "drp_lfe_different_samples_between_render_modes": 0
+      },
+      "lfe_different_samples_between_codecs_iclforge_drp_objects_core": [
+        0,
+        0,
+        0
+      ]
+    },
+    "event15": {
+      "simple": {
+        "sync_sha256_without_lfe": "a28a0e82ce3553c2f2138ea23f4968676ed90626f7c8261094a18666c68d4f5e",
+        "sync_sha256_with_lfe": "f9cd0d97491ba63ec8e48781b548a2249708e8f4a623ed3cbd08c0c8e06e6626",
+        "drp_fullband_different_samples_objects_core": [
+          0,
+          0
+        ],
+        "iclforge_fullband_different_samples": 0,
+        "drp_lfe_different_samples_between_render_modes": 0
+      },
+      "aspx": {
+        "sync_sha256_without_lfe": "6171e150cb140cf0effb1aea2fb781f1cc0450386aaa1c3ba5f11820b4fa13d3",
+        "sync_sha256_with_lfe": "50733f7e1be26989879124066a17e135aa10802debb7f7638dc27ab15e07d150",
+        "drp_fullband_different_samples_objects_core": [
+          0,
+          0
+        ],
+        "iclforge_fullband_different_samples": 0,
+        "drp_lfe_different_samples_between_render_modes": 0
+      },
+      "lfe_different_samples_between_codecs_iclforge_drp_objects_core": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "lfe_only_300hz": {
+    "136": {
+      "sync_sha256": {
+        "simple": "c9feaba19c85dedbdc9893ea316e9182c99b87c902fcebd9055d79a032b1f4b7",
+        "aspx": "45c027ba83c7a21b32330bb662bfa4cb5c28fc6164ba3780b9cb28773413c69d"
+      },
+      "drp_snr_db_minimum_frame_overall": [
+        27.6929,
+        28.298
+      ],
+      "iclforge_snr_db_minimum_frame_overall": [
+        32.9382,
+        34.6518
+      ],
+      "drp_fullband_nonzero_samples_objects_core": [
+        0,
+        0
+      ],
+      "iclforge_centre_nonzero_samples": 0
+    },
+    "160": {
+      "sync_sha256": {
+        "simple": "f9e523d69fe961c2f70a7fbdc56ae2990cc7bd139542b698f6ed710cc2e271d5",
+        "aspx": "11a36fad0b5a233deb2310d5822b304d0b0fd55e2bed5112dfb4f635c8e27436"
+      },
+      "drp_snr_db_minimum_frame_overall": [
+        27.2873,
+        28.1015
+      ],
+      "iclforge_snr_db_minimum_frame_overall": [
+        32.9237,
+        34.5168
+      ],
+      "drp_fullband_nonzero_samples_objects_core": [
+        0,
+        0
+      ],
+      "iclforge_centre_nonzero_samples": 0
+    }
+  },
+  "gaussian_first_peak_program_sample": {
+    "drp_preroll_objects": 28797,
+    "drp_preroll_core": 28797,
+    "iclforge": 28800,
+    "drp_mp4_objects": 28797,
+    "drp_mp4_core": 28797
+  },
+  "precheck": "ADR-0005 的 300 Hz 渐变正弦和 997 Hz 正弦在上限 136、160 的 SIMPLE、A-SPX 下均于帧 0 被拒绝。"
+}

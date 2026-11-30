@@ -413,6 +413,45 @@ pub(crate) mod tests {
     use crate::frame::{FIVE_ONE_CHANNELS, SequenceCounter, write_five_one_frame, write_raw_frame};
     use crate::tables::NUM_SFB;
 
+    /// 重建索引 13 时序探针的 ASF 分段。连续非零带共用码本 11，连续零带共用码本 0。
+    #[cfg(feature = "ajoc-tables")]
+    pub(crate) fn timing_probe_spectrum(
+        lines: &[f64; LINES],
+        scale: u8,
+    ) -> Result<LongFrameSpectrum> {
+        let quantized = quantize_lines(lines, scale)?;
+        let mut bands = band_slices(&quantized);
+        let Some(last) = bands.iter().rposition(|band| has_data(band)) else {
+            return Ok(LongFrameSpectrum::zero(scale));
+        };
+        bands.truncate(last.saturating_add(1));
+
+        let mut coded = BitWriter::new(PAYLOAD_LIMIT_BYTES)?;
+        for run in bands.chunk_by(|left, right| has_data(left) == has_data(right)) {
+            let book = if run.first().is_some_and(|band| has_data(band)) {
+                ESCAPE_CODEBOOK
+            } else {
+                0
+            };
+            write_section_header(&mut coded, book, run.len())?;
+        }
+        let escape = SPECTRUM_CODEBOOKS.last().expect("码本 11");
+        let (length, code) = SCALEFAC_CODES[SCALEFAC_INDEX_OFFSET];
+        let mut deltas = BitWriter::new(PAYLOAD_LIMIT_BYTES)?;
+        for (index, band) in bands.iter().filter(|band| has_data(band)).enumerate() {
+            coded.append(&encode_band(escape, band)?.expect("码本 11 覆盖量化范围"))?;
+            if index > 0 {
+                deltas.write_bits(u64::from(code), u32::from(length))?;
+            }
+        }
+        Ok(LongFrameSpectrum::from_coded(
+            u8::try_from(bands.len()).expect("长帧至多 63 带"),
+            scale,
+            coded,
+            deltas,
+        ))
+    }
+
     fn add(left: usize, right: usize) -> usize {
         left.checked_add(right).expect("不溢出")
     }

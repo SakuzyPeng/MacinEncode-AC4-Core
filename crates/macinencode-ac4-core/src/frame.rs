@@ -31,7 +31,7 @@ use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 #[cfg(feature = "ajoc-tables")]
 use crate::oamd::{
-    OamdBlock, ObjectGain, ObjectPosition, ObjectProperties, ObjectTrim,
+    OamdBlock, ObjectGain, ObjectPosition, ObjectProperties, ObjectTrim, write_lfe_dyndata,
     write_object_major_dyndata, write_timing_data,
 };
 use crate::oamd::{OamdFrame, write_oamd_common_data, write_oamd_substream};
@@ -104,10 +104,12 @@ enum Layout {
     /// ADR-0005：一个声道式的 5.1 子流。
     FiveOne,
     /// ADR-0008、ADR-0009：一个载五路核心和 1–15 个上混对象的 A-JOC 子流。`independent` 即 `b_iframe_global`。
+    /// `lfe` 即 `b_lfe`，只用于 ADR-0010 的动态核心。
     Ajoc {
         downmix: AjocDownmix,
         objects: usize,
         independent: bool,
+        lfe: bool,
     },
 }
 
@@ -156,6 +158,8 @@ struct AjocContent<'a> {
     iframe: bool,
     /// 动态核心改用 A-SPX 时的逐路数据；SIMPLE 为 `None`。
     aspx: Option<AspxCore<'a>>,
+    /// ADR-0010 动态核心的独立 LFE；没有 LFE 或静态核心时为 `None`。
+    lfe: Option<&'a LongFrameSpectrum>,
 }
 
 /// 动态核心的 A-SPX 数据：每路一组量化值，依次为 L、R、C、后左、后右，以及配置写法（ADR-0009 第 3 条）。
@@ -399,15 +403,12 @@ pub fn write_ajoc_frame(
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
-    write_ajoc_frame_with(
-        sequence_counter,
-        downmix,
-        core,
-        None,
-        dry,
-        oamd,
-        limit_bytes,
-    )
+    let core = CoreAudio {
+        spectra: core,
+        aspx: None,
+        lfe: None,
+    };
+    write_ajoc_frame_with(sequence_counter, downmix, core, dry, oamd, limit_bytes)
 }
 
 /// 写出一帧 ADR-0009 M4-2 的 `raw_ac4_frame`：在 M4-1 的动态五点核心上改用 A-SPX，`aspx` 依次是核心 L、R、C、
@@ -428,32 +429,95 @@ pub fn write_aspx_ajoc_frame(
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
-    let aspx = AspxCore {
-        envelopes: aspx,
-        settings: &M4_2_ASPX_SETTINGS,
-    };
-    write_ajoc_frame_with(
+    write_dynamic_ajoc_frame(
         sequence_counter,
-        AjocDownmix::Dynamic,
-        core,
-        Some(aspx),
+        DynamicCore {
+            spectra: core,
+            aspx: Some(aspx),
+            lfe: None,
+        },
         dry,
         oamd,
         limit_bytes,
     )
 }
 
-/// [`write_ajoc_frame`] 与 [`write_aspx_ajoc_frame`] 的共同实现。`aspx` 只用于动态核心。
+/// ADR-0009、ADR-0010 动态五点核心一帧的音频。
 #[cfg(feature = "ajoc-tables")]
-fn write_ajoc_frame_with(
+#[derive(Debug, Clone, Copy)]
+pub struct DynamicCore<'a> {
+    /// 五路全带谱，依次为 L、R、C、后左、后右。取 A-SPX 时只应含零基 MDCT 谱线 1888 以下的成分（ADR-0009 第 3 条）。
+    pub spectra: &'a [LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    /// 取 ADR-0009 M4-2 的最小 A-SPX 时，五路的包络与噪声索引，顺序同 `spectra`。`None` 用 SIMPLE。
+    pub aspx: Option<&'a [AspxEnvelope; AJOC_CORE_CHANNELS]>,
+    /// ADR-0010 的独立 LFE 谱，`max_sfb` 不超过 [`LFE_MAX_SFB`]。`None` 时写 `b_lfe = 0`。
+    pub lfe: Option<&'a LongFrameSpectrum>,
+}
+
+/// 写出一帧动态五点核心的 `raw_ac4_frame`。核心写法见 [`DynamicCore`]，其余参数和帧结构同 [`write_ajoc_frame`]。
+///
+/// 有 LFE 时 TOC 写 `b_lfe = 1`，`var_channel_element()` 在 A-SPX 配置与压扩之后、全带声道数据之前写 LFE 的
+/// `mono_data(1)`。核心与上混两份 OAMD 都以 LFE 为对象 0：活动、增益 0 dB、逐块关闭 trim，没有渲染信息
+/// （`TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.4.4`，ADR-0010 第 2 条）。A-JOC 参数只含全带对象，
+/// `dac4` 与无 LFE 时相同。
+///
+/// # Errors
+///
+/// - LFE 谱的 `max_sfb` 超过 [`LFE_MAX_SFB`]：[`Error::LfeBandsOutOfRange`]。
+/// - 其余同 [`write_ajoc_frame`]。
+#[cfg(feature = "ajoc-tables")]
+pub fn write_dynamic_ajoc_frame(
     sequence_counter: SequenceCounter,
-    downmix: AjocDownmix,
-    core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
-    aspx: Option<AspxCore<'_>>,
+    core: DynamicCore<'_>,
     dry: &[AjocDryRow],
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
+    let audio = CoreAudio {
+        spectra: core.spectra,
+        aspx: core.aspx.map(|envelopes| AspxCore {
+            envelopes,
+            settings: &M4_2_ASPX_SETTINGS,
+        }),
+        lfe: core.lfe,
+    };
+    write_ajoc_frame_with(
+        sequence_counter,
+        AjocDownmix::Dynamic,
+        audio,
+        dry,
+        oamd,
+        limit_bytes,
+    )
+}
+
+/// 一帧核心的音频。`aspx` 和 `lfe` 只用于动态核心。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+struct CoreAudio<'a> {
+    spectra: &'a [LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    aspx: Option<AspxCore<'a>>,
+    lfe: Option<&'a LongFrameSpectrum>,
+}
+
+/// [`write_ajoc_frame`]、[`write_aspx_ajoc_frame`] 与 [`write_dynamic_ajoc_frame`] 的共同实现。
+#[cfg(feature = "ajoc-tables")]
+fn write_ajoc_frame_with(
+    sequence_counter: SequenceCounter,
+    downmix: AjocDownmix,
+    core: CoreAudio<'_>,
+    dry: &[AjocDryRow],
+    oamd: &OamdFrame,
+    limit_bytes: usize,
+) -> Result<Vec<u8>> {
+    let lfe = core.lfe.filter(|_| downmix == AjocDownmix::Dynamic);
+    if let Some(spectrum) = lfe
+        && spectrum.max_sfb > LFE_MAX_SFB
+    {
+        return Err(Error::LfeBandsOutOfRange {
+            max_sfb: spectrum.max_sfb,
+        });
+    }
     let objects = dry.len();
     if objects == 0 || objects > MAX_AJOC_OBJECTS {
         return Err(Error::UnsupportedObjectCount {
@@ -481,14 +545,16 @@ fn write_ajoc_frame_with(
         downmix,
         objects,
         independent,
+        lfe: lfe.is_some(),
     };
     let content = AjocContent {
-        core,
+        core: core.spectra,
         core_oamd: core_oamd.as_ref(),
         dry,
         oamd,
         iframe: independent,
-        aspx: aspx.filter(|_| downmix == AjocDownmix::Dynamic),
+        aspx: core.aspx.filter(|_| downmix == AjocDownmix::Dynamic),
+        lfe,
     };
     let substreams = [
         audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
@@ -596,24 +662,30 @@ pub(crate) struct AjocSampleInfo {
     pub(crate) independent: bool,
     /// 动态核心的 `var_codec_mode = ASPX`。静态核心沿用 M3 的 SIMPLE 模式。
     pub(crate) aspx: bool,
+    /// `b_lfe`：ADR-0010 动态核心的独立 LFE。
+    pub(crate) lfe: bool,
 }
 
 /// 读回 ADR-0008、ADR-0009 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界，
 /// 动态核心的路数和对象分配也由这一对照核对。不依赖谱或 Huffman 码表，因而也可单独复用已有的帧。
 pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
-    // 序号占位 2..12，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。静态核心的
+    // 序号占位 2..12，b_lfe 在位 63，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。静态核心的
     // n_fullband_upmix_signals_minus1 占位 69..73，substream_index_table 从位 80 开始；动态核心在 b_static_dmx 后
     // 多出 4 位核心路数和 1 位 b_dyn_objects_only，两者各后移 5 位。其他布局的位偏移不同，由下方的完整 TOC 对照排除。
     let mut bits = TocReader::new(raw);
     bits.skip(2)?;
     let counter = SequenceCounter::new(u16::try_from(bits.read(10)?).ok()?).ok()?;
-    bits.skip(52)?;
+    bits.skip(51)?;
+    let lfe = bits.read(1)? == 1;
     let downmix = if bits.read(1)? == 1 {
         AjocDownmix::Static
     } else {
         bits.skip(5)?; // n_fullband_dmx_signals_minus1 与 bed_dyn_obj_assignment()
         AjocDownmix::Dynamic
     };
+    if lfe && downmix == AjocDownmix::Static {
+        return None; // 静态 5.1 核心不在本子集内（ADR-0010 第 1 条）。
+    }
     bits.skip(4)?; // b_oamd_common_data_present 与 oamd_common_data()
     let objects = bits.read(4)?.checked_add(1)?;
     bits.skip(7)?; // 上混的 bed_dyn_obj_assignment() 至 b_content_type
@@ -652,6 +724,7 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
         downmix,
         objects,
         independent,
+        lfe,
     };
     write_toc(&mut header, counter, layout, &sizes).ok()?;
     if header.finish().ok()? != toc {
@@ -665,6 +738,7 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
         objects,
         independent,
         aspx,
+        lfe,
     })
 }
 
@@ -846,13 +920,14 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             downmix,
             objects,
             independent,
+            lfe,
         } => {
             w.write_bool(true)?; // b_single_substream
             w.write_bool(false)?; // b_channel_coded
             w.write_bool(false)?; // b_oamd_substream：OAMD 放在 A-JOC 一侧（表 7）
             w.write_bool(true)?; // b_ajoc
-            // ac4_substream_info_ajoc()
-            w.write_bool(false)?; // b_lfe
+            // ac4_substream_info_ajoc()：LFE 属于动态对象集合，不进 bed_dyn_obj_assignment()（6.3.2.8.2）。
+            w.write_bool(lfe)?; // b_lfe
             match downmix {
                 AjocDownmix::Static => w.write_bool(true)?, // b_static_dmx：n_fullband_dmx_signals = 5
                 AjocDownmix::Dynamic => {
@@ -924,7 +999,9 @@ fn audio_substream(element: AudioElement<'_>, limit_bytes: usize) -> Result<Vec<
         AudioElement::Mono(spectrum) => write_single_channel_element(&mut audio, spectrum)?,
         AudioElement::FiveOne(spectra) => write_five_x_channel_element(&mut audio, spectra)?,
         #[cfg(feature = "ajoc-tables")]
-        AudioElement::Ajoc(content) => write_audio_data_ajoc(&mut audio, content)?,
+        AudioElement::Ajoc(content) => {
+            write_audio_data_ajoc(&mut audio, content, 0, ObjectTrim::Disabled)?
+        }
     }
     audio.byte_align();
     let (low, high) = split_length(whole_bytes(&audio), 15);
@@ -961,17 +1038,26 @@ fn write_five_x_channel_element(
     write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])
 }
 
-/// `audio_data_ajoc(N, b_static_dmx, 5, 0, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条和
-/// ADR-0009 第 2 条。
+/// `audio_data_ajoc(N, b_static_dmx, 5, b_lfe, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条、
+/// ADR-0009 第 2 条和 ADR-0010 第 2 条。有 LFE 时 `is_lfe[0] = 1`，两份 OAMD 都先写 LFE 对象。
+/// 公开写帧器的数据点固定从时隙 0 生效，LFE 关闭 trim。历史时序探针按其记录取值。
 #[cfg(feature = "ajoc-tables")]
-fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<()> {
+fn write_audio_data_ajoc(
+    w: &mut BitWriter,
+    content: AjocContent<'_>,
+    start_slot: u8,
+    lfe_trim: ObjectTrim,
+) -> Result<()> {
     let [left, right, centre, left_surround, right_surround] = content.core;
     if let Some(core_oamd) = content.core_oamd {
-        w.write_bool(false)?; // b_some_signals_inactive
-        write_dynamic_core(w, content.core, content.iframe, content.aspx)?;
+        w.write_bool(false)?; // b_some_signals_inactive：活动掩码只覆盖五个全带信号
+        write_dynamic_core(w, content.core, content.iframe, content.aspx, content.lfe)?;
         w.write_bool(true)?; // b_dmx_timing
         write_timing_data(w, core_oamd)?;
-        // oamd_dyndata_single(5, …, b_iframe, b_alternative = 0, …)：五个动态对象，b_lfe = 0。
+        // oamd_dyndata_single(5 + b_lfe, …, b_iframe, b_alternative = 0, …)：LFE 之后是五个动态对象。
+        if content.lfe.is_some() {
+            write_lfe_dyndata(w, core_oamd, content.iframe, lfe_trim)?;
+        }
         write_object_major_dyndata(w, core_oamd, content.iframe, ObjectTrim::Disabled)?;
         w.write_bool(false)?; // b_oamd_extension_present
     } else {
@@ -984,9 +1070,9 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     for _ in content.dry {
         w.write_bool(true)?; // ajoc_object_present
     }
-    // ajoc_data_point_info()：一个数据点，从时隙 0 起一步切换。
+    // ajoc_data_point_info()：一个数据点，从指定时隙起一步切换。
     w.write_bits(1, 2)?; // ajoc_num_dpoints
-    w.write_bits(0, 5)?; // ajoc_start_pos
+    w.write_bits(u64::from(start_slot), 5)?; // ajoc_start_pos
     w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
     for _ in content.dry {
         w.write_bits(0, 3)?; // ajoc_num_bands_code：23 个参数带
@@ -1014,21 +1100,27 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     }
     w.write_bool(true)?; // b_umx_timing
     write_timing_data(w, content.oamd)?;
-    // oamd_dyndata_single(N, …, b_iframe, b_alternative = 0, …)（6.2.8.3）。
+    // oamd_dyndata_single(N + b_lfe, …, b_iframe, b_alternative = 0, …)（6.2.8.3）：LFE 在对象 0，伪代码 15 把它插回
+    // 上混输出的第 0 位（TS103190-2:v1.3.1:5.7.2.3）。
+    if content.lfe.is_some() {
+        write_lfe_dyndata(w, content.oamd, content.iframe, lfe_trim)?;
+    }
     write_object_major_dyndata(w, content.oamd, content.iframe, ObjectTrim::Disabled)
 }
 
-/// 动态核心的 `var_channel_element(b_iframe, 5, 0)`（`TS103190-2:v1.3.1:6.2.4.4`）。`aspx` 为 `None` 时用 SIMPLE，
+/// 动态核心的 `var_channel_element(b_iframe, 5, b_has_lfe)`（`TS103190-2:v1.3.1:6.2.4.4`）。`aspx` 为 `None` 时用 SIMPLE，
 /// 否则用 A-SPX（表 77）。`core` 依次是 L、R、C、后左、后右。伪代码 14a 把编码顺序 `[a, b]`、`[c, d]`、`e` 排成
 /// `Qin_AJOC = [c, d, e, a, b]`（`TS103190-2:v1.3.1:5.7.2.1`），所以第一个 `two_channel_data()` 载后方一对，
 /// 第二个载 L、R，`mono_data(0)` 载 C，dry 矩阵的列序与静态核心相同（ADR-0009 第 2 条）。A-SPX 数据按同一顺序
-/// 写两个 `aspx_data_2ch()` 和一个 `aspx_data_1ch()`（ADR-0009 第 3 条）。
+/// 写两个 `aspx_data_2ch()` 和一个 `aspx_data_1ch()`（ADR-0009 第 3 条）。有 LFE 时，声道数据从 LFE 的 `mono_data(1)`
+/// 开始，A-SPX 只处理全带信号（ADR-0010 第 2 条）。
 #[cfg(feature = "ajoc-tables")]
 fn write_dynamic_core(
     w: &mut BitWriter,
     core: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
     iframe: bool,
     aspx: Option<AspxCore<'_>>,
+    lfe: Option<&LongFrameSpectrum>,
 ) -> Result<()> {
     let [left, right, centre, left_surround, right_surround] = core;
     if let Some(aspx) = aspx {
@@ -1040,6 +1132,11 @@ fn write_dynamic_core(
     } else {
         // var_codec_mode = SIMPLE；SIMPLE 没有 aspx_config() 和 companding_control()，与 b_iframe 无关。
         w.write_bits(0, 1)?;
+    }
+    if let Some(lfe) = lfe {
+        // mono_data(1)：spec_frontend 隐含为 ASF（TS103190-1:v1.4.1:4.2.6.2）。
+        write_sf_info_lfe(w, lfe)?;
+        write_sf_data(w, lfe)?;
     }
     write_two_channel_data(w, left_surround, right_surround)?;
     w.write_bits(0, 1)?; // var_coding_config = 0：再写一个 two_channel_data() 和 mono_data(0)
@@ -1687,7 +1784,7 @@ pub(crate) mod tests {
         #[test]
         fn dynamic_core_writes_the_rear_pair_first() {
             let mut w = BitWriter::new(64).expect("上限合法");
-            write_dynamic_core(&mut w, &zero_core(), true, None).expect("放得下");
+            write_dynamic_core(&mut w, &zero_core(), true, None, None).expect("放得下");
             // 全零谱的 sf_info 为 b_long_frame = 1 与 6 位 max_sfb = 0；sf_data 为 8 位参考比例因子与 b_snf_data_exists = 0。
             let info = "1000000";
             let data = |reference: u8| format!("{reference:08b}0");
@@ -1727,6 +1824,7 @@ pub(crate) mod tests {
                         objects: 1,
                         independent: flag,
                         aspx: false,
+                        lfe: false,
                     })
                 );
             }
@@ -1741,9 +1839,10 @@ pub(crate) mod tests {
                     oamd: metadata,
                     iframe: metadata.is_independent(),
                     aspx: None,
+                    lfe: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_audio_data_ajoc(&mut w, content).expect("放得下");
+                write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
                 w.bit_len()
             };
             // 静态核心只在上混首块多 4 个复用和差分标志、在 sample_offset 多 6 位；动态核心另在五个核心首块各多 4 位。
@@ -1773,9 +1872,10 @@ pub(crate) mod tests {
                         envelopes: &envelopes,
                         settings: &M4_2_ASPX_SETTINGS,
                     }),
+                    lfe: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_audio_data_ajoc(&mut w, content).expect("放得下");
+                write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
                 w.bit_len()
             };
             let growth = |aspx| audio_bits(&oamd(1, 1), aspx) - audio_bits(&oamd(0, 1), aspx);
@@ -1826,11 +1926,13 @@ pub(crate) mod tests {
                 oamd: &metadata,
                 iframe: true,
                 aspx: None,
+                lfe: None,
             };
             let layout = Layout::Ajoc {
                 downmix: AjocDownmix::Static,
                 objects: 1,
                 independent: true,
+                lfe: false,
             };
             let base = audio_substream(AudioElement::Ajoc(content), 1024)
                 .expect("放得下")
@@ -1858,6 +1960,311 @@ pub(crate) mod tests {
         }
     }
 
+    /// ADR-0010 动态核心的独立 LFE。
+    #[cfg(feature = "ajoc-tables")]
+    mod lfe {
+        use sha2::{Digest, Sha256};
+
+        use super::*;
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, ObjectGain};
+
+        /// 全零谱的 `mono_data(1)`：3 位 `max_sfb[0] = 0`，8 位参考比例因子 121，`b_snf_data_exists = 0`。
+        const LFE_BITS: &str = "000011110010";
+
+        fn zero_core() -> [LongFrameSpectrum; AJOC_CORE_CHANNELS] {
+            [126; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero)
+        }
+
+        fn rows() -> Vec<AjocDryRow> {
+            vec![[[60; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]]
+        }
+
+        fn envelopes() -> [AspxEnvelope; AJOC_CORE_CHANNELS] {
+            [AspxEnvelope::new(0, 29).expect("索引合法"); AJOC_CORE_CHANNELS]
+        }
+
+        /// 一个中置对象的上混 OAMD，`blocks` 依次为块偏移因子和 X 码。
+        fn upmix(sample_offset: u8, blocks: &[(u8, u8)]) -> OamdFrame {
+            let blocks = blocks
+                .iter()
+                .map(|&(factor, x)| {
+                    OamdBlock::new(factor, 0, vec![props(ObjectGain::UNITY, at(x, 0, 0))])
+                        .expect("块合法")
+                })
+                .collect();
+            OamdFrame::new(sample_offset, blocks).expect("帧合法")
+        }
+
+        fn audio_bits(aspx: bool, lfe: Option<&LongFrameSpectrum>, iframe: bool) -> String {
+            let core = zero_core();
+            let rows = rows();
+            let envelopes = envelopes();
+            let core_oamd = dynamic_core_oamd().expect("核心 OAMD 合法");
+            // 依赖帧的上混块在采样 32。
+            let metadata = upmix(0, &[(u8::from(!iframe), 31)]);
+            let content = AjocContent {
+                core: &core,
+                core_oamd: Some(&core_oamd),
+                dry: &rows,
+                oamd: &metadata,
+                iframe,
+                aspx: aspx.then_some(AspxCore {
+                    envelopes: &envelopes,
+                    settings: &M4_2_ASPX_SETTINGS,
+                }),
+                lfe,
+            };
+            let mut w = BitWriter::new(1024).expect("上限合法");
+            write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
+            w.bit_string()
+        }
+
+        /// 从 `audio_data_ajoc` 开头起算，活动掩码标志后：SIMPLE 的 LFE 紧接 1 位模式，A-SPX 的 I 帧另隔 15 位
+        /// `aspx_config()` 和 3 位压扩控制，依赖帧只隔压扩控制（ADR-0010 第 6 条）。去掉 LFE 后，同一位置是后方一对。
+        #[test]
+        fn lfe_mono_data_follows_the_codec_configuration() {
+            let lfe = LongFrameSpectrum::zero(121);
+            for (aspx, iframe, offset) in [
+                (false, true, 2),
+                (false, false, 2),
+                (true, true, 20),
+                (true, false, 5),
+            ] {
+                let with = audio_bits(aspx, Some(&lfe), iframe);
+                let without = audio_bits(aspx, None, iframe);
+                assert_eq!(
+                    with.get(offset..offset + 12),
+                    Some(LFE_BITS),
+                    "{aspx} {iframe}"
+                );
+                assert_eq!(with.get(..offset), without.get(..offset));
+                let rest = offset + LFE_BITS.len();
+                assert_eq!(with.get(rest..rest + 8), without.get(offset..offset + 8));
+            }
+        }
+
+        /// LFE 走非动态分支：I 帧第 0 块为 `0 1 1 0000 10000000`，其余块先写 `b_basic_info_reuse = 0`。
+        #[test]
+        fn lfe_blocks_lead_both_oamd() {
+            let block = |no_delta: bool| {
+                let reuse = if no_delta { "" } else { "0" };
+                format!("0{reuse}11000010000000")
+            };
+            let metadata = upmix(0, &[(0, 31), (1, 62)]);
+            for independent in [true, false] {
+                let mut w = BitWriter::new(16).expect("上限合法");
+                write_lfe_dyndata(&mut w, &metadata, independent, ObjectTrim::Disabled)
+                    .expect("放得下");
+                assert_eq!(w.bit_string(), block(independent) + &block(false));
+            }
+            let mut w = BitWriter::new(16).expect("上限合法");
+            write_lfe_dyndata(&mut w, &metadata, true, ObjectTrim::Default).expect("放得下");
+            assert_eq!(w.bit_string(), "0100010");
+            // 两份 OAMD 各多一个 LFE 对象：I 帧单块各 15 位，全帧多出 LFE 的 12 位 mono_data(1)。
+            let lfe = LongFrameSpectrum::zero(121);
+            let growth = |iframe| {
+                audio_bits(false, Some(&lfe), iframe).len() - audio_bits(false, None, iframe).len()
+            };
+            assert_eq!(growth(true), 12 + 15 + 15);
+            assert_eq!(growth(false), 12 + 16 + 16);
+        }
+
+        #[test]
+        fn toc_declares_the_lfe() {
+            let core = zero_core();
+            let lfe = LongFrameSpectrum::zero(121);
+            let metadata = upmix(0, &[(0, 31)]);
+            for (aspx, with_lfe) in [(false, false), (false, true), (true, false), (true, true)] {
+                let envelopes = envelopes();
+                let frame = write_dynamic_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    DynamicCore {
+                        spectra: &core,
+                        aspx: aspx.then_some(&envelopes),
+                        lfe: with_lfe.then_some(&lfe),
+                    },
+                    &rows(),
+                    &metadata,
+                    1024,
+                )
+                .expect("放得下");
+                // b_lfe 在 TOC 的第 63 位，紧接 b_static_dmx = 0。
+                let byte = frame.get(7).copied().unwrap_or_default();
+                assert_eq!(byte & 1 != 0, with_lfe);
+                assert_eq!(frame.get(8).map(|byte| byte & 0x80), Some(0));
+                assert_eq!(
+                    ajoc_sample_info(&frame),
+                    Some(AjocSampleInfo {
+                        downmix: AjocDownmix::Dynamic,
+                        objects: 1,
+                        independent: true,
+                        aspx,
+                        lfe: with_lfe,
+                    })
+                );
+            }
+            // 静态核心的 5.1 不在本子集内，读回时拒绝。
+            let mut static_frame = write_ajoc_frame(
+                SequenceCounter::FIRST,
+                AjocDownmix::Static,
+                &core,
+                &rows(),
+                &metadata,
+                1024,
+            )
+            .expect("放得下");
+            if let Some(byte) = static_frame.get_mut(7) {
+                *byte |= 1;
+            }
+            assert_eq!(ajoc_sample_info(&static_frame), None);
+        }
+
+        #[test]
+        fn lfe_bands_are_limited_to_seven() {
+            let core = zero_core();
+            let wide =
+                LongFrameSpectrum::from_coded(8, 100, BitWriter::empty(), BitWriter::empty());
+            let result = write_dynamic_ajoc_frame(
+                SequenceCounter::FIRST,
+                DynamicCore {
+                    spectra: &core,
+                    aspx: None,
+                    lfe: Some(&wide),
+                },
+                &rows(),
+                &upmix(0, &[(0, 31)]),
+                1024,
+            );
+            assert_eq!(result, Err(Error::LfeBandsOutOfRange { max_sfb: 8 }));
+        }
+
+        /// `docs/verification/m5-lfe-controls-8226468.json` 的双块正对照：I 帧的上混块在采样 0、32，依赖帧在 32、64，
+        /// 中置对象的 X 码依次为 31、62、0、31，LFE 在两份 OAMD 的对象 0。ICLForge 读回 I 帧第二个 LFE 块的复用位为 0。
+        #[test]
+        fn two_block_lfe_controls_match_the_registered_hashes() {
+            let core = zero_core();
+            let lfe = LongFrameSpectrum::zero(121);
+            let envelopes = envelopes();
+            for (aspx, expected) in [
+                (
+                    None,
+                    "aba0d1eb3cae11026cd9f98809db3917334c968fbe1483db98e4892b2fdff491",
+                ),
+                (
+                    Some(&envelopes),
+                    "047585b94f9b0288b9e887b6562a7d3b3fb99c7faa96b40c48b26a21e5e9d804",
+                ),
+            ] {
+                let mut stream = Vec::new();
+                let mut counter = SequenceCounter::FIRST;
+                for metadata in [upmix(0, &[(0, 31), (1, 62)]), upmix(0, &[(1, 0), (2, 31)])] {
+                    let raw = write_dynamic_ajoc_frame(
+                        counter,
+                        DynamicCore {
+                            spectra: &core,
+                            aspx,
+                            lfe: Some(&lfe),
+                        },
+                        &rows(),
+                        &metadata,
+                        1024,
+                    )
+                    .expect("放得下");
+                    stream.extend(crate::write_sync_frame(&raw).expect("同步帧"));
+                    counter = counter.next();
+                }
+                assert_eq!(format!("{:x}", Sha256::digest(&stream)), expected);
+            }
+        }
+
+        /// 同一记录的负对照：只在 I 帧中去掉上混 OAMD 第二个 LFE 块的 `b_basic_info_reuse`，重算长度、对齐和 CRC。
+        /// 解码端会把其后的 `b_default_basic_info_md = 1` 读成复用。写帧器写不出这种帧，由测试逐段拼出。
+        #[test]
+        fn omitted_reuse_bit_matches_the_registered_negative_controls() {
+            let core = zero_core();
+            let lfe = LongFrameSpectrum::zero(121);
+            let envelopes = envelopes();
+            let rows = rows();
+            let first = upmix(0, &[(0, 31), (1, 62)]);
+            let second = upmix(0, &[(1, 0), (2, 31)]);
+            for (aspx, expected) in [
+                (
+                    false,
+                    "b9ad48fa175bb135f9fa3dd6680391d582c625a6254ee0eee07e3e43afc25997",
+                ),
+                (
+                    true,
+                    "7ec11971e57a3aa83dc58b7b9c8061653a2657af19d7b2289967b3198cd94a2b",
+                ),
+            ] {
+                let core_oamd = dynamic_core_oamd().expect("核心 OAMD 合法");
+                let content = AjocContent {
+                    core: &core,
+                    core_oamd: Some(&core_oamd),
+                    dry: &rows,
+                    oamd: &first,
+                    iframe: true,
+                    aspx: aspx.then_some(AspxCore {
+                        envelopes: &envelopes,
+                        settings: &M4_2_ASPX_SETTINGS,
+                    }),
+                    lfe: Some(&lfe),
+                };
+                let mut data = BitWriter::new(1024).expect("上限合法");
+                write_audio_data_ajoc(&mut data, content, 0, ObjectTrim::Disabled).expect("放得下");
+                let mut objects = BitWriter::new(64).expect("上限合法");
+                write_object_major_dyndata(&mut objects, &first, true, ObjectTrim::Disabled)
+                    .expect("放得下");
+                // 上混 OAMD 末尾依次是 LFE 的第二块（16 位）和中置对象的两块，复用位是第二块的第 2 位。
+                let mut bits = data.bit_string();
+                let reuse = bits.len() - objects.bit_len() - 16 + 1;
+                assert_eq!(bits.get(reuse - 1..reuse + 2), Some("001"));
+                bits.remove(reuse);
+                let mut audio = BitWriter::new(1024).expect("上限合法");
+                for bit in bits.chars() {
+                    audio.write_bool(bit == '1').expect("放得下");
+                }
+                audio.byte_align();
+                let mut substream = BitWriter::new(1024).expect("上限合法");
+                substream
+                    .write_bits(u64::try_from(whole_bytes(&audio)).expect("短帧"), 15)
+                    .expect("放得下"); // audio_size_value，b_more_bits = 0
+                substream.write_bool(false).expect("放得下");
+                substream.append(&audio).expect("放得下");
+                write_metadata(&mut substream).expect("放得下");
+                substream.byte_align();
+                let layout = Layout::Ajoc {
+                    downmix: AjocDownmix::Dynamic,
+                    objects: 1,
+                    independent: true,
+                    lfe: true,
+                };
+                let substreams = [
+                    substream.finish().expect("放得下"),
+                    presentation_substream(layout, 16).expect("放得下"),
+                ];
+                let raw =
+                    assemble(SequenceCounter::FIRST, layout, &substreams, 1024).expect("放得下");
+                let dependent = write_dynamic_ajoc_frame(
+                    SequenceCounter::FIRST.next(),
+                    DynamicCore {
+                        spectra: &core,
+                        aspx: aspx.then_some(&envelopes),
+                        lfe: Some(&lfe),
+                    },
+                    &rows,
+                    &second,
+                    1024,
+                )
+                .expect("放得下");
+                let mut stream = crate::write_sync_frame(&raw).expect("同步帧");
+                stream.extend(crate::write_sync_frame(&dependent).expect("同步帧"));
+                assert_eq!(format!("{:x}", Sha256::digest(&stream)), expected);
+            }
+        }
+    }
+
     #[test]
     fn ajoc_presentation_fields_end_before_byte_alignment() {
         // b_associated 结束于第 17 位。动态核心只写 b_obj_loud_corr；静态核心另写
@@ -1867,6 +2274,7 @@ pub(crate) mod tests {
                 downmix,
                 objects: 15,
                 independent: false,
+                lfe: false,
             };
             let mut fields = BitWriter::new(3).unwrap();
             write_presentation_fields(&mut fields, layout).unwrap();
@@ -1895,6 +2303,7 @@ pub(crate) mod tests {
                     downmix,
                     objects: 15,
                     independent: false,
+                    lfe: false,
                 };
                 write_toc(&mut toc, counter, layout, &[usize::from(audio_bytes), 3]).unwrap();
                 let mut raw = toc.finish().unwrap();
@@ -1907,6 +2316,7 @@ pub(crate) mod tests {
                     objects: 15,
                     independent: false,
                     aspx: false,
+                    lfe: false,
                 };
                 assert_eq!(ajoc_sample_info(&raw), Some(expected));
                 raw.push(0);
@@ -1931,6 +2341,7 @@ pub(crate) mod tests {
                 downmix,
                 objects: 1,
                 independent: true,
+                lfe: false,
             };
             let frame = |counter, sizes: [usize; 2], payload: &[u8]| {
                 let mut w = BitWriter::new(128).unwrap();
@@ -1939,11 +2350,11 @@ pub(crate) mod tests {
                 w.finish().unwrap()
             };
             let valid = frame(SequenceCounter::FIRST, [65, 3], &payload);
-            assert!(crate::write_ajoc_mp4(&[&valid], edit, downmix, 1).is_ok());
+            assert!(crate::write_ajoc_mp4(&[&valid], edit, downmix, 1, false).is_ok());
             let reject = |sizes, data: &[u8]| {
                 let invalid = frame(SequenceCounter::FIRST.next(), sizes, data);
                 assert_eq!(
-                    crate::write_ajoc_mp4(&[&valid, &invalid], edit, downmix, 1).map(|_| ()),
+                    crate::write_ajoc_mp4(&[&valid, &invalid], edit, downmix, 1, false).map(|_| ()),
                     Err(Error::InvalidObjectToc { index: 1 }),
                     "{downmix:?}, {sizes:?}"
                 );
@@ -1963,7 +2374,7 @@ pub(crate) mod tests {
             *extended.get_mut(1).unwrap() |= 1; // b_more_bits
             extended.insert(2, 0); // variable_bits(7) = 0，audio_size 仍为 61
             let valid = frame(SequenceCounter::FIRST, [66, 3], &extended);
-            assert!(crate::write_ajoc_mp4(&[valid], edit, downmix, 1).is_ok());
+            assert!(crate::write_ajoc_mp4(&[valid], edit, downmix, 1, false).is_ok());
             *extended.get_mut(2).unwrap() = 2; // 高位取 1，超出 8192 字节上限
             reject([66, 3], &extended);
         }
