@@ -109,8 +109,8 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 =
-        write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len()).map_err(|e| e.to_string())?;
+    let mp4 = write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), false)
+        .map_err(|e| e.to_string())?;
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;

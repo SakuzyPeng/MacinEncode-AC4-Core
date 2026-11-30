@@ -433,12 +433,41 @@ pub(super) fn write_object_info_block(
         w.write_bool(false)?; // b_render_info_partial_reuse
     }
     write_object_render_info(w, properties.position, no_delta)?;
+    write_add_table_data(w, trim)
+}
+
+/// 非动态的 LFE 对象在一份 OAMD 各块中的 `object_info_block(b_no_delta, b_dynamic_object = 0)`。
+/// A-JOC 动态核心与上混的 OAMD 都把 LFE 排在对象 0，所以它的各块写在全带对象之前
+/// （`TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.8.3`，ADR-0010 第 2 条）。
+/// LFE 固定活动、增益 0 dB，没有渲染信息；`independent` 时第 0 块省去 `b_basic_info_reuse`，其余块都写 0。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn write_lfe_dyndata(
+    w: &mut BitWriter,
+    frame: &OamdFrame,
+    independent: bool,
+    trim: ObjectTrim,
+) -> Result<()> {
+    for index in 0..frame.blocks.len() {
+        w.write_bool(false)?; // b_object_not_active
+        if !(independent && index == 0) {
+            w.write_bool(false)?; // b_basic_info_reuse
+        }
+        w.write_bool(true)?; // object_basic_info()：b_default_basic_info_md，0 dB
+        // b_dynamic_object = 0：object_render_info_status = DEFAULT，不写渲染信息（TS103190-2:v1.3.1:6.2.8.5）。
+        write_add_table_data(w, trim)?;
+    }
+    Ok(())
+}
+
+/// `b_add_table_data` 及其后的附加表数据（`TS103190-2:v1.3.1:6.2.8.5`、`TS103190-2:v1.3.1:6.2.8.10`）。
+/// 关闭 trim 时写 1 字节：`b_obj_trim_disable = 1`，动态对象的 `b_ext_prec_pos`、`b_headphone` 和补位均为 0。
+/// 非动态对象没有 `b_ext_prec_pos`，同一字节 `0x80` 仍表示关闭 trim、不写耳机信息。
+fn write_add_table_data(w: &mut BitWriter, trim: ObjectTrim) -> Result<()> {
     let disable = trim == ObjectTrim::Disabled;
-    w.write_bool(disable)?; // b_add_table_data（TS103190-2:v1.3.1:6.2.8.5）
+    w.write_bool(disable)?; // b_add_table_data
     if disable {
         w.write_bits(0, 4)?; // add_table_data_size_minus1：1 字节
-        // add_per_object_md：b_obj_trim_disable = 1，b_ext_prec_pos、b_headphone 和补位均为 0。
-        w.write_bits(0x80, 8)?;
+        w.write_bits(0x80, 8)?; // add_per_object_md()
     }
     Ok(())
 }

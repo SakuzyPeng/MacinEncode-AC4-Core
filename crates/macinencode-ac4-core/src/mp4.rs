@@ -60,9 +60,11 @@ enum StreamConfig {
     /// ADR-0005：一个声道式 5.1 子流。
     FiveOne,
     /// ADR-0008、ADR-0009：一个 A-JOC 子流，五路静态或动态核心上混 1–15 个动态对象。
+    /// `lfe` 为 ADR-0010 动态核心的独立 LFE，`dac4` 与无 LFE 时相同。
     Ajoc {
         downmix: AjocDownmix,
         objects: usize,
+        lfe: bool,
     },
 }
 
@@ -100,18 +102,19 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
     write_track(raw_frames, edit, StreamConfig::Objects(objects))
 }
 
-/// 将 `write_ajoc_frame` 或 `write_aspx_ajoc_frame` 写出的原始帧封装为 MP4。核心为 `downmix`，每帧上混 `objects` 个对象
-/// （ADR-0008 第 4 条、ADR-0009 第 2、3 条）。逐样本解析 TOC，核对核心写法和上混对象数。按各子流的实际范围核对
-/// `audio_size`、固定的音频 metadata 和 presentation 字段。
-/// 混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。
+/// 将 `write_ajoc_frame`、`write_aspx_ajoc_frame` 或 `write_dynamic_ajoc_frame` 写出的原始帧封装为 MP4。核心为 `downmix`，
+/// 每帧上混 `objects` 个全带对象，`lfe` 声明动态核心是否带独立 LFE（ADR-0008 第 4 条、ADR-0009 第 2、3 条、ADR-0010 第 3 条）。
+/// 逐样本解析 TOC，核对核心写法、上混对象数和 `b_lfe`。按各子流的实际范围核对 `audio_size`、固定的音频 metadata 和
+/// presentation 字段。混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。`dac4` 只描述全带拓扑，不随 LFE 改变。
 ///
 /// # Errors
 ///
 /// - `objects` 不是 1–15：[`Error::UnsupportedObjectCount`]。
+/// - 静态核心声明了 LFE：[`Error::LfeNeedsDynamicCore`]。
 /// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
 /// - 样本的 TOC、子流边界或固定元数据与本子集不符：[`Error::InvalidObjectToc`]。
-/// - 样本的核心写法或对象数与轨道不同，报告首个不符的样本：[`Error::AjocTrackDownmixMismatch`]、
-///   [`Error::AjocTrackObjectCountMismatch`]。
+/// - 样本的核心写法、对象数或 `b_lfe` 与轨道不同，报告首个不符的样本：[`Error::AjocTrackDownmixMismatch`]、
+///   [`Error::AjocTrackObjectCountMismatch`]、[`Error::AjocTrackLfeMismatch`]。
 /// - A-SPX 依赖帧所在的随机访问区间缺少配置：[`Error::AjocTrackMissingAspxConfig`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
@@ -119,6 +122,7 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     edit: EditWindow,
     downmix: AjocDownmix,
     objects: usize,
+    lfe: bool,
 ) -> Result<Vec<u8>> {
     if objects == 0 || objects > MAX_AJOC_OBJECTS {
         return Err(Error::UnsupportedObjectCount {
@@ -126,7 +130,15 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
             max: MAX_AJOC_OBJECTS,
         });
     }
-    write_track(raw_frames, edit, StreamConfig::Ajoc { downmix, objects })
+    if lfe && downmix == AjocDownmix::Static {
+        return Err(Error::LfeNeedsDynamicCore);
+    }
+    let config = StreamConfig::Ajoc {
+        downmix,
+        objects,
+        lfe,
+    };
+    write_track(raw_frames, edit, config)
 }
 
 /// 写出 ADR-0005 声道式 5.1 的 MP4 文件：`raw_frames` 是 [`crate::write_five_one_frame`] 写出的帧，全部为同步样本。
@@ -172,7 +184,11 @@ fn write_track<F: AsRef<[u8]>>(
         StreamConfig::Objects(_) => object_sync_sample_box(&samples, |index, sample| {
             toc_sync_flag(sample).ok_or(Error::InvalidObjectToc { index })
         })?,
-        StreamConfig::Ajoc { downmix, objects } => {
+        StreamConfig::Ajoc {
+            downmix,
+            objects,
+            lfe,
+        } => {
             let mut sync_sample_aspx = None;
             object_sync_sample_box(&samples, |index, sample| {
                 let AjocSampleInfo {
@@ -180,6 +196,7 @@ fn write_track<F: AsRef<[u8]>>(
                     objects: found,
                     independent,
                     aspx,
+                    lfe: found_lfe,
                 } = ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
                 if found_downmix != downmix {
                     return Err(Error::AjocTrackDownmixMismatch {
@@ -193,6 +210,13 @@ fn write_track<F: AsRef<[u8]>>(
                         index,
                         expected: objects,
                         found,
+                    });
+                }
+                if found_lfe != lfe {
+                    return Err(Error::AjocTrackLfeMismatch {
+                        index,
+                        expected: lfe,
+                        found: found_lfe,
                     });
                 }
                 if independent {
@@ -592,7 +616,10 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
                 w.write_bool(false)?; // reserved
             }
         }
-        StreamConfig::Ajoc { downmix, objects } => {
+        // 子流 DSI 的对象数只计全带信号，LFE 不改变 dac4（TS103190-2:v1.3.1:E.11，ADR-0010 依据 6）。
+        StreamConfig::Ajoc {
+            downmix, objects, ..
+        } => {
             w.write_bool(false)?; // b_channel_coded
             w.write_bits(1, 8)?; // n_substreams：一个 A-JOC 子流
             w.write_bits(0, 2)?; // dsi_sf_multiplier
@@ -1107,6 +1134,7 @@ mod tests {
             let config = StreamConfig::Ajoc {
                 downmix: AjocDownmix::Static,
                 objects,
+                lfe: false,
             };
             let dsi = ac4_dsi_v1(config).expect("DSI 应放得下");
             assert_eq!(dsi, hex(expected), "{objects} 个对象");
@@ -1128,6 +1156,7 @@ mod tests {
             ac4_dsi_v1(StreamConfig::Ajoc {
                 downmix: AjocDownmix::Dynamic,
                 objects,
+                lfe: false,
             })
             .expect("DSI 应放得下")
         };
@@ -1176,7 +1205,8 @@ mod tests {
             delay: 3392,
             samples: 1000,
         };
-        let file = write_ajoc_mp4(&frames, edit, AjocDownmix::Dynamic, 1).expect("文件应能写出");
+        let file =
+            write_ajoc_mp4(&frames, edit, AjocDownmix::Dynamic, 1, false).expect("文件应能写出");
         let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
         assert_eq!(
             child(stbl, b"stss").get(4..),
@@ -1187,11 +1217,12 @@ mod tests {
         let declared = ac4_dsi_v1(StreamConfig::Ajoc {
             downmix: AjocDownmix::Dynamic,
             objects: 1,
+            lfe: false,
         })
         .expect("DSI 应放得下");
         assert_eq!(dac4, declared);
         assert_eq!(
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1),
+            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1, false),
             Err(Error::AjocTrackDownmixMismatch {
                 index: 0,
                 expected: AjocDownmix::Static,
@@ -1202,7 +1233,7 @@ mod tests {
             *last = frame(SequenceCounter::FIRST.next().next(), AjocDownmix::Static, 0);
         }
         assert_eq!(
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Dynamic, 1),
+            write_ajoc_mp4(&frames, edit, AjocDownmix::Dynamic, 1, false),
             Err(Error::AjocTrackDownmixMismatch {
                 index: 2,
                 expected: AjocDownmix::Dynamic,
@@ -1220,7 +1251,7 @@ mod tests {
         };
         for objects in [0, 16] {
             assert_eq!(
-                write_ajoc_mp4(&frames, edit, AjocDownmix::Static, objects),
+                write_ajoc_mp4(&frames, edit, AjocDownmix::Static, objects, false),
                 Err(Error::UnsupportedObjectCount { objects, max: 15 })
             );
         }
@@ -1262,6 +1293,7 @@ mod tests {
                 },
                 AjocDownmix::Dynamic,
                 1,
+                false,
             )
         };
         assert_eq!(
@@ -1280,6 +1312,74 @@ mod tests {
         );
     }
 
+    /// ADR-0010 第 3 条：轨道声明是否含 LFE，逐样本核对 TOC 的 `b_lfe`；`dac4` 只描述全带拓扑，不随 LFE 改变。
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn lfe_tracks_check_every_sample_and_keep_the_dsi() {
+        use crate::oamd::tests::{at, props};
+        use crate::{DynamicCore, OamdBlock, OamdFrame, ObjectGain, write_dynamic_ajoc_frame};
+
+        let core = [100; crate::AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
+        let lfe = LongFrameSpectrum::zero(121);
+        let dry = [[[60; crate::AJOC_PARAMETER_BANDS]; crate::AJOC_CORE_CHANNELS]];
+        let metadata = OamdFrame::new(
+            0,
+            vec![OamdBlock::new(0, 0, vec![props(ObjectGain::UNITY, at(31, 0, 0))]).unwrap()],
+        )
+        .unwrap();
+        let frame = |counter, with_lfe: bool| {
+            let core = DynamicCore {
+                spectra: &core,
+                aspx: None,
+                lfe: with_lfe.then_some(&lfe),
+            };
+            write_dynamic_ajoc_frame(counter, core, &dry, &metadata, 1024).unwrap()
+        };
+        let second = SequenceCounter::FIRST.next();
+        let with = [frame(SequenceCounter::FIRST, true), frame(second, true)];
+        let without = [frame(SequenceCounter::FIRST, false), frame(second, false)];
+        let edit = EditWindow {
+            delay: 0,
+            samples: 1,
+        };
+        let dac4 = |file: &[u8]| {
+            let stbl = path(file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+            let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
+            child(entry.get(28..).expect("样本项的子盒"), b"dac4").to_vec()
+        };
+        let lfe_file = write_ajoc_mp4(&with, edit, AjocDownmix::Dynamic, 1, true).unwrap();
+        let plain_file = write_ajoc_mp4(&without, edit, AjocDownmix::Dynamic, 1, false).unwrap();
+        assert_eq!(dac4(&lfe_file), dac4(&plain_file));
+        let [first_with, _] = &with;
+        let [_, second_without] = &without;
+        assert_eq!(
+            write_ajoc_mp4(
+                &[first_with, second_without],
+                edit,
+                AjocDownmix::Dynamic,
+                1,
+                true
+            ),
+            Err(Error::AjocTrackLfeMismatch {
+                index: 1,
+                expected: true,
+                found: false
+            })
+        );
+        assert_eq!(
+            write_ajoc_mp4(&with, edit, AjocDownmix::Dynamic, 1, false),
+            Err(Error::AjocTrackLfeMismatch {
+                index: 0,
+                expected: false,
+                found: true
+            })
+        );
+        assert_eq!(
+            write_ajoc_mp4(&with, edit, AjocDownmix::Static, 1, true),
+            Err(Error::LfeNeedsDynamicCore)
+        );
+    }
+
     #[test]
     fn ajoc_mux_checks_the_toc_even_without_codebooks() {
         // 取自 90 字节旧版单对象帧的 TOC。音频子流 74 字节，其中 audio_size 为 70 字节。
@@ -1290,9 +1390,9 @@ mod tests {
             delay: 0,
             samples: 1,
         };
-        assert!(write_ajoc_mp4(&[&frame], edit, AjocDownmix::Static, 1).is_ok());
+        assert!(write_ajoc_mp4(&[&frame], edit, AjocDownmix::Static, 1, false).is_ok());
         assert_eq!(
-            write_ajoc_mp4(&[&frame], edit, AjocDownmix::Static, 15),
+            write_ajoc_mp4(&[&frame], edit, AjocDownmix::Static, 15, false),
             Err(Error::AjocTrackObjectCountMismatch {
                 index: 0,
                 expected: 15,
@@ -1305,19 +1405,20 @@ mod tests {
                     &[frame.get(..length).expect("截断")],
                     edit,
                     AjocDownmix::Static,
-                    1
+                    1,
+                    false
                 ),
                 Err(Error::InvalidObjectToc { index: 0 })
             );
         }
         assert_eq!(
-            write_ajoc_mp4(&silent_frames(1), edit, AjocDownmix::Static, 1),
+            write_ajoc_mp4(&silent_frames(1), edit, AjocDownmix::Static, 1, false),
             Err(Error::InvalidObjectToc { index: 0 })
         );
         let mut other = frame.clone();
         *other.get_mut(7).expect("布局字段") ^= 1; // 改变 b_lfe
         assert_eq!(
-            write_ajoc_mp4(&[frame, other], edit, AjocDownmix::Static, 1),
+            write_ajoc_mp4(&[frame, other], edit, AjocDownmix::Static, 1, false),
             Err(Error::InvalidObjectToc { index: 1 })
         );
     }
@@ -1357,14 +1458,23 @@ mod tests {
             samples: 1,
         };
         assert_eq!(
-            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1),
+            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1, false),
             Err(Error::AjocTrackObjectCountMismatch {
                 index: 1,
                 expected: 1,
                 found: 15
             })
         );
-        assert!(write_ajoc_mp4(frames.get(1..).unwrap(), edit, AjocDownmix::Static, 15).is_ok());
+        assert!(
+            write_ajoc_mp4(
+                frames.get(1..).unwrap(),
+                edit,
+                AjocDownmix::Static,
+                15,
+                false
+            )
+            .is_ok()
+        );
     }
 
     /// 混有依赖帧时只列出独立帧，首帧依赖前帧时报错。
@@ -1395,7 +1505,8 @@ mod tests {
             delay: 3392,
             samples: 1000,
         };
-        let file = write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1).expect("文件应能写出");
+        let file =
+            write_ajoc_mp4(&frames, edit, AjocDownmix::Static, 1, false).expect("文件应能写出");
         let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
         let stss = child(stbl, b"stss");
         // entry_count = 2，样本序号 1 和 3。
@@ -1415,7 +1526,8 @@ mod tests {
                 frames.get(1..).expect("后两帧"),
                 short,
                 AjocDownmix::Static,
-                1
+                1,
+                false
             ),
             Err(Error::FirstFrameNeedsPreroll)
         );
