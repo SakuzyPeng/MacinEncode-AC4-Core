@@ -1,0 +1,717 @@
+{
+ "encoder_commit": "d77e186d8539e1c94d071640c0eb18e92f7368a0",
+ "platform": "macOS arm64 与 Linux x86_64，均使用 rustc 1.98.0 (88d9e12ae 2026-08-18)。Linux 探针以 x86_64-unknown-linux-gnu 为目标构建，在 Debian bookworm amd64 上运行。两平台的 24 条记录和 48 份封装逐字节相同。",
+ "replay": "先用 ../m6-rate-probe-1cd980e/probe.py prepare 生成输入，再运行 python3 probe.py measure INPUTS OUT。measure 从 d77e186 导出源码，应用 bands.patch，以 cargo test --release --all-features 运行 parameter_bands.rs，并与本文件的 records 逐项比较。补丁另设库名 m7_parameter_bands，复用本地码表与 Cargo 构建目录。",
+ "inputs": "M6 探针 prepare 的输出：noise5.txt、noise15.txt 和循环移位的粉噪，每路 196608 个采样。measure 先核对两个场景文件和 pink-1.wav 的 SHA-256 与 ../m6-rate-probe-1cd980e/results.json 相同。",
+ "configuration": "与 m3_encode --dynamic-core --cbr KBPS SCENE OUT 160 相同的编码调用：SIMPLE 动态核心，无 LFE，比例因子上限 160。bands.patch 的 PROBE_BANDS_CODE 取 0、2、4，同时决定 dry 估计与核心误差估计所用的表 28 列，以及写出的 ajoc_num_bands_code。同一条流的所有对象、所有帧带数相同，其余写法与 d77e186 相同。",
+ "checks": [
+  "23 带的 8 条输出与 ../m6-acceptance-863bd0f/structure.json 登记的 AC41、MP4 SHA-256 相同。",
+  "每帧 raw 长度等于 ADR-0011 第 2 条的 S_k。",
+  "独立读帧器按语法读过 TOC、SIMPLE 核心和核心 OAMD，核对 ajoc_ctrl_info 的取值并解出全部 dry 索引。按 F0、DF 码长复算的 dry 位数与读出的位数逐帧相同。",
+  "按 TOC 的两个 substream_size 划分音频与 presentation，按 audio_size 划分音频载荷与 metadata。逐帧核对 metadata 为 2 字节、presentation 为 3 字节，所有分项的位数合计等于 raw 帧长。"
+ ],
+ "fields": {
+  "offset_*": "ADR-0011 的逐帧比例因子偏移，raised_frames 为偏移大于 0 的帧数。",
+  "mean_bytes": "98 帧的每帧平均字节数。toc 为 TOC，audio_size_field 为音频长度字段。core 包含音频载荷开头的两位标志和 SIMPLE 核心，core_oamd 包含核心定时和 OAMD，ajoc_ctrl 包含 b_oamd_extension_present、去相关器数、ajoc_ctrl_info 和 ajoc_b_nodt，dry 为全部 dry 码字。rest_of_audio 是载荷中 dry 之后的对话增强配置、上混定时、上混 OAMD 和对齐位。audio_metadata 是音频子流在该载荷之后的 metadata 及对齐位，other_substreams 是 TOC 声明的 presentation 子流，fill 为帧尾填充。",
+  "dry_estimates_bytes": "用解出的索引估算另两种写法的 dry 字节数，不改变码流，帧长与偏移仍取实际编码结果。sparse_zero_rows 逐对象在稠密矩阵与省略全零行（另写 5 个存在标志）之间取较短者；time_differential 以第 0 帧为唯一的 I 帧，其余帧每行写 1 位 diff_type，取频率差分与相对上一帧同一行的时间差分中较短者，DT 码本表示不了的行只用频率差分；time_differential_and_sparse 两者合用。三项均为 98 帧平均。",
+  "sync_sha256、mp4_sha256": "写出的 AC41 同步流与 MP4。"
+ },
+ "records": [
+  {
+   "scene": "noise15",
+   "kbps": 128,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 35,
+   "offset_mean": 30.561,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.0,
+    "audio_size_field": 2.0,
+    "core": 124.677,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 409.224,
+    "rest_of_audio": 68.233,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 23.153
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 406.264,
+    "time_differential": 393.237,
+    "time_differential_and_sparse": 390.134
+   },
+   "sync_sha256": "46bba559d1a643bf14081982b7052f770a43a4e77ca3b42ba803c6fdd4eb0df4",
+   "mp4_sha256": "bf85993be596f69a05706f611db6ac9812e7d1da783202bed30a0aaa015b3fc1"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 256,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 28,
+   "offset_mean": 24.796,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 698.661,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 437.89,
+    "rest_of_audio": 68.176,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 102.235
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 435.51,
+    "time_differential": 422.996,
+    "time_differential_and_sparse": 420.505
+   },
+   "sync_sha256": "fc464222fd0ef774a7011949fc1f9098dec75091866481c25fd056b252d803ef",
+   "mp4_sha256": "2c1a2739b6cd28e6c07889c13c644bcc5649284054d159d5aa30ce758a4bf51e"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 768,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 16,
+   "offset_mean": 13.684,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 3303.421,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 515.356,
+    "rest_of_audio": 68.226,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 150.633
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 513.251,
+    "time_differential": 497.575,
+    "time_differential_and_sparse": 495.375
+   },
+   "sync_sha256": "314a2d9ccba42096916504ff821556384ec3dcbcf5eecd9ad31c46333c15448c",
+   "mp4_sha256": "c20d088f3cb95a7cc015beafb935b4007a83886ffa7ab607461af16352488c0a"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 1500,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 3,
+   "offset_mean": 0.959,
+   "raised_frames": 57,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 6995.001,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 527.639,
+    "rest_of_audio": 68.168,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 350.827
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 525.534,
+    "time_differential": 509.14,
+    "time_differential_and_sparse": 506.94
+   },
+   "sync_sha256": "4e76a8b6e29da6ae0ec0294ef9853b9ff346288432f14bfa5df0b4b3c0174a85",
+   "mp4_sha256": "6eb6e636e588019b994229c9989eb5a84b9bb03db021acce10b1f736ee677569"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 128,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 31,
+   "offset_mean": 27.949,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.0,
+    "audio_size_field": 2.0,
+    "core": 282.869,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 221.764,
+    "rest_of_audio": 68.186,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 52.469
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 219.293,
+    "time_differential": 209.583,
+    "time_differential_and_sparse": 206.819
+   },
+   "sync_sha256": "607e2e28e2941752ef58e996e3de573e7ac9622c4665573aba5a461a982b4b04",
+   "mp4_sha256": "0119a9ef6b397a7293081e6a940df92694bbf0819765507ab16360abbeda3655"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 256,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 27,
+   "offset_mean": 23.776,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 891.617,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 238.034,
+    "rest_of_audio": 68.228,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 109.082
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 236.392,
+    "time_differential": 225.874,
+    "time_differential_and_sparse": 224.054
+   },
+   "sync_sha256": "9bf7c19f030cefd2c3abde4e892844cb9447958841a2c25ef2b18b6435a6731f",
+   "mp4_sha256": "e25b03e852dc6cd955f1f6853fdc3f1e8564004039304ba033a76aaa60f3a966"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 768,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 15,
+   "offset_mean": 12.694,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 3547.89,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 265.196,
+    "rest_of_audio": 68.14,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 156.408
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 264.037,
+    "time_differential": 250.378,
+    "time_differential_and_sparse": 249.107
+   },
+   "sync_sha256": "fc1538db312369cb86c2540c64d7ed935e91dddab56f89574c0ed456a4481cf9",
+   "mp4_sha256": "ec7249f362d6edc32101f61e794250584fa23d97bb16a06dd3787467c197b5a4"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 1500,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 3,
+   "offset_mean": 0.449,
+   "raised_frames": 29,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 7178.453,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 268.606,
+    "rest_of_audio": 68.209,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 426.367
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 267.446,
+    "time_differential": 253.654,
+    "time_differential_and_sparse": 252.384
+   },
+   "sync_sha256": "a9ccc81422d6f5973d34e82822af6de20a7365f228a48f70ad181b4443e849d3",
+   "mp4_sha256": "be7a805ddf4a67d09eceeece82161a945ffc9de7c05fa7fb0f7ae786b1d18b64"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 128,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 30,
+   "offset_mean": 27.245,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.0,
+    "audio_size_field": 2.0,
+    "core": 350.63,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 138.239,
+    "rest_of_audio": 68.195,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 68.224
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 136.404,
+    "time_differential": 127.658,
+    "time_differential_and_sparse": 125.209
+   },
+   "sync_sha256": "1a1b9d6620fc31eebac414a71c7b3a0f0ab17f9bf9904eb2b21a5bbb100c907d",
+   "mp4_sha256": "12e387e1e83cc9a18dab38b69610d4125c48b1ad21fdcd9ef788dd13d920c721"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 256,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 26,
+   "offset_mean": 23.398,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 968.861,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 146.582,
+    "rest_of_audio": 68.152,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 123.367
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 145.36,
+    "time_differential": 135.821,
+    "time_differential_and_sparse": 134.207
+   },
+   "sync_sha256": "03b2a7a047a32f3b89790e1348ea1c12f43d1595f9282b08bddd9d8b09b94bcf",
+   "mp4_sha256": "d3c9d10d4281d1ceee519c2d77e3c6248e21ca4c13c543fc2f8b93947ff2a361"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 768,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 15,
+   "offset_mean": 12.265,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 3655.065,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 156.758,
+    "rest_of_audio": 68.159,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 157.653
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 155.897,
+    "time_differential": 144.755,
+    "time_differential_and_sparse": 143.658
+   },
+   "sync_sha256": "e9b6658cc6b7971d786c80c57451d3c6da2e0e3bfb2cf39f566651509dbb5ba4",
+   "mp4_sha256": "50602298872ac03774762f5c3e7851cd50df6aa8e2106ce2a807a10fb8c59650"
+  },
+  {
+   "scene": "noise15",
+   "kbps": 1500,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 2,
+   "offset_mean": 0.357,
+   "raised_frames": 26,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 7211.649,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 13.5,
+    "dry": 157.631,
+    "rest_of_audio": 68.171,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 504.184
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 156.793,
+    "time_differential": 145.728,
+    "time_differential_and_sparse": 144.666
+   },
+   "sync_sha256": "16ba5a603a83c65da4619f79366f9531c7f9f39bd31781380b01b1658735895a",
+   "mp4_sha256": "4e1fa7cf0b62067aff4138e1e1113fa41e6ea361c85c65a8fa70a9a7972cc1c2"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 128,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 28,
+   "offset_mean": 26.163,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.0,
+    "audio_size_field": 2.0,
+    "core": 460.564,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 74.968,
+    "rest_of_audio": 24.409,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 72.847
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 20.446,
+    "time_differential": 75.0,
+    "time_differential_and_sparse": 17.997
+   },
+   "sync_sha256": "13b2fc232daa5677707317463056b233eba610a60c3a05a25a8a48da0ab636a2",
+   "mp4_sha256": "a68ee4c8d37189ff40566ff4c03d6385842d8c00c87755c664b051d177f6cd0b"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 256,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 25,
+   "offset_mean": 22.694,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 1092.175,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 74.968,
+    "rest_of_audio": 24.36,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 122.959
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 20.446,
+    "time_differential": 75.0,
+    "time_differential_and_sparse": 17.997
+   },
+   "sync_sha256": "451847d90439fe74605f02ed64a042d8712f3afdae2db26527e695803b665b42",
+   "mp4_sha256": "4930cf5efb301b9bf9fe90e3287bcd2ceb706baa176e674465f1953d98857fd1"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 768,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 14,
+   "offset_mean": 11.633,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 3777.731,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 74.968,
+    "rest_of_audio": 24.446,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 167.99
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 20.446,
+    "time_differential": 75.0,
+    "time_differential_and_sparse": 17.997
+   },
+   "sync_sha256": "5a85fe3fbf394cc3956ecd281fc2713adfbec176d45ee08b94053d5eb53afa37",
+   "mp4_sha256": "da96e048151908d62d05e9ddb4fb3c1763b281620f732072df341acc2b600247"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 1500,
+   "bands": 23,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 1,
+   "offset_mean": 0.071,
+   "raised_frames": 7,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 7263.026,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 74.968,
+    "rest_of_audio": 24.468,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 586.673
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 20.446,
+    "time_differential": 75.0,
+    "time_differential_and_sparse": 17.997
+   },
+   "sync_sha256": "0f0d0bd17f5bd3038d80fe24c6bf3a273c0dbd8bec8053539a338bf598e00d52",
+   "mp4_sha256": "8e70dcf24804d74fdaacbceaafd110446aae518650cbaa460ea514ca6a2dce3c"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 128,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 28,
+   "offset_mean": 25.959,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.0,
+    "audio_size_field": 2.0,
+    "core": 488.816,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 40.593,
+    "rest_of_audio": 24.45,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 78.929
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 13.642,
+    "time_differential": 40.625,
+    "time_differential_and_sparse": 11.193
+   },
+   "sync_sha256": "9cc4251f114644831e7f8693b50080492ff07c2eb8eeb7f20f0f536c6426bbdc",
+   "mp4_sha256": "3c105effbdced4eb4b6d237e6bdc5e000ae216dfdf1780b2c7978f5f587b44dd"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 256,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 25,
+   "offset_mean": 22.52,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 1130.29,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 40.593,
+    "rest_of_audio": 24.457,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 119.122
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 13.642,
+    "time_differential": 40.625,
+    "time_differential_and_sparse": 11.193
+   },
+   "sync_sha256": "d6134c0c85682f774dc329e3b1a141291f4c0e24f0ce9625782c9a91608ce529",
+   "mp4_sha256": "e99778777274c13ba63fd37f610ff74fa28a759589296c56985cdbf16255bc47"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 768,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 14,
+   "offset_mean": 11.51,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 3808.241,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 40.593,
+    "rest_of_audio": 24.454,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 171.847
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 13.642,
+    "time_differential": 40.625,
+    "time_differential_and_sparse": 11.193
+   },
+   "sync_sha256": "624f3a7575e89e59fe8ed597ea7b549febe5cc608cf3632f1068615883e18003",
+   "mp4_sha256": "3b89ef4148ac0e19265c8e448872e5a2f2756c06f0b3a3fc76f8bd6a9048fc93"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 1500,
+   "bands": 12,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 1,
+   "offset_mean": 0.041,
+   "raised_frames": 4,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 7274.67,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 40.593,
+    "rest_of_audio": 24.434,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 609.439
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 13.642,
+    "time_differential": 40.625,
+    "time_differential_and_sparse": 11.193
+   },
+   "sync_sha256": "3f67bbacfc1b8febda3211c7a2213806cb550a6c027cb1db80dbdb2613eba938",
+   "mp4_sha256": "cd0e12df61b0008298c00f4dec14b07f61c873997ce825512300142a25707e0b"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 128,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 28,
+   "offset_mean": 25.847,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.0,
+    "audio_size_field": 2.0,
+    "core": 504.764,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 24.968,
+    "rest_of_audio": 24.413,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 78.643
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 10.548,
+    "time_differential": 25.0,
+    "time_differential_and_sparse": 8.099
+   },
+   "sync_sha256": "36ec2076d363f6fe8c11c4da9547912ebbee4d42b956e7177d68bb6b8b9d7367",
+   "mp4_sha256": "d600e1765a5497a288c70596bb49671f82ecc31ca1aa1ee84d8239f9ca4eb8b2"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 256,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 25,
+   "offset_mean": 22.459,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 1143.889,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 24.968,
+    "rest_of_audio": 24.39,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 121.214
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 10.548,
+    "time_differential": 25.0,
+    "time_differential_and_sparse": 8.099
+   },
+   "sync_sha256": "7407e16c5909038606083aadf05dc962a531d093f43304c6879a01b53326ac1a",
+   "mp4_sha256": "3f6998f30f2c1e78020b1bbe33ef88b166b6f59a6de2dccc7bd8da8d640c5ba7"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 768,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 14,
+   "offset_mean": 11.429,
+   "raised_frames": 97,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 3828.761,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 24.968,
+    "rest_of_audio": 24.467,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 166.939
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 10.548,
+    "time_differential": 25.0,
+    "time_differential_and_sparse": 8.099
+   },
+   "sync_sha256": "0b7b696c5c245a255546832921a2e15887f0a91d64f66a67771a60c40eb67093",
+   "mp4_sha256": "f8de4d294a47c782c07b4047c02b4af36d9112392c9c667b0d24dd1b21445af1"
+  },
+  {
+   "scene": "noise5",
+   "kbps": 1500,
+   "bands": 7,
+   "frames": 98,
+   "offset_min": 0,
+   "offset_max": 1,
+   "offset_mean": 0.041,
+   "raised_frames": 4,
+   "mean_bytes": {
+    "toc": 14.99,
+    "audio_size_field": 2.0,
+    "core": 7274.67,
+    "core_oamd": 22.875,
+    "ajoc_ctrl": 6.0,
+    "dry": 24.968,
+    "rest_of_audio": 24.467,
+    "audio_metadata": 2.0,
+    "other_substreams": 3.0,
+    "fill": 625.031
+   },
+   "dry_estimates_bytes": {
+    "sparse_zero_rows": 10.548,
+    "time_differential": 25.0,
+    "time_differential_and_sparse": 8.099
+   },
+   "sync_sha256": "d21375918a61dbd944ef315ddc66c48364594d086bd6ab5257eb5176e58b5404",
+   "mp4_sha256": "b4848ab6fdc8b5016aea02d356190c41c4925b4d010a280de878aca281d00889"
+  }
+ ]
+}
