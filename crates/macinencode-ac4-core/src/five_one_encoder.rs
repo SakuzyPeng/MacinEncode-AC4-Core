@@ -6,7 +6,7 @@
 //! 帧数和 MP4 轨道的裁剪量 `D` 也与 M1 相同。
 //!
 //! LFE 按 ADR-0005 第 4 条做带外功率预检，再把第 7 个比例因子带上沿以后的谱线置零后量化，`max_sfb[0]` 因此不超过 7。
-//! 预检与量化由 [`crate::lfe`] 实现，A-JOC 动态核心的 LFE 也用这一实现（ADR-0010 第 2 条）。
+//! 声道式 5.1 与 A-JOC 动态核心共用 LFE 预检与量化（ADR-0010 第 2 条）。
 
 use crate::asf::block_scale_factor;
 use crate::bits::BitWriter;

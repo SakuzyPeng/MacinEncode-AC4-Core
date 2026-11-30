@@ -129,7 +129,7 @@ ADR-0009 读回的 12 份 Dolby A-JOC 样本都带独立 LFE。核心与完整�
 
 `write_dynamic_ajoc_frame` 接收 `DynamicCore { spectra, aspx, lfe }`，按第 2 条在动态五点核心上写 LFE，SIMPLE 和最小 A-SPX 两种写法都支持。原有的 `write_ajoc_frame` 和 `write_aspx_ajoc_frame` 保留，写出的帧不变。
 `write_ajoc_mp4` 增加 LFE 声明，按第 3 条逐样本核对 `b_lfe`。`M3Config::lfe` 和例程 `m3_encode` 场景文件中的 `lfe FILE.wav` 选择这一写法。LFE 的预检、28 线截断和量化与声道式 5.1 编码器共用同一实现。
-以下核对在本仓库的测试中运行，DRP、ICLForge 等第 6 条的独立实解仍待复测。
+双码表测试核对帧结构和同步流 SHA-256。独立解码器的节目窗口和音频读数见下节。
 
 - **双块对照。**
   - [复测记录](../verification/m5-lfe-controls-8226468.json)中的两条正对照由 `write_dynamic_ajoc_frame` 直接写出，SHA-256 逐字节相同：SIMPLE 为 `aba0d1eb…`，A-SPX 为 `047585b9…`。
@@ -143,9 +143,19 @@ ADR-0009 读回的 12 份 Dolby A-JOC 样本都带独立 LFE。核心与完整�
   - 例程 `m3_encode` 从 WAV 场景文件得到同样的两条 LFE 码流。
 - **300 Hz 受控流。** 只有 LFE 发声的受控流由测试拼出：五路核心为参考比例因子 126 的零谱，dry 全取 60，LFE 取 ADR-0005 的 float32 偶延拓余弦，比例因子上限 160。同步帧为 `d743fa57…`，预卷流为 `e9bf722e…`，均与记录相同。
   - 编码器对静音中置写的核心比例因子为上限 160，dry 为零增益 50，输出为 `f9e523d6…`，与受控流只差这两处。
-  - 因此记录中的 DRP、ICLForge 读数直接对应受控流，不对应编码器的这条输出。
+  - 编码器入口的回归把同一段 102400 采样的余弦按每批 3000 采样送入 `M3Encoder::push`，由 `finish` 排空。上限 136、160 和 SIMPLE、A-SPX 的四种组合均通过预检，各写出 52 帧，并逐条核对实解过的同步流 SHA-256。
 - **MP4。** 带 LFE 的动态核心轨与无 LFE 的同拓扑轨 `dac4` 逐字节相同。样本的 `b_lfe` 与声明不符时返回 `AjocTrackLfeMismatch`，静态核心声明 LFE 时返回 `LfeNeedsDynamicCore`。
-- **尚未复现。** 第 6 条中索引 13 的五条历史 LFE 流，以及由它们改写 LFE trim 的四条正式写法，构造写在本地归档的 `vectors.py` 中。按记录给出的脉冲、高斯、多音和比例因子试了 16 种写法，均未得到 `simple-nolfe-always` 的 `5ac04ae6…`。多音的相位与持续区间、门控脉冲、`step` 的 dry 切换方式仍待逐帧来源。
+- **索引 13 的九条时序对照。** Rust 测试按归档 `vectors.py` 从脉冲、高斯和四频正弦重建每条流的 191 帧。全带脉冲保留前 1888 条谱线，共用的低频段保留前 28 条。比例因子固定为 126，非零带按历史码本 11 分段。测试辅助函数复现五条缺省 LFE trim 的历史流，含时隙 1 起点的 A-SPX 阶跃流。公开写帧器以相同的谱直接复现时隙 0、显式关闭 LFE trim 的四条正式流。各流的 SHA-256 分别与原始记录一致。[五条历史哈希](../verification/m4-lfe-frame-timing-e59b2b3.json) · [四条正式哈希](../verification/m5-lfe-controls-8226468.json)
+
+## M5 编码器输出复测
+
+在 macOS arm64 上用 `m3_encode` 写出同步帧和 MP4，逐样本核对 MP4 解复用得到的 raw 帧与同步帧载荷。DRP 在两个静音 I 帧预卷后从采样 7488 比较，ICLForge 直接解码原节目，从对象 PCM 采样 3361 比较。两种窗口都覆盖完整输入。[输入、码流哈希与逐项读数](../verification/m5-encoder-f2bc20f.json)
+
+- 五锚点、同带双对象和带位置跳变的 15 对象场景各有 48000 个采样，比例因子上限为 160。每个场景分别用 SIMPLE 和 A-SPX 编码，加入 60 Hz LFE 前后，DRP 完整与核心模式各自的五个全带声道、ICLForge 的全部全带对象均逐采样相同。两种 DRP 渲染模式之间、两种核心写法之间的 LFE 也逐采样相同。
+- 只有 300 Hz 整周期余弦发声时，按第 5 条的参照比较，上限 136、160 的最低帧 SNR 在 DRP 上分别为 27.69、27.29 dB，在 ICLForge 上分别为 32.94、32.92 dB。两种核心写法结果相同，DRP 五个全带声道和 ICLForge 的中置对象均为数字零。300 Hz 渐变正弦和 997 Hz 正弦在两档上限、两种核心写法下均于第 0 帧被拒绝。
+- 输入采样 28800 的高斯脉冲在 DRP 两种模式的预卷同步帧与按编辑列表呈现的 MP4 中都于节目采样 28797 首次达峰。ICLForge 的 LFE 对象从自己的对齐原点计算，峰位为 28800。
+
+第 6 条的其余音质用例、trim 对照和跨平台输出确定性仍待验收。
 
 ## 后果
 
