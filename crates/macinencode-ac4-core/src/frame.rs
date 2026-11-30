@@ -999,7 +999,9 @@ fn audio_substream(element: AudioElement<'_>, limit_bytes: usize) -> Result<Vec<
         AudioElement::Mono(spectrum) => write_single_channel_element(&mut audio, spectrum)?,
         AudioElement::FiveOne(spectra) => write_five_x_channel_element(&mut audio, spectra)?,
         #[cfg(feature = "ajoc-tables")]
-        AudioElement::Ajoc(content) => write_audio_data_ajoc(&mut audio, content)?,
+        AudioElement::Ajoc(content) => {
+            write_audio_data_ajoc(&mut audio, content, 0, ObjectTrim::Disabled)?
+        }
     }
     audio.byte_align();
     let (low, high) = split_length(whole_bytes(&audio), 15);
@@ -1038,8 +1040,14 @@ fn write_five_x_channel_element(
 
 /// `audio_data_ajoc(N, b_static_dmx, 5, b_lfe, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条、
 /// ADR-0009 第 2 条和 ADR-0010 第 2 条。有 LFE 时 `is_lfe[0] = 1`，两份 OAMD 都先写 LFE 对象。
+/// 公开写帧器的数据点固定从时隙 0 生效，LFE 关闭 trim。历史时序探针按其记录取值。
 #[cfg(feature = "ajoc-tables")]
-fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<()> {
+fn write_audio_data_ajoc(
+    w: &mut BitWriter,
+    content: AjocContent<'_>,
+    start_slot: u8,
+    lfe_trim: ObjectTrim,
+) -> Result<()> {
     let [left, right, centre, left_surround, right_surround] = content.core;
     if let Some(core_oamd) = content.core_oamd {
         w.write_bool(false)?; // b_some_signals_inactive：活动掩码只覆盖五个全带信号
@@ -1048,7 +1056,7 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
         write_timing_data(w, core_oamd)?;
         // oamd_dyndata_single(5 + b_lfe, …, b_iframe, b_alternative = 0, …)：LFE 之后是五个动态对象。
         if content.lfe.is_some() {
-            write_lfe_dyndata(w, core_oamd, content.iframe, ObjectTrim::Disabled)?;
+            write_lfe_dyndata(w, core_oamd, content.iframe, lfe_trim)?;
         }
         write_object_major_dyndata(w, core_oamd, content.iframe, ObjectTrim::Disabled)?;
         w.write_bool(false)?; // b_oamd_extension_present
@@ -1062,9 +1070,9 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     for _ in content.dry {
         w.write_bool(true)?; // ajoc_object_present
     }
-    // ajoc_data_point_info()：一个数据点，从时隙 0 起一步切换。
+    // ajoc_data_point_info()：一个数据点，从指定时隙起一步切换。
     w.write_bits(1, 2)?; // ajoc_num_dpoints
-    w.write_bits(0, 5)?; // ajoc_start_pos
+    w.write_bits(u64::from(start_slot), 5)?; // ajoc_start_pos
     w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
     for _ in content.dry {
         w.write_bits(0, 3)?; // ajoc_num_bands_code：23 个参数带
@@ -1095,7 +1103,7 @@ fn write_audio_data_ajoc(w: &mut BitWriter, content: AjocContent<'_>) -> Result<
     // oamd_dyndata_single(N + b_lfe, …, b_iframe, b_alternative = 0, …)（6.2.8.3）：LFE 在对象 0，伪代码 15 把它插回
     // 上混输出的第 0 位（TS103190-2:v1.3.1:5.7.2.3）。
     if content.lfe.is_some() {
-        write_lfe_dyndata(w, content.oamd, content.iframe, ObjectTrim::Disabled)?;
+        write_lfe_dyndata(w, content.oamd, content.iframe, lfe_trim)?;
     }
     write_object_major_dyndata(w, content.oamd, content.iframe, ObjectTrim::Disabled)
 }
@@ -1834,7 +1842,7 @@ pub(crate) mod tests {
                     lfe: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_audio_data_ajoc(&mut w, content).expect("放得下");
+                write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
                 w.bit_len()
             };
             // 静态核心只在上混首块多 4 个复用和差分标志、在 sample_offset 多 6 位；动态核心另在五个核心首块各多 4 位。
@@ -1867,7 +1875,7 @@ pub(crate) mod tests {
                     lfe: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_audio_data_ajoc(&mut w, content).expect("放得下");
+                write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
                 w.bit_len()
             };
             let growth = |aspx| audio_bits(&oamd(1, 1), aspx) - audio_bits(&oamd(0, 1), aspx);
@@ -2008,7 +2016,7 @@ pub(crate) mod tests {
                 lfe,
             };
             let mut w = BitWriter::new(1024).expect("上限合法");
-            write_audio_data_ajoc(&mut w, content).expect("放得下");
+            write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
             w.bit_string()
         }
 
@@ -2204,7 +2212,7 @@ pub(crate) mod tests {
                     lfe: Some(&lfe),
                 };
                 let mut data = BitWriter::new(1024).expect("上限合法");
-                write_audio_data_ajoc(&mut data, content).expect("放得下");
+                write_audio_data_ajoc(&mut data, content, 0, ObjectTrim::Disabled).expect("放得下");
                 let mut objects = BitWriter::new(64).expect("上限合法");
                 write_object_major_dyndata(&mut objects, &first, true, ObjectTrim::Disabled)
                     .expect("放得下");

@@ -13,6 +13,8 @@ use crate::oamd::{
 };
 use sha2::{Digest, Sha256};
 
+mod lfe_timing;
+
 const SWITCH_FRAME: u16 = 12;
 
 #[derive(Clone, Copy)]
