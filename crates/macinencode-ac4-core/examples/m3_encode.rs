@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -14,14 +14,17 @@
 //! 按 ADR-0005 第 4 条预检并只传前 7 个比例因子带。
 //! `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率：`KBPS × 1000` bit/s，至多 1500。每帧在块自适应比例因子上统一
 //! 加最小可行偏移，补零到该帧的字节数；TOC 写 `wait_frames = 0`，`dac4` 写 CBR 码率。
+//! 以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
+//! 参数带数 23、15、12、9、7、5、3 或 1；`--sparse` 允许稀疏矩阵省略零行；`--absent` 把本帧与上一帧 dry 行都为零的
+//! 对象写作缺席。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocDownmix, ConstantBitRate, EditWindow, Error, M3Config, M3Encoder, RateControl,
-    write_ajoc_mp4, write_sync_frame,
+    AjocBands, AjocDownmix, AjocParameterCoding, ConstantBitRate, EditWindow, Error, M3Config,
+    M3Encoder, RateControl, write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -33,8 +36,8 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str =
-    "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N] [--sparse] \
+                     [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -74,6 +77,21 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         }
         None => RateControl::Fixed,
     };
+    let bands = match args.next_if(|arg| arg == "--bands") {
+        Some(_) => {
+            let count = args
+                .next()
+                .and_then(|text| text.to_str()?.parse::<usize>().ok())
+                .ok_or("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1")?;
+            AjocBands::new(count).map_err(|e| e.to_string())?
+        }
+        None => AjocBands::FULL,
+    };
+    let parameters = AjocParameterCoding {
+        bands,
+        sparse: args.next_if(|arg| arg == "--sparse").is_some(),
+        absent_objects: args.next_if(|arg| arg == "--absent").is_some(),
+    };
     let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
     let scale_factor = match args.next() {
@@ -101,6 +119,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
         rate,
+        parameters,
     };
     let metadata = scene.metadata();
     let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
@@ -171,10 +190,30 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
             )
         }
     };
+    let parameters = if parameters == AjocParameterCoding::DENSE {
+        String::new()
+    } else {
+        let dry_bits: usize = record.dry_bits.iter().sum();
+        format!(
+            ", dry parameters in {} bands{}{} ({} bytes of dry codewords)",
+            parameters.bands.count(),
+            if parameters.sparse {
+                " with sparse rows"
+            } else {
+                ""
+            },
+            if parameters.absent_objects {
+                " and absent objects"
+            } else {
+                ""
+            },
+            dry_bits.div_ceil(8)
+        )
+    };
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
-         parameter window at {}, block-adaptive scale factor ceiling {scale_factor}{rate}, codecs {CODECS}): \
-         {} ({} bytes), {} ({} bytes)",
+         parameter window at {}, block-adaptive scale factor ceiling {scale_factor}{rate}{parameters}, \
+         codecs {CODECS}): {} ({} bytes), {} ({} bytes)",
         record.frames,
         metadata.len(),
         record.input_samples,
@@ -422,6 +461,46 @@ mod tests {
         let error = encode_scene_with(dir.path(), "fast.txt", scene, &["--aspx", "--cbr", "1501"])
             .expect_err("超出 1500 kbps");
         assert!(error.contains("1501000"), "{error}");
+    }
+
+    /// ADR-0012 M7-1：较少的参数带数、稀疏矩阵和对象缺席都写在摘要里，同一输入的帧更短。静态核心和表 78 以外的
+    /// 带数报错。
+    #[test]
+    fn encodes_dry_parameters_in_fewer_bands() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "right.wav"], 6000);
+        let scene = "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\n";
+        let summary = encode_scene_with(dir.path(), "dense.txt", scene, &["--dynamic-core"])
+            .expect("应能编码");
+        assert!(!summary.contains("dry parameters"), "{summary}");
+        let summary = encode_scene_with(
+            dir.path(),
+            "bands.txt",
+            scene,
+            &["--dynamic-core", "--bands", "7", "--sparse", "--absent"],
+        )
+        .expect("应能编码");
+        assert!(
+            summary.contains("dry parameters in 7 bands with sparse rows and absent objects ("),
+            "{summary}"
+        );
+        let size = |name: &str| {
+            std::fs::metadata(dir.path().join(name))
+                .expect("同步帧")
+                .len()
+        };
+        assert!(size("bands.ac4") < size("dense.ac4"));
+        let error = encode_scene_with(dir.path(), "static.txt", scene, &["--bands", "7"])
+            .expect_err("静态核心不能改参数写法");
+        assert!(error.contains("dynamic five-point core"), "{error}");
+        let error = encode_scene_with(
+            dir.path(),
+            "eight.txt",
+            scene,
+            &["--dynamic-core", "--bands", "8"],
+        )
+        .expect_err("表 78 没有 8 带");
+        assert!(error.contains("unsupported A-JOC band count 8"), "{error}");
     }
 
     #[test]

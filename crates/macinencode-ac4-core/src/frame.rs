@@ -128,6 +128,14 @@ impl AjocBands {
     pub const fn code(self) -> u8 {
         self.code
     }
+
+    /// 表 28 的对应列：各 QMF 子带所属的参数带。
+    #[cfg(feature = "spec-tables")]
+    pub(crate) fn subband_bands(self) -> [u8; 64] {
+        *crate::ajoc::AJOC_SUBBAND_BANDS
+            .get(usize::from(self.code))
+            .expect("码值来自表 78")
+    }
 }
 
 #[cfg(feature = "ajoc-tables")]
@@ -221,6 +229,33 @@ impl<'a> AjocDryMatrix<'a> {
             ));
         }
         Ok(coding)
+    }
+
+    /// 实际写出的全部 dry 码字的位数，不含 `ajoc_ctrl_info` 等控制字段（ADR-0012 第 6 条的记录口径）。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`write_dynamic_ajoc_frame`] 中与 dry 参数有关的错误。
+    #[cfg(feature = "spec-tables")]
+    pub(crate) fn dry_bits(&self) -> Result<usize> {
+        let bands = self.bands.count();
+        let mut bits = 0_usize;
+        for (row, coding) in self.rows.iter().zip(self.plan()?) {
+            let ObjectCoding::Present(mask) = coding else {
+                continue;
+            };
+            for (channel, values) in row.iter().enumerate() {
+                if transmitted(mask, channel) {
+                    let values = values.get(..bands).expect("带数不超过 23");
+                    bits = bits.saturating_add(frequency_bits(
+                        AjocMatrix::Dry,
+                        AjocQuantization::Fine,
+                        values,
+                    )?);
+                }
+            }
+        }
+        Ok(bits)
     }
 }
 
@@ -2648,7 +2683,7 @@ pub(crate) mod tests {
         }
 
         /// 13 个用例的 `ajoc()` 与测试外原型 `tools/check_ajoc_huffman.py` 逐位相同（ADR-0012 第 7 条）。独立读回后，
-        /// 各行与输入相同，控制字段与 dry 码字的位数合计等于位长。每个零行省 nb 位，省下的位数多于 5 才写稀疏矩阵。
+        /// 各行与输入相同，dry 位数与编码记录的口径一致。每个零行省 nb 位，省下的位数多于 5 才写稀疏矩阵。
         #[test]
         fn the_ajoc_syntax_matches_the_independent_prototype() {
             const BITS: [(&str, usize); 13] = [
@@ -2711,6 +2746,7 @@ pub(crate) mod tests {
                         .flatten()
                         .all(|&code| code == matrix.bands.code())
                 );
+                assert_eq!(read.dry_bits, matrix.dry_bits().expect("可计"), "{label}");
                 masks.push((label, read.masks));
             }
             assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
@@ -2760,6 +2796,7 @@ pub(crate) mod tests {
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 assert_eq!(write_ajoc(&mut w, matrix, 0), Err(expected));
                 assert_eq!(w.bit_len(), 0);
+                assert_eq!(matrix.dry_bits(), Err(expected));
             };
             check(
                 &rows,
