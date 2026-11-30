@@ -1099,15 +1099,23 @@ mod tests {
     }
 
     /// tools/check_m3_levels.py 写出的 48000 个 PCM16 正弦采样 `rint(peak × sin(2π × hz × n/48000 + φ))`，
-    /// 初相 φ 以度给出。按读入 WAV 的方式除以 32768。
+    /// 初相 φ 以度给出。先量化为 PCM16，再按 WAV 的读法除以 32768。
     fn pcm16_sine(hz: f64, peak: f64, degrees: f64) -> Vec<f32> {
         (0..48_000_u32)
             .map(|n| {
                 let phase = 2.0 * core::f64::consts::PI * hz * (f64::from(n) / 48_000.0);
-                let value = libm::rint(peak * libm::sin(phase + degrees.to_radians()));
-                (value / 32_768.0) as f32
+                let sample = libm::rint(peak * libm::sin(phase + degrees.to_radians())) as i16;
+                f32::from(sample) / 32_768.0
             })
             .collect()
+    }
+
+    #[test]
+    fn pcm16_sine_matches_wav_at_zero_crossings() {
+        // 48 kHz 采样率下，12 kHz 锚点的偶数采样均为 PCM16 零，读回时是 +0.0。
+        for sample in pcm16_sine(12_000.0, 4096.0, 0.0).iter().step_by(2) {
+            assert_eq!(sample.to_bits(), 0.0_f32.to_bits());
+        }
     }
 
     /// check_m3_levels.py 的五锚点：幅度 4096 的五个正弦依次位于 L、R、C、Ls、Rs，增益均为 0 dB。
