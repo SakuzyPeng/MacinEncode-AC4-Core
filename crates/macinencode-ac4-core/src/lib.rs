@@ -65,8 +65,13 @@ pub mod syncframe;
 #[cfg(feature = "spec-tables")]
 mod tables;
 
+/// 测试用的确定性粉噪，与例程 `m1_signals` 共用同一实现。
+#[cfg(all(test, feature = "spec-tables", feature = "ajoc-tables"))]
+#[path = "../examples/support/noise.rs"]
+mod test_noise;
+
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
-pub use ajoc_encoder::{M3Config, M3Encoder, M3GainDeviation, M3Record};
+pub use ajoc_encoder::{ConstantRateFrame, M3Config, M3Encoder, M3GainDeviation, M3Record};
 #[cfg(feature = "ajoc-tables")]
 pub use aspx::{AspxEnvelope, MAX_ASPX_NOISE_INDEX, MAX_ASPX_SIGNAL_INDEX};
 pub use bits::BitWriter;
@@ -82,7 +87,10 @@ pub use frame::{
     SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
 };
 #[cfg(feature = "ajoc-tables")]
-pub use frame::{DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame, write_dynamic_ajoc_frame};
+pub use frame::{
+    DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame, write_constant_rate_ajoc_frame,
+    write_dynamic_ajoc_frame,
+};
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};

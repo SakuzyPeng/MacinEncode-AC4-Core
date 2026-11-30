@@ -187,6 +187,7 @@ impl DryMatrixEstimator {
     /// # Panics
     ///
     /// 同 [`Self::analyze`] 和 [`FrameMoments::solve`]。
+    #[cfg(test)]
     pub(crate) fn frame(
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],

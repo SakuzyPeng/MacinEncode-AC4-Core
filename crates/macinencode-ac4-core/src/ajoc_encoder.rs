@@ -16,6 +16,10 @@
 //! [`M3Config::lfe`] 在动态核心上加入 ADR-0010 的一路独立 LFE。LFE 不进下混、dry 估计和 A-SPX，沿用声道式 5.1 的
 //! 分帧、带外功率预检和 28 线截断（ADR-0005 第 4 条），在两份 OAMD 中都是对象 0。
 //!
+//! [`M3Config::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出五路的比例因子，
+//! 再统一加偏移 `Δ`（8 位饱和），从 0 起逐一试写，取未填充帧长不超过该帧预算的最小 `Δ`。每个候选都按其量化误差
+//! 重算 dry，QMF 分析、OAMD、A-SPX 包络与 LFE 每帧只算一次。选定的帧在最后一个子流之后补零到预算。
+//!
 //! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
@@ -26,17 +30,19 @@ use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
-    CoreNoise, DryMatrixEstimator, ExclusiveRoute, PARAMETER_WINDOW, exclusive_channels,
-    relative_core_noise,
+    CoreNoise, DryMatrixEstimator, ExclusiveRoute, FrameMoments, PARAMETER_WINDOW,
+    exclusive_channels, relative_core_noise,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, AjocDownmix, DynamicCore, LongFrameSpectrum, MAX_AJOC_OBJECTS,
-    SequenceCounter, write_ajoc_frame, write_dynamic_ajoc_frame,
+    AJOC_CORE_CHANNELS, AjocDownmix, AjocDryRow, DynamicCore, LongFrameSpectrum, MAX_AJOC_OBJECTS,
+    SequenceCounter, pad_constant_rate_frame, write_ajoc_frame, write_dynamic_ajoc_frame,
+    write_unpadded_constant_rate_frame,
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
+use crate::rate::RateControl;
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
 
 /// 第 i 帧参数窗的起点相对 `i × 2048` 的偏移：352 个采样的帧对齐加 6 个 QMF 历史时隙（ADR-0008 第 6 条）。
@@ -69,6 +75,18 @@ pub struct M3Config {
     pub frame_limit_bytes: usize,
     /// 增益渐变的写法：[`GainRamps::Reject`] 或 [`GainRamps::RPlusOneSteps`]。
     pub gain_ramps: GainRamps,
+    /// 码率模式：固定量化，或 ADR-0011 的恒定码率。恒定码率只能与 [`AjocDownmix::Dynamic`] 同用，
+    /// 最大计划帧长不得超过 [`Self::frame_limit_bytes`]。
+    pub rate: RateControl,
+}
+
+/// 恒定码率下一帧的量化变化与填充（ADR-0011 第 3 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConstantRateFrame {
+    /// 五路核心比例因子统一加的偏移 `Δ_k`，相加时饱和到 255。
+    pub scale_factor_offset: u8,
+    /// 最后一个子流之后补齐的 `fill_area` 字节数。
+    pub fill_bytes: usize,
 }
 
 /// 固定增益的对象独占核心声道时，已写 dry 系数对目标呈现电平的预测偏差（ADR-0008 第 6 条）。
@@ -101,6 +119,8 @@ pub struct M3Record {
     pub frames: u64,
     /// 每个对象与增益组合只报告一次，按首次检出的顺序排列。
     pub gain_deviations: Vec<M3GainDeviation>,
+    /// 恒定码率时逐帧的比例因子偏移和填充字节数，固定量化时为空。
+    pub constant_rate: Vec<ConstantRateFrame>,
 }
 
 /// 一路信号的上一块和当前块，单位为 ASF 时域幅度。
@@ -173,6 +193,7 @@ pub struct M3Encoder {
     input_samples: u64,
     frames: u64,
     gain_deviations: Vec<M3GainDeviation>,
+    constant_rate: Vec<ConstantRateFrame>,
 }
 
 impl M3Encoder {
@@ -183,6 +204,8 @@ impl M3Encoder {
     /// - 增益渐变用了 [`GainRamps::RSteps`]：[`Error::GainRampsUnsupported`]。
     /// - 静态核心开启 A-SPX：[`Error::AspxNeedsDynamicCore`]。
     /// - 静态核心开启 LFE：[`Error::LfeNeedsDynamicCore`]。
+    /// - 静态核心选用恒定码率：[`Error::ConstantRateNeedsDynamicCore`]。
+    /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
     /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
@@ -195,6 +218,17 @@ impl M3Encoder {
         }
         if config.lfe && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::LfeNeedsDynamicCore);
+        }
+        if let RateControl::Constant(rate) = config.rate {
+            if config.downmix != AjocDownmix::Dynamic {
+                return Err(Error::ConstantRateNeedsDynamicCore);
+            }
+            if rate.max_frame_bytes() > config.frame_limit_bytes {
+                return Err(Error::ConstantRateExceedsFrameLimit {
+                    frame_bytes: rate.max_frame_bytes(),
+                    limit_bytes: config.frame_limit_bytes,
+                });
+            }
         }
         BitWriter::new(config.frame_limit_bytes)?;
         let schedule =
@@ -217,6 +251,7 @@ impl M3Encoder {
             input_samples: 0,
             frames: 0,
             gain_deviations: Vec::new(),
+            constant_rate: Vec::new(),
         })
     }
 
@@ -360,6 +395,7 @@ impl M3Encoder {
             input_samples: self.input_samples,
             frames: self.frames,
             gain_deviations: self.gain_deviations,
+            constant_rate: self.constant_rate,
         })
     }
 
@@ -392,45 +428,44 @@ impl M3Encoder {
             start.saturating_add(PARAMETER_WINDOW_OFFSET),
             self.input_samples,
         );
-        let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
-        let mut core_lines = routes
-            .contains(&None)
-            .then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+        let mut lines = Vec::with_capacity(AJOC_CORE_CHANNELS);
         for channel in &self.core {
-            let mut lines = self.mdct.forward(&channel.block());
+            let mut spectrum = self.mdct.forward(&channel.block());
             if self.aspx.is_some() {
                 // A-SPX 重建交叉子带以上的频段，核心只编码其下的谱线（ADR-0009 第 3 条）。
-                for line in lines.iter_mut().skip(CROSSOVER_LINE) {
+                for line in spectrum.iter_mut().skip(CROSSOVER_LINE) {
                     *line = 0.0;
                 }
             }
-            let scale_factor = block_scale_factor(&lines, self.config.scale_factor);
-            let quantized = quantize_lines(&lines, scale_factor)?;
-            if let Some(core_lines) = &mut core_lines {
-                core_lines.push((lines, reconstruct_lines(&quantized, scale_factor)));
-            }
-            spectra.push(encode(&quantized, scale_factor)?);
+            lines.push(spectrum);
         }
-        let spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS] =
-            spectra.try_into().expect("核心五路");
+        let core = CoreLines {
+            scale_factors: lines
+                .iter()
+                .map(|spectrum| block_scale_factor(spectrum, self.config.scale_factor))
+                .collect(),
+            lines,
+            shared: routes.contains(&None),
+        };
         let downmix = self.core.each_ref().map(Signal::parameter_window);
         let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
-        let noise = core_lines
-            .as_deref()
-            .map_or_else(CoreNoise::default, relative_core_noise);
-        let dry = self.estimator.frame(&downmix, &essences, &routes, &noise);
+        let moments = self.estimator.analyze(&downmix, &essences);
         let oamd = self.schedule.frame(self.frames);
         let limit = self.config.frame_limit_bytes;
-        let frame = match self.config.downmix {
-            AjocDownmix::Static => write_ajoc_frame(
-                self.counter,
-                AjocDownmix::Static,
-                &spectra,
-                &dry,
-                &oamd,
-                limit,
-            )?,
-            AjocDownmix::Dynamic => {
+        let (frame, dry) = match (self.config.downmix, self.config.rate) {
+            (AjocDownmix::Static, _) => {
+                let Candidate { spectra, dry } = core.candidate(0, &moments, &routes)?;
+                let frame = write_ajoc_frame(
+                    self.counter,
+                    AjocDownmix::Static,
+                    &spectra,
+                    &dry,
+                    &oamd,
+                    limit,
+                )?;
+                (frame, dry)
+            }
+            (AjocDownmix::Dynamic, rate) => {
                 let envelopes = self
                     .aspx
                     .as_mut()
@@ -442,12 +477,39 @@ impl M3Encoder {
                         lfe_spectrum(&self.mdct, &lfe.signal.block(), self.config.scale_factor)
                     })
                     .transpose()?;
-                let core = DynamicCore {
-                    spectra: &spectra,
-                    aspx: envelopes.as_ref(),
-                    lfe: lfe.as_ref(),
+                let write = |spectra: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
+                             dry: &[AjocDryRow],
+                             constant: bool| {
+                    let core = DynamicCore {
+                        spectra,
+                        aspx: envelopes.as_ref(),
+                        lfe: lfe.as_ref(),
+                    };
+                    if constant {
+                        write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd)
+                    } else {
+                        write_dynamic_ajoc_frame(self.counter, core, dry, &oamd, limit)
+                    }
                 };
-                write_dynamic_ajoc_frame(self.counter, core, &dry, &oamd, limit)?
+                match rate {
+                    RateControl::Fixed => {
+                        let Candidate { spectra, dry } = core.candidate(0, &moments, &routes)?;
+                        (write(&spectra, &dry, false)?, dry)
+                    }
+                    RateControl::Constant(rate) => {
+                        let budget = rate.frame_bytes(self.frames)?;
+                        let (frame, dry, offset) =
+                            core.constant_rate(budget, self.frames, &moments, &routes, |c| {
+                                write(&c.spectra, &c.dry, true)
+                            })?;
+                        let fill_bytes = budget.saturating_sub(frame.len());
+                        self.constant_rate.push(ConstantRateFrame {
+                            scale_factor_offset: offset,
+                            fill_bytes,
+                        });
+                        (pad_constant_rate_frame(frame, budget)?, dry)
+                    }
+                }
             }
         };
         for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
@@ -468,6 +530,95 @@ impl M3Encoder {
         self.counter = self.counter.next();
         self.frames = self.frames.saturating_add(1);
         Ok(frame)
+    }
+}
+
+/// 一帧五路核心的原谱和按原规则选出的比例因子 `sf_c`（ADR-0011 第 3 条）。
+struct CoreLines {
+    lines: Vec<[f64; LONG_BLOCK_LINES]>,
+    scale_factors: Vec<u8>,
+    /// 有对象共享多路核心时，dry 估计计入核心的量化误差（ADR-0008 第 6 条）。
+    shared: bool,
+}
+
+/// 一个比例因子偏移下的五路核心谱和 dry 参数。
+struct Candidate {
+    spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS],
+    dry: Vec<AjocDryRow>,
+}
+
+impl CoreLines {
+    /// 五路按 `min(255, sf_c + offset)` 量化并编码，再按这次的量化误差求 dry。
+    fn candidate(
+        &self,
+        offset: u8,
+        moments: &FrameMoments,
+        routes: &[Option<ExclusiveRoute>],
+    ) -> Result<Candidate> {
+        let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        let mut core_lines = self.shared.then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+        for (lines, base) in self.lines.iter().zip(&self.scale_factors) {
+            let scale_factor = base.saturating_add(offset);
+            let quantized = quantize_lines(lines, scale_factor)?;
+            if let Some(core_lines) = &mut core_lines {
+                core_lines.push((*lines, reconstruct_lines(&quantized, scale_factor)));
+            }
+            spectra.push(encode(&quantized, scale_factor)?);
+        }
+        let noise = core_lines
+            .as_deref()
+            .map_or_else(CoreNoise::default, relative_core_noise);
+        Ok(Candidate {
+            spectra: spectra.try_into().expect("核心五路"),
+            dry: moments.solve(routes, &noise),
+        })
+    }
+
+    /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，返回未填充帧长不超过 `budget` 的首个候选及其偏移
+    /// （ADR-0011 第 2、3 条）。量化值不可表示或子流超出 8192 字节的候选跳过。
+    fn constant_rate(
+        &self,
+        budget: usize,
+        frame: u64,
+        moments: &FrameMoments,
+        routes: &[Option<ExclusiveRoute>],
+        mut write: impl FnMut(&Candidate) -> Result<Vec<u8>>,
+    ) -> Result<(Vec<u8>, Vec<AjocDryRow>, u8)> {
+        let last = self
+            .scale_factors
+            .iter()
+            .map(|base| u8::MAX.saturating_sub(*base))
+            .max()
+            .unwrap_or(0);
+        let mut required: Option<usize> = None;
+        let mut skipped = None;
+        for offset in 0..=last {
+            let written = self
+                .candidate(offset, moments, routes)
+                .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
+            match written {
+                Ok((bytes, dry)) if bytes.len() <= budget => return Ok((bytes, dry, offset)),
+                Ok((bytes, _)) => {
+                    required = Some(required.map_or(bytes.len(), |r| r.min(bytes.len())));
+                }
+                Err(
+                    error @ (Error::QuantizedLineOutOfRange { .. }
+                    | Error::SubstreamPayloadTooLarge { .. }),
+                ) => {
+                    skipped.get_or_insert(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Err(match (required, skipped) {
+            (Some(required_bytes), _) => Error::ConstantRateBudgetExceeded {
+                frame,
+                budget_bytes: budget,
+                required_bytes,
+            },
+            (None, Some(error)) => error,
+            (None, None) => unreachable!("偏移区间至少含 0"),
+        })
     }
 }
 
@@ -505,8 +656,12 @@ mod tests {
     use super::*;
     use crate::aspx::AspxEnvelope;
     use crate::downmix::pan_5_0;
-    use crate::frame::{AJOC_PARAMETER_BANDS, AjocDryRow, write_aspx_ajoc_frame};
+    use crate::frame::{
+        AJOC_PARAMETER_BANDS, AjocSampleInfo, ajoc_sample_info, ajoc_sample_layout,
+        write_aspx_ajoc_frame, write_constant_rate_ajoc_frame,
+    };
     use crate::oamd::{OamdFrame, ObjectPosition};
+    use crate::rate::ConstantBitRate;
     use crate::scene::{Event, RoomPosition, Timeline};
 
     const CONFIG: M3Config = M3Config {
@@ -516,6 +671,7 @@ mod tests {
         scale_factor: 160,
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::Reject,
+        rate: RateControl::Fixed,
     };
 
     fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
@@ -588,15 +744,17 @@ mod tests {
         inputs: &[Vec<f32>],
         window_offset: i64,
     ) -> Vec<Parts> {
-        expected_parts_with(objects, inputs, window_offset, false).0
+        expected_parts_with(objects, inputs, window_offset, false, 0).0
     }
 
     /// 同 [`expected_parts`]。`aspx` 时核心谱线从 1888 起置零，并另按同一参数窗估计各路的 A-SPX 包络。
+    /// 各路比例因子统一加 `offset`（饱和到 255），dry 按该次的量化误差求解（ADR-0011 第 3 条）。
     fn expected_parts_with(
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
         window_offset: i64,
         aspx: bool,
+        offset: u8,
     ) -> (Vec<Parts>, Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>) {
         let length = inputs.first().map_or(0, Vec::len);
         let frames = M1_DELAY
@@ -648,7 +806,8 @@ mod tests {
                     if aspx {
                         lines.iter_mut().skip(1888).for_each(|line| *line = 0.0);
                     }
-                    let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor);
+                    let scale_factor =
+                        block_scale_factor(&lines, CONFIG.scale_factor).saturating_add(offset);
                     let q = quantize_lines(&lines, scale_factor).expect("应能量化");
                     core_lines.push((lines, reconstruct_lines(&q, scale_factor)));
                     LongFrameSpectrum::quantize(&lines, scale_factor).expect("应能量化")
@@ -753,6 +912,7 @@ mod tests {
                 input_samples: 6000,
                 frames: 5,
                 gain_deviations: Vec::new(),
+                constant_rate: Vec::new(),
             }
         );
         let parts = [0, -64, -1, 1, 64].map(|shift: i64| {
@@ -826,7 +986,7 @@ mod tests {
         let (_, simple_record) = encode(&objects, &inputs, 1000);
         assert_eq!(record, simple_record);
         let (parts, envelopes) =
-            expected_parts_with(&objects, &inputs, PARAMETER_WINDOW_OFFSET, true);
+            expected_parts_with(&objects, &inputs, PARAMETER_WINDOW_OFFSET, true, 0);
         let mut counter = SequenceCounter::FIRST;
         for ((frame, (spectra, dry, oamd)), aspx) in frames.iter().zip(&parts).zip(&envelopes) {
             let expected =
@@ -1288,6 +1448,263 @@ mod tests {
                     "50733f7e1be26989879124066a17e135aa10802debb7f7638dc27ab15e07d150",
                 ],
             ],
+        );
+    }
+
+    /// 恒定码率只用于动态核心，最大计划帧长不得超过帧长上限（ADR-0011 第 1、2 条）。
+    #[test]
+    fn constant_rate_needs_the_dynamic_core_within_the_frame_limit() {
+        let rate = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let static_core = M3Config { rate, ..CONFIG };
+        assert_eq!(
+            M3Encoder::new(static_core, &objects).err(),
+            Some(Error::ConstantRateNeedsDynamicCore)
+        );
+        let tight = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            frame_limit_bytes: 4095,
+            rate,
+            ..CONFIG
+        };
+        assert_eq!(
+            M3Encoder::new(tight, &objects).err(),
+            Some(Error::ConstantRateExceedsFrameLimit {
+                frame_bytes: 4096,
+                limit_bytes: 4095,
+            })
+        );
+    }
+
+    /// 预算有余时各帧偏移为 0：子流与固定量化逐字节相同，只差 TOC 的码率信令和帧尾填充（ADR-0011 第 6 条）。
+    fn assert_non_binding(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        lfe: bool,
+        bit_rates: &[u32],
+    ) {
+        for aspx in [false, true] {
+            let fixed = dynamic_frames(aspx, lfe, objects, inputs);
+            for &bit_rate in bit_rates {
+                let rate = ConstantBitRate::new(bit_rate).expect("码率合法");
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    aspx,
+                    lfe,
+                    rate: RateControl::Constant(rate),
+                    ..CONFIG
+                };
+                let (frames, record) = encode_with(config, objects, inputs, 8192);
+                assert_eq!(frames.len(), fixed.len());
+                assert_eq!(record.constant_rate.len(), frames.len());
+                let steps = frames.iter().zip(&fixed).zip(&record.constant_rate);
+                for (k, ((cbr, fixed), step)) in (0_u64..).zip(steps) {
+                    let context = format!("{bit_rate} bit/s，A-SPX {aspx}，LFE {lfe}，第 {k} 帧");
+                    assert_eq!(Ok(cbr.len()), rate.frame_bytes(k), "{context}");
+                    let (info, payload) = ajoc_sample_layout(cbr).expect("可读回");
+                    let (fixed_info, fixed_payload) = ajoc_sample_layout(fixed).expect("可读回");
+                    assert!(info.constant_rate, "{context}");
+                    assert_eq!(
+                        AjocSampleInfo {
+                            constant_rate: false,
+                            ..info
+                        },
+                        fixed_info,
+                        "{context}"
+                    );
+                    assert_eq!(
+                        cbr.get(payload.clone()),
+                        fixed.get(fixed_payload),
+                        "{context}"
+                    );
+                    let fill = cbr.get(payload.end..).expect("帧尾");
+                    assert!(fill.iter().all(|&byte| byte == 0), "{context}");
+                    let expected = ConstantRateFrame {
+                        scale_factor_offset: 0,
+                        fill_bytes: fill.len(),
+                    };
+                    assert_eq!(*step, expected, "{context}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn non_binding_rates_keep_the_fixed_anchor_payloads() {
+        let (objects, inputs) = anchors();
+        assert_non_binding(&objects, &inputs, false, &[768_000, 1_500_000]);
+        let with_lfe: Vec<_> = inputs.iter().cloned().chain([lfe_60_hz()]).collect();
+        assert_non_binding(&objects, &with_lfe, true, &[768_000, 1_500_000]);
+    }
+
+    #[test]
+    fn non_binding_rates_keep_the_fixed_pair_and_event15_payloads() {
+        let weak = RoomPosition {
+            x: 8.0 / 31.0 - 1.0,
+            ..LEFT_FRONT
+        };
+        let loud = RoomPosition {
+            x: 1.0,
+            ..LEFT_FRONT
+        };
+        let pair = [fixed(weak, 0.0), fixed(loud, 0.0)];
+        let pair_inputs = vec![
+            pcm16_sine(16_687.5, 80.0, 45.0),
+            pcm16_sine(16_687.5, 16_000.0, 0.0),
+        ];
+        let (anchor_objects, anchor_inputs) = anchors();
+        let mut event15: Vec<_> = anchor_objects.iter().cycle().take(15).cloned().collect();
+        let jump = |sample, x| Event {
+            sample,
+            duration: 0,
+            target: RoomPosition { x, ..LEFT_FRONT },
+        };
+        event15.first_mut().expect("15 个对象").position.events =
+            vec![jump(2081, 1.0), jump(8193, -1.0)];
+        let event_inputs: Vec<_> = anchor_inputs.iter().cycle().take(15).cloned().collect();
+        for (objects, inputs) in [(&pair[..], pair_inputs), (&event15[..], event_inputs)] {
+            assert_non_binding(objects, &inputs, false, &[768_000]);
+            let with_lfe: Vec<_> = inputs.iter().cloned().chain([lfe_60_hz()]).collect();
+            assert_non_binding(objects, &with_lfe, true, &[768_000]);
+        }
+    }
+
+    /// ADR-0011 码率探针的粉噪对象：m1_signals 的粉噪对第 k 个对象循环左移 `k × 13107` 个采样，
+    /// 前五个位于五锚点，其余在标准精度网格上。
+    fn pink_objects(count: usize) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        use crate::test_noise::{PINK_SAMPLES, pink_noise};
+
+        let pink = pink_noise(PINK_SAMPLES);
+        let edge = 15.0 / 31.0;
+        let grid = [
+            (-1.0, 1.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 0.0),
+            (1.0, 0.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (-edge, 1.0),
+            (edge, 1.0),
+            (-1.0, edge),
+            (1.0, edge),
+            (0.0, -1.0),
+            (-edge, 0.0),
+            (edge, 0.0),
+            (0.0, 0.0),
+        ];
+        (0..count)
+            .zip(grid)
+            .map(|(k, (x, y))| {
+                let start = k.checked_mul(13_107).expect("不溢出");
+                let (head, tail) = pink.split_at(start);
+                let rotated = tail.iter().chain(head).copied().collect();
+                (fixed(RoomPosition { x, y, z: 0.0 }, 0.0), rotated)
+            })
+            .unzip()
+    }
+
+    /// 15 个粉噪对象从零基采样 6979 起的 2048 点截片。
+    fn shared_core_clip() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        let (objects, inputs) = pink_objects(15);
+        let clip = inputs
+            .iter()
+            .map(|samples| {
+                samples
+                    .get(6979..6979 + 2048)
+                    .expect("截片在输入内")
+                    .to_vec()
+            })
+            .collect();
+        (objects, clip)
+    }
+
+    /// 送入整段截片，返回 `push` 写出的首帧。尾帧不在本对照之内，所以不调用 `finish`。
+    fn first_constant_rate_frame(
+        config: M3Config,
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+    ) -> Result<Vec<u8>> {
+        let mut encoder = M3Encoder::new(config, objects)?;
+        let pieces: Vec<&[f32]> = inputs.iter().map(Vec::as_slice).collect();
+        let frames = encoder.push(&pieces)?;
+        Ok(frames.into_iter().next().expect("2048 个采样写出首帧"))
+    }
+
+    /// 截片的 SIMPLE 首帧在 113250 bit/s 下预算 604 字节，首个可行偏移为 41、填充为零。独立按偏移 41
+    /// 构造的帧与之逐字节相同，其 dry 细量化索引按对象、核心列、参数带顺序与探针登记的 SHA-256 一致。
+    /// 预算降到 603 字节时，256 个偏移的最短帧仍需 604 字节（ADR-0011 第 6 条）。
+    #[test]
+    fn the_shared_core_clip_takes_the_first_fitting_offset() {
+        use sha2::{Digest, Sha256};
+
+        let (objects, clip) = shared_core_clip();
+        let config = |bit_rate| M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate: RateControl::Constant(ConstantBitRate::new(bit_rate).expect("码率合法")),
+            ..CONFIG
+        };
+        let frame = first_constant_rate_frame(config(113_250), &objects, &clip).expect("可行");
+        let (parts, _) = expected_parts_with(&objects, &clip, PARAMETER_WINDOW_OFFSET, false, 41);
+        let (spectra, dry, oamd) = parts.first().expect("首帧");
+        let core = DynamicCore {
+            spectra,
+            aspx: None,
+            lfe: None,
+        };
+        let expected = write_constant_rate_ajoc_frame(SequenceCounter::FIRST, core, dry, oamd, 604)
+            .expect("偏移 41 的帧为 604 字节");
+        assert_eq!(frame, expected);
+        let (_, payload) = ajoc_sample_layout(&frame).expect("可读回");
+        assert_eq!(payload.end, 604);
+        let mut digest = Sha256::new();
+        for row in dry {
+            for column in row {
+                digest.update(column);
+            }
+        }
+        assert_eq!(
+            format!("{:x}", digest.finalize()),
+            "80fccb810daf66da7db6e94845fd5402d113358af8d1cbb19f4d3e2cbb29c7de"
+        );
+        assert_eq!(
+            first_constant_rate_frame(config(113_100), &objects, &clip),
+            Err(Error::ConstantRateBudgetExceeded {
+                frame: 0,
+                budget_bytes: 603,
+                required_bytes: 604,
+            })
+        );
+    }
+
+    /// 上限 255 时四个静音声道的比例因子已饱和，活动声道仍能提高比例因子装入 128 kbps 的首帧。
+    #[test]
+    fn saturated_silent_channels_leave_room_for_the_active_one() {
+        let (objects, inputs) = pink_objects(1);
+        let first_block = [inputs
+            .first()
+            .expect("一个对象")
+            .get(..2048)
+            .expect("首块")
+            .to_vec()];
+        let config = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            scale_factor: u8::MAX,
+            rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
+            ..CONFIG
+        };
+        let frame = first_constant_rate_frame(config, &objects, &first_block).expect("可行");
+        assert_eq!(frame.len(), 682);
+        assert!(ajoc_sample_info(&frame).is_some_and(|info| info.constant_rate));
+        let fixed = M3Config {
+            rate: RateControl::Fixed,
+            ..config
+        };
+        let unconstrained = first_constant_rate_frame(fixed, &objects, &first_block).expect("可写");
+        assert!(
+            unconstrained.len() > 682,
+            "固定量化的首帧 {} 字节",
+            unconstrained.len()
         );
     }
 

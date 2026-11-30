@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocDownmix, EditWindow, Error, M3Config, M3Encoder, write_ajoc_mp4, write_sync_frame,
+    AjocDownmix, EditWindow, Error, M3Config, M3Encoder, RateControl, write_ajoc_mp4,
+    write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -83,6 +84,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
+        rate: RateControl::Fixed,
     };
     let metadata = scene.metadata();
     let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
