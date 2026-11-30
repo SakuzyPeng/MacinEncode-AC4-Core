@@ -575,7 +575,7 @@ impl CoreLines {
     }
 
     /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，返回未填充帧长不超过 `budget` 的首个候选及其偏移
-    /// （ADR-0011 第 2、3 条）。量化值不可表示或子流超出 8192 字节的候选跳过。
+    /// （ADR-0011 第 2、3 条）。量化值不可表示、子流超限或试写时已确定超出预算的候选跳过。
     fn constant_rate(
         &self,
         budget: usize,
@@ -605,6 +605,12 @@ impl CoreLines {
                     error @ (Error::QuantizedLineOutOfRange { .. }
                     | Error::SubstreamPayloadTooLarge { .. }),
                 ) => {
+                    skipped.get_or_insert(error);
+                }
+                // 写入器可能在统计子流总长前就用满容量。其容量已覆盖预算时，这个候选必然放不下。
+                Err(error @ Error::CapacityExceeded { limit_bits, .. })
+                    if limit_bits / 8 >= budget =>
+                {
                     skipped.get_or_insert(error);
                 }
                 Err(error) => return Err(error),
@@ -1674,6 +1680,51 @@ mod tests {
                 budget_bytes: 603,
                 required_bytes: 604,
             })
+        );
+    }
+
+    /// 五锚点的宽带白噪声在上限 136 时会耗尽 16 KiB 试写容量，后续偏移仍可写入 768 kbps。
+    #[test]
+    fn constant_rate_retries_after_the_trial_writer_fills_up() {
+        let (objects, _) = anchors();
+        let inputs: Vec<Vec<f32>> = (0..5)
+            .map(|seed| {
+                let mut noise = crate::test_noise::Gaussian::new(seed);
+                (0..4096)
+                    .map(|_| (0.3 * noise.next()).clamp(-1.0, 1.0) as f32)
+                    .collect()
+            })
+            .collect();
+        let fixed = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            scale_factor: 136,
+            ..CONFIG
+        };
+        let mut encoder = M3Encoder::new(fixed, &objects).expect("配置合法");
+        let slices: Vec<_> = inputs.iter().map(Vec::as_slice).collect();
+        assert!(matches!(
+            encoder.push(&slices),
+            Err(Error::CapacityExceeded {
+                limit_bits: 131_072,
+                ..
+            })
+        ));
+        assert_eq!(encoder.frames_written(), 0);
+
+        let config = M3Config {
+            rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
+            ..fixed
+        };
+        let (frames, record) = encode_with(config, &objects, &inputs, 4096);
+        assert_eq!(frames.len(), 4);
+        assert!(frames.iter().all(|frame| frame.len() == 4096));
+        assert!(
+            record
+                .constant_rate
+                .first()
+                .expect("首帧记录")
+                .scale_factor_offset
+                > 0
         );
     }
 
