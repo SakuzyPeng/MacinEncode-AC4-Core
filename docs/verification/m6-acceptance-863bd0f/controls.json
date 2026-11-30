@@ -1,0 +1,42 @@
+{
+  "budget_604": {
+    "first_offset": 41,
+    "fill_bytes": 0,
+    "dry": {
+      "indices": 1725,
+      "sha256": "80fccb810daf66da7db6e94845fd5402d113358af8d1cbb19f4d3e2cbb29c7de",
+      "raw_bit_range": [
+        519,
+        4246
+      ]
+    },
+    "offsets_scanned": 256,
+    "min_unpadded_bytes": 604,
+    "all_zero_offset_64_bytes": 606
+  },
+  "budget_603": {
+    "frame": 0,
+    "budget_bytes": 603,
+    "required_bytes": 604,
+    "mac_and_linux": "ConstantRateBudgetExceeded { frame: 0, budget_bytes: 603, required_bytes: 604 }"
+  },
+  "registered_control_streams_sha256": {
+    "noise15-128-simple": "c4cc3390ed865e2fee4f244a9725d3a387f3b8147cc4f5416bbc2927772937de",
+    "noise15-128-aspx": "9b5ed7a0c3dc77d2717643895bafe41cdf0cc1de3d28a16d5dc15e8fc2909b0b",
+    "noise5-lfe-768-aspx": "ead1e8fe1ce5af09b0d6957c96eeefe7406d31d6d17212844daf6dffc0fc765d"
+  },
+  "fixed_noise5_lfe": {
+    "ac4": "1a368e1a632017509d292d26d7ea23897783d0ff68ce030ee5dfc71fe395a3f0",
+    "mp4": "74b4da90f593165a0f59d4325f20f0570d0a7a7686a12be41fc3f43eed61ff4e"
+  },
+  "historical_fixed_noise": {
+    "positives": 1,
+    "rejected": 7,
+    "matches_both_platforms": true
+  },
+  "historical_m5": {
+    "ac41_mp4_pairs": 38,
+    "negative_cases": 8,
+    "matches_both_platforms": true
+  }
+}

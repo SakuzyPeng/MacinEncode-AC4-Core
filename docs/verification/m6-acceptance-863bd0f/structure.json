@@ -1,0 +1,1254 @@
+[
+  {
+    "scene": "anchors",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "450cc6fdbac93a72b2802d01d2bdf0497e9565a9395664466f51bbd59cffbdcd",
+    "mp4_sha256": "84f2f507033b3c0995af0a447cd8d9334a2ac8f4a0a90f1e4eaaa3b3dab32012",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 35396,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1179,
+      3939
+    ],
+    "fill_bytes_total": 94697,
+    "fixed_max_frame_bytes": 2916
+  },
+  {
+    "scene": "anchors",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "c158e6951b6b242900b9f37e45056bd73d15ef045a379cdd58ed30111d2300c2",
+    "mp4_sha256": "ed1744ef5e3f47d419fea4f0b6cbd11d263f3e30f894546035485e81f3cc2263",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 35396,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5083,
+      7843
+    ],
+    "fill_bytes_total": 196201,
+    "fixed_max_frame_bytes": 2916
+  },
+  {
+    "scene": "anchors",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "213edbc4c4d64599b600e8374e1cf1f6962d5fcf71207255c3b9a6725c083b4d",
+    "mp4_sha256": "811dbc144b1d5b1d4538134667eed9d525a8fe7bdee809edd0395010691de647",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 36922,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1239,
+      3917
+    ],
+    "fill_bytes_total": 94273,
+    "fixed_max_frame_bytes": 2856
+  },
+  {
+    "scene": "anchors",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "8481d90b84204853edbe745985e64f65a8cb3c3044d395cdf11b3ee47ccb12c0",
+    "mp4_sha256": "116422a66b1c9ace4a529b5d7a3b6143d7cba2a377c5528e851a9f96d0245740",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 36922,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5143,
+      7821
+    ],
+    "fill_bytes_total": 195777,
+    "fixed_max_frame_bytes": 2856
+  },
+  {
+    "scene": "anchors-lfe",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "f622e78f889ba32504b13e40ff95223e238e7aaa74770b81507b01cfce4c6f78",
+    "mp4_sha256": "191529eda1a720bb077f67c65ff8dc410ad2e7d4901d5df1993afe2e9081e6bd",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 36415,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1143,
+      3934
+    ],
+    "fill_bytes_total": 94242,
+    "fixed_max_frame_bytes": 2952
+  },
+  {
+    "scene": "anchors-lfe",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "43bda877130c0fd02d86d10711fbd5d6e03b0eb667562fa55c44a1ca9bf6d363",
+    "mp4_sha256": "4c41414143aeb05aab9fd14ce5e68a086e1d89918f1a9a2294985533f89b0257",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 36415,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5047,
+      7838
+    ],
+    "fill_bytes_total": 195746,
+    "fixed_max_frame_bytes": 2952
+  },
+  {
+    "scene": "anchors-lfe",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "74582a30abd571d8f783ba99373a1f78f9baad8146fa376154cf8524a5d5b68c",
+    "mp4_sha256": "9e7eab7d2bff02460007154da211e5fb21b7cdf3551921b467d9991f76a25174",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 37941,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1203,
+      3911
+    ],
+    "fill_bytes_total": 93817,
+    "fixed_max_frame_bytes": 2892
+  },
+  {
+    "scene": "anchors-lfe",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "a363effbe63d20afa6c7815a2a45f4060bb7a15021d2064ec12f45a48f2a327f",
+    "mp4_sha256": "9bbfaf75e3e37737dcb579c5799563e3f775ef361557b99be2765095db56a2d8",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 37941,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5107,
+      7815
+    ],
+    "fill_bytes_total": 195321,
+    "fixed_max_frame_bytes": 2892
+  },
+  {
+    "scene": "panned-45-pair",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "d407074e55a53347cdf6877de2543d2a0f34a29ab6952335f065749fb5f5a29f",
+    "mp4_sha256": "0ff245c8740fda5dcecfe2dac8437cb6027dc3663410622d47729bc97e0e59ae",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 32453,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1712,
+      3998
+    ],
+    "fill_bytes_total": 95636,
+    "fixed_max_frame_bytes": 2383
+  },
+  {
+    "scene": "panned-45-pair",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "f1c9b1439f760e4d6b121ba9df4171f1b78d57f5dfd31f1d6ba9870720102140",
+    "mp4_sha256": "e9d958580835e634b054e8db0d5f5843b98c1ba1b9bf1cd84f820c87572cc1cc",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 32453,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5616,
+      7902
+    ],
+    "fill_bytes_total": 197140,
+    "fixed_max_frame_bytes": 2383
+  },
+  {
+    "scene": "panned-45-pair",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "d9c1c950027cb4128d8dfba73751fdd2beff4079e1fbb0dee0e2e2579fed5ffe",
+    "mp4_sha256": "cdc8f711759ac7f34ae71734b7f82d43aba33f4a8203e6e6c619582217a58c60",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 31395,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1806,
+      3975
+    ],
+    "fill_bytes_total": 95696,
+    "fixed_max_frame_bytes": 2289
+  },
+  {
+    "scene": "panned-45-pair",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "b710d3b368bfa79806ac97e78cf1562c585c0897511d557f3b3f98133a067114",
+    "mp4_sha256": "edb5e016d10dacc857df34a72a737424a5a7fa6be34b4e2aa18a6bdfe3a4ec52",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 31395,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5710,
+      7879
+    ],
+    "fill_bytes_total": 197200,
+    "fixed_max_frame_bytes": 2289
+  },
+  {
+    "scene": "panned-45-pair-lfe",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "c2195f27ee98d3df291ef8a368462489177a76b0621367317e526224be716da6",
+    "mp4_sha256": "cdd9c29be110c8b35e704598446e38ca00cb97f12631224f50e22175130c5bc5",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 33472,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1676,
+      3992
+    ],
+    "fill_bytes_total": 95197,
+    "fixed_max_frame_bytes": 2419
+  },
+  {
+    "scene": "panned-45-pair-lfe",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "69ed02273bb73076d84ff53c8e6ee12bdb196fa3980688a5934361eb3892833f",
+    "mp4_sha256": "042af1b58372d3c71098116d076e72d83d0e64b1c71f6aae7b7de19e0eb75d06",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 33472,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5580,
+      7896
+    ],
+    "fill_bytes_total": 196701,
+    "fixed_max_frame_bytes": 2419
+  },
+  {
+    "scene": "panned-45-pair-lfe",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "83f393d3704d511612d50ea61c539584131554f8e7a9b4d7c471d35f5ead520b",
+    "mp4_sha256": "d66fdb40dfb637c69d0b96f1198e97f8c624773801f60e8479b8a137b97c370b",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 32414,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      1770,
+      3970
+    ],
+    "fill_bytes_total": 95246,
+    "fixed_max_frame_bytes": 2325
+  },
+  {
+    "scene": "panned-45-pair-lfe",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "d830682d503b8f7ea238ac086bc38c7a191807815b4288dca3b067250a161e11",
+    "mp4_sha256": "26a2b4111bfc4ac413d6f64eb97cfac1156294b37767d5d2db8041c943673c35",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 26,
+    "dependent_frame_indices": [],
+    "syntax_fields": 32414,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      5674,
+      7874
+    ],
+    "fill_bytes_total": 196750,
+    "fixed_max_frame_bytes": 2325
+  },
+  {
+    "scene": "event15",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "e45f9debc630b84734f1059b621bbba53a0999c141a92beea407c8974b46a1df",
+    "mp4_sha256": "27e85ae155470e160c2e50e26db9f4799aa32fc03e7c9ba5bd2be6bcc0eba43f",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 70952,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      893,
+      3744
+    ],
+    "fill_bytes_total": 79514,
+    "fixed_max_frame_bytes": 3202
+  },
+  {
+    "scene": "event15",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "358c32c1421725b32c40d1b6234e89b1d8063d17e643fcc72a1b2ebbf11dac83",
+    "mp4_sha256": "11b927fc77af5eb03fc6038cdb8b11ebddcb668b32eb0d529664bf45175999c0",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 70952,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      4797,
+      7648
+    ],
+    "fill_bytes_total": 181018,
+    "fixed_max_frame_bytes": 3202
+  },
+  {
+    "scene": "event15",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "ede0704f599c6599dffde37bbfccadb94817f0f10971f11401ce498ae26af00c",
+    "mp4_sha256": "67418f5f4eeb5c1539d9824dc57d5f978754bf0598b34ce0ab682ab926fc76fb",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 72450,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      953,
+      3722
+    ],
+    "fill_bytes_total": 78990,
+    "fixed_max_frame_bytes": 3142
+  },
+  {
+    "scene": "event15",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "a104ff2efcdcf61426225ac6fc79fd2a8ab0ee4cbdb45dc7cd30434f6320191f",
+    "mp4_sha256": "d3ecb2abf851df4a8e7b1006f98eb9a9fe6c509f2c5bc0e2c6264b8a4c86a6a9",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 72450,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      4857,
+      7626
+    ],
+    "fill_bytes_total": 180494,
+    "fixed_max_frame_bytes": 3142
+  },
+  {
+    "scene": "event15-lfe",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "f65b30ff83be8f8426b7a2e6713a680c8963086319dd5d52d00939a2083f9ab1",
+    "mp4_sha256": "412c5fc95ba899ae70cdcfcea66836fe1f000c2ac90c9dc9b8da13947e4f2cfc",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 71983,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      858,
+      3739
+    ],
+    "fill_bytes_total": 79056,
+    "fixed_max_frame_bytes": 3237
+  },
+  {
+    "scene": "event15-lfe",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "7072f6d8806c9cdfc414c0d3ad134b26ca6260c88a0a8361864cace617484599",
+    "mp4_sha256": "012d6b2d838f5ef767574c3f2aca1dcf39577df6957e8ac76785fb50cf202e4f",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 71983,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      4762,
+      7643
+    ],
+    "fill_bytes_total": 180560,
+    "fixed_max_frame_bytes": 3237
+  },
+  {
+    "scene": "event15-lfe",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 26,
+    "ac41_sha256": "9ab79be44365ee99e076eb94050751b890bcbb9360a12e0019644c9213078eeb",
+    "mp4_sha256": "6edcf7089656464debfe1bc32581b0a876a821f87b7ea16d4d3969d26e570521",
+    "raw_bytes": 106496,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 73481,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      917,
+      3716
+    ],
+    "fill_bytes_total": 78539,
+    "fixed_max_frame_bytes": 3178
+  },
+  {
+    "scene": "event15-lfe",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 26,
+    "ac41_sha256": "424a5bc0700f587b73dd66e1b8492b7134293376b174315c1cd387fc7ba990d8",
+    "mp4_sha256": "11d0c32e87f09ac293a7c5686facc9d60326b0b89f80466178847d0179f9d93b",
+    "raw_bytes": 208000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 24,
+    "dependent_frame_indices": [
+      2,
+      5
+    ],
+    "syntax_fields": 73481,
+    "offset_histogram": {
+      "0": 26
+    },
+    "fill_bytes_range": [
+      4821,
+      7620
+    ],
+    "fill_bytes_total": 180043,
+    "fixed_max_frame_bytes": 3178
+  },
+  {
+    "scene": "noise5",
+    "mode": "simple",
+    "target_bps": 128000,
+    "frames": 98,
+    "ac41_sha256": "13b2fc232daa5677707317463056b233eba610a60c3a05a25a8a48da0ab636a2",
+    "mp4_sha256": "a68ee4c8d37189ff40566ff4c03d6385842d8c00c87755c664b051d177f6cd0b",
+    "raw_bytes": 66901,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 127999.362245,
+    "raw_frame_sizes": [
+      682,
+      683
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 217974,
+    "offset_histogram": {
+      "0": 1,
+      "24": 3,
+      "25": 16,
+      "26": 30,
+      "27": 32,
+      "28": 16
+    },
+    "fill_bytes_range": [
+      0,
+      526
+    ],
+    "fill_bytes_total": 7139
+  },
+  {
+    "scene": "noise5",
+    "mode": "simple",
+    "target_bps": 256000,
+    "frames": 98,
+    "ac41_sha256": "451847d90439fe74605f02ed64a042d8712f3afdae2db26527e695803b665b42",
+    "mp4_sha256": "4930cf5efb301b9bf9fe90e3287bcd2ceb706baa176e674465f1953d98857fd1",
+    "raw_bytes": 133802,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 255998.72449,
+    "raw_frame_sizes": [
+      1365,
+      1366
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 355548,
+    "offset_histogram": {
+      "0": 1,
+      "20": 1,
+      "21": 8,
+      "22": 21,
+      "23": 37,
+      "24": 27,
+      "25": 3
+    },
+    "fill_bytes_range": [
+      6,
+      1208
+    ],
+    "fill_bytes_total": 12050
+  },
+  {
+    "scene": "noise5",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 98,
+    "ac41_sha256": "5a85fe3fbf394cc3956ecd281fc2713adfbec176d45ee08b94053d5eb53afa37",
+    "mp4_sha256": "da96e048151908d62d05e9ddb4fb3c1763b281620f732072df341acc2b600247",
+    "raw_bytes": 401408,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 820618,
+    "offset_histogram": {
+      "0": 1,
+      "9": 1,
+      "10": 8,
+      "11": 31,
+      "12": 34,
+      "13": 20,
+      "14": 3
+    },
+    "fill_bytes_range": [
+      2,
+      3939
+    ],
+    "fill_bytes_total": 16463
+  },
+  {
+    "scene": "noise5",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 98,
+    "ac41_sha256": "0f0d0bd17f5bd3038d80fe24c6bf3a273c0dbd8bec8053539a338bf598e00d52",
+    "mp4_sha256": "8e70dcf24804d74fdaacbceaafd110446aae518650cbaa460ea514ca6a2dce3c",
+    "raw_bytes": 784000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 1205101,
+    "offset_histogram": {
+      "0": 91,
+      "1": 7
+    },
+    "fill_bytes_range": [
+      9,
+      7843
+    ],
+    "fill_bytes_total": 57494
+  },
+  {
+    "scene": "noise5",
+    "mode": "aspx",
+    "target_bps": 128000,
+    "frames": 98,
+    "ac41_sha256": "c0502e9b6f393e15b0e92b4b359aab0594bd001091211f01e1009e41b65a54b2",
+    "mp4_sha256": "8f46e7cb16ae7d2fbbf157706a5c5915132008a440d25950892d6d858a3f913e",
+    "raw_bytes": 66901,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 127999.362245,
+    "raw_frame_sizes": [
+      682,
+      683
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 218286,
+    "offset_histogram": {
+      "0": 1,
+      "24": 2,
+      "25": 13,
+      "26": 31,
+      "27": 32,
+      "28": 19
+    },
+    "fill_bytes_range": [
+      0,
+      504
+    ],
+    "fill_bytes_total": 6984
+  },
+  {
+    "scene": "noise5",
+    "mode": "aspx",
+    "target_bps": 256000,
+    "frames": 98,
+    "ac41_sha256": "f0196129cbff2d4f04564ed06bdd8c9a32b047379c56dcd237bd8826134f2849",
+    "mp4_sha256": "0ed1dfca6409de68e3569bbfa70915e9c98b2329a296c20b47191471764df200",
+    "raw_bytes": 133802,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 255998.72449,
+    "raw_frame_sizes": [
+      1365,
+      1366
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 354780,
+    "offset_histogram": {
+      "0": 1,
+      "20": 1,
+      "21": 8,
+      "22": 28,
+      "23": 33,
+      "24": 26,
+      "25": 1
+    },
+    "fill_bytes_range": [
+      5,
+      1186
+    ],
+    "fill_bytes_total": 10673
+  },
+  {
+    "scene": "noise5",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 98,
+    "ac41_sha256": "e7af35a785472f576ab1c9d79184a9b8683a7a12bd63ab8976982112299a3ffc",
+    "mp4_sha256": "00501f082627d6e157711e21eb3c2eab7f7946d6700ab480d7a8ad9287492f5d",
+    "raw_bytes": 401408,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 848114,
+    "offset_histogram": {
+      "0": 1,
+      "8": 1,
+      "9": 8,
+      "10": 27,
+      "11": 36,
+      "12": 22,
+      "13": 3
+    },
+    "fill_bytes_range": [
+      0,
+      3917
+    ],
+    "fill_bytes_total": 13908
+  },
+  {
+    "scene": "noise5",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 98,
+    "ac41_sha256": "f19491e10a65df5bf4fdb2f6deb8b4596f70d52edbd1249c6fc032effb3e84e3",
+    "mp4_sha256": "c59c17726b7ecb287f560acb9218fdb30bf7292f170b7cd39a734317e249a254",
+    "raw_bytes": 784000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 1142455,
+    "offset_histogram": {
+      "0": 98
+    },
+    "fill_bytes_range": [
+      169,
+      7821
+    ],
+    "fill_bytes_total": 97533
+  },
+  {
+    "scene": "noise15",
+    "mode": "simple",
+    "target_bps": 128000,
+    "frames": 98,
+    "ac41_sha256": "46bba559d1a643bf14081982b7052f770a43a4e77ca3b42ba803c6fdd4eb0df4",
+    "mp4_sha256": "bf85993be596f69a05706f611db6ac9812e7d1da783202bed30a0aaa015b3fc1",
+    "raw_bytes": 66901,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 127999.362245,
+    "raw_frame_sizes": [
+      682,
+      683
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 244821,
+    "offset_histogram": {
+      "0": 1,
+      "27": 2,
+      "28": 1,
+      "29": 12,
+      "30": 23,
+      "31": 29,
+      "32": 18,
+      "33": 9,
+      "34": 2,
+      "35": 1
+    },
+    "fill_bytes_range": [
+      1,
+      331
+    ],
+    "fill_bytes_total": 2269
+  },
+  {
+    "scene": "noise15",
+    "mode": "simple",
+    "target_bps": 256000,
+    "frames": 98,
+    "ac41_sha256": "fc464222fd0ef774a7011949fc1f9098dec75091866481c25fd056b252d803ef",
+    "mp4_sha256": "2c1a2739b6cd28e6c07889c13c644bcc5649284054d159d5aa30ce758a4bf51e",
+    "raw_bytes": 133802,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 255998.72449,
+    "raw_frame_sizes": [
+      1365,
+      1366
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 410126,
+    "offset_histogram": {
+      "0": 1,
+      "21": 1,
+      "22": 2,
+      "23": 9,
+      "24": 16,
+      "25": 37,
+      "26": 18,
+      "27": 11,
+      "28": 3
+    },
+    "fill_bytes_range": [
+      1,
+      1013
+    ],
+    "fill_bytes_total": 10019
+  },
+  {
+    "scene": "noise15",
+    "mode": "simple",
+    "target_bps": 768000,
+    "frames": 98,
+    "ac41_sha256": "314a2d9ccba42096916504ff821556384ec3dcbcf5eecd9ad31c46333c15448c",
+    "mp4_sha256": "c20d088f3cb95a7cc015beafb935b4007a83886ffa7ab607461af16352488c0a",
+    "raw_bytes": 401408,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 846912,
+    "offset_histogram": {
+      "0": 1,
+      "10": 1,
+      "11": 2,
+      "12": 11,
+      "13": 24,
+      "14": 31,
+      "15": 17,
+      "16": 11
+    },
+    "fill_bytes_range": [
+      4,
+      3744
+    ],
+    "fill_bytes_total": 14762
+  },
+  {
+    "scene": "noise15",
+    "mode": "simple",
+    "target_bps": 1500000,
+    "frames": 98,
+    "ac41_sha256": "4e76a8b6e29da6ae0ec0294ef9853b9ff346288432f14bfa5df0b4b3c0174a85",
+    "mp4_sha256": "6eb6e636e588019b994229c9989eb5a84b9bb03db021acce10b1f736ee677569",
+    "raw_bytes": 784000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 1313466,
+    "offset_histogram": {
+      "0": 41,
+      "1": 30,
+      "2": 17,
+      "3": 10
+    },
+    "fill_bytes_range": [
+      21,
+      7648
+    ],
+    "fill_bytes_total": 34381
+  },
+  {
+    "scene": "noise15",
+    "mode": "aspx",
+    "target_bps": 128000,
+    "frames": 98,
+    "ac41_sha256": "a9a990948ee014125371ab619274c89afa7edc2692fb93e780425267a34f599c",
+    "mp4_sha256": "53fdc3ecaf2eb30abaa1c20f03d86a69ff6ac99111bb5693a859ad4db618512d",
+    "raw_bytes": 66901,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 127999.362245,
+    "raw_frame_sizes": [
+      682,
+      683
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 245325,
+    "offset_histogram": {
+      "0": 1,
+      "27": 1,
+      "28": 2,
+      "29": 5,
+      "30": 13,
+      "31": 34,
+      "32": 20,
+      "33": 16,
+      "34": 4,
+      "35": 1,
+      "36": 1
+    },
+    "fill_bytes_range": [
+      0,
+      309
+    ],
+    "fill_bytes_total": 2249
+  },
+  {
+    "scene": "noise15",
+    "mode": "aspx",
+    "target_bps": 256000,
+    "frames": 98,
+    "ac41_sha256": "5b07e54889c87c14a1e4a956206934660909af53fbcd38f519f9371563930ce1",
+    "mp4_sha256": "2f97d58192133599220200228ea3f0dfddfd0611cfb3bd5d6688b26293e862ee",
+    "raw_bytes": 133802,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 255998.72449,
+    "raw_frame_sizes": [
+      1365,
+      1366
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 410227,
+    "offset_histogram": {
+      "0": 1,
+      "21": 1,
+      "22": 2,
+      "23": 9,
+      "24": 16,
+      "25": 36,
+      "26": 18,
+      "27": 12,
+      "28": 3
+    },
+    "fill_bytes_range": [
+      0,
+      991
+    ],
+    "fill_bytes_total": 9562
+  },
+  {
+    "scene": "noise15",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 98,
+    "ac41_sha256": "fa33c7dc6a3e3e6961838fad0c1f1d0f5330414c377880842e8fdc5692bdfc0f",
+    "mp4_sha256": "cbc96177c3af949ca3a1916d920b8ca68a9c7ee9220a15d7a81445efe7574a5c",
+    "raw_bytes": 401408,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 853713,
+    "offset_histogram": {
+      "0": 1,
+      "10": 3,
+      "11": 7,
+      "12": 16,
+      "13": 38,
+      "14": 18,
+      "15": 13,
+      "16": 2
+    },
+    "fill_bytes_range": [
+      1,
+      3722
+    ],
+    "fill_bytes_total": 14602
+  },
+  {
+    "scene": "noise15",
+    "mode": "aspx",
+    "target_bps": 1500000,
+    "frames": 98,
+    "ac41_sha256": "6f1a8ab858d73e133231cb021eb7f92a3699cb81b31d615f2c1c7532cf0ae0b1",
+    "mp4_sha256": "279995096f1526c158260da1784c457744c278d61333f341041c7bbf687a3fe4",
+    "raw_bytes": 784000,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 1500000.0,
+    "raw_frame_sizes": [
+      8000
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 1271183,
+    "offset_histogram": {
+      "0": 80,
+      "1": 15,
+      "2": 3
+    },
+    "fill_bytes_range": [
+      2,
+      7626
+    ],
+    "fill_bytes_total": 50430
+  },
+  {
+    "scene": "noise5-lfe",
+    "mode": "aspx",
+    "target_bps": 768000,
+    "frames": 98,
+    "ac41_sha256": "033c9040671ecd6817e17f4fbce12887fb59af54ea3b5c019f5cea6be3ab1f3d",
+    "mp4_sha256": "37fe5f40eb9d3637ffb7a65901c61f3d06b2b352e7eb8755951cb4464f4cdb4a",
+    "raw_bytes": 401408,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 768000.0,
+    "raw_frame_sizes": [
+      4096
+    ],
+    "access_points": 98,
+    "dependent_frame_indices": [],
+    "syntax_fields": 845522,
+    "offset_histogram": {
+      "0": 1,
+      "8": 1,
+      "9": 7,
+      "10": 23,
+      "11": 36,
+      "12": 26,
+      "13": 4
+    },
+    "fill_bytes_range": [
+      1,
+      3911
+    ],
+    "fill_bytes_total": 15213,
+    "fixed_frames_over_budget": 97,
+    "fixed_max_frame_bytes": 7847
+  },
+  {
+    "scene": "single-left",
+    "mode": "simple",
+    "target_bps": 128000,
+    "frames": 3,
+    "ac41_sha256": "3233a06331557c0c45686fecd53018366fcaf5ce9e56166f6ac1c3deba7a247d",
+    "mp4_sha256": "66b276cbb7dc3a626a7f22365448cdd90b4f521189fd206a6e6d2f4315148037",
+    "raw_bytes": 2048,
+    "dsi_precision_bps": 125,
+    "finite_average_bps": 128000.0,
+    "raw_frame_sizes": [
+      682,
+      683
+    ],
+    "access_points": 3,
+    "dependent_frame_indices": [],
+    "syntax_fields": 3138,
+    "offset_histogram": {
+      "0": 1,
+      "19": 2
+    },
+    "fill_bytes_range": [
+      20,
+      604
+    ],
+    "fill_bytes_total": 657,
+    "first_frame": {
+      "offset": 19,
+      "fill": 20,
+      "reference_scale_factors": [
+        255,
+        255,
+        164,
+        255,
+        255
+      ]
+    }
+  },
+  {
+    "scene": "crop",
+    "mode": "simple",
+    "target_bps": 113250,
+    "frames": 1,
+    "ac41_sha256": "e3e9b8970c1a761c96ef9873662f800cfe898f4f3dc9b2784b2090fcb4a34293",
+    "mp4_sha256": "7546c3e7b95f0e02a8b95f101bbb869d0a791478e041fc841d5bd92cc83d8c1b",
+    "raw_bytes": 604,
+    "dsi_precision_bps": 0,
+    "finite_average_bps": 113250.0,
+    "raw_frame_sizes": [
+      604
+    ],
+    "access_points": 1,
+    "dependent_frame_indices": [],
+    "syntax_fields": 2132,
+    "offset_histogram": {
+      "41": 1
+    },
+    "fill_bytes_range": [
+      0,
+      0
+    ],
+    "fill_bytes_total": 0,
+    "first_frame": {
+      "offset": 41,
+      "fill": 0,
+      "reference_scale_factors": [
+        199,
+        195,
+        188,
+        191,
+        192
+      ]
+    }
+  }
+]

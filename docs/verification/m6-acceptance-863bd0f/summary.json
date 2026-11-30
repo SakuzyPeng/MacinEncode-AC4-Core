@@ -1,0 +1,161 @@
+{
+  "encoder_commit": "863bd0ffeb76a22f2040e1294b865155a337c4bd",
+  "date": "2026-11-30",
+  "decision": "通过 ADR-0011 第 6 条限定的 M6 验收。",
+  "scope": {
+    "full_cbr_tracks": 42,
+    "isolated_first_frames": 1,
+    "insufficient_budget_cases": 1,
+    "nonbinding_fullband_with_and_without_lfe": 24,
+    "noise5_and_noise15_four_rates_both_cores": 16,
+    "five_noise_with_lfe_aspx_768": 1,
+    "single_left_simple_128_ceiling_255": 1,
+    "audio_quality": "5 路独占全带声道的粉噪在全部四档报告，1500 对 768 的同声道 SNR 为判据。"
+  },
+  "structure": {
+    "byte_identical_ac41_file_pairs": 43,
+    "byte_identical_mp4_file_pairs": 43,
+    "independent_raw_crc_checks": 2294,
+    "mp4_samples_identical_to_raw": 2294,
+    "independent_random_access_entries": 2278,
+    "continuous_syntax_records_matched_after_restart": 12739989,
+    "nonbinding_frames_equal_to_fixed_substreams": 624,
+    "largest_nonbinding_fixed_raw_bytes": 3237
+  },
+  "decoding": {
+    "drp_containers_times_modes_to_eos": 172,
+    "drp_included_modes": [
+      "core",
+      "objects"
+    ],
+    "iclforge_complete_packet_sequences": 43,
+    "iclforge_frames_without_concealment": 2294,
+    "lfe_tracks": 13,
+    "lfe_program_samples_per_decoder": 772608,
+    "lfe_decoding_paths": 3,
+    "lfe_different_samples": 0,
+    "noise5_lfe_fixed_frames_over_4096": 97
+  },
+  "quality": {
+    "noise5_tracks": 8,
+    "noise5_channels_per_track": 5,
+    "same_channel_full_program_comparisons": 10,
+    "paired_channel_frames_1500_vs_768": 960,
+    "minimum_paired_frame_fullband_advantage_db": 0.32922,
+    "low_rate_example": {
+      "rate_bps": 128000,
+      "mode": "simple",
+      "speaker": "Ls",
+      "frame_zero_based": 3,
+      "third_octave_center_hz": 3981.07,
+      "energy_error_db": -82.47
+    }
+  },
+  "fixed_regression": {
+    "static_ajoc_m3_and_m4": {
+      "ac41_mp4_pairs": 22,
+      "platforms": [
+        "macOS arm64",
+        "Linux x86_64"
+      ],
+      "references": [
+        "m3-levels-56aff5b.json",
+        "m3-dry-recovery-6abf4fc.json",
+        "m4-1-b599520.json"
+      ],
+      "notes": "M3 的 21 个已登记静态场景，加 M4 登记的静态 event15。M4-1 的 3 个动态 SHA-256 对也与现行 M5 输出复核。"
+    },
+    "dynamic_m4_aspx_native_registered_ac41": 5,
+    "dynamic_m5_two_platforms": {
+      "ac41_mp4_pairs": 38,
+      "negative_cases": 8,
+      "matches_both_platforms": true
+    },
+    "m6_fixed_noise_two_platforms": {
+      "positives": 1,
+      "rejected": 7,
+      "matches_both_platforms": true
+    },
+    "noise5_lfe_fixed_both_platforms": {
+      "ac4": "1a368e1a632017509d292d26d7ea23897783d0ff68ce030ee5dfc71fe395a3f0",
+      "mp4": "74b4da90f593165a0f59d4325f20f0570d0a7a7686a12be41fc3f43eed61ff4e"
+    },
+    "supplementary_native_m1": {
+      "scales": [
+        136,
+        160
+      ],
+      "modes": [
+        "fixed",
+        "adaptive"
+      ],
+      "pairs": 44,
+      "pre_m6": "cb7c5fc",
+      "archived_ac41": 44
+    },
+    "supplementary_native_m2": {
+      "pairs": 82,
+      "reference": "m2-acceptance-0b86ebf.json"
+    },
+    "supplementary_native_5_1": {
+      "input_wav": 64,
+      "pairs": 123,
+      "rejected": 5,
+      "reference": "five-one-audio-1ba0292.json"
+    },
+    "methods": "M1 固定和块自适应各测两档、11 个标准输入，与 cb7c5fc 逐字节比较两种封装，AC41 另与历史存档比较。M2 按 deterministic_vectors 的 ceiling 和场景测两种封装。5.1 按 macos_linux_vectors 逐项先核对输入 WAV 哈希，再核对两种封装或原负例报错。"
+  },
+  "build": {
+    "macos": "27.2.1 arm64",
+    "linux": "Debian bookworm, Linux x86_64, OrbStack",
+    "linux_image": "debian@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "features": [
+      "spec-tables",
+      "ajoc-tables"
+    ],
+    "profile": "release",
+    "crates_tree": "bd4523eaee1fae0ca5c082fa91f9532cef73d5ce",
+    "native_encoder_sha256": "2eb0857dd7fdfa2bb51e15d3327b69475fb943e69f3cd71fc708f4bfa6ed7139",
+    "linux_encoder_sha256": "b6711030b685d35cef6ead9b186f43bde9ad942efd80550c1baa1541c67dabd2",
+    "linux_provenance": "复用 a75806e 的 GNU 目标 release 构建，已核对 863bd0f 的 crates 树、Cargo.toml、Cargo.lock 与该次构建源码相同。所有 Linux 码流均在本次验收重新编码。",
+    "cargo_lock_sha256": "797ad61f274f20705af6fc88839fdd4cfa84960178d62ebeaecc1854bc7d7231",
+    "spec_manifest_sha256": "54b6b8f34842e80b05c43a420f12434922aee40ceedcc97f939ef7d6817f46ce",
+    "generated_tables_sha256": {
+      "ajoc_tables.rs": "d72cbd6a37219176c243e76c0372b1c8f7ce507bb987a77f8001a67898cee528",
+      "asf_tables.rs": "4f2da9a1b82d0755f7d9200ecf41a28d1b027a79e8017199c50cc0384ecfe9c1",
+      "aspx_tables.rs": "a435b4447d90203c8605b6faf78048f5bce96968302c585b6ed0e4047f28ea60"
+    }
+  },
+  "independent_tools": {
+    "drp": "Dolby Reference Player 4.3.0.19350",
+    "ffprobe": "ffprobe version 8.0.1 Copyright (c) 2007-2025 the FFmpeg developers",
+    "iclforge_revision": "5b4d9cd23663458b4d3b84d1666383eca310c957",
+    "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "seek_driver_sha256": "a9b581ab4f7cba31ed9f493122b025e542094cac24388fae69a9d8fa46ad9ea6",
+    "python": "3.13.2"
+  },
+  "checks": {
+    "rustfmt": "passed",
+    "clippy_default_and_all_features": "passed",
+    "tests_default": 146,
+    "tests_release_all_features": 348,
+    "python_ajoc_marker_checks": 3,
+    "python_rate_probe_checks": 2,
+    "tests_debug_all_features": 348
+  },
+  "evidence_sha256": {
+    "README.md": "dca67eef0741c4145246aee043d6d2df9d200f08429a8a93d90fe5393355f3c1",
+    "audio.py": "a64fe0a5118c43e14bd7837be08d6c1445f668962ba1886189600e5e181b7ded",
+    "controls.json": "1419646b86d575eb892fb14aafe5fea264a3970514eac280dff388a5efd89dee",
+    "controls.py": "75cd73f5c9aecc727e30f2aa6e8b50f39a02d91a22da900e6b6dee99aed8b293",
+    "decodes.json": "a5448078bf29e2cfa08084f12fa3e6532384b0dd2ce8c4b387c69e354fe9d998",
+    "forge-probe.cpp": "34ac32df83200204caaa1c55b12aa5ec6a97acee34737cec90ceb4c26613dd6d",
+    "quality.json": "7565f295f4eab1ea121197ba5f0baa63d4901ad8c4bb0e97325582c77d22c068",
+    "record.rs": "712e9246b291a53f637653a753e551460eadb9d214e7f3ee4607bb95b1cdfd05",
+    "replay.py": "dd76c758dd344ed3f7e04c405ecec6720710d89b63716bff477edeaf0e2757fc",
+    "seek.cpp": "31990500803d40ccd020c81adb1a3bae9719d8cf25cc8be0bf76552e15e3096d",
+    "structure.json": "3d88f87d2c47a586ce3d5361fa6c25925d97fae40e12ea87408270eb5b204aa7",
+    "structure.py": "9ea8137d31feb41f25e092181b6319d32ec2b9f69f1d2ffd6f774c55b5a36530"
+  }
+}
