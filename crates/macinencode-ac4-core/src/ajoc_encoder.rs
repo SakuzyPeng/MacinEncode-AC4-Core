@@ -1637,6 +1637,65 @@ mod tests {
         Ok(frames.into_iter().next().expect("2048 个采样写出首帧"))
     }
 
+    /// 从 15 对象截片的 SIMPLE 首帧读到 `ajoc_data()`，按对象、核心列、参数带还原频率差分。
+    fn read_shared_clip_dry_indices(frame: &[u8]) -> Vec<u8> {
+        use crate::ajoc::{AJOC_HCB_DRY_FINE_DF, AJOC_HCB_DRY_FINE_F0};
+        use crate::asf::tests::{Reader, decode_mono_data, decode_two_channel_data, read_codeword};
+
+        let (info, payload) = ajoc_sample_layout(frame).expect("TOC 和子流边界");
+        assert_eq!(info.objects, 15);
+        assert!(info.independent && info.constant_rate && !info.lfe && !info.aspx);
+        assert_eq!(payload.end, frame.len(), "首帧没有填充");
+        let substreams = frame.get(payload).expect("两个子流在帧内");
+        let (size, body) = substreams
+            .split_first_chunk::<2>()
+            .expect("音频子流长度字段");
+        let size = u16::from_be_bytes(*size);
+        assert_eq!(size & 1, 0, "audio_size 无扩展位");
+        let mut reader = Reader::new(body.get(..usize::from(size >> 1)).expect("音频载荷"));
+
+        // audio_data_ajoc() 和动态核心（TS103190-2:v1.3.1:6.2.3.4、6.2.4.4）。
+        assert_eq!(reader.bits(2), 0, "五路均活动，SIMPLE");
+        decode_two_channel_data(&mut reader);
+        assert_eq!(reader.bits(1), 0, "var_coding_config");
+        decode_two_channel_data(&mut reader);
+        decode_mono_data(&mut reader);
+        assert_eq!(reader.bits(1), 1, "b_dmx_timing");
+        assert_eq!(reader.bits(4), 1, "零起点，一个核心 OAMD 块");
+        assert_eq!(reader.bits(8), 0, "块偏移与斜坡时长为零");
+        for _ in 0..AJOC_CORE_CHANNELS {
+            assert_eq!(reader.bits(2), 1, "活动对象、缺省增益");
+            reader.bits(17); // 绝对 X、Y、Z 坐标
+            assert_eq!(reader.bits(2), 3, "缺省区域和其他渲染属性");
+            assert_eq!(reader.bits(13), 0x1080, "一字节附加表，关闭 trim");
+        }
+        // ajoc_ctrl_info()、ajoc_huff_data() 与伪代码 16（TS103190-2:v1.3.1:6.2.5、5.7.3.2）。
+        assert_eq!(reader.bits(4), 0, "无 OAMD 扩展和去相关器");
+        assert_eq!(reader.bits(15), 0x7fff, "15 个上混对象均存在");
+        assert_eq!(reader.bits(2), 1, "一个数据点");
+        assert_eq!(reader.bits(11), 0, "从时隙 0 一步切换");
+        for _ in 0..info.objects {
+            assert_eq!(reader.bits(5), 0, "23 个带、细量化、稠密矩阵");
+        }
+        assert_eq!(reader.bits(1), 1, "b_nodt");
+
+        let mut indices = Vec::new();
+        for _ in 0..info.objects {
+            for _ in 0..AJOC_CORE_CHANNELS {
+                let mut q = read_codeword(&mut reader, AJOC_HCB_DRY_FINE_F0.codes);
+                indices.push(u8::try_from(q).expect("首带索引在 0–100 内"));
+                for _ in 1..AJOC_PARAMETER_BANDS {
+                    let delta = read_codeword(&mut reader, AJOC_HCB_DRY_FINE_DF.codes);
+                    q = q.checked_add(delta).expect("两项均小于 101") % 101;
+                    indices.push(u8::try_from(q).expect("索引在 0–100 内"));
+                }
+            }
+        }
+        assert_eq!(reader.bits(4), 8, "矩阵之后是下混 DE 配置");
+        assert_eq!(reader.bits(15), 0, "没有对话对象");
+        indices
+    }
+
     /// 截片的 SIMPLE 首帧在 113250 bit/s 下预算 604 字节，首个可行偏移为 41、填充为零。独立按偏移 41
     /// 构造的帧与之逐字节相同，其 dry 细量化索引按对象、核心列、参数带顺序与探针登记的 SHA-256 一致。
     /// 预算降到 603 字节时，256 个偏移的最短帧仍需 604 字节（ADR-0011 第 6 条）。
@@ -1661,16 +1720,9 @@ mod tests {
         let expected = write_constant_rate_ajoc_frame(SequenceCounter::FIRST, core, dry, oamd, 604)
             .expect("偏移 41 的帧为 604 字节");
         assert_eq!(frame, expected);
-        let (_, payload) = ajoc_sample_layout(&frame).expect("可读回");
-        assert_eq!(payload.end, 604);
-        let mut digest = Sha256::new();
-        for row in dry {
-            for column in row {
-                digest.update(column);
-            }
-        }
+        let transmitted = read_shared_clip_dry_indices(&frame);
         assert_eq!(
-            format!("{:x}", digest.finalize()),
+            format!("{:x}", Sha256::digest(transmitted)),
             "80fccb810daf66da7db6e94845fd5402d113358af8d1cbb19f4d3e2cbb29c7de"
         );
         assert_eq!(
