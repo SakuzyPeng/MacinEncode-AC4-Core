@@ -11,6 +11,10 @@ use core::f64::consts::TAU;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use noise::{Gaussian, PINK_SAMPLES, pink_noise};
+
+#[path = "support/noise.rs"]
+mod noise;
 #[path = "support/outputs.rs"]
 mod outputs;
 #[cfg(test)]
@@ -38,14 +42,6 @@ const SINE_SAMPLES: usize = 98_304;
 const SWEEP: (f64, f64, f64) = (20.0, 20_000.0, 6.0);
 /// 192 帧。
 const SWEEP_SAMPLES: usize = 393_216;
-
-/// 粉噪的均方根值（满幅为 1）和随机种子。
-const PINK_RMS: f64 = 0.1;
-const PINK_SEED: u64 = 0x4D31_5049_4E4B;
-/// 丢弃的预热采样数，让滤波器最长的时间常数（约 877 个采样）充分衰减。
-const PINK_WARMUP: usize = 48_000;
-/// 96 帧。
-const PINK_SAMPLES: usize = 196_608;
 
 /// 噪声脉冲：每段开头一个指数衰减的高斯噪声脉冲。
 const BURSTS: usize = 16;
@@ -161,19 +157,6 @@ fn sweep(start: f64, end: f64, amplitude: f64, samples: usize) -> Vec<f32> {
         .collect()
 }
 
-/// 高斯白噪声经 [`PinkFilter`] 滤波，再缩放到均方根 [`PINK_RMS`]。
-fn pink_noise(samples: usize) -> Vec<f32> {
-    let mut noise = Gaussian::new(PINK_SEED);
-    let mut filter = PinkFilter::default();
-    for _ in 0..PINK_WARMUP {
-        filter.process(noise.next());
-    }
-    let raw: Vec<f64> = (0..samples).map(|_| filter.process(noise.next())).collect();
-    let power = raw.iter().map(|value| value * value).sum::<f64>() / samples as f64;
-    let scale = PINK_RMS / libm::sqrt(power);
-    raw.iter().map(|value| (value * scale) as f32).collect()
-}
-
 /// 每隔 [`BURST_SPACING`] 个采样起一个脉冲：标准差 [`BURST_SIGMA`] 的高斯噪声乘以 `exp(−n / 480)`，
 /// 持续 [`BURST_LENGTH`] 个采样，其余为零。
 fn noise_bursts(samples: usize) -> Vec<f32> {
@@ -186,85 +169,6 @@ fn noise_bursts(samples: usize) -> Vec<f32> {
         }
     }
     out
-}
-
-/// SplitMix64 伪随机序列，只用整数环绕运算。
-#[derive(Debug)]
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ z.wrapping_shr(30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ z.wrapping_shr(27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ z.wrapping_shr(31)
-    }
-
-    /// [0, 1) 上的均匀分布，取高 53 位。
-    fn uniform(&mut self) -> f64 {
-        self.next().wrapping_shr(11) as f64 / 9_007_199_254_740_992.0
-    }
-}
-
-/// Box–Muller 变换得到的标准正态伪随机数，每对均匀数产出两个值。
-#[derive(Debug)]
-struct Gaussian {
-    source: SplitMix64,
-    spare: Option<f64>,
-}
-
-impl Gaussian {
-    const fn new(seed: u64) -> Self {
-        Self {
-            source: SplitMix64(seed),
-            spare: None,
-        }
-    }
-
-    fn next(&mut self) -> f64 {
-        if let Some(value) = self.spare.take() {
-            return value;
-        }
-        // 1 − u 落在 (0, 1]，对数有定义。
-        let radius = libm::sqrt(-2.0 * libm::log(1.0 - self.source.uniform()));
-        let angle = TAU * self.source.uniform();
-        self.spare = Some(radius * libm::sin(angle));
-        radius * libm::cos(angle)
-    }
-}
-
-/// Paul Kellet 的经验粉噪滤波器：六个一阶递归支路之和，加上直通项和延迟一个采样的项。
-/// 在 48 kHz 下，20 Hz 至 20 kHz 内幅度响应与 −10 log10 f 的偏差不超过 0.06 dB，见测试。
-#[derive(Debug, Default)]
-struct PinkFilter {
-    branches: [f64; 6],
-    delayed: f64,
-}
-
-const PINK_POLES: [f64; 6] = [0.99886, 0.99332, 0.969, 0.8665, 0.55, -0.7616];
-const PINK_GAINS: [f64; 6] = [
-    0.055_517_9,
-    0.075_075_9,
-    0.153_852,
-    0.310_485_6,
-    0.532_952_2,
-    -0.016_898,
-];
-const PINK_DIRECT: f64 = 0.5362;
-const PINK_DELAYED: f64 = 0.115_926;
-
-impl PinkFilter {
-    fn process(&mut self, white: f64) -> f64 {
-        let mut sum = 0.0;
-        for ((branch, pole), gain) in self.branches.iter_mut().zip(PINK_POLES).zip(PINK_GAINS) {
-            *branch = pole * *branch + white * gain;
-            sum += *branch;
-        }
-        let out = sum + self.delayed + white * PINK_DIRECT;
-        self.delayed = white * PINK_DELAYED;
-        out
-    }
 }
 
 /// 单声道 48 kHz 的 32 位浮点 WAV：18 字节的 `fmt `（`cbSize = 0`）、`fact` 和 `data`。
@@ -302,6 +206,7 @@ fn wav_bytes(samples: &[f32]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noise::{PINK_DELAYED, PINK_DIRECT, PINK_GAINS, PINK_POLES, PINK_RMS};
     use sha2::{Digest, Sha256};
     use std::io::{Cursor, Read};
 

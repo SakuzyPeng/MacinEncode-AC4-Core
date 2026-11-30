@@ -461,13 +461,13 @@ pub(crate) mod tests {
     }
 
     /// 高位在前的读位器，只用于结构一致性检查。
-    struct Reader<'a> {
+    pub(crate) struct Reader<'a> {
         bytes: &'a [u8],
         position: usize,
     }
 
     impl<'a> Reader<'a> {
-        const fn new(bytes: &'a [u8]) -> Self {
+        pub(crate) const fn new(bytes: &'a [u8]) -> Self {
             Self { bytes, position: 0 }
         }
 
@@ -484,7 +484,7 @@ pub(crate) mod tests {
             byte.checked_shr(shift).expect("移位量小于 8") & 1 == 1
         }
 
-        fn bits(&mut self, width: u32) -> u64 {
+        pub(crate) fn bits(&mut self, width: u32) -> u64 {
             (0..width).fold(0, |value, _| {
                 value
                     .checked_mul(2)
@@ -535,7 +535,7 @@ pub(crate) mod tests {
     }
 
     /// 读一个码字，返回它在码本中的序号。
-    fn read_codeword(reader: &mut Reader<'_>, codes: &[(u8, u32)]) -> usize {
+    pub(crate) fn read_codeword(reader: &mut Reader<'_>, codes: &[(u8, u32)]) -> usize {
         let mut length = 0_u8;
         let mut code = 0_u32;
         loop {
@@ -625,10 +625,20 @@ pub(crate) mod tests {
     }
 
     /// 读 `mono_data(0)`：`spec_frontend`、`sf_info(ASF, 0, 0)` 和 `sf_data(ASF)`。
-    fn decode_mono_data(reader: &mut Reader<'_>) -> Decoded {
+    pub(crate) fn decode_mono_data(reader: &mut Reader<'_>) -> Decoded {
         assert!(!reader.bit(), "spec_frontend 应为 ASF");
         let max_sfb = decode_sf_info(reader);
         decode_sf_data(reader, max_sfb)
+    }
+
+    /// 读关闭 MDCT 立体声处理的 `two_channel_data()`（`TS103190-1:v1.4.1:4.2.6.7`）。
+    pub(crate) fn decode_two_channel_data(reader: &mut Reader<'_>) -> (Decoded, Decoded) {
+        assert!(!reader.bit(), "b_enable_mdct_stereo_proc 应为 0");
+        let first_bands = decode_sf_info(reader);
+        let second_bands = decode_sf_info(reader);
+        let first = decode_sf_data(reader, first_bands);
+        let second = decode_sf_data(reader, second_bands);
+        (first, second)
     }
 
     /// 读长帧的 `sf_info(ASF, 0, 0)`，返回 `max_sfb[0]`。
@@ -817,15 +827,8 @@ pub(crate) mod tests {
         let lfe = decode_sf_data(&mut reader, lfe_bands);
         assert_eq!(reader.bits(2), 0, "coding_config 应为 0");
         assert!(!reader.bit(), "2ch_mode 应为 0");
-        let mut pairs = Vec::new();
-        for _ in 0..2 {
-            assert!(!reader.bit(), "b_enable_mdct_stereo_proc 应为 0");
-            let first_bands = decode_sf_info(&mut reader);
-            let second_bands = decode_sf_info(&mut reader);
-            let first = decode_sf_data(&mut reader, first_bands);
-            let second = decode_sf_data(&mut reader, second_bands);
-            pairs.push((first, second));
-        }
+        let (left, right) = decode_two_channel_data(&mut reader);
+        let (left_surround, right_surround) = decode_two_channel_data(&mut reader);
         let centre = decode_mono_data(&mut reader);
         reader.align();
         let audio_size = usize::try_from(audio_size).expect("不溢出");
@@ -838,8 +841,6 @@ pub(crate) mod tests {
             tail.and_then(|start| silent.get(start..)),
             "metadata 与 presentation 子流"
         );
-        let [(left, right), (left_surround, right_surround)]: [(Decoded, Decoded); 2] =
-            pairs.try_into().expect("两个 two_channel_data");
         [left, right, centre, lfe, left_surround, right_surround]
     }
 

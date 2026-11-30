@@ -182,12 +182,12 @@ impl DryMatrixEstimator {
         }
     }
 
-    /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
-    /// 单位相同。返回每个对象的 dry 索引。
+    /// 送入一帧参数窗并求 dry 索引，等于 [`Self::analyze`] 之后接 [`FrameMoments::solve`]。
     ///
     /// # Panics
     ///
-    /// `objects` 的个数与构造时不同。调用方按同一对象表构造和送入。
+    /// 同 [`Self::analyze`] 和 [`FrameMoments::solve`]。
+    #[cfg(test)]
     pub(crate) fn frame(
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
@@ -195,8 +195,21 @@ impl DryMatrixEstimator {
         exclusive: &[Option<ExclusiveRoute>],
         noise: &CoreNoise,
     ) -> Vec<DryRow> {
+        self.analyze(downmix, objects).solve(exclusive, noise)
+    }
+
+    /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
+    /// 单位相同。QMF 状态每帧推进一次，返回各参数带的二阶矩。
+    ///
+    /// # Panics
+    ///
+    /// `objects` 的个数与构造时不同。调用方按同一对象表构造和送入。
+    pub(crate) fn analyze(
+        &mut self,
+        downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
+        objects: &[Box<[f64; PARAMETER_WINDOW]>],
+    ) -> FrameMoments {
         assert_eq!(objects.len(), self.objects.len(), "对象数与构造时相同");
-        assert_eq!(exclusive.len(), objects.len(), "每个对象对应一路路由说明");
         let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
         let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; objects.len()];
         let mut ss = vec![[0.0; PARAMETER_BANDS]; objects.len()];
@@ -232,7 +245,33 @@ impl DryMatrixEstimator {
                 }
             }
         }
-        let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; objects.len()];
+        FrameMoments { xx, sx, ss }
+    }
+}
+
+/// 一帧参数窗在各参数带上的二阶矩 `R_xx`、`R_sx` 和 `R_ss`，由 [`DryMatrixEstimator::analyze`] 得到。
+#[derive(Debug, Clone)]
+pub(crate) struct FrameMoments {
+    xx: Vec<Matrix>,
+    sx: Vec<Vec<Vector>>,
+    ss: Vec<[f64; PARAMETER_BANDS]>,
+}
+
+impl FrameMoments {
+    /// 按核心量化误差 `noise` 求每个对象的 dry 索引。只读二阶矩，同一帧可按不同的核心量化重复求解
+    /// （ADR-0011 第 3 条）。
+    ///
+    /// # Panics
+    ///
+    /// `exclusive` 的个数与对象数不同。
+    pub(crate) fn solve(
+        &self,
+        exclusive: &[Option<ExclusiveRoute>],
+        noise: &CoreNoise,
+    ) -> Vec<DryRow> {
+        let Self { xx, sx, ss } = self;
+        assert_eq!(exclusive.len(), ss.len(), "每个对象对应一路路由说明");
+        let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; ss.len()];
         for (band, moments) in xx.iter().enumerate() {
             let trace: f64 = moments
                 .iter()
@@ -253,8 +292,7 @@ impl DryMatrixEstimator {
                     }
                 }
             }
-            for (((row, cross), powers), &route) in rows.iter_mut().zip(&sx).zip(&ss).zip(exclusive)
-            {
+            for (((row, cross), powers), &route) in rows.iter_mut().zip(sx).zip(ss).zip(exclusive) {
                 let object_power = *powers.get(band).expect("参数带");
                 if object_power == 0.0 {
                     continue;

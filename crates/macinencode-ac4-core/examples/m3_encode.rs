@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -12,13 +12,16 @@
 //! `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 //! 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE：单声道 48 kHz，采样数与对象相同，
 //! 按 ADR-0005 第 4 条预检并只传前 7 个比例因子带。
+//! `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率：`KBPS × 1000` bit/s，至多 1500。每帧在块自适应比例因子上统一
+//! 加最小可行偏移，补零到该帧的字节数；TOC 写 `wait_frames = 0`，`dac4` 写 CBR 码率。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocDownmix, EditWindow, Error, M3Config, M3Encoder, write_ajoc_mp4, write_sync_frame,
+    AjocDownmix, ConstantBitRate, EditWindow, Error, M3Config, M3Encoder, RateControl,
+    write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -30,7 +33,8 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str =
+    "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -56,6 +60,19 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let (downmix, aspx) = match args.next_if(|arg| arg == "--dynamic-core" || arg == "--aspx") {
         Some(flag) => (AjocDownmix::Dynamic, flag == "--aspx"),
         None => (AjocDownmix::Static, false),
+    };
+    let rate = match args.next_if(|arg| arg == "--cbr") {
+        Some(_) => {
+            let kbps = args
+                .next()
+                .and_then(|text| text.to_str()?.parse::<u32>().ok())
+                .ok_or("--cbr takes the bit rate in kbit/s, at most 1500")?;
+            let bit_rate = kbps
+                .checked_mul(1000)
+                .ok_or("--cbr takes the bit rate in kbit/s, at most 1500")?;
+            RateControl::Constant(ConstantBitRate::new(bit_rate).map_err(|e| e.to_string())?)
+        }
+        None => RateControl::Fixed,
     };
     let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
@@ -83,6 +100,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
+        rate,
     };
     let metadata = scene.metadata();
     let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
@@ -113,7 +131,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), lfe)
+    let mp4 = write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), lfe, rate)
         .map_err(|e| e.to_string())?;
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
@@ -131,9 +149,31 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         (AjocDownmix::Dynamic, false, true) => "a dynamic five-point core with an LFE",
         (AjocDownmix::Dynamic, true, true) => "a dynamic five-point core with A-SPX and an LFE",
     };
+    let rate = match rate {
+        RateControl::Fixed => String::new(),
+        RateControl::Constant(rate) => {
+            let offsets = record
+                .constant_rate
+                .iter()
+                .map(|frame| frame.scale_factor_offset);
+            let raised = offsets.clone().filter(|&offset| offset > 0).count();
+            let fill: usize = record
+                .constant_rate
+                .iter()
+                .map(|frame| frame.fill_bytes)
+                .sum();
+            format!(
+                ", constant bit rate {} bit/s with scale factor offsets {}–{} ({raised} frames raised, \
+                 {fill} fill bytes)",
+                rate.bit_rate(),
+                offsets.clone().min().unwrap_or(0),
+                offsets.max().unwrap_or(0)
+            )
+        }
+    };
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
-         parameter window at {}, block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): \
+         parameter window at {}, block-adaptive scale factor ceiling {scale_factor}{rate}, codecs {CODECS}): \
          {} ({} bytes), {} ({} bytes)",
         record.frames,
         metadata.len(),
@@ -148,10 +188,12 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     ))
 }
 
-/// LFE 预检报告实际分析窗，元数据错误报告对象与采样。其余写帧错误使用下一帧的序号。
+/// LFE 预检报告实际分析窗，恒定码率超限报告帧号与预算，元数据错误报告对象与采样。其余写帧错误使用下一帧的序号。
 fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     match error {
-        Error::Metadata { .. } | Error::LfeOutOfBand { .. } => error.to_string(),
+        Error::Metadata { .. }
+        | Error::LfeOutOfBand { .. }
+        | Error::ConstantRateBudgetExceeded { .. } => error.to_string(),
         _ => format!("frame {next_frame}: {error}"),
     }
 }
@@ -331,6 +373,55 @@ mod tests {
         let error = encode_scene_with(dir.path(), "tail.txt", scene, &["--dynamic-core"])
             .expect_err("末个分析窗应超限");
         assert!(error.starts_with("the LFE input of frame 2 "), "{error}");
+    }
+
+    /// ADR-0011：`--cbr 768` 的每帧 raw 帧长都是 4096 字节，样本长度相同，`dac4` 写 CBR 码率。
+    /// 预算有余时偏移为 0；静态核心和超出上限的码率被拒绝。
+    #[test]
+    fn encodes_a_constant_rate_dynamic_core() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "right.wav"], 6000);
+        let scene = "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\n";
+        let summary = encode_scene_with(
+            dir.path(),
+            "cbr.txt",
+            scene,
+            &["--dynamic-core", "--cbr", "768"],
+        )
+        .expect("应能编码");
+        assert!(
+            summary.contains(
+                "constant bit rate 768000 bit/s with scale factor offsets 0–0 (0 frames raised"
+            ),
+            "{summary}"
+        );
+        let sync = std::fs::read(dir.path().join("cbr.ac4")).expect("同步帧");
+        let mut sizes = Vec::new();
+        let mut rest = sync.as_slice();
+        while let [0xAC, 0x41, high, low, tail @ ..] = rest {
+            let size = usize::from(u16::from_be_bytes([*high, *low]));
+            sizes.push(size);
+            rest = tail.get(size + 2..).expect("帧与 CRC 完整");
+        }
+        assert!(rest.is_empty());
+        assert_eq!(sizes, [4096; 5]);
+        let mp4 = std::fs::read(dir.path().join("cbr.mp4")).expect("MP4");
+        let dac4 = mp4
+            .windows(4)
+            .position(|w| w == b"dac4")
+            .and_then(|at| mp4.get(at.checked_add(4)?..at.checked_add(16)?))
+            .expect("dac4 盒");
+        let bits: String = dac4.iter().map(|byte| format!("{byte:08b}")).collect();
+        // ac4_bitrate_dsi 在 ac4_dsi_v1 的第 25 位起：2 位模式、32 位码率、32 位精度。
+        assert_eq!(bits.get(25..27), Some("01"));
+        assert_eq!(bits.get(27..59), Some(format!("{:032b}", 768_000).as_str()));
+        assert_eq!(bits.get(59..91), Some(format!("{:032b}", 0).as_str()));
+        let error = encode_scene_with(dir.path(), "static.txt", scene, &["--cbr", "768"])
+            .expect_err("静态核心不能用恒定码率");
+        assert!(error.contains("dynamic five-point core"), "{error}");
+        let error = encode_scene_with(dir.path(), "fast.txt", scene, &["--aspx", "--cbr", "1501"])
+            .expect_err("超出 1500 kbps");
+        assert!(error.contains("1501000"), "{error}");
     }
 
     #[test]

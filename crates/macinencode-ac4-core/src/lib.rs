@@ -18,6 +18,7 @@
 //! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
+//! - [`rate`]：ADR-0011 的码率模式，恒定码率的逐帧字节分配与 `ac4_bitrate_dsi` 精度。
 //! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2、5.1、M3 与 M4-1 的 `dac4` 和编辑列表。
 //! - [`error`]：结构化错误。
 //!
@@ -56,6 +57,7 @@ pub mod oamd;
 pub mod object_encoder;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 mod qmf;
+pub mod rate;
 #[cfg(feature = "spec-tables")]
 mod refinement;
 pub mod scene;
@@ -63,8 +65,13 @@ pub mod syncframe;
 #[cfg(feature = "spec-tables")]
 mod tables;
 
+/// 测试用的确定性粉噪，与例程 `m1_signals` 共用同一实现。
+#[cfg(all(test, feature = "spec-tables", feature = "ajoc-tables"))]
+#[path = "../examples/support/noise.rs"]
+mod test_noise;
+
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
-pub use ajoc_encoder::{M3Config, M3Encoder, M3GainDeviation, M3Record};
+pub use ajoc_encoder::{ConstantRateFrame, M3Config, M3Encoder, M3GainDeviation, M3Record};
 #[cfg(feature = "ajoc-tables")]
 pub use aspx::{AspxEnvelope, MAX_ASPX_NOISE_INDEX, MAX_ASPX_SIGNAL_INDEX};
 pub use bits::BitWriter;
@@ -80,12 +87,16 @@ pub use frame::{
     SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
 };
 #[cfg(feature = "ajoc-tables")]
-pub use frame::{DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame, write_dynamic_ajoc_frame};
+pub use frame::{
+    DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame, write_constant_rate_ajoc_frame,
+    write_dynamic_ajoc_frame,
+};
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 #[cfg(feature = "spec-tables")]
 pub use object_encoder::{M2Config, M2Encoder, M2Record};
+pub use rate::{ConstantBitRate, MAX_CONSTANT_BIT_RATE, RateControl};
 pub use scene::{
     Event, FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule, RoomPosition, Timeline,
 };

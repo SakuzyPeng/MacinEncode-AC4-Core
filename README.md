@@ -25,7 +25,7 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 五锚点、同带双对象和 15 对象场景加入 60 Hz LFE 后，DRP 两种渲染模式的五个全带声道和 ICLForge 的全带对象在规定窗口内均逐采样相同。五种 LFE 输入的 20 个编码组合均通过音质验收，最低帧 SNR 为 27.29 dB。DRP 在 2.0 和 5.1 输出上的 8 组 LFE trim 开关对照均逐采样相同。DRP 显式对象模式从原始同步帧直接起播时测得全带泄漏。[编码器输出复测](docs/decisions/0010-dynamic-core-lfe.md#m5-编码器输出复测) · [M5 音质、trim 与冷启动报告](docs/decisions/0010-dynamic-core-lfe.md#m5-音质与-trim-验收)
 38 个正例的同步流和 MP4 在 macOS arm64 与 Linux x86_64 上逐字节相同，1660 个随机访问入口均通过独立语法读回。[跨平台与结构验收](docs/decisions/0010-dynamic-core-lfe.md#m5-跨平台与结构验收)
 
-**M6 拟在动态五点核心上增加恒定码率模式。** 固定量化下，5 个或 15 个粉噪对象的 8 种组合有 7 种超过每帧 8192 字节的子流兼容上限。提案按实际量化重算 dry，选出能装入预算的最小比例因子偏移，再用 `fill_area` 补齐帧长。完整 15 对象粉噪的 128 kbps 受控同步流在 SIMPLE、A-SPX 下均通过 DRP 两种模式和 ICLForge 解码。另一个受约束的 768 kbps 对照逐采样验证了独立 LFE。正式编码器的验收范围见 [ADR-0011（Proposed）](docs/decisions/0011-dynamic-core-constant-bit-rate.md)。
+**M6 已实现动态五点核心的恒定码率。** 固定量化下，5 个或 15 个粉噪对象的 8 种组合有 7 种超过每帧 8192 字节的子流兼容上限。编码器按目标码率给每帧分配字节，按实际量化重算 dry，选出能装入预算的最小比例因子偏移，再用 `fill_area` 补齐帧长。15 个粉噪对象在 128 至 1500 kbps 下均能写完，测试复现了截片首帧的偏移 41 与 dry 哈希。DRP 核心模式、对象模式和 ICLForge 均解完了正式编码器的两条 98 帧码流，分别为 15 对象 SIMPLE 128 kbps 和 5 对象带 LFE 的 A-SPX 768 kbps。后者的 LFE 与固定量化对照逐采样相同。完整验收范围见 [ADR-0011（Proposed）](docs/decisions/0011-dynamic-core-constant-bit-rate.md#正式编码器解码抽测)。
 
 ## 项目目标
 
@@ -158,9 +158,10 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 `--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，对应 `M3Config::downmix = AjocDownmix::Dynamic`，核心谱、dry 索引和上混 OAMD 不变。
 `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
+`--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率，对应 `M3Config::rate = RateControl::Constant(...)`，至多 1500 kbps。每帧补齐到目标码率分配的字节数，摘要给出比例因子偏移的范围、放粗的帧数和填充字节数，`M3Record::constant_rate` 逐帧记录偏移与填充。
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
