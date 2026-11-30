@@ -99,16 +99,18 @@ fn probe_encode(name: &str, kbps: u32) -> (Vec<Vec<u8>>, Vec<u8>, Vec<u8>, M3Rec
     (raw, sync, mp4, record)
 }
 
-/// 一帧各部分的大小。TOC、其余子流和填充以字节计，音频子流内各部分以位计。
+/// 音频载荷中的五项按位计，其余按字节计，合计覆盖整个 raw 帧。
 #[derive(Debug, Default, Clone, Copy)]
 struct Split {
     toc: usize,
+    audio_size_field: usize,
     core: usize,
     core_oamd: usize,
     ctrl: usize,
     dry: usize,
     rest: usize,
-    other: usize,
+    audio_metadata: usize,
+    presentation: usize,
     fill: usize,
 }
 
@@ -149,17 +151,29 @@ fn split_frame(frame: &[u8], code: u8, bands: usize) -> (Split, Vec<Vec<Vec<u8>>
     use crate::ajoc::{AJOC_HCB_DRY_FINE_DF, AJOC_HCB_DRY_FINE_F0};
     use crate::asf::tests::{Reader, decode_mono_data, decode_two_channel_data, read_codeword};
 
-    let (info, payload) = ajoc_sample_layout(frame).expect("TOC 和子流边界");
+    let (info, payload, audio_substream_bytes) =
+        crate::frame::probe_ajoc_sample_layout(frame).expect("TOC 和子流边界");
     assert!(info.independent && info.constant_rate && !info.lfe && !info.aspx);
     let objects = info.objects;
     let (toc, fill) = (payload.start, frame.len() - payload.end);
     let substreams = frame.get(payload).expect("子流在帧内");
-    let (size, body) = substreams.split_first_chunk::<2>().expect("audio_size");
-    let size = u16::from_be_bytes(*size);
+    let (audio_substream, presentation) = substreams
+        .split_at_checked(audio_substream_bytes)
+        .expect("TOC 声明的音频子流长度");
+    let (header, body) = audio_substream
+        .split_first_chunk::<2>()
+        .expect("audio_size");
+    let size = u16::from_be_bytes(*header);
     assert_eq!(size & 1, 0, "audio_size 无扩展位");
-    let audio = usize::from(size >> 1);
-    let other = substreams.len() - 2 - audio;
-    let mut r = Reader::new(body.get(..audio).expect("音频载荷"));
+    let (audio, metadata) = body
+        .split_at_checked(usize::from(size >> 1))
+        .expect("音频载荷");
+    assert_eq!(
+        (metadata.len(), presentation.len()),
+        (2, 3),
+        "探针的两个子流尾部"
+    );
+    let mut r = Reader::new(audio);
 
     // audio_data_ajoc() 的动态核心与核心 OAMD（TS103190-2:v1.3.1:6.2.3.4、6.2.4.4）。
     assert_eq!(r.bits(2), 0, "五路均活动，SIMPLE");
@@ -212,15 +226,26 @@ fn split_frame(frame: &[u8], code: u8, bands: usize) -> (Split, Vec<Vec<Vec<u8>>
     }
     let dry = r.tell() - dry_start;
     assert_eq!(r.bits(4), 8, "矩阵之后是下混 DE 配置");
-    let rest = audio * 8 - (dry_start + dry);
+    let rest = audio.len() * 8 - (dry_start + dry);
+    assert_eq!(
+        core + core_oamd
+            + ctrl
+            + dry
+            + rest
+            + 8 * (toc + header.len() + metadata.len() + presentation.len() + fill),
+        frame.len() * 8,
+        "分类合计等于 raw 帧长"
+    );
     let split = Split {
         toc,
+        audio_size_field: header.len(),
         core,
         core_oamd,
         ctrl,
         dry,
         rest,
-        other,
+        audio_metadata: metadata.len(),
+        presentation: presentation.len(),
         fill,
     };
     (split, indices)
@@ -304,12 +329,14 @@ fn m7_probe_parameter_bands() {
                     }
                     for (sum, part) in [
                         (&mut total.toc, split.toc),
+                        (&mut total.audio_size_field, split.audio_size_field),
                         (&mut total.core, split.core),
                         (&mut total.core_oamd, split.core_oamd),
                         (&mut total.ctrl, split.ctrl),
                         (&mut total.dry, split.dry),
                         (&mut total.rest, split.rest),
-                        (&mut total.other, split.other),
+                        (&mut total.audio_metadata, split.audio_metadata),
+                        (&mut total.presentation, split.presentation),
                         (&mut total.fill, split.fill),
                     ] {
                         *sum += part;
@@ -326,8 +353,9 @@ fn m7_probe_parameter_bands() {
                 println!(
                     "M7 {{\"scene\": \"{name}\", \"kbps\": {kbps}, \"bands\": {bands}, \"frames\": {frames}, \
                      \"offset_min\": {}, \"offset_max\": {}, \"offset_mean\": {:.3}, \"raised_frames\": {}, \
-                     \"mean_bytes\": {{\"toc\": {:.3}, \"core\": {:.3}, \"core_oamd\": {:.3}, \"ajoc_ctrl\": {:.3}, \
-                     \"dry\": {:.3}, \"rest_of_audio\": {:.3}, \"other_substreams\": {:.3}, \"fill\": {:.3}}}, \
+                     \"mean_bytes\": {{\"toc\": {:.3}, \"audio_size_field\": {:.3}, \"core\": {:.3}, \"core_oamd\": {:.3}, \
+                     \"ajoc_ctrl\": {:.3}, \"dry\": {:.3}, \"rest_of_audio\": {:.3}, \"audio_metadata\": {:.3}, \
+                     \"other_substreams\": {:.3}, \"fill\": {:.3}}}, \
                      \"dry_estimates_bytes\": {{\"sparse_zero_rows\": {:.3}, \"time_differential\": {:.3}, \
                      \"time_differential_and_sparse\": {:.3}}}, \
                      \"sync_sha256\": \"{sync_sha256}\", \"mp4_sha256\": \"{mp4_sha256}\"}}",
@@ -336,12 +364,14 @@ fn m7_probe_parameter_bands() {
                     per_frame(offsets.iter().map(|&o| usize::from(o)).sum(), frames),
                     offsets.iter().filter(|&&o| o > 0).count(),
                     per_frame(total.toc, frames),
+                    per_frame(total.audio_size_field, frames),
                     per_frame(total.core, frames) / 8.0,
                     per_frame(total.core_oamd, frames) / 8.0,
                     per_frame(total.ctrl, frames) / 8.0,
                     per_frame(total.dry, frames) / 8.0,
                     per_frame(total.rest, frames) / 8.0,
-                    per_frame(total.other, frames),
+                    per_frame(total.audio_metadata, frames),
+                    per_frame(total.presentation, frames),
                     per_frame(total.fill, frames),
                     per_frame(sparse, frames) / 8.0,
                     per_frame(with_dt, frames) / 8.0,

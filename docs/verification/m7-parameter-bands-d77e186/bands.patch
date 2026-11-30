@@ -5,7 +5,7 @@ index e68e93e..213d29b 100644
 @@ -8,6 +8,9 @@ license.workspace = true
  repository.workspace = true
  publish = false
- 
+
 +[lib]
 +name = "m7_parameter_bands"
 +
@@ -19,7 +19,7 @@ index 9f93a15..8ed0ea0 100644
 @@ -680,6 +680,8 @@ mod tests {
          rate: RateControl::Fixed,
      };
- 
+
 +    include!(env!("M7_PROBE_SOURCE"));
 +
      fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
@@ -32,7 +32,7 @@ index 879370f..2023c49 100644
 @@ -471,6 +471,10 @@ pub(crate) mod tests {
              Self { bytes, position: 0 }
          }
- 
+
 +        pub(crate) const fn tell(&self) -> usize {
 +            self.position
 +        }
@@ -47,7 +47,7 @@ index 91d6ca4..04c2d8b 100644
 @@ -13,9 +13,7 @@
  //!
  //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
- 
+
 -use crate::ajoc::{
 -    AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index,
 -};
@@ -74,10 +74,35 @@ index 91d6ca4..04c2d8b 100644
              downmix: vec![QmfAnalysis::new(); CORE_CHANNELS],
              objects: vec![QmfAnalysis::new(); objects],
 diff --git a/crates/macinencode-ac4-core/src/frame.rs b/crates/macinencode-ac4-core/src/frame.rs
-index 5e7adcd..1d18505 100644
+index 5e7adcd..d80c6b3 100644
 --- a/crates/macinencode-ac4-core/src/frame.rs
 +++ b/crates/macinencode-ac4-core/src/frame.rs
-@@ -1229,18 +1229,19 @@ fn write_audio_data_ajoc(
+@@ -812,6 +812,14 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
+
+ /// 同 [`ajoc_sample_info`]，另给出两个子流在 `raw` 中的字节范围。其后只能是恒定码率帧的全零 `fill_area`。
+ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::ops::Range<usize>)> {
++    let (info, payload, _) = probe_ajoc_sample_layout(raw)?;
++    Some((info, payload))
++}
++
++/// 探针另取 TOC 声明的音频子流长度，逐帧计算 metadata 和 presentation 各自的字节数。
++pub(crate) fn probe_ajoc_sample_layout(
++    raw: &[u8],
++) -> Option<(AjocSampleInfo, core::ops::Range<usize>, usize)> {
+     // 序号占位 2..12，b_lfe 在位 63，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。恒定码率的 TOC 在
+     // b_wait_frames 之后另有 3 位 wait_frames，以下各位后移 3 位。静态核心的
+     // n_fullband_upmix_signals_minus1 占位 69..73，substream_index_table 从位 80 开始；动态核心在 b_static_dmx 后
+@@ -893,7 +901,8 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
+         lfe,
+         constant_rate: header.rate == TocRate::Constant,
+     };
+-    Some((info, toc.len()..toc.len().checked_add(payload_bytes)?))
++    let payload_range = toc.len()..toc.len().checked_add(payload_bytes)?;
++    Some((info, payload_range, audio_bytes))
+ }
+
+ /// 动态五点核心的 `audio_data_ajoc()` 从活动标志和可选的五位掩码开始，其后是
+@@ -1229,18 +1238,19 @@ fn write_audio_data_ajoc(
      w.write_bits(u64::from(start_slot), 5)?; // ajoc_start_pos
      w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
      for _ in content.dry {
