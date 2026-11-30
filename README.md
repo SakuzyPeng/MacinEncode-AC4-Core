@@ -21,7 +21,7 @@ M4-1 测试逐字节复现了 20 条历史 SIMPLE 码流。`write_ajoc_frame` �
 
 M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接复现 4 条时序对照，测试辅助函数按历史缺省 trim 构造另外 2 条高频对照。编码器按输入能量估计子带 59–61 的包络和噪声底。ICLForge 实解中置对象，两档稳态噪声的目标带能量偏差均为 −0.41 dB，复制源缺失时的两组偏差均在 0.68 dB 以内。[M4-2 实现与实解记录](docs/decisions/0009-mainstream-ajoc-route.md#m4-2-编码器输出复测)
 
-M5 拟在动态五点核心上加入一路独立 LFE，两份 OAMD 均以 LFE 为对象 0，沿用 M4 的 `dac4` 和 `md_compat = 1`。编码器尚未实现。按提案的 28 线带限参照复测，上述 300 Hz 码流在两台解码器、两档上限均通过最低帧 SNR 门限。动态核心的五锚点受控流在 DRP 预卷两帧后，加入 LFE 前后的五个全带声道逐采样相同。[ADR-0010 提案与实解对照](docs/decisions/0010-dynamic-core-lfe.md#受控码流复测)
+M5 已实现动态五点核心的独立 LFE，两份 OAMD 均以 LFE 为对象 0，沿用 M4 的 `dac4` 和 `md_compat = 1`。写帧器逐字节复现记录中的四条双块对照，编码器对五锚点加 60 Hz LFE 的 SIMPLE、A-SPX 输出与记录的码流逐字节相同。编码器输出的独立实解验收尚未进行。按提案的 28 线带限参照复测，上述 300 Hz 码流在两台解码器、两档上限均通过最低帧 SNR 门限。动态核心的五锚点受控流在 DRP 预卷两帧后，加入 LFE 前后的五个全带声道逐采样相同。[ADR-0010 提案与实解对照](docs/decisions/0010-dynamic-core-lfe.md#受控码流复测)
 
 ## 项目目标
 
@@ -153,6 +153,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
 `--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，对应 `M3Config::downmix = AjocDownmix::Dynamic`，核心谱、dry 索引和上混 OAMD 不变。
 `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
+动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
 
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] SCENE.txt OUT_DIR [SCALE_FACTOR]
