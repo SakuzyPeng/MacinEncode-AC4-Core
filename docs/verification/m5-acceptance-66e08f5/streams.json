@@ -1,0 +1,478 @@
+{
+  "encoder_commit": "66e08f522b23abfaa35f82f76a4db95fd1982689",
+  "matches": {
+    "ac41_file_pairs": 38,
+    "mp4_file_pairs": 38,
+    "frame0_rejections_per_platform": 8
+  },
+  "outputs": [
+    {
+      "scene": "anchors",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 11952,
+      "ac41_sha256": "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5",
+      "mp4_bytes": 12513,
+      "mp4_sha256": "be0cb931338668fcb82c7620a25320a480cb8779c329fb8f46df4595190eea13"
+    },
+    {
+      "scene": "anchors",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 12376,
+      "ac41_sha256": "d689b9dd0def42835cc023f0a747c0c272891524857055acfa1265fee54106fa",
+      "mp4_bytes": 12937,
+      "mp4_sha256": "b23838530b0e67c640c93799c917fb78b01c24080ebc410b9909724a8d2acfb0"
+    },
+    {
+      "scene": "anchors-lfe",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 12407,
+      "ac41_sha256": "22d6cb797050cf83502fe8346e10b263e854863d930b673a59f09fbc1e1ffb77",
+      "mp4_bytes": 12968,
+      "mp4_sha256": "31454d09b5a0f37389c74dc04029204a118560737cb43dbcf015dffb70edad64"
+    },
+    {
+      "scene": "anchors-lfe",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 12832,
+      "ac41_sha256": "37c03fa8affac0ad6de19d39d315b5971e2749fb3e96a73f0675389d64d24383",
+      "mp4_bytes": 13393,
+      "mp4_sha256": "c30f01dff8d0621195a83599a318840103b20f5f3dc0d01da61137dcf08af5bd"
+    },
+    {
+      "scene": "panned-45-pair",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 11014,
+      "ac41_sha256": "e6063d31d42b4996dba28d688c60248c969aeb4a64249ebbb0ac53e640bc96d1",
+      "mp4_bytes": 11575,
+      "mp4_sha256": "321969b7ee7b3dfd8003ae51b20b9c549f759456dce291580a3d8adaa6c34d08"
+    },
+    {
+      "scene": "panned-45-pair",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 10954,
+      "ac41_sha256": "37991dc6428f63243ad9a220cf9e422b432447cffcafadf8f4710808f60a6e69",
+      "mp4_bytes": 11515,
+      "mp4_sha256": "60d85db7d41ed00dee10175e7ffa198ad00fac171161a9b54111688084d60ae7"
+    },
+    {
+      "scene": "panned-45-pair-lfe",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 11453,
+      "ac41_sha256": "9e0d9d2864b5624a55825a555e3bd3925321b61f699853b4006f34b889533027",
+      "mp4_bytes": 12014,
+      "mp4_sha256": "7211f1c0dab38c3bd571005d2e1a349ceb734e9e342c12f3d572b9e29650bda6"
+    },
+    {
+      "scene": "panned-45-pair-lfe",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 11404,
+      "ac41_sha256": "f9357212a614795b2b927704dcd226dac2f65c0893a780dadfe6e91f37562be6",
+      "mp4_bytes": 11965,
+      "mp4_sha256": "75cf8a84cdba4d440eaccff2fe793f87fcefffc394f365993a55cfeb97f8bf41"
+    },
+    {
+      "scene": "event15",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 27135,
+      "ac41_sha256": "a28a0e82ce3553c2f2138ea23f4968676ed90626f7c8261094a18666c68d4f5e",
+      "mp4_bytes": 27808,
+      "mp4_sha256": "9c723b39e91d46a00a07ade06d48efba0427fabb1972d9dd6d2bc2a9d0470440"
+    },
+    {
+      "scene": "event15",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 27659,
+      "ac41_sha256": "6171e150cb140cf0effb1aea2fb781f1cc0450386aaa1c3ba5f11820b4fa13d3",
+      "mp4_bytes": 28332,
+      "mp4_sha256": "161390efaafc8dcba9268f4b56f5954cbd28be3e9bcd9c30863c057be3e0133c"
+    },
+    {
+      "scene": "event15-lfe",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 27593,
+      "ac41_sha256": "f9cd0d97491ba63ec8e48781b548a2249708e8f4a623ed3cbd08c0c8e06e6626",
+      "mp4_bytes": 28266,
+      "mp4_sha256": "9323b47f8ad102eeddd9a04d9b4792bd7563dbf733ad0a06fb90bb08a3a7364c"
+    },
+    {
+      "scene": "event15-lfe",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 28110,
+      "ac41_sha256": "50733f7e1be26989879124066a17e135aa10802debb7f7638dc27ab15e07d150",
+      "mp4_bytes": 28783,
+      "mp4_sha256": "e04ea043cfcf09068c1e80df7b3bdfa63d50c72592f223c623763a2e85cf07b3"
+    },
+    {
+      "scene": "anchors-muted",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 12082,
+      "ac41_sha256": "fa3c2b6dacf1343122cd130381fc2f8c462b8fc93890c16b5a5b930620524107",
+      "mp4_bytes": 12643,
+      "mp4_sha256": "babd529ef0566f25cad341303a309b48d622e1429e94770975e8aadccc7acb90"
+    },
+    {
+      "scene": "anchors-muted",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 12530,
+      "ac41_sha256": "c4e305addd102cb15a8799234bf6147fa94a4932617c5a207df254cd99b03faf",
+      "mp4_bytes": 13091,
+      "mp4_sha256": "576f8134cd054f33500a3d578af52d5e8527b1c4cdffd552261b5edc50b47878"
+    },
+    {
+      "scene": "60Hz",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 50,
+      "ac41_bytes": 5951,
+      "ac41_sha256": "be605671bc41c28880d41d491f2f7d45cae83fdc1ec622974c3aede9bfc21c52",
+      "mp4_bytes": 6464,
+      "mp4_sha256": "da8f6d6dac0e801b31aeddda59a04bc61d4eb166761735b8dd9e796cc2f38312"
+    },
+    {
+      "scene": "60Hz",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 50,
+      "ac41_bytes": 7083,
+      "ac41_sha256": "e10c0372bb6ccebf9a3aa3f5e5b7e9b5ccda86a7c450743fdb8b3ff48f4640df",
+      "mp4_bytes": 7596,
+      "mp4_sha256": "b304a7f47b900903fbee17bcafa21d8ef0deaf9379de801bec26084adb17a0dd"
+    },
+    {
+      "scene": "60Hz",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 50,
+      "ac41_bytes": 5045,
+      "ac41_sha256": "5b081e473abb5f1668b94028d3a872dacba40d3850c6714a9269bdf255424fdf",
+      "mp4_bytes": 5558,
+      "mp4_sha256": "07062a49d9f6d05439a343fdb88d5af49e51714b4f48f0bac42456c0d98920ef"
+    },
+    {
+      "scene": "60Hz",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 50,
+      "ac41_bytes": 6172,
+      "ac41_sha256": "4b22b03f88c90f89fd4b412c492a540f8dd801c4bb0a4cc8d4b852e2a86a349c",
+      "mp4_bytes": 6685,
+      "mp4_sha256": "ae0884353e428f328792b3b186a5d52c3e4c5604400d642ce38a3dc3f175bac4"
+    },
+    {
+      "scene": "100Hz",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 50,
+      "ac41_bytes": 6267,
+      "ac41_sha256": "e9d1b119889d4e666f30169925d733d9cd9c76dcbe8b416e8725f21a470c9923",
+      "mp4_bytes": 6780,
+      "mp4_sha256": "40297de675b093e27f938dde14c3fe2aba48fb245ab25ccf243fe4b13e4a87c2"
+    },
+    {
+      "scene": "100Hz",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 50,
+      "ac41_bytes": 7394,
+      "ac41_sha256": "06f1978ee3983acb832b0f25db064b714934eaa24fc02da8ff881b4294b8fb69",
+      "mp4_bytes": 7907,
+      "mp4_sha256": "2f8801bb39d2d1d331fc92f1f518855a9d10403361ee730972c23f5e990f9560"
+    },
+    {
+      "scene": "100Hz",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 50,
+      "ac41_bytes": 5215,
+      "ac41_sha256": "9b6c076333efb8fdbdedce690a5cdd0c1a8f946e39167351226577d5f3228663",
+      "mp4_bytes": 5728,
+      "mp4_sha256": "44a32c18140ff76a9d8dc0f78481799e6282462c33813df6462be513bb09fb47"
+    },
+    {
+      "scene": "100Hz",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 50,
+      "ac41_bytes": 6342,
+      "ac41_sha256": "c4ce9a3f51cda8cda48788cd848300a9e25134e82e3185f87accbc6c266d88b1",
+      "mp4_bytes": 6855,
+      "mp4_sha256": "f56724c0a61b5869d83027f0ecceb96e1127582479a77760fa0e873fc269dd7e"
+    },
+    {
+      "scene": "200Hz",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 50,
+      "ac41_bytes": 6110,
+      "ac41_sha256": "2c1080e9ecde7dbdc185add29844209d84afe8bfea63b77b2f9c5dc0232e4e1f",
+      "mp4_bytes": 6623,
+      "mp4_sha256": "1b482ffe11342f426160cb071b2f076600ad4ebe36ce9dd6a23eecf2c71aad07"
+    },
+    {
+      "scene": "200Hz",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 50,
+      "ac41_bytes": 7239,
+      "ac41_sha256": "e3309e0d320ca8e3ac2e7fd96cf98553cdf0aa64995f9ed37393051b6a48ed42",
+      "mp4_bytes": 7752,
+      "mp4_sha256": "c40ef5d51487f8557aa07f4f9db011f6d475677e63c1b52d4e9e07ca75fb32fa"
+    },
+    {
+      "scene": "200Hz",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 50,
+      "ac41_bytes": 5188,
+      "ac41_sha256": "39a4c455c2bf3ef891aab5a18642ecd87fad313a7327648a89992c1c90d2cb7b",
+      "mp4_bytes": 5701,
+      "mp4_sha256": "f5bbfaf402bdd29bdd7aefb8d01247309b8d80c10096c61bd46aca4becad35f1"
+    },
+    {
+      "scene": "200Hz",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 50,
+      "ac41_bytes": 6328,
+      "ac41_sha256": "de048c5c98b80f87fa8b35b80ebf6c6528d71fd3d9b40a6e9a08f92db5e2bfe8",
+      "mp4_bytes": 6841,
+      "mp4_sha256": "e32e0e8a4312e5169a66189c1baa779b967532b032c92ef1efdf9c3cee6a3707"
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 98,
+      "ac41_bytes": 13625,
+      "ac41_sha256": "2c4dc41df42171e93a54a8f04c930b5632d0ef1710e8e97492ea6dc7f635c13c",
+      "mp4_bytes": 14042,
+      "mp4_sha256": "0a5742fe3a24c4f08dafda9cff283a9b4917105d1912957edd04cf715fd3956d"
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 98,
+      "ac41_bytes": 15831,
+      "ac41_sha256": "56136dbf94e86528d2a50a3accae156c684ded4fc2ccdb84d5b8ede36e2e5772",
+      "mp4_bytes": 16248,
+      "mp4_sha256": "104948e9abf8da184f1e769e586cf4b3013241589deba18efe73f8d2226f0766"
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 98,
+      "ac41_bytes": 11839,
+      "ac41_sha256": "c62c03c0779cb6abe10d6c40ab17aee851821b50ec1976a48351e8ab7efc7aed",
+      "mp4_bytes": 12256,
+      "mp4_sha256": "1ce86b65b7d9c43b439c43f970120908eefd8db3405ba1732f7aed2c0bb44d8a"
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 98,
+      "ac41_bytes": 14047,
+      "ac41_sha256": "00b4b4e253caf1ca2f3015918ec5a1618cf6686516cffbcc3d3b48888a2a4cbc",
+      "mp4_bytes": 14464,
+      "mp4_sha256": "5ce5874d6b77877583487f68ccd1cf0b56a80b26376b6413b616d398c2ac1193"
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 52,
+      "ac41_bytes": 6335,
+      "ac41_sha256": "c9feaba19c85dedbdc9893ea316e9182c99b87c902fcebd9055d79a032b1f4b7",
+      "mp4_bytes": 6844,
+      "mp4_sha256": "f07f402096bde69c8b977d7375b7ff659973f670f9508503da3b890c02c8ea01"
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 52,
+      "ac41_bytes": 7481,
+      "ac41_sha256": "45c027ba83c7a21b32330bb662bfa4cb5c28fc6164ba3780b9cb28773413c69d",
+      "mp4_bytes": 7990,
+      "mp4_sha256": "a31f4844d0d2f90bee8fc351229f0223e416ca2cf17a3ba16a35c328b5a5dacb"
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 52,
+      "ac41_bytes": 5310,
+      "ac41_sha256": "f9e523d69fe961c2f70a7fbdc56ae2990cc7bd139542b698f6ed710cc2e271d5",
+      "mp4_bytes": 5819,
+      "mp4_sha256": "18c86dfc7577f462c1b6d6859a58343cab12474b9113124e5f21327b2e0c187d"
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 52,
+      "ac41_bytes": 6495,
+      "ac41_sha256": "11a36fad0b5a233deb2310d5822b304d0b0fd55e2bed5112dfb4f635c8e27436",
+      "mp4_bytes": 7004,
+      "mp4_sha256": "3ec72f6288e16fdb9015ae205b8ac776e3c47385e25198ce369755c615bebfcd"
+    },
+    {
+      "scene": "gaussian",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 26,
+      "ac41_bytes": 2443,
+      "ac41_sha256": "b05a29a39fe388d050f58ea1a73c6ff145538c535480a2735e398526e1af8044",
+      "mp4_bytes": 3004,
+      "mp4_sha256": "79e184e67a154aaddeca342c9430ba99c28bf667c10e90d5472e2e83fc1be2d7"
+    },
+    {
+      "scene": "gaussian",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 26,
+      "ac41_bytes": 3040,
+      "ac41_sha256": "01072ac3710527ec5d8effc61a44a50219d40edc01a07af105f4a7829d176961",
+      "mp4_bytes": 3601,
+      "mp4_sha256": "13c1296a41306d5b645a2af5ce0e26a7e1aeddf077c28e4065dd4f050261deef"
+    },
+    {
+      "scene": "gaussian",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 2426,
+      "ac41_sha256": "ea25b5a51aa8d12d427479587124030d013fc0aba4316cf1898333464ef9158c",
+      "mp4_bytes": 2987,
+      "mp4_sha256": "dc56facae5520c2a0abdec5c127aae7d837ec75595f0471871d06a676bafe72c"
+    },
+    {
+      "scene": "gaussian",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "ac41_bytes": 3022,
+      "ac41_sha256": "b906b1dd6fcea5806ced415c3eff93f44c7773c075d7927beba57f6ec25c0034",
+      "mp4_bytes": 3583,
+      "mp4_sha256": "3c654db78a5cd8662b507fad6787234545301716f3cd2a13fedd77a737c58a5c"
+    }
+  ],
+  "rejections": [
+    {
+      "scene": "300Hz-reject",
+      "mode": "simple",
+      "ceiling": 136,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "300Hz-reject",
+      "mode": "aspx",
+      "ceiling": 136,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "300Hz-reject",
+      "mode": "simple",
+      "ceiling": 160,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "300Hz-reject",
+      "mode": "aspx",
+      "ceiling": 160,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "997Hz-reject",
+      "mode": "simple",
+      "ceiling": 136,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "997Hz-reject",
+      "mode": "aspx",
+      "ceiling": 136,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "997Hz-reject",
+      "mode": "simple",
+      "ceiling": 160,
+      "rejected_frame": 0
+    },
+    {
+      "scene": "997Hz-reject",
+      "mode": "aspx",
+      "ceiling": 160,
+      "rejected_frame": 0
+    }
+  ],
+  "input_files_sha256": {
+    "100Hz.txt": "f0f69d7173bd0ebabc73d857ac78a02665db9c2ccc79aefacd2c3799fce3d598",
+    "100Hz.wav": "231d8c602d0bdccb009c5ce92ade34296f4983e4030bba056803c35dc59d7842",
+    "200Hz.txt": "4c58167935b1ff29b3580f7a91bc074b595fe907d4adf4db34b9d582ff6d6289",
+    "200Hz.wav": "bb080eab639d201cef69cd1d78aebf0da90b8282c348159766f1cac24571181c",
+    "300Hz-even.txt": "3014ce83684cfbaa0f8f3625bc3c954f2e927edf686ae3cb89a9335c6c14b058",
+    "300Hz-even.wav": "75571aa8953c58eab6f6aa64d7ab380b61dfbbf3512766264ec4f6e420d79833",
+    "300Hz-reject.txt": "327522cf7172f499315be77eb8ac0f963bf1ae66cf37695f7d3ed4557ef96aec",
+    "300Hz-reject.wav": "298ae9cf87b4452c31e6e901c43b2848450441aed5f7eec975d6e1609f61caf2",
+    "60Hz.txt": "edc6b00d68f1c864ce855a29532c96593ca6ebb63ac7e1055aabff68cf031709",
+    "60Hz.wav": "31e8538de697bd7c328dcd7962a0e7e5f6565857f666c4bd8b21b2805e375a8e",
+    "997Hz-reject.txt": "5e40ed340998dfe72436ee5bdb283a2fac9e303ba10dcc5e4ca247a1fe0b5f06",
+    "997Hz-reject.wav": "ecd6af98881ce314f06584a68f40250b86acbc8de6099b076f4c871dae4d3527",
+    "anchor-0.wav": "03e17dc1cd870fae2754513d8bcf192b927863d98f15595182aca81b09cdd2ce",
+    "anchor-1.wav": "40784ce579c9313162366d9b1b896447031c69be2d2950e09a3e1f517e6498dc",
+    "anchor-2.wav": "6197e7005804da5773de7f6b149a50e97ab128651bbce3ffed87346a7d04ac00",
+    "anchor-3.wav": "af44d4670152e98a9049abdfaa402891bece243e197b44eb70cc6ff64deedc06",
+    "anchor-4.wav": "40282f98c6f5faadd6ead4e25197f1944726d13012be79d31e294115784f046b",
+    "anchors-lfe.txt": "396d104863df7d7deac0322eaf513564c38a5149637a9edfd24a0d3ae8bb3670",
+    "anchors-muted.txt": "6ef69836b367ef1c3854db702ef27ec6fc2e8f1da0c77cb96e7d1d28a7bca31d",
+    "anchors.txt": "dd97a75aaa00386e719f14b7e301adc0890fa2f56b1b58462a657f190b0bb063",
+    "cases.json": "274d6c9f2399b539c53b6d0dee5f7c2437221fb022a55b4c65b0d5fb50211e98",
+    "event15-lfe.txt": "bd1f055ee9adb4562559861606534469fe00d1b5688d90a62b1726f2573cd6a7",
+    "event15.txt": "968f5e31d1311e8b92988d4977c14e57b586037dc6b12a87ecf687293e84cf8e",
+    "gaussian.txt": "4d098ce429c0f1469baebd973930dff519fb646b9b8acb00f95c8c3e059c7340",
+    "gaussian.wav": "5e53821214acf6d9ef0bc889cc6083d640b130f75a0a972167ab4a221f9eaa3e",
+    "loud.wav": "890eb91399f85af44cf55cf7326eb7c0657f3f781542db20db5a1bc5fdae6567",
+    "panned-45-pair-lfe.txt": "3f8d2b44717acfac2cc4e44517d6ad7a70380b04ba61fd969d837614af52bc4c",
+    "panned-45-pair.txt": "f26a54fae8736a14a603e2269890b2cf86b035015d73dc1b69f96732cc79387e",
+    "pink20-250.txt": "54c327cf8d6f8acdf1d006287d07db39b0f28436df59074bc92bee132b41c185",
+    "pink20-250.wav": "b6359a6540d8dc549e120520aa611fb7eef0ba3ad83d4088f125ed99a9912b4a",
+    "silence-102400.wav": "aed9f5b097ff8b7214fba3631a3db30fcd9bcf1f28cfe582919c785c4baf32ac",
+    "silence-196608.wav": "69ae852812ac2430f367fb460bbf24fbf44e8fef6bc4d8541709196dc61e51cc",
+    "silence-48000.wav": "05901004377380aa6f9a0f49d240ba33e8faff6aeb04ca8cdf595bdffcfe28f8",
+    "silence-98304.wav": "a3c7adfd8caf7bae288de5f9312f6d916d0872d6a3f7a4d964bdd9ffc00e3db2",
+    "tone.wav": "ec19b6d3d5a5c0dbcc359cf46f6f152a39ab7bc40dc77b360108013324f0c4fc",
+    "weak.wav": "8ef8f92e4bee9ddc51c0ab23fb8944e45096ca6871f1b85bc7b86a5c84c4ff06"
+  }
+}

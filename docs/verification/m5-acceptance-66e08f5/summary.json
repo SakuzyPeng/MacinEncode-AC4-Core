@@ -1,0 +1,119 @@
+{
+  "encoder_commit": "66e08f522b23abfaa35f82f76a4db95fd1982689",
+  "scope": "ADR-0010 第 6 条。48 kHz、帧率索引 13，动态五点核心的独立 LFE，SIMPLE 与 A-SPX。",
+  "results": {
+    "ac41_file_pairs": 38,
+    "mp4_file_pairs": 38,
+    "frame0_rejections_per_platform": 8,
+    "containers_compared": "同一场景和编码配置在两平台生成的每份文件直接比较完整字节，再登记 SHA-256。",
+    "packet_and_access_checks": {
+      "mp4_packets_matching_ac41": 1668,
+      "ac41_frames_with_verified_crc": 1668,
+      "access_points": 1660,
+      "explicit_stss_entries": 96,
+      "explicit_stss_tracks": 4,
+      "traced_fields": 1100998
+    },
+    "upmix_lfe_omissions_detected": 4,
+    "gaussian_cases_independently_decoded": 4,
+    "reference_hash_matches": {
+      "f2bc20f_ac41": 16,
+      "ccc6717_quality_ac41": 20,
+      "ccc6717_quality_mp4": 20,
+      "b599520_fullband_simple_without_lfe_mp4": 3,
+      "ccc6717_muted_lfe_trim_ac41": 2
+    },
+    "historical_overlap": "300 Hz 整周期余弦的 4 个同步流同时见于 f2bc20f 和 ccc6717。"
+  },
+  "build": {
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "cargo_lock_sha256": "797ad61f274f20705af6fc88839fdd4cfa84960178d62ebeaecc1854bc7d7231",
+    "features": [
+      "spec-tables",
+      "ajoc-tables"
+    ],
+    "profile": "release",
+    "spec_manifest_sha256": "54b6b8f34842e80b05c43a420f12434922aee40ceedcc97f939ef7d6817f46ce",
+    "generated_tables_sha256": {
+      "ajoc_tables.rs": "d72cbd6a37219176c243e76c0372b1c8f7ce507bb987a77f8001a67898cee528",
+      "asf_tables.rs": "4f2da9a1b82d0755f7d9200ecf41a28d1b027a79e8017199c50cc0384ecfe9c1",
+      "aspx_tables.rs": "a435b4447d90203c8605b6faf78048f5bce96968302c585b6ed0e4047f28ea60"
+    },
+    "macOS": {
+      "system": "macOS 27.2.1 arm64",
+      "rust_target": "aarch64-apple-darwin",
+      "execution": "native",
+      "encoder_sha256": "d0059c1b205ceeb9953b033ad9a3ac8d3ff36e73cf4eddb3aedbd36e86102a9a"
+    },
+    "Linux": {
+      "system": "Debian 12.15",
+      "runtime_uname": "Linux x86_64",
+      "debian_architecture": "amd64",
+      "rust_target": "x86_64-unknown-linux-gnu",
+      "execution": "macOS 宿主交叉链接 GNU 目标，在 OrbStack 的 linux/amd64 容器中执行 ELF 程序，输入目录只读挂载。",
+      "debian_image": "debian@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
+      "amd64_image_id": "sha256:160466e67bb85a4099d9d9c2356b4a6a64747b281a22c142efbd4539db1b8525",
+      "encoder_sha256": "3bfeb83c211c2f885cd80257abef1b207f2beaf79455c4d3da5a96df37660820"
+    }
+  },
+  "independent_tools": {
+    "ffprobe": "ffprobe version 8.0.1 Copyright (c) 2007-2025 the FFmpeg developers",
+    "drp": "Dolby Reference Player 4.3.0.19350",
+    "iclforge_revision": "5b4d9cd23663458b4d3b84d1666383eca310c957",
+    "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "seek_driver_sha256": "a9b581ab4f7cba31ed9f493122b025e542094cac24388fae69a9d8fa46ad9ea6",
+    "linked_iclforge_objects": 59,
+    "object_manifest_sha256": "730f284a0b6081428e6aede91c595802450a82d02eb409387c8d3a3dd1aa8f0d",
+    "object_manifest_format": "build.ninja 中 forge-probe 的链接次序，排除程序入口对象，每项为文件名、空格、文件 SHA-256 和 LF。",
+    "python": "3.13.2",
+    "numpy": "2.3.2",
+    "soundfile": "0.14.0"
+  },
+  "replay": {
+    "build": "按 README 生成全部码表并设置 MACINENCODE_SPEC_TABLES。两平台各自构建 cargo build --locked --release --all-features --example m3_encode，在准备输入的机器上再构建 cargo build --locked --release --example m1_signals。",
+    "prepare": "新建空目录 SIGNALS_DIR，运行 m1_signals SIGNALS_DIR。运行 python3 docs/verification/m5-acceptance-66e08f5/replay.py prepare SIGNALS_DIR INPUTS，再将同一份 INPUTS 交给两个平台。",
+    "encode": "分别在两个平台运行 python3 docs/verification/m5-acceptance-66e08f5/replay.py encode M3_ENCODE INPUTS NEW_OUTPUT_DIR。",
+    "compare": "将两份输出放在比较机上，运行 python3 docs/verification/m5-acceptance-66e08f5/replay.py compare INPUTS MAC_OUTPUT_DIR LINUX_OUTPUT_DIR。命令验证输入清单、完整输出字节、登记哈希和负例诊断。",
+    "structure": "ffprobe 提取 MP4 全部样本，核对 AC41 载荷和 CRC。读取 MP4 样本表，按显式或隐式的每个同步入口新建 ICLForge 解析器，逐帧比较直到下一入口或轨末的所有语法字段。",
+    "history": "五种音质正例和两种带外负例的 LFE 输入均按小端 float32 样本字节核对 ccc6717 的 SHA-256。历史解码测量见 m5-quality-trim-ccc6717 与 m5-encoder-f2bc20f.json。",
+    "local_directory": "artifacts/m5-acceptance-66e08f5.PU5F9j",
+    "local_scripts_sha256": {
+      "build_linux.py": "80c5e9293d6b3e5aa53fef95bd5535c7a6c42646d91cec9ab9727f5f21c64685",
+      "linux-encoder.sh": "9805e09f37b1c91219bcc8e947e6f65a065688f6b387a0c1084a27238fb3c1db",
+      "build_seek.py": "85805c8a507a3ba13086979ca0c2b6df753f4fd59ff9120a59b7e4b68bdcea3d",
+      "seek.cpp": "31990500803d40ccd020c81adb1a3bae9719d8cf25cc8be0bf76552e15e3096d",
+      "measure.py": "1447aa2a9617f5a62c37f4f1672e15ea4fcc8f261b64a164a705ef84183ce8ba",
+      "controls.py": "10869907eb8f197cfec6598fe906c4da4b10c11b788fd6ae8a09c78af63c312e"
+    },
+    "local_readback": "在仓库根目录运行本地 build_seek.py 后运行 measure.py 和 controls.py。依赖前次已登记的 ICLForge 构建、M5 双块探针及 ADR-0009 的 vectors.py 归档，结果写入本地 readback/。"
+  },
+  "repository_checks": {
+    "fmt": {
+      "exit": 0
+    },
+    "clippy_default": {
+      "exit": 0
+    },
+    "clippy_all": {
+      "exit": 0
+    },
+    "test_default": {
+      "exit": 0,
+      "passed": 142
+    },
+    "test_all": {
+      "exit": 0,
+      "passed": 333
+    },
+    "python": {
+      "exit": 0,
+      "passed": 3
+    }
+  },
+  "evidence_sha256": {
+    "replay.py": "2de2b3ccb35e3f2e56bee084fb069ec9f8080876d8d6ca9dd55399941e9ba3e6",
+    "streams.json": "15a14eb8334b4e9307a3680dc4f229f1e4ceff36b311c92d6ffbd09209a8637e",
+    "structure.json": "8a06b61b25c30015c2e45171119ea5a15a54ec7cdf7e18d3468191ae73393fc0",
+    "controls.json": "a120cd6b5e4f8e222a5bb46da9e6d4c153647e9502a17fb78643d1c7abca4a94"
+  }
+}

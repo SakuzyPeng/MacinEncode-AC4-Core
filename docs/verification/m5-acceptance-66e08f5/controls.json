@@ -1,0 +1,95 @@
+{
+  "encoder_commit": "66e08f522b23abfaa35f82f76a4db95fd1982689",
+  "two_block_controls": [
+    {
+      "mode": "simple",
+      "positive_sha256": "aba0d1eb3cae11026cd9f98809db3917334c968fbe1483db98e4892b2fdff491",
+      "omitted_upmix_lfe": [
+        {
+          "frame": 0,
+          "removed_object_blocks": 2,
+          "removed_audio_bits": 31,
+          "ac41_sha256": "304f0443c2da0e5dd01352fad28ff16a3c572a0577b198870f09815b2ddead7e",
+          "detection": "frame 0: substream 0 refused: a run of data runs past the end of the substream"
+        },
+        {
+          "frame": 1,
+          "removed_object_blocks": 2,
+          "removed_audio_bits": 32,
+          "ac41_sha256": "c88adfdb3c05f5c2e822f8763be0de5fc5e3ccfba1f7231028dfbe2600254dc1",
+          "detection": "frame 1: substream 0 refused: a run of data runs past the end of the substream"
+        }
+      ]
+    },
+    {
+      "mode": "aspx",
+      "positive_sha256": "047585b94f9b0288b9e887b6562a7d3b3fb99c7faa96b40c48b26a21e5e9d804",
+      "omitted_upmix_lfe": [
+        {
+          "frame": 0,
+          "removed_object_blocks": 2,
+          "removed_audio_bits": 31,
+          "ac41_sha256": "4457f2774a6b38a141c21427da356413e7a0e3db899686994ed4dd49fbca2506",
+          "detection": "frame 0: substream 0 refused: a run of data runs past the end of the substream"
+        },
+        {
+          "frame": 1,
+          "removed_object_blocks": 2,
+          "removed_audio_bits": 32,
+          "ac41_sha256": "1fdc604c452b28adeee3891cede02c9ee8d2e52260af775b696332d7f7e9e8da",
+          "detection": "frame 1: substream 0 refused: a run of data runs past the end of the substream"
+        }
+      ]
+    }
+  ],
+  "gaussian": [
+    {
+      "mode": "simple",
+      "ceiling": 136,
+      "input_peak": 28800,
+      "first_absolute_peak": {
+        "iclforge": 28800,
+        "drp_preroll_objects": 28797,
+        "drp_preroll_core": 28797,
+        "drp_mp4_objects": 28797,
+        "drp_mp4_core": 28797
+      }
+    },
+    {
+      "mode": "aspx",
+      "ceiling": 136,
+      "input_peak": 28800,
+      "first_absolute_peak": {
+        "iclforge": 28800,
+        "drp_preroll_objects": 28797,
+        "drp_preroll_core": 28797,
+        "drp_mp4_objects": 28797,
+        "drp_mp4_core": 28797
+      }
+    },
+    {
+      "mode": "simple",
+      "ceiling": 160,
+      "input_peak": 28800,
+      "first_absolute_peak": {
+        "iclforge": 28800,
+        "drp_preroll_objects": 28797,
+        "drp_preroll_core": 28797,
+        "drp_mp4_objects": 28797,
+        "drp_mp4_core": 28797
+      }
+    },
+    {
+      "mode": "aspx",
+      "ceiling": 160,
+      "input_peak": 28800,
+      "first_absolute_peak": {
+        "iclforge": 28800,
+        "drp_preroll_objects": 28797,
+        "drp_preroll_core": 28797,
+        "drp_mp4_objects": 28797,
+        "drp_mp4_core": 28797
+      }
+    }
+  ]
+}

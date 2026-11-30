@@ -1,0 +1,727 @@
+{
+  "encoder_commit": "66e08f522b23abfaa35f82f76a4db95fd1982689",
+  "totals": {
+    "frames": 1668,
+    "access_points": 1660,
+    "traced_fields": 1100998,
+    "core_lfe_blocks": 1512,
+    "upmix_lfe_blocks": 1514,
+    "explicit_stss_tracks": 4,
+    "explicit_stss_entries": 96,
+    "tracks_with_lfe": 32,
+    "mp4_packets_matching_ac41": 1668,
+    "ac41_frames_with_verified_crc": 1668,
+    "frames_with_lfe": 1512,
+    "reference_scale_factor": [
+      121,
+      160
+    ],
+    "highest_nonzero_lfe_line": 27,
+    "lfe_offsets_bits": {
+      "simple-I@2": 754,
+      "aspx-I@20": 754,
+      "simple-dependent@2": 2,
+      "aspx-dependent@5": 2
+    }
+  },
+  "tracks": [
+    {
+      "scene": "anchors",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 35396,
+      "core_lfe_blocks": 0,
+      "upmix_lfe_blocks": 0,
+      "dac4_sha256": "31f1f6ab8dca40f58be8c4c7109ec3b8a8b7a85bc20d4aa7012e9b52ef01620d"
+    },
+    {
+      "scene": "anchors",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 36922,
+      "core_lfe_blocks": 0,
+      "upmix_lfe_blocks": 0,
+      "dac4_sha256": "31f1f6ab8dca40f58be8c4c7109ec3b8a8b7a85bc20d4aa7012e9b52ef01620d"
+    },
+    {
+      "scene": "anchors-lfe",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 36415,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "31f1f6ab8dca40f58be8c4c7109ec3b8a8b7a85bc20d4aa7012e9b52ef01620d",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        147,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "anchors-lfe",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 37941,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "31f1f6ab8dca40f58be8c4c7109ec3b8a8b7a85bc20d4aa7012e9b52ef01620d",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        147,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "panned-45-pair",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 32453,
+      "core_lfe_blocks": 0,
+      "upmix_lfe_blocks": 0,
+      "dac4_sha256": "82c945b0dedbdf485c025efb22fef2a0d15999068abf7d22435f778b4a5d573f"
+    },
+    {
+      "scene": "panned-45-pair",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 31395,
+      "core_lfe_blocks": 0,
+      "upmix_lfe_blocks": 0,
+      "dac4_sha256": "82c945b0dedbdf485c025efb22fef2a0d15999068abf7d22435f778b4a5d573f"
+    },
+    {
+      "scene": "panned-45-pair-lfe",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 33472,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "82c945b0dedbdf485c025efb22fef2a0d15999068abf7d22435f778b4a5d573f",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        147,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "panned-45-pair-lfe",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 32414,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "82c945b0dedbdf485c025efb22fef2a0d15999068abf7d22435f778b4a5d573f",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        147,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "event15",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": true,
+      "access_points": 24,
+      "dependent_samples": [
+        3,
+        6
+      ],
+      "traced_fields": 70952,
+      "core_lfe_blocks": 0,
+      "upmix_lfe_blocks": 0,
+      "dac4_sha256": "4b3c046162156aabd48563489688865428a21eea0de477ae057e816cc58d3beb"
+    },
+    {
+      "scene": "event15",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": true,
+      "access_points": 24,
+      "dependent_samples": [
+        3,
+        6
+      ],
+      "traced_fields": 72450,
+      "core_lfe_blocks": 0,
+      "upmix_lfe_blocks": 0,
+      "dac4_sha256": "4b3c046162156aabd48563489688865428a21eea0de477ae057e816cc58d3beb"
+    },
+    {
+      "scene": "event15-lfe",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": true,
+      "access_points": 24,
+      "dependent_samples": [
+        3,
+        6
+      ],
+      "traced_fields": 71983,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 27,
+      "dac4_sha256": "4b3c046162156aabd48563489688865428a21eea0de477ae057e816cc58d3beb",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        147,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "event15-lfe",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": true,
+      "access_points": 24,
+      "dependent_samples": [
+        3,
+        6
+      ],
+      "traced_fields": 73481,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 27,
+      "dac4_sha256": "4b3c046162156aabd48563489688865428a21eea0de477ae057e816cc58d3beb",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        147,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "anchors-muted",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 35838,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "31f1f6ab8dca40f58be8c4c7109ec3b8a8b7a85bc20d4aa7012e9b52ef01620d",
+      "max_sfb": 0,
+      "reference_scale_factor": [
+        160,
+        160
+      ],
+      "highest_nonzero_lfe_line": -1
+    },
+    {
+      "scene": "anchors-muted",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 37364,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "31f1f6ab8dca40f58be8c4c7109ec3b8a8b7a85bc20d4aa7012e9b52ef01620d",
+      "max_sfb": 0,
+      "reference_scale_factor": [
+        160,
+        160
+      ],
+      "highest_nonzero_lfe_line": -1
+    },
+    {
+      "scene": "60Hz",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 16446,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "60Hz",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 19646,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "60Hz",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 15207,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 5,
+      "reference_scale_factor": [
+        149,
+        160
+      ],
+      "highest_nonzero_lfe_line": 19
+    },
+    {
+      "scene": "60Hz",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 18407,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 5,
+      "reference_scale_factor": [
+        149,
+        160
+      ],
+      "highest_nonzero_lfe_line": 19
+    },
+    {
+      "scene": "100Hz",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 16610,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "100Hz",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 19810,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "100Hz",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 15635,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        158,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "100Hz",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 18835,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        158,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "200Hz",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 16523,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "200Hz",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 19723,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "200Hz",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 15517,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        149,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "200Hz",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 50,
+      "explicit_stss": false,
+      "access_points": 50,
+      "dependent_samples": [],
+      "traced_fields": 18717,
+      "core_lfe_blocks": 50,
+      "upmix_lfe_blocks": 50,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        149,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 98,
+      "explicit_stss": false,
+      "access_points": 98,
+      "dependent_samples": [],
+      "traced_fields": 33593,
+      "core_lfe_blocks": 98,
+      "upmix_lfe_blocks": 98,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 98,
+      "explicit_stss": false,
+      "access_points": 98,
+      "dependent_samples": [],
+      "traced_fields": 39865,
+      "core_lfe_blocks": 98,
+      "upmix_lfe_blocks": 98,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 98,
+      "explicit_stss": false,
+      "access_points": 98,
+      "dependent_samples": [],
+      "traced_fields": 32781,
+      "core_lfe_blocks": 98,
+      "upmix_lfe_blocks": 98,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        139,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "pink20-250",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 98,
+      "explicit_stss": false,
+      "access_points": 98,
+      "dependent_samples": [],
+      "traced_fields": 39053,
+      "core_lfe_blocks": 98,
+      "upmix_lfe_blocks": 98,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        139,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 52,
+      "explicit_stss": false,
+      "access_points": 52,
+      "dependent_samples": [],
+      "traced_fields": 17069,
+      "core_lfe_blocks": 52,
+      "upmix_lfe_blocks": 52,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 52,
+      "explicit_stss": false,
+      "access_points": 52,
+      "dependent_samples": [],
+      "traced_fields": 20397,
+      "core_lfe_blocks": 52,
+      "upmix_lfe_blocks": 52,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        136,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 52,
+      "explicit_stss": false,
+      "access_points": 52,
+      "dependent_samples": [],
+      "traced_fields": 15947,
+      "core_lfe_blocks": 52,
+      "upmix_lfe_blocks": 52,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        158,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "300Hz-even",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 52,
+      "explicit_stss": false,
+      "access_points": 52,
+      "dependent_samples": [],
+      "traced_fields": 19275,
+      "core_lfe_blocks": 52,
+      "upmix_lfe_blocks": 52,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        158,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "gaussian",
+      "mode": "simple",
+      "ceiling": 136,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 7540,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        121,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "gaussian",
+      "mode": "aspx",
+      "ceiling": 136,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 9204,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        121,
+        136
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "gaussian",
+      "mode": "simple",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 7529,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        121,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    },
+    {
+      "scene": "gaussian",
+      "mode": "aspx",
+      "ceiling": 160,
+      "frames": 26,
+      "explicit_stss": false,
+      "access_points": 26,
+      "dependent_samples": [],
+      "traced_fields": 9193,
+      "core_lfe_blocks": 26,
+      "upmix_lfe_blocks": 26,
+      "dac4_sha256": "a64da478c5e90f2e8a4e34f7d0215136f61eda1a639d9abf8ae37cc586e3a01b",
+      "max_sfb": 7,
+      "reference_scale_factor": [
+        121,
+        160
+      ],
+      "highest_nonzero_lfe_line": 27
+    }
+  ]
+}
