@@ -36,9 +36,9 @@ use crate::dry_matrix::{
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, AjocDownmix, AjocDryRow, DynamicCore, LongFrameSpectrum, MAX_AJOC_OBJECTS,
-    SequenceCounter, pad_constant_rate_frame, write_ajoc_frame, write_dynamic_ajoc_frame,
-    write_unpadded_constant_rate_frame,
+    AJOC_CORE_CHANNELS, AjocDownmix, AjocDryMatrix, AjocDryRow, DynamicCore, LongFrameSpectrum,
+    MAX_AJOC_OBJECTS, SequenceCounter, pad_constant_rate_frame, write_ajoc_frame,
+    write_dynamic_ajoc_frame, write_unpadded_constant_rate_frame,
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
@@ -485,6 +485,7 @@ impl M3Encoder {
                         aspx: envelopes.as_ref(),
                         lfe: lfe.as_ref(),
                     };
+                    let dry = AjocDryMatrix::dense(dry);
                     if constant {
                         write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd)
                     } else {
@@ -1717,8 +1718,14 @@ mod tests {
             aspx: None,
             lfe: None,
         };
-        let expected = write_constant_rate_ajoc_frame(SequenceCounter::FIRST, core, dry, oamd, 604)
-            .expect("偏移 41 的帧为 604 字节");
+        let expected = write_constant_rate_ajoc_frame(
+            SequenceCounter::FIRST,
+            core,
+            AjocDryMatrix::dense(dry),
+            oamd,
+            604,
+        )
+        .expect("偏移 41 的帧为 604 字节");
         assert_eq!(frame, expected);
         let transmitted = read_shared_clip_dry_indices(&frame);
         assert_eq!(
@@ -1916,7 +1923,14 @@ mod tests {
                 lfe: Some(&lfe),
             };
             raw_frames.push(
-                write_dynamic_ajoc_frame(counter, audio, &rows, &oamd, 16_384).expect("写帧"),
+                write_dynamic_ajoc_frame(
+                    counter,
+                    audio,
+                    AjocDryMatrix::dense(&rows),
+                    &oamd,
+                    16_384,
+                )
+                .expect("写帧"),
             );
             counter = counter.next();
         }

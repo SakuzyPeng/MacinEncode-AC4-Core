@@ -471,6 +471,12 @@ pub(crate) mod tests {
             Self { bytes, position: 0 }
         }
 
+        /// 已读的位数。
+        #[cfg(feature = "ajoc-tables")]
+        pub(crate) const fn tell(&self) -> usize {
+            self.position
+        }
+
         fn bit(&mut self) -> bool {
             let byte = self
                 .position

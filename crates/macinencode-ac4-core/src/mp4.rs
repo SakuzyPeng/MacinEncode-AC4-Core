@@ -1402,7 +1402,9 @@ mod tests {
     #[test]
     fn lfe_tracks_check_every_sample_and_keep_the_dsi() {
         use crate::oamd::tests::{at, props};
-        use crate::{DynamicCore, OamdBlock, OamdFrame, ObjectGain, write_dynamic_ajoc_frame};
+        use crate::{
+            AjocDryMatrix, DynamicCore, OamdBlock, OamdFrame, ObjectGain, write_dynamic_ajoc_frame,
+        };
 
         let core = [100; crate::AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
         let lfe = LongFrameSpectrum::zero(121);
@@ -1418,7 +1420,8 @@ mod tests {
                 aspx: None,
                 lfe: with_lfe.then_some(&lfe),
             };
-            write_dynamic_ajoc_frame(counter, core, &dry, &metadata, 1024).unwrap()
+            write_dynamic_ajoc_frame(counter, core, AjocDryMatrix::dense(&dry), &metadata, 1024)
+                .unwrap()
         };
         let second = SequenceCounter::FIRST.next();
         let with = [frame(SequenceCounter::FIRST, true), frame(second, true)];
@@ -1503,7 +1506,7 @@ mod tests {
     fn constant_rate_tracks_check_sizes_and_declare_the_bit_rate() {
         use crate::oamd::tests::{at, props};
         use crate::{
-            ConstantBitRate, DynamicCore, OamdBlock, OamdFrame, ObjectGain,
+            AjocDryMatrix, ConstantBitRate, DynamicCore, OamdBlock, OamdFrame, ObjectGain,
             write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
         };
 
@@ -1526,7 +1529,14 @@ mod tests {
         ];
         let rate = ConstantBitRate::new(256_000).unwrap();
         let padded = |counter, bytes| {
-            write_constant_rate_ajoc_frame(counter, core, &dry, &metadata, bytes).unwrap()
+            write_constant_rate_ajoc_frame(
+                counter,
+                core,
+                AjocDryMatrix::dense(&dry),
+                &metadata,
+                bytes,
+            )
+            .unwrap()
         };
         let cbr: Vec<_> = counters
             .iter()
@@ -1539,7 +1549,10 @@ mod tests {
         );
         let fixed: Vec<_> = counters
             .iter()
-            .map(|&counter| write_dynamic_ajoc_frame(counter, core, &dry, &metadata, 1024).unwrap())
+            .map(|&counter| {
+                write_dynamic_ajoc_frame(counter, core, AjocDryMatrix::dense(&dry), &metadata, 1024)
+                    .unwrap()
+            })
             .collect();
         let edit = EditWindow {
             delay: 0,

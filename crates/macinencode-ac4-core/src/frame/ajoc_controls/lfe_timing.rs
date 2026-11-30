@@ -79,7 +79,7 @@ fn historical_frame(
     let content = AjocContent {
         core: core.spectra,
         core_oamd: Some(&downmix),
-        dry,
+        dry: AjocDryMatrix::dense(dry),
         oamd: upmix,
         iframe: true,
         aspx: core.aspx.map(|envelopes| AspxCore {
@@ -134,7 +134,9 @@ fn stream_hash(
         let dry = [[[index; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
         let raw = match historical_start_slot {
             Some(slot) => historical_frame(counter, core, &dry, &upmix, slot)?,
-            None => write_dynamic_ajoc_frame(counter, core, &dry, &upmix, 8192)?,
+            None => {
+                write_dynamic_ajoc_frame(counter, core, AjocDryMatrix::dense(&dry), &upmix, 8192)?
+            }
         };
         hash.update(crate::write_sync_frame(&raw)?);
         counter = counter.next();

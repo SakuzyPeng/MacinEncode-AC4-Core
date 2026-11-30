@@ -21,7 +21,10 @@
 //! `drc_metadata_size` 以位计。各段先写进单独的 [`BitWriter`]，量出长度再拼接。出错时整帧作废。
 
 #[cfg(feature = "ajoc-tables")]
-use crate::ajoc::{AjocDiffCoding, AjocMatrix, AjocQuantization, write_ajoc_huff_data};
+use crate::ajoc::{
+    AJOC_NUM_BANDS, AjocDiffCoding, AjocMatrix, AjocQuantization, FINE_DRY_ZERO, frequency_bits,
+    write_ajoc_huff_data,
+};
 #[cfg(feature = "ajoc-tables")]
 use crate::aspx::{
     AspxEnvelope, AspxSettings, M4_2_ASPX_SETTINGS, write_aspx_config, write_aspx_data_1ch,
@@ -76,10 +79,166 @@ pub const MAX_AJOC_OBJECTS: usize = 15;
 pub const AJOC_CORE_CHANNELS: usize = 5;
 
 /// M3 每组 dry 参数的参数带数，即 `ajoc_num_bands_code = 0`（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
+/// 也是表 78 的最大带数，[`AjocDryRow`] 按它留出存储。
 pub const AJOC_PARAMETER_BANDS: usize = 23;
 
 /// 一个对象一帧的 dry 参数：每路核心声道、每个参数带一个细量化索引 `mtx_dry_q`（0–100）。
+/// 写较少的参数带时只用每行前 `AjocBands::count` 项，其余项为细量化零点 50（ADR-0012 第 2 条）。
 pub type AjocDryRow = [[u8; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+
+/// A-JOC 参数带数 `ajoc_num_bands`，取表 78 的八个值之一（`TS103190-2:v1.3.1:6.3.6.2.3`）。表 28 的对应列把
+/// 64 个 QMF 子带映射到参数带（`TS103190-2:v1.3.1:5.7.3.1`）。一条流的所有对象、所有帧使用同一带数
+/// （ADR-0012 第 2 条）。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AjocBands {
+    /// `ajoc_num_bands_code`，也是 `AJOC_NUM_BANDS` 与 `AJOC_SUBBAND_BANDS` 的下标。
+    code: u8,
+}
+
+#[cfg(feature = "ajoc-tables")]
+impl AjocBands {
+    /// ADR-0008 的 23 个参数带，`ajoc_num_bands_code = 0`。
+    pub const FULL: Self = Self { code: 0 };
+
+    /// 按参数带数构造。
+    ///
+    /// # Errors
+    ///
+    /// `bands` 不是 23、15、12、9、7、5、3、1 之一：[`Error::UnsupportedAjocBandCount`]。
+    pub fn new(bands: usize) -> Result<Self> {
+        AJOC_NUM_BANDS
+            .iter()
+            .position(|&count| count == bands)
+            .and_then(|code| u8::try_from(code).ok())
+            .map(|code| Self { code })
+            .ok_or(Error::UnsupportedAjocBandCount { bands })
+    }
+
+    /// 参数带数。
+    #[must_use]
+    pub fn count(self) -> usize {
+        *AJOC_NUM_BANDS
+            .get(usize::from(self.code))
+            .expect("码值来自表 78")
+    }
+
+    /// `ajoc_num_bands_code`。
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self.code
+    }
+}
+
+#[cfg(feature = "ajoc-tables")]
+impl Default for AjocBands {
+    fn default() -> Self {
+        Self::FULL
+    }
+}
+
+/// 一帧上混对象的 dry 参数及其写法（ADR-0008 第 3 条，ADR-0012 第 2、3 条）。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+pub struct AjocDryMatrix<'a> {
+    /// 按对象顺序的细量化 dry 索引，列与核心同序。只写每行前 `bands` 项，其余项须为 50。
+    pub rows: &'a [AjocDryRow],
+    /// 所有对象共用的参数带数。
+    pub bands: AjocBands,
+    /// 允许稀疏矩阵：某对象省略零行能少写 5 位以上时，写 `ajoc_sparse_select = 1` 并省略这些行。
+    pub sparse: bool,
+    /// 逐对象的缺席标志，`None` 表示全部存在。缺席对象写 `ajoc_object_present = 0`，所写参数带内须全为 50；
+    /// 何时缺席由调用方按前后帧决定（ADR-0012 第 3 条）。
+    pub absent: Option<&'a [bool]>,
+}
+
+#[cfg(feature = "ajoc-tables")]
+impl<'a> AjocDryMatrix<'a> {
+    /// ADR-0008 的写法：23 个参数带、稠密矩阵，全部对象存在。
+    #[must_use]
+    pub const fn dense(rows: &'a [AjocDryRow]) -> Self {
+        Self {
+            rows,
+            bands: AjocBands::FULL,
+            sparse: false,
+            absent: None,
+        }
+    }
+
+    /// 逐对象的写法。先核对缺席标志的个数、所写参数带之外的项和缺席对象的参数，再按码长决定是否用稀疏矩阵。
+    /// 一行在所写参数带内全为 50 时是零行，几个零行的码长相同。
+    fn plan(&self) -> Result<Vec<ObjectCoding>> {
+        let objects = self.rows.len();
+        if let Some(flags) = self.absent
+            && flags.len() != objects
+        {
+            return Err(Error::AjocAbsentFlagsMismatch {
+                objects,
+                flags: flags.len(),
+            });
+        }
+        let bands = self.bands.count();
+        let zero_row = [FINE_DRY_ZERO; AJOC_PARAMETER_BANDS];
+        let zero_row_bits = frequency_bits(
+            AjocMatrix::Dry,
+            AjocQuantization::Fine,
+            zero_row.get(..bands).expect("带数不超过 23"),
+        )?;
+        let mut coding = Vec::with_capacity(objects);
+        for (object, row) in self.rows.iter().enumerate() {
+            let mut zero = [false; AJOC_CORE_CHANNELS];
+            for (channel, (values, zero)) in row.iter().zip(&mut zero).enumerate() {
+                let (written, unused) = values.split_at_checked(bands).expect("带数不超过 23");
+                if let Some(band) = unused.iter().position(|&q| q != FINE_DRY_ZERO) {
+                    return Err(Error::AjocUnusedBandNotZero {
+                        object,
+                        channel,
+                        band: bands.saturating_add(band),
+                    });
+                }
+                *zero = written.iter().all(|&q| q == FINE_DRY_ZERO);
+            }
+            let absent = self
+                .absent
+                .and_then(|flags| flags.get(object))
+                .is_some_and(|&flag| flag);
+            if absent {
+                if !zero.iter().all(|&zero| zero) {
+                    return Err(Error::AjocAbsentObjectNotSilent { object });
+                }
+                coding.push(ObjectCoding::Absent);
+                continue;
+            }
+            // 每个零行省 zero_row_bits 位，稀疏矩阵另写每路一个 ajoc_mix_mtx_dry_present。
+            let saved = zero
+                .iter()
+                .filter(|&&zero| zero)
+                .count()
+                .saturating_mul(zero_row_bits);
+            let sparse = self.sparse && saved > AJOC_CORE_CHANNELS;
+            coding.push(ObjectCoding::Present(
+                sparse.then(|| zero.map(|zero| !zero)),
+            ));
+        }
+        Ok(coding)
+    }
+}
+
+/// 一个上混对象在本帧的写法。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ObjectCoding {
+    /// `ajoc_object_present = 0`，不写参数。
+    Absent,
+    /// 对象存在。`Some` 时写 `ajoc_sparse_select = 1`，掩码依次是各路的 `ajoc_mix_mtx_dry_present`。
+    Present(Option<[bool; AJOC_CORE_CHANNELS]>),
+}
+
+/// 第 `channel` 路的 dry 行是否写出：稠密矩阵写全部各行，稀疏矩阵只写掩码为真的行。
+#[cfg(feature = "ajoc-tables")]
+fn transmitted(mask: Option<[bool; AJOC_CORE_CHANNELS]>, channel: usize) -> bool {
+    mask.is_none_or(|mask| mask.get(channel).is_some_and(|&present| present))
+}
 
 /// A-JOC 核心的组织方式，即 `ac4_substream_info_ajoc` 的 `b_static_dmx`（`TS103190-2:v1.3.1:6.2.1.9`）。
 ///
@@ -165,7 +324,7 @@ struct AjocContent<'a> {
     core: &'a [LongFrameSpectrum; AJOC_CORE_CHANNELS],
     /// 动态核心的 OAMD；静态核心为 `None`。
     core_oamd: Option<&'a OamdFrame>,
-    dry: &'a [AjocDryRow],
+    dry: AjocDryMatrix<'a>,
     oamd: &'a OamdFrame,
     /// 音频子流的 `b_iframe = b_audio_ndot`，两份 OAMD 共用（`TS103190-2:v1.3.1:6.2.3.4`）。
     iframe: bool,
@@ -443,7 +602,7 @@ pub fn write_ajoc_frame(
         sequence_counter,
         downmix,
         core,
-        dry,
+        AjocDryMatrix::dense(dry),
         oamd,
         limit_bytes,
         TocRate::Unspecified,
@@ -475,7 +634,7 @@ pub fn write_aspx_ajoc_frame(
             aspx: Some(aspx),
             lfe: None,
         },
-        dry,
+        AjocDryMatrix::dense(dry),
         oamd,
         limit_bytes,
     )
@@ -500,15 +659,21 @@ pub struct DynamicCore<'a> {
 /// （`TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.4.4`，ADR-0010 第 2 条）。A-JOC 参数只含全带对象，
 /// `dac4` 与无 LFE 时相同。
 ///
+/// `dry` 的参数带数、稀疏矩阵和对象缺席见 [`AjocDryMatrix`]（ADR-0012 第 2、3 条）。这些写法都不跨帧，
+/// 帧是否独立仍只由 OAMD 决定。
+///
 /// # Errors
 ///
 /// - LFE 谱的 `max_sfb` 超过 [`LFE_MAX_SFB`]：[`Error::LfeBandsOutOfRange`]。
+/// - 缺席标志的个数与对象数不同：[`Error::AjocAbsentFlagsMismatch`]。
+/// - 所写参数带之外的 dry 索引不是 50：[`Error::AjocUnusedBandNotZero`]。
+/// - 缺席对象的 dry 索引不全为 50：[`Error::AjocAbsentObjectNotSilent`]。
 /// - 其余同 [`write_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
 pub fn write_dynamic_ajoc_frame(
     sequence_counter: SequenceCounter,
     core: DynamicCore<'_>,
-    dry: &[AjocDryRow],
+    dry: AjocDryMatrix<'_>,
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
@@ -537,7 +702,7 @@ pub fn write_dynamic_ajoc_frame(
 pub fn write_constant_rate_ajoc_frame(
     sequence_counter: SequenceCounter,
     core: DynamicCore<'_>,
-    dry: &[AjocDryRow],
+    dry: AjocDryMatrix<'_>,
     oamd: &OamdFrame,
     frame_bytes: usize,
 ) -> Result<Vec<u8>> {
@@ -552,7 +717,7 @@ pub fn write_constant_rate_ajoc_frame(
 pub(crate) fn write_unpadded_constant_rate_frame(
     sequence_counter: SequenceCounter,
     core: DynamicCore<'_>,
-    dry: &[AjocDryRow],
+    dry: AjocDryMatrix<'_>,
     oamd: &OamdFrame,
 ) -> Result<Vec<u8>> {
     write_ajoc_frame_with(
@@ -612,7 +777,7 @@ fn write_ajoc_frame_with(
     sequence_counter: SequenceCounter,
     downmix: AjocDownmix,
     core: CoreAudio<'_>,
-    dry: &[AjocDryRow],
+    dry: AjocDryMatrix<'_>,
     oamd: &OamdFrame,
     limit_bytes: usize,
     rate: TocRate,
@@ -625,7 +790,7 @@ fn write_ajoc_frame_with(
             max_sfb: spectrum.max_sfb,
         });
     }
-    let objects = dry.len();
+    let objects = dry.rows.len();
     if objects == 0 || objects > MAX_AJOC_OBJECTS {
         return Err(Error::UnsupportedObjectCount {
             objects,
@@ -1192,6 +1357,55 @@ fn write_five_x_channel_element(
     write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])
 }
 
+/// `ajoc(5, N)`（`TS103190-2:v1.3.1:6.2.5.1`–`TS103190-2:v1.3.1:6.2.5.5`）：没有去相关器，一个数据点从
+/// `start_slot` 起一步切换，细量化。参数带数、稀疏矩阵和对象缺席按 `dry` 的写法（ADR-0012 第 2、3 条）。
+/// `ajoc_b_nodt = 1`，唯一的数据点只用频率差分（`b_dfonly`）。缺席对象不写配置和参数；稀疏矩阵的对象逐路写
+/// `ajoc_mix_mtx_dry_present`，只传掩码为真的行。
+#[cfg(feature = "ajoc-tables")]
+fn write_ajoc(w: &mut BitWriter, dry: AjocDryMatrix<'_>, start_slot: u8) -> Result<()> {
+    let coding = dry.plan()?;
+    let bands = dry.bands.count();
+    // ajoc_ctrl_info(5, 0, N)（6.2.5.2）。
+    w.write_bits(0, 3)?; // ajoc_num_decorr
+    for object in &coding {
+        w.write_bool(*object != ObjectCoding::Absent)?; // ajoc_object_present
+    }
+    // ajoc_data_point_info()：一个数据点，从指定时隙起一步切换。
+    w.write_bits(1, 2)?; // ajoc_num_dpoints
+    w.write_bits(u64::from(start_slot), 5)?; // ajoc_start_pos
+    w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
+    for object in &coding {
+        let ObjectCoding::Present(mask) = object else {
+            continue;
+        };
+        w.write_bits(u64::from(dry.bands.code()), 3)?; // ajoc_num_bands_code
+        w.write_bool(false)?; // ajoc_quant_select：细量化
+        w.write_bool(mask.is_some())?; // ajoc_sparse_select
+        for &present in mask.iter().flatten() {
+            w.write_bool(present)?; // ajoc_mix_mtx_dry_present
+        }
+    }
+    // ajoc_data(5, N)（6.2.5.3）。
+    w.write_bool(true)?; // ajoc_b_nodt
+    for (row, object) in dry.rows.iter().zip(&coding) {
+        let ObjectCoding::Present(mask) = *object else {
+            continue;
+        };
+        for (channel, values) in row.iter().enumerate() {
+            if transmitted(mask, channel) {
+                write_ajoc_huff_data(
+                    w,
+                    AjocMatrix::Dry,
+                    AjocQuantization::Fine,
+                    values.get(..bands).expect("带数不超过 23"),
+                    AjocDiffCoding::ImplicitFrequency,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `audio_data_ajoc(N, b_static_dmx, 5, b_lfe, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条、
 /// ADR-0009 第 2 条和 ADR-0010 第 2 条。有 LFE 时 `is_lfe[0] = 1`，两份 OAMD 都先写 LFE 对象。
 /// 公开写帧器的数据点固定从时隙 0 生效，LFE 关闭 trim。历史时序探针按其记录取值。
@@ -1219,37 +1433,12 @@ fn write_audio_data_ajoc(
         w.write_bits(0, 3)?; // 5_X_codec_mode = SIMPLE
         write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])?;
     }
-    // ajoc(5, N)（6.2.5.1）：ajoc_ctrl_info() 与 ajoc_data()。
-    w.write_bits(0, 3)?; // ajoc_num_decorr
-    for _ in content.dry {
-        w.write_bool(true)?; // ajoc_object_present
-    }
-    // ajoc_data_point_info()：一个数据点，从指定时隙起一步切换。
-    w.write_bits(1, 2)?; // ajoc_num_dpoints
-    w.write_bits(u64::from(start_slot), 5)?; // ajoc_start_pos
-    w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
-    for _ in content.dry {
-        w.write_bits(0, 3)?; // ajoc_num_bands_code：23 个参数带
-        w.write_bool(false)?; // ajoc_quant_select：细量化
-        w.write_bool(false)?; // ajoc_sparse_select
-    }
-    w.write_bool(true)?; // ajoc_b_nodt：唯一的数据点只用频率差分（b_dfonly）
-    for row in content.dry {
-        for values in row {
-            write_ajoc_huff_data(
-                w,
-                AjocMatrix::Dry,
-                AjocQuantization::Fine,
-                values,
-                AjocDiffCoding::ImplicitFrequency,
-            )?;
-        }
-    }
+    write_ajoc(w, content.dry, start_slot)?;
     // ajoc_dmx_de_data(5, N)（6.2.3.5）：没有对话对象，不写对话下混系数。
     w.write_bool(true)?; // b_dmx_de_cfg
     w.write_bool(false)?; // b_keep_dmx_de_coeffs
     w.write_bits(0, 2)?; // de_max_gain
-    for _ in content.dry {
+    for _ in content.dry.rows {
         w.write_bool(false)?; // de_main_dlg_flag
     }
     w.write_bool(true)?; // b_umx_timing
@@ -1993,7 +2182,7 @@ pub(crate) mod tests {
                 let content = AjocContent {
                     core: &core,
                     core_oamd: (downmix == AjocDownmix::Dynamic).then_some(&core_oamd),
-                    dry: &rows,
+                    dry: AjocDryMatrix::dense(&rows),
                     oamd: metadata,
                     iframe: metadata.is_independent(),
                     aspx: None,
@@ -2023,7 +2212,7 @@ pub(crate) mod tests {
                 let content = AjocContent {
                     core: &core,
                     core_oamd: Some(&core_oamd),
-                    dry: &rows,
+                    dry: AjocDryMatrix::dense(&rows),
                     oamd: metadata,
                     iframe: metadata.is_independent(),
                     aspx: aspx.then_some(AspxCore {
@@ -2080,7 +2269,7 @@ pub(crate) mod tests {
             let content = AjocContent {
                 core: &core,
                 core_oamd: None,
-                dry: &rows,
+                dry: AjocDryMatrix::dense(&rows),
                 oamd: &metadata,
                 iframe: true,
                 aspx: None,
@@ -2150,20 +2339,25 @@ pub(crate) mod tests {
                 aspx: None,
                 lfe: None,
             };
-            let fixed =
-                write_dynamic_ajoc_frame(SequenceCounter::FIRST, core, &rows(), &centre(), 1024)
-                    .expect("放得下");
+            let fixed = write_dynamic_ajoc_frame(
+                SequenceCounter::FIRST,
+                core,
+                AjocDryMatrix::dense(&rows()),
+                &centre(),
+                1024,
+            )
+            .expect("放得下");
             let cbr = match frame_bytes {
                 None => write_unpadded_constant_rate_frame(
                     SequenceCounter::FIRST,
                     core,
-                    &rows(),
+                    AjocDryMatrix::dense(&rows()),
                     &centre(),
                 ),
                 Some(bytes) => write_constant_rate_ajoc_frame(
                     SequenceCounter::FIRST,
                     core,
-                    &rows(),
+                    AjocDryMatrix::dense(&rows()),
                     &centre(),
                     bytes,
                 ),
@@ -2226,7 +2420,7 @@ pub(crate) mod tests {
                 write_constant_rate_ajoc_frame(
                     SequenceCounter::FIRST,
                     core,
-                    &rows(),
+                    AjocDryMatrix::dense(&rows()),
                     &centre(),
                     short
                 ),
@@ -2239,7 +2433,7 @@ pub(crate) mod tests {
                 write_constant_rate_ajoc_frame(
                     SequenceCounter::FIRST,
                     core,
-                    &rows(),
+                    AjocDryMatrix::dense(&rows()),
                     &centre(),
                     usize::MAX
                 ),
@@ -2261,6 +2455,340 @@ pub(crate) mod tests {
             *abr.get_mut(1).expect("TOC") |= 0b001;
             assert_eq!(toc_sync_flag(&abr, TocRate::Constant), None);
             assert_eq!(ajoc_sample_info(&abr), None);
+        }
+    }
+
+    /// ADR-0012 M7-1：参数带数、稀疏矩阵与对象缺席的 `ajoc()`。读回用到 ASF 的测试读位器。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    pub(crate) mod ajoc_parameters {
+        use sha2::{Digest, Sha256};
+
+        use super::*;
+        use crate::ajoc::{AJOC_HCB_DRY_FINE_DF, AJOC_HCB_DRY_FINE_F0};
+        use crate::asf::tests::{Reader, read_codeword};
+
+        /// 从 `ajoc(5, N)` 读出的写法与还原后的 dry 索引。
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub(crate) struct ReadAjoc {
+            /// 按伪代码 16 还原的各行。稀疏矩阵省略的行、缺席对象和所写带数之外的项都记为中点 50。
+            pub(crate) rows: Vec<AjocDryRow>,
+            /// 各对象的 `ajoc_object_present`。
+            pub(crate) present: Vec<bool>,
+            /// 存在对象的 `ajoc_num_bands_code`。
+            pub(crate) bands_codes: Vec<Option<u8>>,
+            /// 稀疏矩阵对象的 `ajoc_mix_mtx_dry_present`。
+            pub(crate) masks: Vec<Option<[bool; AJOC_CORE_CHANNELS]>>,
+            /// `ajoc_data()` 中全部 dry 码字的位数。
+            pub(crate) dry_bits: usize,
+        }
+
+        /// 按 `TS103190-2:v1.3.1:6.2.5.2`、`TS103190-2:v1.3.1:6.2.5.3` 的语法独立读 `ajoc(5, objects)`。只接受本子集
+        /// 的取值：没有去相关器、一个从时隙 0 起一步切换的数据点、细量化和 `ajoc_b_nodt = 1`。
+        pub(crate) fn read_ajoc(reader: &mut Reader<'_>, objects: usize) -> ReadAjoc {
+            assert_eq!(reader.bits(3), 0, "ajoc_num_decorr");
+            let present: Vec<bool> = (0..objects).map(|_| reader.bits(1) == 1).collect();
+            assert_eq!(reader.bits(2), 1, "ajoc_num_dpoints");
+            assert_eq!(reader.bits(11), 0, "从时隙 0 一步切换");
+            let mut bands_codes = vec![None; objects];
+            let mut masks = vec![None; objects];
+            for ((code, mask), _) in bands_codes
+                .iter_mut()
+                .zip(&mut masks)
+                .zip(&present)
+                .filter(|(_, present)| **present)
+            {
+                *code = Some(u8::try_from(reader.bits(3)).expect("3 位"));
+                assert_eq!(reader.bits(1), 0, "ajoc_quant_select：细量化");
+                if reader.bits(1) == 1 {
+                    *mask = Some(core::array::from_fn(|_| reader.bits(1) == 1));
+                }
+            }
+            assert_eq!(reader.bits(1), 1, "ajoc_b_nodt");
+            let start = reader.tell();
+            let mut rows = vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; objects];
+            for ((row, code), mask) in rows.iter_mut().zip(&bands_codes).zip(&masks) {
+                let Some(code) = code else {
+                    continue;
+                };
+                let bands = *[23, 15, 12, 9, 7, 5, 3, 1]
+                    .get(usize::from(*code))
+                    .expect("表 78 的码值");
+                for (channel, values) in row.iter_mut().enumerate() {
+                    if mask.is_some_and(|mask| !mask.get(channel).expect("五路")) {
+                        continue;
+                    }
+                    // 首带用 F0，其后各带的 DF 差分按 101 级取模（伪代码 16）。
+                    let mut bands_left = values.iter_mut().take(bands);
+                    let mut q = read_codeword(reader, AJOC_HCB_DRY_FINE_F0.codes);
+                    *bands_left.next().expect("至少一个参数带") =
+                        u8::try_from(q).expect("索引在 0–100 内");
+                    for value in bands_left {
+                        let delta = read_codeword(reader, AJOC_HCB_DRY_FINE_DF.codes);
+                        q = q.checked_add(delta).expect("两项均小于 101") % 101;
+                        *value = u8::try_from(q).expect("索引在 0–100 内");
+                    }
+                }
+            }
+            let dry_bits = reader.tell().checked_sub(start).expect("位置递增");
+            ReadAjoc {
+                rows,
+                present,
+                bands_codes,
+                masks,
+                dry_bits,
+            }
+        }
+
+        /// 与 tools/check_ajoc_huffman.py 相同的构造：对象 o、核心列 c、参数带 b 取 (13o + 31c + 7b + 5) mod 101。
+        /// `zero_rows` 列出的行和所写带数之外的项取 50。
+        fn formula_rows(
+            objects: usize,
+            bands: usize,
+            zero_rows: &[(usize, &[usize])],
+        ) -> Vec<AjocDryRow> {
+            let value = |o: usize, c: usize, b: usize| {
+                let sum = [(13, o), (31, c), (7, b)]
+                    .into_iter()
+                    .try_fold(5_usize, |sum, (k, v)| sum.checked_add(v.checked_mul(k)?))
+                    .expect("小值");
+                u8::try_from(sum % 101).expect("小于 101")
+            };
+            (0..objects)
+                .map(|o| {
+                    core::array::from_fn(|c| {
+                        let zero = zero_rows
+                            .iter()
+                            .any(|&(object, channels)| object == o && channels.contains(&c));
+                        core::array::from_fn(|b| {
+                            if zero || b >= bands {
+                                50
+                            } else {
+                                value(o, c, b)
+                            }
+                        })
+                    })
+                })
+                .collect()
+        }
+
+        /// 原型的一个用例：标签、dry 索引、参数带数、是否允许稀疏矩阵、缺席标志。
+        type Case = (String, Vec<AjocDryRow>, usize, bool, Vec<bool>);
+
+        /// 原型的 13 个用例。
+        fn cases() -> Vec<Case> {
+            let all: &[usize] = &[0, 1, 2, 3, 4];
+            let mut cases: Vec<_> = [23, 15, 12, 9, 7, 5, 3, 1]
+                .into_iter()
+                .map(|bands| {
+                    let label = format!("bands-{bands}");
+                    (
+                        label,
+                        formula_rows(2, bands, &[]),
+                        bands,
+                        false,
+                        vec![false; 2],
+                    )
+                })
+                .collect();
+            cases.extend([
+                (
+                    "sparse-23".to_owned(),
+                    formula_rows(3, 23, &[(0, &[1, 2, 3, 4]), (1, &[2])]),
+                    23,
+                    true,
+                    vec![false; 3],
+                ),
+                (
+                    "sparse-5".to_owned(),
+                    formula_rows(2, 5, &[(0, &[4]), (1, &[3, 4])]),
+                    5,
+                    true,
+                    vec![false; 2],
+                ),
+                (
+                    "sparse-1".to_owned(),
+                    formula_rows(2, 1, &[(0, all)]),
+                    1,
+                    true,
+                    vec![false; 2],
+                ),
+                (
+                    "dense-23".to_owned(),
+                    formula_rows(2, 23, &[(0, &[1, 2, 3, 4])]),
+                    23,
+                    false,
+                    vec![false; 2],
+                ),
+                (
+                    "absent-7".to_owned(),
+                    formula_rows(3, 7, &[(1, all), (2, all)]),
+                    7,
+                    true,
+                    vec![false, true, false],
+                ),
+            ]);
+            cases
+        }
+
+        /// 表 78 的八种带数依次对应码值 0–7，其他带数报错。
+        #[test]
+        fn band_counts_follow_table_78() {
+            for (code, bands) in [23, 15, 12, 9, 7, 5, 3, 1].into_iter().enumerate() {
+                let value = AjocBands::new(bands).expect("表 78 的带数");
+                assert_eq!((value.count(), usize::from(value.code())), (bands, code));
+            }
+            assert_eq!(AjocBands::default(), AjocBands::FULL);
+            assert_eq!(AjocBands::FULL.count(), AJOC_PARAMETER_BANDS);
+            for bands in [0, 2, 4, 6, 22, 24] {
+                assert_eq!(
+                    AjocBands::new(bands),
+                    Err(Error::UnsupportedAjocBandCount { bands })
+                );
+            }
+        }
+
+        /// 13 个用例的 `ajoc()` 与测试外原型 `tools/check_ajoc_huffman.py` 逐位相同（ADR-0012 第 7 条）。独立读回后，
+        /// 各行与输入相同，控制字段与 dry 码字的位数合计等于位长。每个零行省 nb 位，省下的位数多于 5 才写稀疏矩阵。
+        #[test]
+        fn the_ajoc_syntax_matches_the_independent_prototype() {
+            const BITS: [(&str, usize); 13] = [
+                ("bands-23", 1932),
+                ("bands-15", 1292),
+                ("bands-12", 1052),
+                ("bands-9", 812),
+                ("bands-7", 652),
+                ("bands-5", 492),
+                ("bands-3", 332),
+                ("bands-1", 172),
+                ("sparse-23", 1937),
+                ("sparse-5", 364),
+                ("sparse-1", 98),
+                ("dense-23", 1262),
+                ("absent-7", 354),
+            ];
+            const SHA256: &str = "110cd5b86cf31b88f9245977e2e8e5f49aafa2a308a4b6d7e0df08b83d807977";
+
+            let mut hasher = Sha256::new();
+            let mut masks = Vec::new();
+            for ((label, rows, bands, sparse, absent), (expected, bit_len)) in
+                cases().into_iter().zip(BITS)
+            {
+                assert_eq!(label, expected);
+                let matrix = AjocDryMatrix {
+                    rows: &rows,
+                    bands: AjocBands::new(bands).expect("表 78 的带数"),
+                    sparse,
+                    absent: Some(&absent),
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                write_ajoc(&mut w, matrix, 0).expect("可写");
+                let bits = w.bit_string();
+                assert_eq!(bits.len(), bit_len, "{label}");
+                hasher.update(format!("{label}:{bits}\n"));
+                w.byte_align();
+                let bytes = w.finish().expect("已对齐");
+                let read = read_ajoc(&mut Reader::new(&bytes), rows.len());
+                assert_eq!(read.rows, rows, "{label}");
+                let present: Vec<_> = absent.iter().map(|absent| !absent).collect();
+                assert_eq!(read.present, present, "{label}");
+                // 控制字段：去相关器数、存在标志、数据点信息、每个存在对象 5 位配置、稀疏掩码和 ajoc_b_nodt。
+                let present_objects = present.iter().filter(|&&present| present).count();
+                let sparse_objects = read.masks.iter().flatten().count();
+                let control: usize = [
+                    3,
+                    rows.len(),
+                    13,
+                    present_objects.checked_mul(5).expect("小值"),
+                    sparse_objects.checked_mul(5).expect("小值"),
+                    1,
+                ]
+                .into_iter()
+                .sum();
+                assert_eq!(control.checked_add(read.dry_bits), Some(bit_len), "{label}");
+                assert!(
+                    read.bands_codes
+                        .iter()
+                        .flatten()
+                        .all(|&code| code == matrix.bands.code())
+                );
+                masks.push((label, read.masks));
+            }
+            assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
+            let mask = |label: &str| {
+                masks
+                    .iter()
+                    .find(|(name, _)| name == label)
+                    .map(|(_, masks)| masks.clone())
+                    .expect("用例")
+            };
+            assert_eq!(
+                mask("sparse-23"),
+                [
+                    Some([true, false, false, false, false]),
+                    Some([true, true, false, true, true]),
+                    None
+                ]
+            );
+            // 5 带时省一行只省 5 位，两行才写掩码；1 带时省全部五行也只省 5 位。
+            assert_eq!(
+                mask("sparse-5"),
+                [None, Some([true, true, true, false, false])]
+            );
+            assert_eq!(mask("sparse-1"), [None, None]);
+            assert_eq!(mask("dense-23"), [None, None]);
+            assert_eq!(mask("absent-7"), [None, None, Some([false; 5])]);
+        }
+
+        /// 缺席标志的个数、所写带数之外的项和缺席对象的参数在写入任何位之前核对。
+        #[test]
+        fn dry_matrices_are_checked_before_anything_is_written() {
+            let bands = AjocBands::new(7).expect("表 78 的带数");
+            let rows = formula_rows(2, 7, &[]);
+            let mut extra = rows.clone();
+            *extra
+                .get_mut(1)
+                .and_then(|row| row.get_mut(3))
+                .and_then(|values| values.get_mut(7))
+                .expect("第 8 带") = 49;
+            let check = |rows: &[AjocDryRow], absent: Option<&[bool]>, expected: Error| {
+                let matrix = AjocDryMatrix {
+                    rows,
+                    bands,
+                    sparse: true,
+                    absent,
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                assert_eq!(write_ajoc(&mut w, matrix, 0), Err(expected));
+                assert_eq!(w.bit_len(), 0);
+            };
+            check(
+                &rows,
+                Some(&[false]),
+                Error::AjocAbsentFlagsMismatch {
+                    objects: 2,
+                    flags: 1,
+                },
+            );
+            check(
+                &extra,
+                None,
+                Error::AjocUnusedBandNotZero {
+                    object: 1,
+                    channel: 3,
+                    band: 7,
+                },
+            );
+            check(
+                &rows,
+                Some(&[false, true]),
+                Error::AjocAbsentObjectNotSilent { object: 1 },
+            );
+            // 23 带时同一项在所写带内，照常写出。
+            let matrix = AjocDryMatrix {
+                bands: AjocBands::FULL,
+                ..AjocDryMatrix::dense(&extra)
+            };
+            assert!(write_ajoc(&mut BitWriter::new(1024).expect("上限合法"), matrix, 0).is_ok());
         }
     }
 
@@ -2310,7 +2838,7 @@ pub(crate) mod tests {
             let content = AjocContent {
                 core: &core,
                 core_oamd: Some(&core_oamd),
-                dry: &rows,
+                dry: AjocDryMatrix::dense(&rows),
                 oamd: &metadata,
                 iframe,
                 aspx: aspx.then_some(AspxCore {
@@ -2388,7 +2916,7 @@ pub(crate) mod tests {
                         aspx: aspx.then_some(&envelopes),
                         lfe: with_lfe.then_some(&lfe),
                     },
-                    &rows(),
+                    AjocDryMatrix::dense(&rows()),
                     &metadata,
                     1024,
                 )
@@ -2437,7 +2965,7 @@ pub(crate) mod tests {
                     aspx: None,
                     lfe: Some(&wide),
                 },
-                &rows(),
+                AjocDryMatrix::dense(&rows()),
                 &upmix(0, &[(0, 31)]),
                 1024,
             );
@@ -2471,7 +2999,7 @@ pub(crate) mod tests {
                             aspx,
                             lfe: Some(&lfe),
                         },
-                        &rows(),
+                        AjocDryMatrix::dense(&rows()),
                         &metadata,
                         1024,
                     )
@@ -2507,7 +3035,7 @@ pub(crate) mod tests {
                 let content = AjocContent {
                     core: &core,
                     core_oamd: Some(&core_oamd),
-                    dry: &rows,
+                    dry: AjocDryMatrix::dense(&rows),
                     oamd: &first,
                     iframe: true,
                     aspx: aspx.then_some(AspxCore {
@@ -2564,7 +3092,7 @@ pub(crate) mod tests {
                         aspx: aspx.then_some(&envelopes),
                         lfe: Some(&lfe),
                     },
-                    &rows,
+                    AjocDryMatrix::dense(&rows),
                     &second,
                     1024,
                 )

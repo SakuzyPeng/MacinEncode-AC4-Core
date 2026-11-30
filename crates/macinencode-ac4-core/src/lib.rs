@@ -88,8 +88,8 @@ pub use frame::{
 };
 #[cfg(feature = "ajoc-tables")]
 pub use frame::{
-    DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame, write_constant_rate_ajoc_frame,
-    write_dynamic_ajoc_frame,
+    AjocBands, AjocDryMatrix, DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame,
+    write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
 };
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
