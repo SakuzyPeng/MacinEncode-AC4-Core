@@ -1,0 +1,225 @@
+{
+  "commit": "ccc671727a53c7dd23ca41e480036e9d230ea6b3",
+  "host": "Darwin arm64",
+  "quality": {
+    "streams_passed": 20,
+    "streams_checked": 20,
+    "passed_decoder_mode_comparisons": 60,
+    "decoder_mode_comparisons": 60,
+    "expected_frame0_rejections": 8,
+    "negative_cases_checked": 8,
+    "gates": {
+      "overall_snr_min_db": 25,
+      "frame_snr_min_db": 20,
+      "frame_snr_median_min_db": 25,
+      "steady_rms_abs_max_db": 0.1,
+      "third_octave_abs_max_db": 4,
+      "band_upper_hz": 328.125,
+      "relative_band_floor_db": -30,
+      "fullband_nonzero": 0
+    },
+    "worst_values": {
+      "overall_snr_db": {
+        "value_db": 28.101543,
+        "input": "300Hz-even",
+        "scale_factor": 160,
+        "codec": "simple",
+        "decoder": "drp_objects"
+      },
+      "min_frame_snr_db": {
+        "value_db": 27.287293,
+        "input": "300Hz-even",
+        "scale_factor": 160,
+        "codec": "simple",
+        "decoder": "drp_objects"
+      },
+      "median_frame_snr_db": {
+        "value_db": 28.020202,
+        "input": "300Hz-even",
+        "scale_factor": 160,
+        "codec": "simple",
+        "decoder": "drp_objects"
+      },
+      "steady_rms_delta_db": {
+        "value_db": -0.01858,
+        "input": "60Hz",
+        "scale_factor": 136,
+        "codec": "simple",
+        "decoder": "drp_objects"
+      }
+    },
+    "band_error_range_db": [
+      -0.311834,
+      0.484295
+    ],
+    "fullband_nonzero_after_preroll": 0,
+    "program_frame_snr_floors_by_input": {
+      "60Hz": {
+        "drp_objects": 27.8648,
+        "drp_core": 27.8648,
+        "iclforge": 39.7142
+      },
+      "100Hz": {
+        "drp_objects": 29.0638,
+        "drp_core": 29.0638,
+        "iclforge": 45.3363
+      },
+      "200Hz": {
+        "drp_objects": 39.8672,
+        "drp_core": 39.8672,
+        "iclforge": 46.5648
+      },
+      "pink20-250": {
+        "drp_objects": 29.4467,
+        "drp_core": 29.4467,
+        "iclforge": 41.2043
+      },
+      "300Hz-even": {
+        "drp_objects": 27.2873,
+        "drp_core": 27.2873,
+        "iclforge": 32.9237
+      }
+    },
+    "encoded_frames_checked": 1200,
+    "lfe_bitstrings_identical_to_archived_51": 1200,
+    "highest_nonzero_lfe_line": 27
+  },
+  "trim": {
+    "comparisons_passed": 8,
+    "comparisons_checked": 8,
+    "layout": [
+      "2.0",
+      "5.1"
+    ],
+    "modes": [
+      "objects",
+      "core"
+    ],
+    "coding": [
+      "simple",
+      "aspx"
+    ],
+    "scale_factor_ceiling": 160,
+    "program_samples_per_channel": 48000,
+    "worst_pcm16_difference": 0,
+    "sensitivity_peak_vs_muted_lfe": {
+      "2.0": [
+        0,
+        0
+      ],
+      "5.1": [
+        0,
+        0,
+        0,
+        10426,
+        0,
+        0
+      ]
+    }
+  },
+  "cold_start_compatibility": {
+    "objects": {
+      "streams_compared": 20,
+      "stream_count_with_cold_vs_warm_pcm_difference": 20,
+      "stream_count_with_cold_fullband_leakage": 20,
+      "same_sync_and_mp4_pcm_programs": 0,
+      "sync_vs_warm_program_difference_extents": {
+        "60Hz-simple-136": [
+          0,
+          2152
+        ],
+        "60Hz-aspx-136": [
+          0,
+          2152
+        ],
+        "60Hz-simple-160": [
+          0,
+          2144
+        ],
+        "60Hz-aspx-160": [
+          0,
+          2144
+        ],
+        "100Hz-simple-136": [
+          0,
+          2263
+        ],
+        "100Hz-aspx-136": [
+          0,
+          2263
+        ],
+        "100Hz-simple-160": [
+          0,
+          2290
+        ],
+        "100Hz-aspx-160": [
+          0,
+          2290
+        ],
+        "200Hz-simple-136": [
+          0,
+          2368
+        ],
+        "200Hz-aspx-136": [
+          0,
+          2368
+        ],
+        "200Hz-simple-160": [
+          0,
+          2166
+        ],
+        "200Hz-aspx-160": [
+          0,
+          2166
+        ],
+        "pink20-250-simple-136": [
+          0,
+          2091
+        ],
+        "pink20-250-aspx-136": [
+          0,
+          2091
+        ],
+        "pink20-250-simple-160": [
+          0,
+          2153
+        ],
+        "pink20-250-aspx-160": [
+          0,
+          2153
+        ],
+        "300Hz-even-simple-136": [
+          0,
+          2271
+        ],
+        "300Hz-even-aspx-136": [
+          0,
+          2271
+        ],
+        "300Hz-even-simple-160": [
+          0,
+          2338
+        ],
+        "300Hz-even-aspx-160": [
+          0,
+          2338
+        ]
+      }
+    },
+    "core": {
+      "streams_compared": 20,
+      "stream_count_with_cold_vs_warm_pcm_difference": 0,
+      "stream_count_with_cold_fullband_leakage": 0,
+      "same_sync_and_mp4_pcm_programs": 20,
+      "sync_vs_warm_program_difference_extents": {}
+    }
+  },
+  "detail_files_sha256": {
+    "audio.json": "7663d3a4567eb60b3220e05a05d4cf6dfa1dcca6c83ac42c81239bf1dfba78f0",
+    "trim.json": "8f46b0c14fce8724890f2cb248e57c4c5fd2f19d1cee3de7120095de84665437",
+    "cold-start.json": "5215f00489093c7eb42e89b7843abb12a8615bcce77f6907d637ec2c3ea9f877",
+    "accept_audio.py": "8522f2f9761f15c4d13f47fae1e8498483fe5072c426f854c77882aacde6ff36",
+    "accept_trim.py": "73bfd5bd79a2da10de8b8635e8d8634e0a8b23faa8937c436884a994c13663b5",
+    "cold_start.py": "a7796a29dbcb181fdabf26e76ad7360df49d73347a9d8fa76697052d7789b0e4"
+  }
+}

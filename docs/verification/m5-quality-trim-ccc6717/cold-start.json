@@ -1,0 +1,2045 @@
+{
+  "method": "Original sync window starts at 3392; MP4 starts at presented 0; comparison window is pre-rolled DRP starting at 7488. PCM16 at 48 kHz. Cold measurements are compatibility observations.",
+  "cases": {
+    "60Hz-simple-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            238,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2152
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.838926339401952,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5066,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "e3fe27c82f980de8ca36c3df743aed300704df1e6307067dab2fc7f7af009ee2"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2152
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.838926339401952,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5066,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "8487eeb473557d7fd5ff9ca0ef035b2ac71e3a978e992906b6b27be9a407c822"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 238
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.652794105455264,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.652794105455264,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "60Hz-aspx-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            238,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2152
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.838926339401952,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5066,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "e3fe27c82f980de8ca36c3df743aed300704df1e6307067dab2fc7f7af009ee2"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2152
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.838926339401952,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5066,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "8487eeb473557d7fd5ff9ca0ef035b2ac71e3a978e992906b6b27be9a407c822"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 238
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.652794105455264,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 8197,
+          "lfe_peak_pcm16": 10353,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.652794105455264,
+            "last": 29.378762906375524
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "60Hz-simple-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            237,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2144
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.8327199031370345,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5054,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "5f4ab1286dbaad379eeb1fd85ad8c8012502608774189ddcbf363dec0756a6f0"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2144
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.8327199031370345,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5054,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "d9101f93eeb09ce7b2ecc0f2a0d511755f3467853669627ada49ca50c282dae5"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 237
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.25257701350722,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.25257701350722,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "60Hz-aspx-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            237,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2144
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.8327199031370345,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5054,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "5f4ab1286dbaad379eeb1fd85ad8c8012502608774189ddcbf363dec0756a6f0"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2144
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 7.8327199031370345,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 5054,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "d9101f93eeb09ce7b2ecc0f2a0d511755f3467853669627ada49ca50c282dae5"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 237
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.25257701350722,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 11796,
+          "lfe_peak_pcm16": 10426,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.25257701350722,
+            "last": 27.86480793656885
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "100Hz-simple-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 97796,
+          "lfe_peak_pcm16": 16547,
+          "fullband_nonzero_samples": [
+            317,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2263
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5947433902350667,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16615,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "3d5fdf8484f9392de7bbe21198d975dbc65ee490559ac3abaf8951e03ba18904"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 97796,
+          "lfe_peak_pcm16": 16547,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2263
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5947433902350667,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16615,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "d793f0866e329ed7f209c71f45f76652f6db8647d9731120c5686fe739796f38"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 317
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 118,
+          "lfe_peak_pcm16": 16615,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 30.016791550317066,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 118,
+          "lfe_peak_pcm16": 16615,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 30.016791550317066,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "100Hz-aspx-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 97796,
+          "lfe_peak_pcm16": 16547,
+          "fullband_nonzero_samples": [
+            317,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2263
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5947433902350667,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16615,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "3d5fdf8484f9392de7bbe21198d975dbc65ee490559ac3abaf8951e03ba18904"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 97796,
+          "lfe_peak_pcm16": 16547,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2263
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5947433902350667,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16615,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "d793f0866e329ed7f209c71f45f76652f6db8647d9731120c5686fe739796f38"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 317
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 118,
+          "lfe_peak_pcm16": 16615,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 30.016791550317066,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 118,
+          "lfe_peak_pcm16": 16615,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 30.016791550317066,
+            "last": 30.051077635491616
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "100Hz-simple-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            317,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2290
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5966865624292144,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16505,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4215142dace427c2e5a23904af2be97ce54bfb434a7a356f3dafaf8370580452"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2290
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5966865624292144,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16505,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "86b052455c9f1edf36376fee22a4147e13dbe578edc9002feba388db35afc9b5"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 317
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.27958235651773,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.27958235651773,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "100Hz-aspx-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            317,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2290
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5966865624292144,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16505,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4215142dace427c2e5a23904af2be97ce54bfb434a7a356f3dafaf8370580452"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2290
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.5966865624292144,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 16505,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "86b052455c9f1edf36376fee22a4147e13dbe578edc9002feba388db35afc9b5"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 317
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.27958235651773,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 98032,
+          "lfe_peak_pcm16": 16583,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.27958235651773,
+            "last": 29.714658234996204
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "200Hz-simple-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            243,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2368
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.40345680889249,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8138,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "707430bea32862afede935eb8a3ae10b56019fd3890a1ef8110faba2ba66ac10"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2368
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.40345680889249,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8138,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "493b25183e8fb7d7cbb276054595864c8fc5a4c8aa4e7ca69b7b9585589fb60a"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 243
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 43.71270614218471,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 43.71270614218471,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "200Hz-aspx-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            243,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2368
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.40345680889249,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8138,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "707430bea32862afede935eb8a3ae10b56019fd3890a1ef8110faba2ba66ac10"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2368
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.40345680889249,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8138,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "493b25183e8fb7d7cbb276054595864c8fc5a4c8aa4e7ca69b7b9585589fb60a"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 243
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 43.71270614218471,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 14340,
+          "lfe_peak_pcm16": 16437,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 43.71270614218471,
+            "last": 44.30790192819502
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "200Hz-simple-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            244,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2166
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.411012874533121,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8135,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "f11ee4df0f35c90641dba7b8c0cd2a25238f46694c0324ee6b05dc611b4846b8"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2166
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.411012874533121,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8135,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4f6bb35d6610b3b46b32b5435953eef1a7921577917799bda96a3f51fe2d0c52"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 244
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 39.86722808852375,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 39.86722808852375,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "200Hz-aspx-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            244,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2166
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.411012874533121,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8135,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "f11ee4df0f35c90641dba7b8c0cd2a25238f46694c0324ee6b05dc611b4846b8"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2166
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 8.411012874533121,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 8135,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4f6bb35d6610b3b46b32b5435953eef1a7921577917799bda96a3f51fe2d0c52"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 244
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 106496,
+          "program_samples": 98304,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 39.86722808852375,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 98304,
+          "program_samples": 98304,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 26700,
+          "lfe_peak_pcm16": 16511,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 39.86722808852375,
+            "last": 44.57362475622716
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "pink20-250-simple-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            269,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2091
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.303871440923203,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4266,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "8b09ef8cd0b3ffc88a2daa241fec944302759aa07ccf2e3b79dbc1cac2bcf297"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2091
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.303871440923203,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4266,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "1f5d776b47aaea948005f0f36c922085307eaa56c1fae86b3323c5c6ca40412d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 269
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.01040496220347,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.01040496220347,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "pink20-250-aspx-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            269,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2091
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.303871440923203,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4266,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "8b09ef8cd0b3ffc88a2daa241fec944302759aa07ccf2e3b79dbc1cac2bcf297"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2091
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.303871440923203,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4266,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "1f5d776b47aaea948005f0f36c922085307eaa56c1fae86b3323c5c6ca40412d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 269
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.01040496220347,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12569,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.01040496220347,
+            "last": 31.168392107680518
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "pink20-250-simple-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            269,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2153
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.312944229294156,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4263,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "24fb492e6d5d5278a66fcc3542496423a19d47a5839a26eac556138bafa9f02b"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2153
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.312944229294156,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4263,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "38d247843877cc7a5bb2e94d66556a9c23e96d106510586ff8b86fcd47d6db1d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 269
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.52408191641558,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.52408191641558,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "pink20-250-aspx-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            269,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2153
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.312944229294156,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4263,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "24fb492e6d5d5278a66fcc3542496423a19d47a5839a26eac556138bafa9f02b"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2153
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 4.312944229294156,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 4263,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "38d247843877cc7a5bb2e94d66556a9c23e96d106510586ff8b86fcd47d6db1d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 269
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 204800,
+          "program_samples": 196608,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.52408191641558,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 196608,
+          "program_samples": 196608,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 77524,
+          "lfe_peak_pcm16": 12564,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 33.52408191641558,
+            "last": 31.142961908839638
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "300Hz-even-simple-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            312,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2271
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2466624255702468,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17464,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "9877cc86fe57a4fffc50dacb03a6fd6d579d172c03c1fceda459c5cde07debfd"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2271
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2466624255702468,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17464,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "48a4e49cf5c0cda306842d4b8078d8685a1d6a4666231957da6625101e387979"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 312
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 721,
+          "lfe_peak_pcm16": 17464,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.514672947532578,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 721,
+          "lfe_peak_pcm16": 17464,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.514672947532578,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "300Hz-even-aspx-136": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            312,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2271
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2466624255702468,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17464,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "9877cc86fe57a4fffc50dacb03a6fd6d579d172c03c1fceda459c5cde07debfd"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2271
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2466624255702468,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17464,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "48a4e49cf5c0cda306842d4b8078d8685a1d6a4666231957da6625101e387979"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 312
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 721,
+          "lfe_peak_pcm16": 17464,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.514672947532578,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 721,
+          "lfe_peak_pcm16": 17464,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.514672947532578,
+            "last": 29.46240452923537
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "300Hz-even-simple-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            312,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2338
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2448105189810312,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17496,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4a600c9b4b9a58db4dee71c4eba74b618ed5e9a0da600cdb67feb952bc61851d"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2338
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2448105189810312,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17496,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "09a02c517846dbb0ad8a9626eae8186480682b4c4cb249c6c48acdf30e415a58"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 312
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 800,
+          "lfe_peak_pcm16": 17496,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.376843272161324,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 800,
+          "lfe_peak_pcm16": 17496,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.376843272161324,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    },
+    "300Hz-even-aspx-160": {
+      "objects": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            312,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2338
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2448105189810312,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17496,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "4a600c9b4b9a58db4dee71c4eba74b618ed5e9a0da600cdb67feb952bc61851d"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 6240,
+          "lfe_peak_pcm16": 16803,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": [
+            0,
+            2338
+          ],
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 2.2448105189810312,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 17496,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "09a02c517846dbb0ad8a9626eae8186480682b4c4cb249c6c48acdf30e415a58"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 312
+      },
+      "core": {
+        "sync": {
+          "decoded_samples_per_channel": 110592,
+          "program_samples": 102400,
+          "offset": 3392,
+          "lfe_first_abs_peak_sample": 800,
+          "lfe_peak_pcm16": 17496,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.376843272161324,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+        },
+        "mp4": {
+          "decoded_samples_per_channel": 102400,
+          "program_samples": 102400,
+          "offset": 0,
+          "lfe_first_abs_peak_sample": 800,
+          "lfe_peak_pcm16": 17496,
+          "fullband_nonzero_samples": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_program_sample_range_vs_preroll": null,
+          "lfe_snr_db_first_and_last_frame": {
+            "first": 29.376843272161324,
+            "last": 29.236124641889187
+          },
+          "max_abs_pcm16_delta_vs_preroll_first_frame": 0,
+          "max_abs_pcm16_delta_vs_preroll_last_frame": 0,
+          "program_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+        },
+        "presented_raw_mp4_pcm16_mismatches": 0
+      }
+    }
+  }
+}

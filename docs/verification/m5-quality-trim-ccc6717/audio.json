@@ -1,0 +1,2626 @@
+{
+  "commit": "ccc671727a53c7dd23ca41e480036e9d230ea6b3",
+  "rate": 48000,
+  "drp_program_offset": 7488,
+  "forge_program_offset": 3361,
+  "gates": {
+    "overall_snr_min_db": 25,
+    "frame_snr_min_db": 20,
+    "frame_snr_median_min_db": 25,
+    "steady_rms_abs_max_db": 0.1,
+    "third_octave_abs_max_db": 4,
+    "band_upper_hz": 328.125,
+    "relative_band_floor_db": -30,
+    "fullband_nonzero": 0
+  },
+  "details": [
+    {
+      "case": "60Hz",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a8f0eeafb688fb3982d01becd91a329639d16900ae5429210eff7f7eb7bf237c",
+      "input_f32le_sha256": "7e5711baf92f442da16aaa02265cd25845e623c02692242095df6c1452319b86",
+      "expected_rejection": false,
+      "ac41_sha256": "be605671bc41c28880d41d491f2f7d45cae83fdc1ec622974c3aede9bfc21c52",
+      "mp4_sha256": "da8f6d6dac0e801b31aeddda59a04bc61d4eb166761735b8dd9e796cc2f38312",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 49,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 30.015546113588826,
+          "min_frame_snr_db": 29.378762906375524,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 30.005921385125205,
+          "steady_rms_delta_db": -0.018580266931383992,
+          "band_error_extrema": [
+            {
+              "db": -0.05210419663705931,
+              "frame": 43,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.013357068788183008,
+              "frame": 22,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "0198657174e7c3f72d5afc779dcb778680f6db944cc2fb0e9cb5f781370b1e8e"
+        },
+        "drp_core": {
+          "overall_snr_db": 30.015546113588826,
+          "min_frame_snr_db": 29.378762906375524,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 30.005921385125205,
+          "steady_rms_delta_db": -0.018580266931383992,
+          "band_error_extrema": [
+            {
+              "db": -0.05210419663705931,
+              "frame": 43,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.013357068788183008,
+              "frame": 22,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "0198657174e7c3f72d5afc779dcb778680f6db944cc2fb0e9cb5f781370b1e8e"
+        },
+        "iclforge": {
+          "overall_snr_db": 69.94789009666368,
+          "min_frame_snr_db": 68.04484574876417,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 69.84488598981324,
+          "steady_rms_delta_db": -0.0014140941616697406,
+          "band_error_extrema": [
+            {
+              "db": -0.009052776829923354,
+              "frame": 21,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.005064895050763404,
+              "frame": 8,
+              "centre_hz": 100.0
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "8745cca62c21612601c7e7bdc70a506147f2fbafbaa5133fca00ac90aa5e0bae"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 69.88131222644476,
+          "min_frame_snr_db": 68.0128061604169,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 69.79763729330305,
+          "steady_rms_delta_db": -0.0014158068216937737,
+          "band_error_extrema": [
+            {
+              "db": -0.009021798642611862,
+              "frame": 21,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.0050410361098987555,
+              "frame": 8,
+              "centre_hz": 100.0
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "60Hz",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a8f0eeafb688fb3982d01becd91a329639d16900ae5429210eff7f7eb7bf237c",
+      "input_f32le_sha256": "7e5711baf92f442da16aaa02265cd25845e623c02692242095df6c1452319b86",
+      "expected_rejection": false,
+      "ac41_sha256": "e10c0372bb6ccebf9a3aa3f5e5b7e9b5ccda86a7c450743fdb8b3ff48f4640df",
+      "mp4_sha256": "b304a7f47b900903fbee17bcafa21d8ef0deaf9379de801bec26084adb17a0dd",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 49,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 30.015546113588826,
+          "min_frame_snr_db": 29.378762906375524,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 30.005921385125205,
+          "steady_rms_delta_db": -0.018580266931383992,
+          "band_error_extrema": [
+            {
+              "db": -0.05210419663705931,
+              "frame": 43,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.013357068788183008,
+              "frame": 22,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "0198657174e7c3f72d5afc779dcb778680f6db944cc2fb0e9cb5f781370b1e8e"
+        },
+        "drp_core": {
+          "overall_snr_db": 30.015546113588826,
+          "min_frame_snr_db": 29.378762906375524,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 30.005921385125205,
+          "steady_rms_delta_db": -0.018580266931383992,
+          "band_error_extrema": [
+            {
+              "db": -0.05210419663705931,
+              "frame": 43,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.013357068788183008,
+              "frame": 22,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "0198657174e7c3f72d5afc779dcb778680f6db944cc2fb0e9cb5f781370b1e8e"
+        },
+        "iclforge": {
+          "overall_snr_db": 69.94789009666368,
+          "min_frame_snr_db": 68.04484574876417,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 69.84488598981324,
+          "steady_rms_delta_db": -0.0014140941616697406,
+          "band_error_extrema": [
+            {
+              "db": -0.009052776829923354,
+              "frame": 21,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.005064895050763404,
+              "frame": 8,
+              "centre_hz": 100.0
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "8745cca62c21612601c7e7bdc70a506147f2fbafbaa5133fca00ac90aa5e0bae"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 69.88131222644476,
+          "min_frame_snr_db": 68.0128061604169,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 69.79763729330305,
+          "steady_rms_delta_db": -0.0014158068216937737,
+          "band_error_extrema": [
+            {
+              "db": -0.009021798642611862,
+              "frame": 21,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.0050410361098987555,
+              "frame": 8,
+              "centre_hz": 100.0
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "60Hz",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a8f0eeafb688fb3982d01becd91a329639d16900ae5429210eff7f7eb7bf237c",
+      "input_f32le_sha256": "7e5711baf92f442da16aaa02265cd25845e623c02692242095df6c1452319b86",
+      "expected_rejection": false,
+      "ac41_sha256": "5b081e473abb5f1668b94028d3a872dacba40d3850c6714a9269bdf255424fdf",
+      "mp4_sha256": "07062a49d9f6d05439a343fdb88d5af49e51714b4f48f0bac42456c0d98920ef",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "5": 2,
+          "3": 45,
+          "4": 2,
+          "0": 1
+        },
+        "highest_nonzero_line": 19,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 29.88546007576148,
+          "min_frame_snr_db": 27.86480793656885,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 29.92263888360476,
+          "steady_rms_delta_db": -0.005654839169746237,
+          "band_error_extrema": [
+            {
+              "db": -0.17764981757112067,
+              "frame": 26,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.1929409658826524,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "14eb8908de8c8c4bc2d89ca04d6565c9029bcf69c45f318e140da45dab28e9b9"
+        },
+        "drp_core": {
+          "overall_snr_db": 29.88546007576148,
+          "min_frame_snr_db": 27.86480793656885,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 29.92263888360476,
+          "steady_rms_delta_db": -0.005654839169746237,
+          "band_error_extrema": [
+            {
+              "db": -0.17764981757112067,
+              "frame": 26,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.1929409658826524,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "14eb8908de8c8c4bc2d89ca04d6565c9029bcf69c45f318e140da45dab28e9b9"
+        },
+        "iclforge": {
+          "overall_snr_db": 46.31217430087578,
+          "min_frame_snr_db": 39.71420456744993,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 46.85324556716073,
+          "steady_rms_delta_db": 0.01150713499238519,
+          "band_error_extrema": [
+            {
+              "db": -0.1430071367204499,
+              "frame": 6,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.20874576354258947,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "1bdae44aeed8da2c20a3505832502fd3e83568fc519f7970c174728082b80190"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 46.31168284900042,
+          "min_frame_snr_db": 39.71374374866193,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 46.85156215163266,
+          "steady_rms_delta_db": 0.011506718490909616,
+          "band_error_extrema": [
+            {
+              "db": -0.1429937316606189,
+              "frame": 6,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.20871459095103706,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "60Hz",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a8f0eeafb688fb3982d01becd91a329639d16900ae5429210eff7f7eb7bf237c",
+      "input_f32le_sha256": "7e5711baf92f442da16aaa02265cd25845e623c02692242095df6c1452319b86",
+      "expected_rejection": false,
+      "ac41_sha256": "4b22b03f88c90f89fd4b412c492a540f8dd801c4bb0a4cc8d4b852e2a86a349c",
+      "mp4_sha256": "ae0884353e428f328792b3b186a5d52c3e4c5604400d642ce38a3dc3f175bac4",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "5": 2,
+          "3": 45,
+          "4": 2,
+          "0": 1
+        },
+        "highest_nonzero_line": 19,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 29.88546007576148,
+          "min_frame_snr_db": 27.86480793656885,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 29.92263888360476,
+          "steady_rms_delta_db": -0.005654839169746237,
+          "band_error_extrema": [
+            {
+              "db": -0.17764981757112067,
+              "frame": 26,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.1929409658826524,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "14eb8908de8c8c4bc2d89ca04d6565c9029bcf69c45f318e140da45dab28e9b9"
+        },
+        "drp_core": {
+          "overall_snr_db": 29.88546007576148,
+          "min_frame_snr_db": 27.86480793656885,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 29.92263888360476,
+          "steady_rms_delta_db": -0.005654839169746237,
+          "band_error_extrema": [
+            {
+              "db": -0.17764981757112067,
+              "frame": 26,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.1929409658826524,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "14eb8908de8c8c4bc2d89ca04d6565c9029bcf69c45f318e140da45dab28e9b9"
+        },
+        "iclforge": {
+          "overall_snr_db": 46.31217430087578,
+          "min_frame_snr_db": 39.71420456744993,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 46.85324556716073,
+          "steady_rms_delta_db": 0.01150713499238519,
+          "band_error_extrema": [
+            {
+              "db": -0.1430071367204499,
+              "frame": 6,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.20874576354258947,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "1bdae44aeed8da2c20a3505832502fd3e83568fc519f7970c174728082b80190"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 46.31168284900042,
+          "min_frame_snr_db": 39.71374374866193,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 46.85156215163266,
+          "steady_rms_delta_db": 0.011506718490909616,
+          "band_error_extrema": [
+            {
+              "db": -0.1429937316606189,
+              "frame": 6,
+              "centre_hz": 25.118864315095795
+            },
+            {
+              "db": 0.20871459095103706,
+              "frame": 12,
+              "centre_hz": 25.118864315095795
+            }
+          ],
+          "judged_band_cells": 192,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "100Hz",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "c3c401d345eacec055dce8855f96816e20f0078042e36ad0356b9d9a95b01082",
+      "input_f32le_sha256": "18e57c5d545a6fa841f88e5415a8736935bf214416ea714a0ee06ca81c638df4",
+      "expected_rejection": false,
+      "ac41_sha256": "e9d1b119889d4e666f30169925d733d9cd9c76dcbe8b416e8725f21a470c9923",
+      "mp4_sha256": "40297de675b093e27f938dde14c3fe2aba48fb245ab25ccf243fe4b13e4a87c2",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 49,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 29.811523477994353,
+          "min_frame_snr_db": 29.504506757479483,
+          "minimum_frame_index": 7,
+          "median_frame_snr_db": 29.78837984279781,
+          "steady_rms_delta_db": -0.005168341706140587,
+          "band_error_extrema": [
+            {
+              "db": -0.007130838314225123,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": -0.0019863445875395085,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d462125e8461071bec0e674f86f879a53d83b77fc581c098a6a851d7b31bf80d"
+        },
+        "drp_core": {
+          "overall_snr_db": 29.811523477994353,
+          "min_frame_snr_db": 29.504506757479483,
+          "minimum_frame_index": 7,
+          "median_frame_snr_db": 29.78837984279781,
+          "steady_rms_delta_db": -0.005168341706140587,
+          "band_error_extrema": [
+            {
+              "db": -0.007130838314225123,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": -0.0019863445875395085,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d462125e8461071bec0e674f86f879a53d83b77fc581c098a6a851d7b31bf80d"
+        },
+        "iclforge": {
+          "overall_snr_db": 68.77193592934462,
+          "min_frame_snr_db": 67.65620177963078,
+          "minimum_frame_index": 3,
+          "median_frame_snr_db": 68.90218188068877,
+          "steady_rms_delta_db": 0.0005008594695906147,
+          "band_error_extrema": [
+            {
+              "db": -0.0012750542592889142,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": 0.002332333946722114,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "10ead926f95fe802237be259d41debb40015713e373f37888cc3420d2b4f1322"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 68.75541763940255,
+          "min_frame_snr_db": 67.6502062408244,
+          "minimum_frame_index": 3,
+          "median_frame_snr_db": 68.87967485366593,
+          "steady_rms_delta_db": 0.0005025963530773708,
+          "band_error_extrema": [
+            {
+              "db": -0.0012973520373668812,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": 0.0023217386015547082,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "100Hz",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "c3c401d345eacec055dce8855f96816e20f0078042e36ad0356b9d9a95b01082",
+      "input_f32le_sha256": "18e57c5d545a6fa841f88e5415a8736935bf214416ea714a0ee06ca81c638df4",
+      "expected_rejection": false,
+      "ac41_sha256": "06f1978ee3983acb832b0f25db064b714934eaa24fc02da8ff881b4294b8fb69",
+      "mp4_sha256": "2f8801bb39d2d1d331fc92f1f518855a9d10403361ee730972c23f5e990f9560",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 49,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 29.811523477994353,
+          "min_frame_snr_db": 29.504506757479483,
+          "minimum_frame_index": 7,
+          "median_frame_snr_db": 29.78837984279781,
+          "steady_rms_delta_db": -0.005168341706140587,
+          "band_error_extrema": [
+            {
+              "db": -0.007130838314225123,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": -0.0019863445875395085,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d462125e8461071bec0e674f86f879a53d83b77fc581c098a6a851d7b31bf80d"
+        },
+        "drp_core": {
+          "overall_snr_db": 29.811523477994353,
+          "min_frame_snr_db": 29.504506757479483,
+          "minimum_frame_index": 7,
+          "median_frame_snr_db": 29.78837984279781,
+          "steady_rms_delta_db": -0.005168341706140587,
+          "band_error_extrema": [
+            {
+              "db": -0.007130838314225123,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": -0.0019863445875395085,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d462125e8461071bec0e674f86f879a53d83b77fc581c098a6a851d7b31bf80d"
+        },
+        "iclforge": {
+          "overall_snr_db": 68.77193592934462,
+          "min_frame_snr_db": 67.65620177963078,
+          "minimum_frame_index": 3,
+          "median_frame_snr_db": 68.90218188068877,
+          "steady_rms_delta_db": 0.0005008594695906147,
+          "band_error_extrema": [
+            {
+              "db": -0.0012750542592889142,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": 0.002332333946722114,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "10ead926f95fe802237be259d41debb40015713e373f37888cc3420d2b4f1322"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 68.75541763940255,
+          "min_frame_snr_db": 67.6502062408244,
+          "minimum_frame_index": 3,
+          "median_frame_snr_db": 68.87967485366593,
+          "steady_rms_delta_db": 0.0005025963530773708,
+          "band_error_extrema": [
+            {
+              "db": -0.0012973520373668812,
+              "frame": 5,
+              "centre_hz": 63.09573444801933
+            },
+            {
+              "db": 0.0023217386015547082,
+              "frame": 13,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "100Hz",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "c3c401d345eacec055dce8855f96816e20f0078042e36ad0356b9d9a95b01082",
+      "input_f32le_sha256": "18e57c5d545a6fa841f88e5415a8736935bf214416ea714a0ee06ca81c638df4",
+      "expected_rejection": false,
+      "ac41_sha256": "9b6c076333efb8fdbdedce690a5cdd0c1a8f946e39167351226577d5f3228663",
+      "mp4_sha256": "44a32c18140ff76a9d8dc0f78481799e6282462c33813df6462be513bb09fb47",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 2,
+          "4": 10,
+          "5": 37,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 29.804837427612007,
+          "min_frame_snr_db": 29.063764683468555,
+          "minimum_frame_index": 16,
+          "median_frame_snr_db": 29.797298958095553,
+          "steady_rms_delta_db": -0.002591543845805824,
+          "band_error_extrema": [
+            {
+              "db": -0.05614755422249482,
+              "frame": 16,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.056458652624480986,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "3ee6868cfd117c3a1ffd5d47af13508751233d48772ed6992488f50a22441a67"
+        },
+        "drp_core": {
+          "overall_snr_db": 29.804837427612007,
+          "min_frame_snr_db": 29.063764683468555,
+          "minimum_frame_index": 16,
+          "median_frame_snr_db": 29.797298958095553,
+          "steady_rms_delta_db": -0.002591543845805824,
+          "band_error_extrema": [
+            {
+              "db": -0.05614755422249482,
+              "frame": 16,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.056458652624480986,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "3ee6868cfd117c3a1ffd5d47af13508751233d48772ed6992488f50a22441a67"
+        },
+        "iclforge": {
+          "overall_snr_db": 48.513908126256034,
+          "min_frame_snr_db": 45.33633122104695,
+          "minimum_frame_index": 1,
+          "median_frame_snr_db": 48.396184377284,
+          "steady_rms_delta_db": 0.0030796071626268155,
+          "band_error_extrema": [
+            {
+              "db": -0.05059419829333837,
+              "frame": 1,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.06305021279675434,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "b06b2120c8863216b7831e5d673eb6c965e650917415faedb340d7caff765064"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 48.51413422465245,
+          "min_frame_snr_db": 45.33746393851202,
+          "minimum_frame_index": 46,
+          "median_frame_snr_db": 48.39520184337409,
+          "steady_rms_delta_db": 0.003079381500885988,
+          "band_error_extrema": [
+            {
+              "db": -0.05059000968446402,
+              "frame": 1,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.06304941018369638,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "100Hz",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "c3c401d345eacec055dce8855f96816e20f0078042e36ad0356b9d9a95b01082",
+      "input_f32le_sha256": "18e57c5d545a6fa841f88e5415a8736935bf214416ea714a0ee06ca81c638df4",
+      "expected_rejection": false,
+      "ac41_sha256": "c4ce9a3f51cda8cda48788cd848300a9e25134e82e3185f87accbc6c266d88b1",
+      "mp4_sha256": "f56724c0a61b5869d83027f0ecceb96e1127582479a77760fa0e873fc269dd7e",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 2,
+          "4": 10,
+          "5": 37,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 29.804837427612007,
+          "min_frame_snr_db": 29.063764683468555,
+          "minimum_frame_index": 16,
+          "median_frame_snr_db": 29.797298958095553,
+          "steady_rms_delta_db": -0.002591543845805824,
+          "band_error_extrema": [
+            {
+              "db": -0.05614755422249482,
+              "frame": 16,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.056458652624480986,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "3ee6868cfd117c3a1ffd5d47af13508751233d48772ed6992488f50a22441a67"
+        },
+        "drp_core": {
+          "overall_snr_db": 29.804837427612007,
+          "min_frame_snr_db": 29.063764683468555,
+          "minimum_frame_index": 16,
+          "median_frame_snr_db": 29.797298958095553,
+          "steady_rms_delta_db": -0.002591543845805824,
+          "band_error_extrema": [
+            {
+              "db": -0.05614755422249482,
+              "frame": 16,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.056458652624480986,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "3ee6868cfd117c3a1ffd5d47af13508751233d48772ed6992488f50a22441a67"
+        },
+        "iclforge": {
+          "overall_snr_db": 48.513908126256034,
+          "min_frame_snr_db": 45.33633122104695,
+          "minimum_frame_index": 1,
+          "median_frame_snr_db": 48.396184377284,
+          "steady_rms_delta_db": 0.0030796071626268155,
+          "band_error_extrema": [
+            {
+              "db": -0.05059419829333837,
+              "frame": 1,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.06305021279675434,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "b06b2120c8863216b7831e5d673eb6c965e650917415faedb340d7caff765064"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 48.51413422465245,
+          "min_frame_snr_db": 45.33746393851202,
+          "minimum_frame_index": 46,
+          "median_frame_snr_db": 48.39520184337409,
+          "steady_rms_delta_db": 0.003079381500885988,
+          "band_error_extrema": [
+            {
+              "db": -0.05059000968446402,
+              "frame": 1,
+              "centre_hz": 125.89254117941672
+            },
+            {
+              "db": 0.06304941018369638,
+              "frame": 14,
+              "centre_hz": 63.09573444801933
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "200Hz",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "0ed673e5fcbb05f26c04e20e53027f66c4f3c43582a98caad1a1c28f49ec9491",
+      "input_f32le_sha256": "b5f962677d9b4c13107e6fdbdea1f87e056648fc903fbe2dbd99a08a1ba3bfd0",
+      "expected_rejection": false,
+      "ac41_sha256": "2c1080e9ecde7dbdc185add29844209d84afe8bfea63b77b2f9c5dc0232e4e1f",
+      "mp4_sha256": "1b482ffe11342f426160cb071b2f076600ad4ebe36ce9dd6a23eecf2c71aad07",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 49,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 45.02088142123526,
+          "min_frame_snr_db": 43.71270614218471,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 45.02877490165163,
+          "steady_rms_delta_db": -0.0013170053876007423,
+          "band_error_extrema": [
+            {
+              "db": -0.03918590121292465,
+              "frame": 0,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.03419515193843309,
+              "frame": 47,
+              "centre_hz": 199.526231496888
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "219e3719ffeaf8d2db2d11ad9eee0ef7a5c7e3893a36546dd77f6ee167f3de98"
+        },
+        "drp_core": {
+          "overall_snr_db": 45.02088142123526,
+          "min_frame_snr_db": 43.71270614218471,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 45.02877490165163,
+          "steady_rms_delta_db": -0.0013170053876007423,
+          "band_error_extrema": [
+            {
+              "db": -0.03918590121292465,
+              "frame": 0,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.03419515193843309,
+              "frame": 47,
+              "centre_hz": 199.526231496888
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "219e3719ffeaf8d2db2d11ad9eee0ef7a5c7e3893a36546dd77f6ee167f3de98"
+        },
+        "iclforge": {
+          "overall_snr_db": 71.24549319751868,
+          "min_frame_snr_db": 68.78826873248335,
+          "minimum_frame_index": 25,
+          "median_frame_snr_db": 71.37225705783842,
+          "steady_rms_delta_db": -0.0010341034243022624,
+          "band_error_extrema": [
+            {
+              "db": -0.008400833218163851,
+              "frame": 9,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.005025161196165746,
+              "frame": 20,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "2288d8a0b0dd20f42f5a37c908c675bcde072e1fb3be2cc2e1fe41226773b767"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 71.20696073773794,
+          "min_frame_snr_db": 68.7546784877707,
+          "minimum_frame_index": 10,
+          "median_frame_snr_db": 71.33216806534597,
+          "steady_rms_delta_db": -0.0010337438459292283,
+          "band_error_extrema": [
+            {
+              "db": -0.008364277874800007,
+              "frame": 9,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.005048473608616419,
+              "frame": 20,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "200Hz",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "0ed673e5fcbb05f26c04e20e53027f66c4f3c43582a98caad1a1c28f49ec9491",
+      "input_f32le_sha256": "b5f962677d9b4c13107e6fdbdea1f87e056648fc903fbe2dbd99a08a1ba3bfd0",
+      "expected_rejection": false,
+      "ac41_sha256": "e3309e0d320ca8e3ac2e7fd96cf98553cdf0aa64995f9ed37393051b6a48ed42",
+      "mp4_sha256": "c40ef5d51487f8557aa07f4f9db011f6d475677e63c1b52d4e9e07ca75fb32fa",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 49,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 45.02088142123526,
+          "min_frame_snr_db": 43.71270614218471,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 45.02877490165163,
+          "steady_rms_delta_db": -0.0013170053876007423,
+          "band_error_extrema": [
+            {
+              "db": -0.03918590121292465,
+              "frame": 0,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.03419515193843309,
+              "frame": 47,
+              "centre_hz": 199.526231496888
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "219e3719ffeaf8d2db2d11ad9eee0ef7a5c7e3893a36546dd77f6ee167f3de98"
+        },
+        "drp_core": {
+          "overall_snr_db": 45.02088142123526,
+          "min_frame_snr_db": 43.71270614218471,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 45.02877490165163,
+          "steady_rms_delta_db": -0.0013170053876007423,
+          "band_error_extrema": [
+            {
+              "db": -0.03918590121292465,
+              "frame": 0,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.03419515193843309,
+              "frame": 47,
+              "centre_hz": 199.526231496888
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "219e3719ffeaf8d2db2d11ad9eee0ef7a5c7e3893a36546dd77f6ee167f3de98"
+        },
+        "iclforge": {
+          "overall_snr_db": 71.24549319751868,
+          "min_frame_snr_db": 68.78826873248335,
+          "minimum_frame_index": 25,
+          "median_frame_snr_db": 71.37225705783842,
+          "steady_rms_delta_db": -0.0010341034243022624,
+          "band_error_extrema": [
+            {
+              "db": -0.008400833218163851,
+              "frame": 9,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.005025161196165746,
+              "frame": 20,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "2288d8a0b0dd20f42f5a37c908c675bcde072e1fb3be2cc2e1fe41226773b767"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 71.20696073773794,
+          "min_frame_snr_db": 68.7546784877707,
+          "minimum_frame_index": 10,
+          "median_frame_snr_db": 71.33216806534597,
+          "steady_rms_delta_db": -0.0010337438459292283,
+          "band_error_extrema": [
+            {
+              "db": -0.008364277874800007,
+              "frame": 9,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.005048473608616419,
+              "frame": 20,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "200Hz",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "0ed673e5fcbb05f26c04e20e53027f66c4f3c43582a98caad1a1c28f49ec9491",
+      "input_f32le_sha256": "b5f962677d9b4c13107e6fdbdea1f87e056648fc903fbe2dbd99a08a1ba3bfd0",
+      "expected_rejection": false,
+      "ac41_sha256": "39a4c455c2bf3ef891aab5a18642ecd87fad313a7327648a89992c1c90d2cb7b",
+      "mp4_sha256": "f5bbfaf402bdd29bdd7aefb8d01247309b8d80c10096c61bd46aca4becad35f1",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 15,
+          "6": 34,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 43.79030386965326,
+          "min_frame_snr_db": 39.86722808852375,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 44.50344438287321,
+          "steady_rms_delta_db": 0.0015749144124308557,
+          "band_error_extrema": [
+            {
+              "db": -0.06832638006159378,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11203439708576178,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "cca55d217b77df5af5989aadef9a9b4d1b9be8a274d444be6391c2e43b716e59"
+        },
+        "drp_core": {
+          "overall_snr_db": 43.79030386965326,
+          "min_frame_snr_db": 39.86722808852375,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 44.50344438287321,
+          "steady_rms_delta_db": 0.0015749144124308557,
+          "band_error_extrema": [
+            {
+              "db": -0.06832638006159378,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11203439708576178,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "cca55d217b77df5af5989aadef9a9b4d1b9be8a274d444be6391c2e43b716e59"
+        },
+        "iclforge": {
+          "overall_snr_db": 49.401777968855185,
+          "min_frame_snr_db": 46.56475237444178,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 49.611150027530435,
+          "steady_rms_delta_db": 0.0018593002769232508,
+          "band_error_extrema": [
+            {
+              "db": -0.06782014134790201,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11240445324920335,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "f844e271e123106d97f1400fddcaa538713b1dfde31e71732af61b9bd7f09d66"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 49.40096662749063,
+          "min_frame_snr_db": 46.56558999712263,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 49.61269109428413,
+          "steady_rms_delta_db": 0.0018596638934062597,
+          "band_error_extrema": [
+            {
+              "db": -0.06781654725979998,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11243546840490204,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "200Hz",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "0ed673e5fcbb05f26c04e20e53027f66c4f3c43582a98caad1a1c28f49ec9491",
+      "input_f32le_sha256": "b5f962677d9b4c13107e6fdbdea1f87e056648fc903fbe2dbd99a08a1ba3bfd0",
+      "expected_rejection": false,
+      "ac41_sha256": "de048c5c98b80f87fa8b35b80ebf6c6528d71fd3d9b40a6e9a08f92db5e2bfe8",
+      "mp4_sha256": "e32e0e8a4312e5169a66189c1baa779b967532b032c92ef1efdf9c3cee6a3707",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 50,
+        "max_sfb_histogram": {
+          "7": 15,
+          "6": 34,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 50,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 43.79030386965326,
+          "min_frame_snr_db": 39.86722808852375,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 44.50344438287321,
+          "steady_rms_delta_db": 0.0015749144124308557,
+          "band_error_extrema": [
+            {
+              "db": -0.06832638006159378,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11203439708576178,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "cca55d217b77df5af5989aadef9a9b4d1b9be8a274d444be6391c2e43b716e59"
+        },
+        "drp_core": {
+          "overall_snr_db": 43.79030386965326,
+          "min_frame_snr_db": 39.86722808852375,
+          "minimum_frame_index": 0,
+          "median_frame_snr_db": 44.50344438287321,
+          "steady_rms_delta_db": 0.0015749144124308557,
+          "band_error_extrema": [
+            {
+              "db": -0.06832638006159378,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11203439708576178,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "cca55d217b77df5af5989aadef9a9b4d1b9be8a274d444be6391c2e43b716e59"
+        },
+        "iclforge": {
+          "overall_snr_db": 49.401777968855185,
+          "min_frame_snr_db": 46.56475237444178,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 49.611150027530435,
+          "steady_rms_delta_db": 0.0018593002769232508,
+          "band_error_extrema": [
+            {
+              "db": -0.06782014134790201,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11240445324920335,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "f844e271e123106d97f1400fddcaa538713b1dfde31e71732af61b9bd7f09d66"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 49.40096662749063,
+          "min_frame_snr_db": 46.56558999712263,
+          "minimum_frame_index": 47,
+          "median_frame_snr_db": 49.61269109428413,
+          "steady_rms_delta_db": 0.0018596638934062597,
+          "band_error_extrema": [
+            {
+              "db": -0.06781654725979998,
+              "frame": 27,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.11243546840490204,
+              "frame": 7,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 144,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "pink20-250",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 196608,
+      "reference_51_wav_sha256": "a14442c1968d3416a8afdc574822a09550ef5909a267706734bf85f84774adcc",
+      "input_f32le_sha256": "6540488b5abe89fcf078c6afb14892a404ddbc50fabaf5530efaeea5c62a819e",
+      "expected_rejection": false,
+      "ac41_sha256": "2c4dc41df42171e93a54a8f04c930b5632d0ef1710e8e97492ea6dc7f635c13c",
+      "mp4_sha256": "0a5742fe3a24c4f08dafda9cff283a9b4917105d1912957edd04cf715fd3956d",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 98,
+        "max_sfb_histogram": {
+          "7": 97,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 98,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 32.381864973306655,
+          "min_frame_snr_db": 30.65812057644713,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.27586544392362,
+          "steady_rms_delta_db": -0.014288124039511196,
+          "band_error_extrema": [
+            {
+              "db": -0.2623262606437356,
+              "frame": 59,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.48429479382507185,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "c6d77f20da87605290cc0522a22441d0395f0cc26e850292311da2361c7a7187"
+        },
+        "drp_core": {
+          "overall_snr_db": 32.381864973306655,
+          "min_frame_snr_db": 30.65812057644713,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.27586544392362,
+          "steady_rms_delta_db": -0.014288124039511196,
+          "band_error_extrema": [
+            {
+              "db": -0.2623262606437356,
+              "frame": 59,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.48429479382507185,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "c6d77f20da87605290cc0522a22441d0395f0cc26e850292311da2361c7a7187"
+        },
+        "iclforge": {
+          "overall_snr_db": 62.55799598822954,
+          "min_frame_snr_db": 58.090852193451006,
+          "minimum_frame_index": 40,
+          "median_frame_snr_db": 62.45176303792444,
+          "steady_rms_delta_db": 1.427535248992279e-05,
+          "band_error_extrema": [
+            {
+              "db": -0.041484317670780466,
+              "frame": 74,
+              "centre_hz": 100.0
+            },
+            {
+              "db": 0.051143891773209896,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "5d106a0ad03f21089e3e734968526b8dd0b6c8bb2633ff474174ad4ebd343b57"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 62.49807623586506,
+          "min_frame_snr_db": 58.02610957115501,
+          "minimum_frame_index": 40,
+          "median_frame_snr_db": 62.39043992694854,
+          "steady_rms_delta_db": 1.5475768830766693e-05,
+          "band_error_extrema": [
+            {
+              "db": -0.04145638378466619,
+              "frame": 74,
+              "centre_hz": 100.0
+            },
+            {
+              "db": 0.051681467246096825,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "pink20-250",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 196608,
+      "reference_51_wav_sha256": "a14442c1968d3416a8afdc574822a09550ef5909a267706734bf85f84774adcc",
+      "input_f32le_sha256": "6540488b5abe89fcf078c6afb14892a404ddbc50fabaf5530efaeea5c62a819e",
+      "expected_rejection": false,
+      "ac41_sha256": "56136dbf94e86528d2a50a3accae156c684ded4fc2ccdb84d5b8ede36e2e5772",
+      "mp4_sha256": "104948e9abf8da184f1e769e586cf4b3013241589deba18efe73f8d2226f0766",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 98,
+        "max_sfb_histogram": {
+          "7": 97,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 98,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 32.381864973306655,
+          "min_frame_snr_db": 30.65812057644713,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.27586544392362,
+          "steady_rms_delta_db": -0.014288124039511196,
+          "band_error_extrema": [
+            {
+              "db": -0.2623262606437356,
+              "frame": 59,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.48429479382507185,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "c6d77f20da87605290cc0522a22441d0395f0cc26e850292311da2361c7a7187"
+        },
+        "drp_core": {
+          "overall_snr_db": 32.381864973306655,
+          "min_frame_snr_db": 30.65812057644713,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.27586544392362,
+          "steady_rms_delta_db": -0.014288124039511196,
+          "band_error_extrema": [
+            {
+              "db": -0.2623262606437356,
+              "frame": 59,
+              "centre_hz": 199.526231496888
+            },
+            {
+              "db": 0.48429479382507185,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "c6d77f20da87605290cc0522a22441d0395f0cc26e850292311da2361c7a7187"
+        },
+        "iclforge": {
+          "overall_snr_db": 62.55799598822954,
+          "min_frame_snr_db": 58.090852193451006,
+          "minimum_frame_index": 40,
+          "median_frame_snr_db": 62.45176303792444,
+          "steady_rms_delta_db": 1.427535248992279e-05,
+          "band_error_extrema": [
+            {
+              "db": -0.041484317670780466,
+              "frame": 74,
+              "centre_hz": 100.0
+            },
+            {
+              "db": 0.051143891773209896,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "5d106a0ad03f21089e3e734968526b8dd0b6c8bb2633ff474174ad4ebd343b57"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 62.49807623586506,
+          "min_frame_snr_db": 58.02610957115501,
+          "minimum_frame_index": 40,
+          "median_frame_snr_db": 62.39043992694854,
+          "steady_rms_delta_db": 1.5475768830766693e-05,
+          "band_error_extrema": [
+            {
+              "db": -0.04145638378466619,
+              "frame": 74,
+              "centre_hz": 100.0
+            },
+            {
+              "db": 0.051681467246096825,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "pink20-250",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 196608,
+      "reference_51_wav_sha256": "a14442c1968d3416a8afdc574822a09550ef5909a267706734bf85f84774adcc",
+      "input_f32le_sha256": "6540488b5abe89fcf078c6afb14892a404ddbc50fabaf5530efaeea5c62a819e",
+      "expected_rejection": false,
+      "ac41_sha256": "c62c03c0779cb6abe10d6c40ab17aee851821b50ec1976a48351e8ab7efc7aed",
+      "mp4_sha256": "1ce86b65b7d9c43b439c43f970120908eefd8db3405ba1732f7aed2c0bb44d8a",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 98,
+        "max_sfb_histogram": {
+          "7": 45,
+          "6": 52,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 98,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 32.24958016592592,
+          "min_frame_snr_db": 29.44673014883581,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.07725004510424,
+          "steady_rms_delta_db": -0.011701725659002741,
+          "band_error_extrema": [
+            {
+              "db": -0.27609590825614627,
+              "frame": 89,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.4721466917743791,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d1b05eaf950460c5426519dbdcd1ffb350e669bd9c1189e501bdff88f0067970"
+        },
+        "drp_core": {
+          "overall_snr_db": 32.24958016592592,
+          "min_frame_snr_db": 29.44673014883581,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.07725004510424,
+          "steady_rms_delta_db": -0.011701725659002741,
+          "band_error_extrema": [
+            {
+              "db": -0.27609590825614627,
+              "frame": 89,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.4721466917743791,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d1b05eaf950460c5426519dbdcd1ffb350e669bd9c1189e501bdff88f0067970"
+        },
+        "iclforge": {
+          "overall_snr_db": 44.77991690140815,
+          "min_frame_snr_db": 41.204251845629045,
+          "minimum_frame_index": 2,
+          "median_frame_snr_db": 44.7927058897796,
+          "steady_rms_delta_db": 0.0026089559021248224,
+          "band_error_extrema": [
+            {
+              "db": -0.311833791247516,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.40198369703288617,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "2b29e5c5dacff269e7be0111ed7b4463e39f2aaccac572dc9316e8f463b2c03c"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 44.7791846109478,
+          "min_frame_snr_db": 41.20165229014056,
+          "minimum_frame_index": 2,
+          "median_frame_snr_db": 44.79107126185344,
+          "steady_rms_delta_db": 0.002608370282074362,
+          "band_error_extrema": [
+            {
+              "db": -0.31192238806442296,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.40228467387930467,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "pink20-250",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 196608,
+      "reference_51_wav_sha256": "a14442c1968d3416a8afdc574822a09550ef5909a267706734bf85f84774adcc",
+      "input_f32le_sha256": "6540488b5abe89fcf078c6afb14892a404ddbc50fabaf5530efaeea5c62a819e",
+      "expected_rejection": false,
+      "ac41_sha256": "00b4b4e253caf1ca2f3015918ec5a1618cf6686516cffbcc3d3b48888a2a4cbc",
+      "mp4_sha256": "5ce5874d6b77877583487f68ccd1cf0b56a80b26376b6413b616d398c2ac1193",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 98,
+        "max_sfb_histogram": {
+          "7": 45,
+          "6": 52,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 98,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 32.24958016592592,
+          "min_frame_snr_db": 29.44673014883581,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.07725004510424,
+          "steady_rms_delta_db": -0.011701725659002741,
+          "band_error_extrema": [
+            {
+              "db": -0.27609590825614627,
+              "frame": 89,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.4721466917743791,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d1b05eaf950460c5426519dbdcd1ffb350e669bd9c1189e501bdff88f0067970"
+        },
+        "drp_core": {
+          "overall_snr_db": 32.24958016592592,
+          "min_frame_snr_db": 29.44673014883581,
+          "minimum_frame_index": 93,
+          "median_frame_snr_db": 32.07725004510424,
+          "steady_rms_delta_db": -0.011701725659002741,
+          "band_error_extrema": [
+            {
+              "db": -0.27609590825614627,
+              "frame": 89,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.4721466917743791,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d1b05eaf950460c5426519dbdcd1ffb350e669bd9c1189e501bdff88f0067970"
+        },
+        "iclforge": {
+          "overall_snr_db": 44.77991690140815,
+          "min_frame_snr_db": 41.204251845629045,
+          "minimum_frame_index": 2,
+          "median_frame_snr_db": 44.7927058897796,
+          "steady_rms_delta_db": 0.0026089559021248224,
+          "band_error_extrema": [
+            {
+              "db": -0.311833791247516,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.40198369703288617,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "2b29e5c5dacff269e7be0111ed7b4463e39f2aaccac572dc9316e8f463b2c03c"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 44.7791846109478,
+          "min_frame_snr_db": 41.20165229014056,
+          "minimum_frame_index": 2,
+          "median_frame_snr_db": 44.79107126185344,
+          "steady_rms_delta_db": 0.002608370282074362,
+          "band_error_extrema": [
+            {
+              "db": -0.31192238806442296,
+              "frame": 62,
+              "centre_hz": 158.48931924611134
+            },
+            {
+              "db": 0.40228467387930467,
+              "frame": 68,
+              "centre_hz": 158.48931924611134
+            }
+          ],
+          "judged_band_cells": 761,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "300Hz-even",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 102400,
+      "reference_51_wav_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+      "input_f32le_sha256": "ffec43098b0bb0bd6666f9df8b2c04942dbe7af968b5acf312426854df1b2574",
+      "expected_rejection": false,
+      "ac41_sha256": "c9feaba19c85dedbdc9893ea316e9182c99b87c902fcebd9055d79a032b1f4b7",
+      "mp4_sha256": "f07f402096bde69c8b977d7375b7ff659973f670f9508503da3b890c02c8ea01",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 52,
+        "max_sfb_histogram": {
+          "7": 51,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 52,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 28.29802886555648,
+          "min_frame_snr_db": 27.692908643684092,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.387708743203937,
+          "steady_rms_delta_db": -0.014706637094762874,
+          "band_error_extrema": [
+            {
+              "db": -0.0240376583145848,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.012579196033093609,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "bf19cada7d6112fd6b566ff330301157b0ce8f2a360ce9df0cbb543b1a40364a"
+        },
+        "drp_core": {
+          "overall_snr_db": 28.29802886555648,
+          "min_frame_snr_db": 27.692908643684092,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.387708743203937,
+          "steady_rms_delta_db": -0.014706637094762874,
+          "band_error_extrema": [
+            {
+              "db": -0.0240376583145848,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.012579196033093609,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "bf19cada7d6112fd6b566ff330301157b0ce8f2a360ce9df0cbb543b1a40364a"
+        },
+        "iclforge": {
+          "overall_snr_db": 34.6517543655075,
+          "min_frame_snr_db": 32.93822151599474,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.46626733659322,
+          "steady_rms_delta_db": -0.0028343367810817173,
+          "band_error_extrema": [
+            {
+              "db": -0.012178133057973904,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.00023699031943730828,
+              "frame": 49,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d7323233d9142fe07831cb3ad488071a0d93a18c6626b4d1ba64d22eb42bd994"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 34.651634134403146,
+          "min_frame_snr_db": 32.93835742930043,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.46625054457404,
+          "steady_rms_delta_db": -0.002834539303544379,
+          "band_error_extrema": [
+            {
+              "db": -0.012172226516202495,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.0002433798590825785,
+              "frame": 49,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "300Hz-even",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 102400,
+      "reference_51_wav_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+      "input_f32le_sha256": "ffec43098b0bb0bd6666f9df8b2c04942dbe7af968b5acf312426854df1b2574",
+      "expected_rejection": false,
+      "ac41_sha256": "45c027ba83c7a21b32330bb662bfa4cb5c28fc6164ba3780b9cb28773413c69d",
+      "mp4_sha256": "a31f4844d0d2f90bee8fc351229f0223e416ca2cf17a3ba16a35c328b5a5dacb",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 52,
+        "max_sfb_histogram": {
+          "7": 51,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 52,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 28.29802886555648,
+          "min_frame_snr_db": 27.692908643684092,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.387708743203937,
+          "steady_rms_delta_db": -0.014706637094762874,
+          "band_error_extrema": [
+            {
+              "db": -0.0240376583145848,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.012579196033093609,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "bf19cada7d6112fd6b566ff330301157b0ce8f2a360ce9df0cbb543b1a40364a"
+        },
+        "drp_core": {
+          "overall_snr_db": 28.29802886555648,
+          "min_frame_snr_db": 27.692908643684092,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.387708743203937,
+          "steady_rms_delta_db": -0.014706637094762874,
+          "band_error_extrema": [
+            {
+              "db": -0.0240376583145848,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.012579196033093609,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "bf19cada7d6112fd6b566ff330301157b0ce8f2a360ce9df0cbb543b1a40364a"
+        },
+        "iclforge": {
+          "overall_snr_db": 34.6517543655075,
+          "min_frame_snr_db": 32.93822151599474,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.46626733659322,
+          "steady_rms_delta_db": -0.0028343367810817173,
+          "band_error_extrema": [
+            {
+              "db": -0.012178133057973904,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.00023699031943730828,
+              "frame": 49,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d7323233d9142fe07831cb3ad488071a0d93a18c6626b4d1ba64d22eb42bd994"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 34.651634134403146,
+          "min_frame_snr_db": 32.93835742930043,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.46625054457404,
+          "steady_rms_delta_db": -0.002834539303544379,
+          "band_error_extrema": [
+            {
+              "db": -0.012172226516202495,
+              "frame": 2,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": -0.0002433798590825785,
+              "frame": 49,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "300Hz-even",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 102400,
+      "reference_51_wav_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+      "input_f32le_sha256": "ffec43098b0bb0bd6666f9df8b2c04942dbe7af968b5acf312426854df1b2574",
+      "expected_rejection": false,
+      "ac41_sha256": "f9e523d69fe961c2f70a7fbdc56ae2990cc7bd139542b698f6ed710cc2e271d5",
+      "mp4_sha256": "18c86dfc7577f462c1b6d6859a58343cab12474b9113124e5f21327b2e0c187d",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 52,
+        "max_sfb_histogram": {
+          "7": 51,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 52,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 28.101542611825092,
+          "min_frame_snr_db": 27.28729276891723,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.02020202910455,
+          "steady_rms_delta_db": -0.011505299862958488,
+          "band_error_extrema": [
+            {
+              "db": -0.04406921357257413,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.008996491444923697,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81"
+        },
+        "drp_core": {
+          "overall_snr_db": 28.101542611825092,
+          "min_frame_snr_db": 27.28729276891723,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.02020202910455,
+          "steady_rms_delta_db": -0.011505299862958488,
+          "band_error_extrema": [
+            {
+              "db": -0.04406921357257413,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.008996491444923697,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81"
+        },
+        "iclforge": {
+          "overall_snr_db": 34.516778221382225,
+          "min_frame_snr_db": 32.92368003325734,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.49000569231195,
+          "steady_rms_delta_db": 0.00037071137190263523,
+          "band_error_extrema": [
+            {
+              "db": -0.03219428424087004,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.020011959520806567,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 34.51670392313965,
+          "min_frame_snr_db": 32.923553666702446,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.48993075222772,
+          "steady_rms_delta_db": 0.00037029190520460335,
+          "band_error_extrema": [
+            {
+              "db": -0.03220254656172857,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.020000554716550926,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "300Hz-even",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 102400,
+      "reference_51_wav_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+      "input_f32le_sha256": "ffec43098b0bb0bd6666f9df8b2c04942dbe7af968b5acf312426854df1b2574",
+      "expected_rejection": false,
+      "ac41_sha256": "11a36fad0b5a233deb2310d5822b304d0b0fd55e2bed5112dfb4f635c8e27436",
+      "mp4_sha256": "3ec72f6288e16fdb9015ae205b8ac776e3c47385e25198ce369755c615bebfcd",
+      "mp4_packets_match_ac41": true,
+      "lfe_structure": {
+        "frames": 52,
+        "max_sfb_histogram": {
+          "7": 51,
+          "0": 1
+        },
+        "highest_nonzero_line": 27,
+        "nonzero_from_line_28": 0,
+        "exact_lfe_bitstrings_matching_original_51": 52,
+        "passed": true
+      },
+      "decoders": {
+        "drp_objects": {
+          "overall_snr_db": 28.101542611825092,
+          "min_frame_snr_db": 27.28729276891723,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.02020202910455,
+          "steady_rms_delta_db": -0.011505299862958488,
+          "band_error_extrema": [
+            {
+              "db": -0.04406921357257413,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.008996491444923697,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81"
+        },
+        "drp_core": {
+          "overall_snr_db": 28.101542611825092,
+          "min_frame_snr_db": 27.28729276891723,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 28.02020202910455,
+          "steady_rms_delta_db": -0.011505299862958488,
+          "band_error_extrema": [
+            {
+              "db": -0.04406921357257413,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.008996491444923697,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81"
+        },
+        "iclforge": {
+          "overall_snr_db": 34.516778221382225,
+          "min_frame_snr_db": 32.92368003325734,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.49000569231195,
+          "steady_rms_delta_db": 0.00037071137190263523,
+          "band_error_extrema": [
+            {
+              "db": -0.03219428424087004,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.020011959520806567,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true,
+          "program_lfe_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd"
+        },
+        "iclforge_pcm16_supplement": {
+          "overall_snr_db": 34.51670392313965,
+          "min_frame_snr_db": 32.923553666702446,
+          "minimum_frame_index": 5,
+          "median_frame_snr_db": 34.48993075222772,
+          "steady_rms_delta_db": 0.00037029190520460335,
+          "band_error_extrema": [
+            {
+              "db": -0.03220254656172857,
+              "frame": 5,
+              "centre_hz": 251.188643150958
+            },
+            {
+              "db": 0.020000554716550926,
+              "frame": 0,
+              "centre_hz": 251.188643150958
+            }
+          ],
+          "judged_band_cells": 50,
+          "out_of_tolerance_band_cells": 0,
+          "fullband_nonzero_samples": 0,
+          "failures": [],
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "case": "300Hz-reject",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "69bc7d9a182fe426768cb3af402efe27a30039fbf8d404601716b6488e178fcd",
+      "input_f32le_sha256": "f63802ceea353a6e574acfec7036d2c280df73dc9a0f676d99ef7891794c9aa0",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 3.2699723092553004e-4 of its 1.155875583440244e-2 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "300Hz-reject",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "69bc7d9a182fe426768cb3af402efe27a30039fbf8d404601716b6488e178fcd",
+      "input_f32le_sha256": "f63802ceea353a6e574acfec7036d2c280df73dc9a0f676d99ef7891794c9aa0",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 3.2699723092553004e-4 of its 1.155875583440244e-2 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "300Hz-reject",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "69bc7d9a182fe426768cb3af402efe27a30039fbf8d404601716b6488e178fcd",
+      "input_f32le_sha256": "f63802ceea353a6e574acfec7036d2c280df73dc9a0f676d99ef7891794c9aa0",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 3.2699723092553004e-4 of its 1.155875583440244e-2 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "300Hz-reject",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "69bc7d9a182fe426768cb3af402efe27a30039fbf8d404601716b6488e178fcd",
+      "input_f32le_sha256": "f63802ceea353a6e574acfec7036d2c280df73dc9a0f676d99ef7891794c9aa0",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 3.2699723092553004e-4 of its 1.155875583440244e-2 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "997Hz-reject",
+      "codec": "simple",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a9c5dadae5db959563d6e5a1643cf1ae7205fc52c779f19c70437262b4c12840",
+      "input_f32le_sha256": "8c9d3193695c344a83f566d7d9b1d6bcc53de73cd6f0e70ef2e048608f6dbdd3",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 1.2510888120586636e-1 of its 1.2553299618601202e-1 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "997Hz-reject",
+      "codec": "aspx",
+      "scale_factor_ceiling": 136,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a9c5dadae5db959563d6e5a1643cf1ae7205fc52c779f19c70437262b4c12840",
+      "input_f32le_sha256": "8c9d3193695c344a83f566d7d9b1d6bcc53de73cd6f0e70ef2e048608f6dbdd3",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 1.2510888120586636e-1 of its 1.2553299618601202e-1 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "997Hz-reject",
+      "codec": "simple",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a9c5dadae5db959563d6e5a1643cf1ae7205fc52c779f19c70437262b4c12840",
+      "input_f32le_sha256": "8c9d3193695c344a83f566d7d9b1d6bcc53de73cd6f0e70ef2e048608f6dbdd3",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 1.2510888120586636e-1 of its 1.2553299618601202e-1 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "case": "997Hz-reject",
+      "codec": "aspx",
+      "scale_factor_ceiling": 160,
+      "samples": 98304,
+      "reference_51_wav_sha256": "a9c5dadae5db959563d6e5a1643cf1ae7205fc52c779f19c70437262b4c12840",
+      "input_f32le_sha256": "8c9d3193695c344a83f566d7d9b1d6bcc53de73cd6f0e70ef2e048608f6dbdd3",
+      "expected_rejection": true,
+      "stderr": "the LFE input of frame 0 has 1.2510888120586636e-1 of its 1.2553299618601202e-1 power above the 7 transmittable scale factor bands; low-pass it before encoding",
+      "exit_code": 1,
+      "passed": true
+    }
+  ]
+}

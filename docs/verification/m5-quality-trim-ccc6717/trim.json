@@ -1,0 +1,260 @@
+{
+  "commit": "ccc671727a53c7dd23ca41e480036e9d230ea6b3",
+  "scene": "ADR-0010 five anchors plus a -10 dBFS, 60 Hz float32 LFE, 48000 samples, cap 160.",
+  "method": "Read ICLForge syntax and raw bits, change only the non-dynamic LFE trim flag in both OAMD per frame, reparse, rewrap AC41 and CRC. Two identical-topology silent I frames precede each program. All other raw bits and all fullband object flags compared. A further same-topology muted-LFE input was decoded for sensitivity.",
+  "results": {
+    "simple": {
+      "frames": 26,
+      "verified_lfe_bits_changed_core": 26,
+      "verified_lfe_bits_changed_upmix": 26,
+      "other_raw_bits_changed": 0,
+      "encoded_stream_sha256": {
+        "disable1": "22d6cb797050cf83502fe8346e10b263e854863d930b673a59f09fbc1e1ffb77",
+        "disable0": "16938f74a858e821f3497f805146f9021285d50dc8089e1d8ff8e23a8ecf81ad",
+        "muted_lfe": "fa3c2b6dacf1343122cd130381fc2f8c462b8fc93890c16b5a5b930620524107"
+      },
+      "preroll_sha256": {
+        "disable1": "2e7417da9ee4f95abd48fec6d8809484d35b073082abb1d52baa6b5560ea0bd4",
+        "disable0": "5819764123cedf4a54daf00d00b22121f29ee3a3bf6c8a1d029cea87fe7acdda",
+        "muted_lfe": "f707c6ca4815a083fdc1f9d983f921a8d8c042f8d649e43b5f711125e2b13480"
+      },
+      "render": {
+        "2.0-objects": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "81b0e04c03747fd556739fe8c34afb05a3809c732ae8a3752f4a29dcf57646a8",
+          "program_pcm16le_sha256_disable0": "81b0e04c03747fd556739fe8c34afb05a3809c732ae8a3752f4a29dcf57646a8",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "passed": true
+        },
+        "2.0-core": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "ffeeb56ba8682dc87ff18ab4c71471d8ba623b9ed840409e45decec1d269dd05",
+          "program_pcm16le_sha256_disable0": "ffeeb56ba8682dc87ff18ab4c71471d8ba623b9ed840409e45decec1d269dd05",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "passed": true
+        },
+        "5.1-objects": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "2e82e395c53170c9a234aa01b4f9d6cce772c4bc14e69b93ada62d4275fe3e23",
+          "program_pcm16le_sha256_disable0": "2e82e395c53170c9a234aa01b4f9d6cce772c4bc14e69b93ada62d4275fe3e23",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            47998,
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            10426,
+            0,
+            0
+          ],
+          "passed": true
+        },
+        "5.1-core": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452",
+          "program_pcm16le_sha256_disable0": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            47998,
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            10426,
+            0,
+            0
+          ],
+          "passed": true
+        }
+      }
+    },
+    "aspx": {
+      "frames": 26,
+      "verified_lfe_bits_changed_core": 26,
+      "verified_lfe_bits_changed_upmix": 26,
+      "other_raw_bits_changed": 0,
+      "encoded_stream_sha256": {
+        "disable1": "37c03fa8affac0ad6de19d39d315b5971e2749fb3e96a73f0675389d64d24383",
+        "disable0": "add5a70dbdf48e5922bf43c96c9cb306a43610417c5dab100cae20b6e948e890",
+        "muted_lfe": "c4e305addd102cb15a8799234bf6147fa94a4932617c5a207df254cd99b03faf"
+      },
+      "preroll_sha256": {
+        "disable1": "0df39ae7758941be8e30e7ef5c103e13fb430e4774174e3cb568170cd81def81",
+        "disable0": "0d23223342d63eee6fec74daa86ba0ba67d3d78f14ac8284471b13693d82513d",
+        "muted_lfe": "a2e07560ecc4229c4dbc0106d94054c809f0f116bf79a555ef4d96ce2ada1e98"
+      },
+      "render": {
+        "2.0-objects": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "81b0e04c03747fd556739fe8c34afb05a3809c732ae8a3752f4a29dcf57646a8",
+          "program_pcm16le_sha256_disable0": "81b0e04c03747fd556739fe8c34afb05a3809c732ae8a3752f4a29dcf57646a8",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "passed": true
+        },
+        "2.0-core": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "8e0a9d3bd012fc3c5a2dfc48b04614b6c9ab0ef1fdf03bca1f23f1471bd46948",
+          "program_pcm16le_sha256_disable0": "8e0a9d3bd012fc3c5a2dfc48b04614b6c9ab0ef1fdf03bca1f23f1471bd46948",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0
+          ],
+          "passed": true
+        },
+        "5.1-objects": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "333c98891018d1b1028da44dbfff71d5e6f7fc0aea72412d9335d9b4301a5453",
+          "program_pcm16le_sha256_disable0": "333c98891018d1b1028da44dbfff71d5e6f7fc0aea72412d9335d9b4301a5453",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            47998,
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            10426,
+            0,
+            0
+          ],
+          "passed": true
+        },
+        "5.1-core": {
+          "program_samples_per_channel": 48000,
+          "full_output_samples_per_channel": 61440,
+          "differing_samples_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "largest_sample_difference": 0,
+          "whole_output_differences": 0,
+          "program_pcm16le_sha256_disable1": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452",
+          "program_pcm16le_sha256_disable0": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452",
+          "difference_count_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            47998,
+            0,
+            0
+          ],
+          "difference_peak_vs_muted_lfe_per_channel": [
+            0,
+            0,
+            0,
+            10426,
+            0,
+            0
+          ],
+          "passed": true
+        }
+      }
+    }
+  },
+  "passed": true
+}
