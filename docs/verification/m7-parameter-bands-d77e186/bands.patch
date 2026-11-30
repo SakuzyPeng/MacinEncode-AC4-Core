@@ -1,0 +1,137 @@
+diff --git a/crates/macinencode-ac4-core/Cargo.toml b/crates/macinencode-ac4-core/Cargo.toml
+index e68e93e..213d29b 100644
+--- a/crates/macinencode-ac4-core/Cargo.toml
++++ b/crates/macinencode-ac4-core/Cargo.toml
+@@ -8,6 +8,9 @@ license.workspace = true
+ repository.workspace = true
+ publish = false
+ 
++[lib]
++name = "m7_parameter_bands"
++
+ [features]
+ # 编入 tools/gen_spec_tables.py 在本地生成的规范码表，开启 ASF 谱编码（ADR-0003 第 10 条）。
+ # 构建前把 MACINENCODE_SPEC_TABLES 设为生成目录。CI 不开启。
+diff --git a/crates/macinencode-ac4-core/src/ajoc_encoder.rs b/crates/macinencode-ac4-core/src/ajoc_encoder.rs
+index 9f93a15..8ed0ea0 100644
+--- a/crates/macinencode-ac4-core/src/ajoc_encoder.rs
++++ b/crates/macinencode-ac4-core/src/ajoc_encoder.rs
+@@ -680,6 +680,8 @@ mod tests {
+         rate: RateControl::Fixed,
+     };
+ 
++    include!(env!("M7_PROBE_SOURCE"));
++
+     fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
+         ObjectMetadata {
+             position: Timeline::fixed(position),
+diff --git a/crates/macinencode-ac4-core/src/asf.rs b/crates/macinencode-ac4-core/src/asf.rs
+index 879370f..2023c49 100644
+--- a/crates/macinencode-ac4-core/src/asf.rs
++++ b/crates/macinencode-ac4-core/src/asf.rs
+@@ -471,6 +471,10 @@ pub(crate) mod tests {
+             Self { bytes, position: 0 }
+         }
+ 
++        pub(crate) const fn tell(&self) -> usize {
++            self.position
++        }
++
+         fn bit(&mut self) -> bool {
+             let byte = self
+                 .position
+diff --git a/crates/macinencode-ac4-core/src/dry_matrix.rs b/crates/macinencode-ac4-core/src/dry_matrix.rs
+index 91d6ca4..04c2d8b 100644
+--- a/crates/macinencode-ac4-core/src/dry_matrix.rs
++++ b/crates/macinencode-ac4-core/src/dry_matrix.rs
+@@ -13,9 +13,7 @@
+ //!
+ //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
+ 
+-use crate::ajoc::{
+-    AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index,
+-};
++use crate::ajoc::{AJOC_NUM_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index};
+ use crate::downmix::{CORE_CHANNELS, pan_5_0};
+ use crate::mdct::{Complex, LONG_BLOCK_LINES};
+ use crate::oamd::ObjectGain;
+@@ -56,7 +54,7 @@ pub(crate) fn relative_core_noise(
+         "每个核心声道对应一组原谱和重建谱"
+     );
+     let width = LONG_BLOCK_LINES / QMF_SUBBANDS;
+-    let [bands, ..] = AJOC_SUBBAND_BANDS;
++    let bands = crate::probe_subband_bands();
+     let mut powers = [[0.0; CORE_CHANNELS]; PARAMETER_BANDS];
+     let mut noise = [[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
+     for (k, band) in bands
+@@ -174,7 +172,7 @@ impl DryMatrixEstimator {
+         const {
+             assert!(AJOC_NUM_BANDS[0] == PARAMETER_BANDS);
+         }
+-        let [bands, ..] = AJOC_SUBBAND_BANDS;
++        let bands = crate::probe_subband_bands();
+         Self {
+             downmix: vec![QmfAnalysis::new(); CORE_CHANNELS],
+             objects: vec![QmfAnalysis::new(); objects],
+diff --git a/crates/macinencode-ac4-core/src/frame.rs b/crates/macinencode-ac4-core/src/frame.rs
+index 5e7adcd..1d18505 100644
+--- a/crates/macinencode-ac4-core/src/frame.rs
++++ b/crates/macinencode-ac4-core/src/frame.rs
+@@ -1229,18 +1229,19 @@ fn write_audio_data_ajoc(
+     w.write_bits(u64::from(start_slot), 5)?; // ajoc_start_pos
+     w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
+     for _ in content.dry {
+-        w.write_bits(0, 3)?; // ajoc_num_bands_code：23 个参数带
++        w.write_bits(u64::from(crate::probe_bands().0), 3)?; // ajoc_num_bands_code
+         w.write_bool(false)?; // ajoc_quant_select：细量化
+         w.write_bool(false)?; // ajoc_sparse_select
+     }
+     w.write_bool(true)?; // ajoc_b_nodt：唯一的数据点只用频率差分（b_dfonly）
++    let bands = crate::probe_bands().1;
+     for row in content.dry {
+         for values in row {
+             write_ajoc_huff_data(
+                 w,
+                 AjocMatrix::Dry,
+                 AjocQuantization::Fine,
+-                values,
++                values.get(..bands).expect("参数带数不超过 23"),
+                 AjocDiffCoding::ImplicitFrequency,
+             )?;
+         }
+diff --git a/crates/macinencode-ac4-core/src/lib.rs b/crates/macinencode-ac4-core/src/lib.rs
+index cd5a90b..23138d0 100644
+--- a/crates/macinencode-ac4-core/src/lib.rs
++++ b/crates/macinencode-ac4-core/src/lib.rs
+@@ -101,3 +101,31 @@ pub use scene::{
+     Event, FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule, RoomPosition, Timeline,
+ };
+ pub use syncframe::write_sync_frame;
++
++extern crate self as macinencode_ac4_core;
++#[cfg(test)]
++#[path = "../examples/support/scene_file.rs"]
++mod m7_scene;
++#[cfg(test)]
++#[path = "../examples/support/wav.rs"]
++mod wav;
++
++std::thread_local! {
++    /// ADR-0012 探针：`ajoc_num_bands_code`（表 78），0、2、4 依次为 23、12、7 个参数带。
++    static PROBE_BANDS_CODE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++}
++
++/// 当前探针所用表 28 的一列：各 QMF 子带所属的参数带。
++#[cfg(feature = "ajoc-tables")]
++pub(crate) fn probe_subband_bands() -> [u8; 64] {
++    *crate::ajoc::AJOC_SUBBAND_BANDS
++        .get(usize::from(PROBE_BANDS_CODE.get()))
++        .expect("表 78 的码值")
++}
++
++/// 当前探针的 `ajoc_num_bands_code` 和参数带数。
++#[cfg(feature = "ajoc-tables")]
++pub(crate) fn probe_bands() -> (u8, usize) {
++    let code = PROBE_BANDS_CODE.get();
++    (code, *crate::ajoc::AJOC_NUM_BANDS.get(usize::from(code)).expect("表 78 的码值"))
++}
