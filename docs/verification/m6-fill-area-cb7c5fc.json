@@ -1,0 +1,325 @@
+{
+  "source_commit": "cb7c5fc3464fe8498a54d097343f257d063c4936",
+  "date": "2026-11-30",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "test": "固定编码内容，对照帧尾全零 fill_area 与音频子流内合法的全零 fill_bits。帧长单位为字节，均为 48 kHz、2048 采样帧。",
+  "tools": {
+    "drp": "Dolby Reference Player 4.3.0.19350",
+    "drp_sha256": "0f3dc8a04ba827785bd7a8c1d21df8a30bb87668acb2354bdcf612a1c949b27d",
+    "iclforge": "5b4d9cd23663458b4d3b84d1666383eca310c957",
+    "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+    "gpac": "26.02-revrelease",
+    "ffprobe": "8.0.1"
+  },
+  "method": [
+    "noise15 两条输入均来自 m6-rate-probe-1cd980e 的 probe.py measure，含 98 帧，TOC 显式写 wait_frames=0。M2 输入为 m2-payload-pass-a8ef5d2.json 登记的 right-0db-8192.ac4，共 26 帧。",
+    "帧尾对照逐帧保留 TOC 和所有子流，按给定 raw 长度在最后一个子流之后补零。重写 AC41 的长度及 CRC16。",
+    "等长对照的 A-JOC raw 固定 9216 字节。在零基帧 32 的音频数据后、metadata() 前加整字节 fill_bits，按相同字节数更新 audio_size 及 TOC 子流长度，剩余空间放入帧尾 fill_area。M2 仅改第 10 帧，移动的是右音频子流的一个零字节。相关语法为 TS103190-2:v1.3.1:6.2.2.2、TS103190-1:v1.4.1:4.3.1.1 和 4.3.4.1。",
+    "GPAC 用 MP4Box -add INPUT.ac4 -new OUTPUT.mp4 重封装所选对照，ffprobe 按 pos、size 逐样本核对 MP4 与对应 AC41 raw 字节。每个对照与相同容器、相同解码模式的原始输入比较。",
+    "DRP 使用 tools/check_m2_short_timing.py 的 DRP_OPTIONS 输出 48 kHz 5.1 PCM16。A-JOC 用核心及显式对象模式，M2 用默认及显式对象模式，逐值比较完整输出，另核对流尾与 CRC 日志。ICLForge 直接解码 raw，核对每帧采样数、对象数、concealed 标志以及完整 float32 对象 PCM、增益和位置记录的哈希。"
+  ],
+  "totals": {
+    "streams_including_references": 28,
+    "drp_renders": 80,
+    "drp_normal_exit_eos_no_crc_errors": 80,
+    "mp4_tracks_compared_sample_by_sample": 12,
+    "iclforge_raw_decodes": 28,
+    "iclforge_object_pcm_and_metadata_matches": 28
+  },
+  "ajoc": {
+    "simple": {
+      "source_sha256": "c4cc3390ed865e2fee4f244a9725d3a387f3b8147cc4f5416bbc2927772937de",
+      "sequence_frames": 98,
+      "upmix_objects": 15,
+      "target_frame": 32,
+      "tail_only_raw_bytes_ac41": [
+        8000,
+        8191,
+        8192,
+        8193,
+        8205,
+        8206,
+        8207,
+        9216
+      ],
+      "tail_only_drp_pcm_matches_all_frames": true,
+      "tail_only_at_9216": {
+        "trailing_fill_range": [
+          8562,
+          8864
+        ],
+        "substream_sum_range": [
+          338,
+          640
+        ],
+        "ac41_and_mp4_drp_match": true
+      },
+      "constant_raw_target_frame": [
+        {
+          "raw_bytes": 9216,
+          "toc_bytes": 15,
+          "substream_sizes": [
+            8188,
+            3
+          ],
+          "trailing_fill_bytes": 1010,
+          "ac41_sha256": "9b497f2b01038aa09030b66bd164a914fa7fb42a831a1d0d1eaace4e2eb1edf3",
+          "different_pcm16_values": {
+            "ac41_core": 0,
+            "ac41_objects": 0
+          },
+          "iclforge_object_pcm_and_metadata_match": true
+        },
+        {
+          "raw_bytes": 9216,
+          "toc_bytes": 15,
+          "substream_sizes": [
+            8189,
+            3
+          ],
+          "trailing_fill_bytes": 1009,
+          "ac41_sha256": "2d1b4af02a4623d2a36cc3237939bef51058fc4722444f3339b1c716a17f8751",
+          "different_pcm16_values": {
+            "ac41_core": 0,
+            "ac41_objects": 0,
+            "mp4_core": 0,
+            "mp4_objects": 0
+          },
+          "iclforge_object_pcm_and_metadata_match": true
+        },
+        {
+          "raw_bytes": 9216,
+          "toc_bytes": 15,
+          "substream_sizes": [
+            8190,
+            3
+          ],
+          "trailing_fill_bytes": 1008,
+          "ac41_sha256": "1a5259e60469e6b454894879ce8300d82dd18604decef2f2d585285a1a6f8c91",
+          "different_pcm16_values": {
+            "ac41_core": 20502,
+            "ac41_objects": 20972,
+            "mp4_core": 20502,
+            "mp4_objects": 20972
+          },
+          "iclforge_object_pcm_and_metadata_match": true
+        }
+      ]
+    },
+    "aspx": {
+      "source_sha256": "9b5ed7a0c3dc77d2717643895bafe41cdf0cc1de3d28a16d5dc15e8fc2909b0b",
+      "sequence_frames": 98,
+      "upmix_objects": 15,
+      "target_frame": 32,
+      "tail_only_raw_bytes_ac41": [
+        8000,
+        8191,
+        8192,
+        8193,
+        8205,
+        8206,
+        8207,
+        9216
+      ],
+      "tail_only_drp_pcm_matches_all_frames": true,
+      "tail_only_at_9216": {
+        "trailing_fill_range": [
+          8544,
+          8842
+        ],
+        "substream_sum_range": [
+          360,
+          658
+        ],
+        "ac41_and_mp4_drp_match": true
+      },
+      "constant_raw_target_frame": [
+        {
+          "raw_bytes": 9216,
+          "toc_bytes": 15,
+          "substream_sizes": [
+            8188,
+            3
+          ],
+          "trailing_fill_bytes": 1010,
+          "ac41_sha256": "ad5b2722ac59f33c659293a46031361770e4fdf032a27da3280e728b3ee0d4ca",
+          "different_pcm16_values": {
+            "ac41_core": 0,
+            "ac41_objects": 0
+          },
+          "iclforge_object_pcm_and_metadata_match": true
+        },
+        {
+          "raw_bytes": 9216,
+          "toc_bytes": 15,
+          "substream_sizes": [
+            8189,
+            3
+          ],
+          "trailing_fill_bytes": 1009,
+          "ac41_sha256": "83ac3fd24d2495203230b5efce8330ee3be2923aab550947e71167483f8987a6",
+          "different_pcm16_values": {
+            "ac41_core": 0,
+            "ac41_objects": 0,
+            "mp4_core": 0,
+            "mp4_objects": 0
+          },
+          "iclforge_object_pcm_and_metadata_match": true
+        },
+        {
+          "raw_bytes": 9216,
+          "toc_bytes": 15,
+          "substream_sizes": [
+            8190,
+            3
+          ],
+          "trailing_fill_bytes": 1008,
+          "ac41_sha256": "45c391b548426c6f0f6910996b978f37f587260646f3a0b1fbe4059dc821e805",
+          "different_pcm16_values": {
+            "ac41_core": 20502,
+            "ac41_objects": 20972,
+            "mp4_core": 20502,
+            "mp4_objects": 20972
+          },
+          "iclforge_object_pcm_and_metadata_match": true
+        }
+      ]
+    }
+  },
+  "m2": {
+    "source_sha256": "222016dfead25e9f13051d9f454f282f4fe49a190c40685031a4e5c8b87021db",
+    "target_frame": 10,
+    "sequence_frames": 26,
+    "objects": 2,
+    "measured_samples_in_program": [
+      21184,
+      21197
+    ],
+    "uncropped_pcm_offset": 3392,
+    "controls": [
+      {
+        "raw_bytes": 8211,
+        "toc_bytes": 19,
+        "substream_sizes": [
+          4006,
+          4175,
+          8,
+          3
+        ],
+        "trailing_fill_bytes": 0,
+        "ac41_sha256": "222016dfead25e9f13051d9f454f282f4fe49a190c40685031a4e5c8b87021db",
+        "different_pcm16_values": {
+          "ac41_default": 0,
+          "ac41_objects": 0,
+          "mp4_default": 0,
+          "mp4_objects": 0
+        },
+        "iclforge_object_pcm_and_metadata_match": true,
+        "case": "reference",
+        "left_and_right_pulses_pcm16": [
+          12288,
+          14645
+        ],
+        "before_and_after_markers_pcm16": [
+          3072,
+          6144
+        ]
+      },
+      {
+        "raw_bytes": 8212,
+        "toc_bytes": 19,
+        "substream_sizes": [
+          4006,
+          4175,
+          8,
+          3
+        ],
+        "trailing_fill_bytes": 1,
+        "ac41_sha256": "bb848311a7439f6d130a78df45292d93c17cda3335880a9b76b71eeec2b5f658",
+        "different_pcm16_values": {
+          "ac41_default": 0,
+          "ac41_objects": 0,
+          "mp4_default": 0,
+          "mp4_objects": 0
+        },
+        "iclforge_object_pcm_and_metadata_match": true,
+        "case": "tail-one",
+        "left_and_right_pulses_pcm16": [
+          12288,
+          14645
+        ],
+        "before_and_after_markers_pcm16": [
+          3072,
+          6144
+        ]
+      },
+      {
+        "raw_bytes": 8212,
+        "toc_bytes": 19,
+        "substream_sizes": [
+          4006,
+          4176,
+          8,
+          3
+        ],
+        "trailing_fill_bytes": 0,
+        "ac41_sha256": "ba49a8dcb558e3a208b6e203670e50db8dc112013be1c24485621c6e8a479b1f",
+        "different_pcm16_values": {
+          "ac41_default": 2055,
+          "ac41_objects": 2055,
+          "mp4_default": 2055,
+          "mp4_objects": 2055
+        },
+        "iclforge_object_pcm_and_metadata_match": true,
+        "case": "inside-one",
+        "left_and_right_pulses_pcm16": [
+          0,
+          0
+        ],
+        "before_and_after_markers_pcm16": [
+          3072,
+          6144
+        ]
+      },
+      {
+        "raw_bytes": 9216,
+        "toc_bytes": 19,
+        "substream_sizes": [
+          4006,
+          4175,
+          8,
+          3
+        ],
+        "trailing_fill_bytes": 1005,
+        "ac41_sha256": "66077bf6ed4f46dd1df3d69e3b4d1662ba01a8fc38673600f40c9846eba9ab3e",
+        "different_pcm16_values": {
+          "ac41_default": 0,
+          "ac41_objects": 0,
+          "mp4_default": 0,
+          "mp4_objects": 0
+        },
+        "iclforge_object_pcm_and_metadata_match": true,
+        "case": "tail-9216",
+        "left_and_right_pulses_pcm16": [
+          12288,
+          14645
+        ],
+        "before_and_after_markers_pcm16": [
+          3072,
+          6144
+        ]
+      }
+    ]
+  },
+  "replay": {
+    "local_directory": "artifacts/m6-fill-area-cb7c5fc.adboi86G",
+    "command": "在仓库根目录，对 simple、aspx、m2 各运行 python3 docs/verification/m6-fill-area-cb7c5fc-replay.py LAYOUT OUTPUT_DIR。",
+    "files": {
+      "replay.py": "cb03b99f21f105a148352fd005dad1e2be5636ed7b05fea77d5aa3317f7c01f5",
+      "simple.json": "9eb21ca6ec0d2b94dbf2cf88c4c53a45062e44ebb01c7c05b99f6361ec01ae17",
+      "aspx.json": "6e6096bd7936875365338f570c8e91d431face00143bb604068f6f1abe9fc75d",
+      "m2.json": "4e1fc2f45efb8c3334765e564c059d4d0a7ebd89233b3089e4fa89ac2df550cb"
+    },
+    "script": "docs/verification/m6-fill-area-cb7c5fc-replay.py"
+  }
+}
