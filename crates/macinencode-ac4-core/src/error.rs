@@ -102,6 +102,10 @@ pub enum Error {
     ObjectInputMismatch { objects: usize, slices: usize },
     /// 第 `object` 个对象（从 0 起算）的输入采样 `sample` 不是有限值。
     NonFiniteObjectSample { object: usize, sample: u64 },
+    /// 开启 LFE 时，送入了 `slices` 段 PCM：须依次给出 `objects` 个对象的片段和一段 LFE，长度相同（ADR-0010 第 4 条）。
+    LfeInputMismatch { objects: usize, slices: usize },
+    /// LFE 的输入采样 `sample` 不是有限值。
+    NonFiniteLfeSample { sample: u64 },
     /// 5.1 的 LFE 谱用了 `max_sfb` 个比例因子带，超过 `sf_info_lfe` 能表示的 7 个
     /// （`TS103190-1:v1.4.1:4.2.7.2`，ADR-0005 第 4 条）。
     LfeBandsOutOfRange { max_sfb: u8 },
@@ -369,6 +373,13 @@ impl fmt::Display for Error {
                 f,
                 "{slices} PCM slices of equal length are needed, one for each of {objects} objects"
             ),
+            Self::LfeInputMismatch { objects, slices } => write!(
+                f,
+                "{slices} PCM slices were given; {objects} object slices followed by one LFE slice of equal length are needed"
+            ),
+            Self::NonFiniteLfeSample { sample } => {
+                write!(f, "LFE sample {sample} is not finite")
+            }
             Self::NonFiniteObjectSample { object, sample } => {
                 write!(f, "sample {sample} of object {object} is not finite")
             }

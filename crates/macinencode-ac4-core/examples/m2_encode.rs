@@ -80,6 +80,12 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let text = std::fs::read_to_string(&scene_path)
         .map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
+    if scene.lfe.is_some() {
+        return Err(format!(
+            "{}: M2 has no LFE; use m3_encode with a dynamic core",
+            scene_path.display()
+        ));
+    }
     let inputs = ObjectInputs::open(&scene_path, &scene)?;
 
     let metadata = scene.metadata();

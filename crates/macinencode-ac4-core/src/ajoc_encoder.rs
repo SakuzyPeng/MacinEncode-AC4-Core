@@ -13,6 +13,9 @@
 //! 下混声像、dry 估计和上混 OAMD 都不变。再开启 [`M3Config::aspx`] 时按 M4-2 改用 A-SPX：核心只编码交叉子带
 //! 以下的谱线，各路按同一参数窗估计 A-SPX 频段的包络和噪声底。
 //!
+//! [`M3Config::lfe`] 在动态核心上加入 ADR-0010 的一路独立 LFE。LFE 不进下混、dry 估计和 A-SPX，沿用声道式 5.1 的
+//! 分帧、带外功率预检和 28 线截断（ADR-0005 第 4 条），在两份 OAMD 中都是对象 0。
+//!
 //! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
@@ -29,9 +32,10 @@ use crate::dry_matrix::{
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, AjocDownmix, LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter,
-    write_ajoc_frame, write_aspx_ajoc_frame,
+    AJOC_CORE_CHANNELS, AjocDownmix, DynamicCore, LongFrameSpectrum, MAX_AJOC_OBJECTS,
+    SequenceCounter, write_ajoc_frame, write_dynamic_ajoc_frame,
 };
+use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
 
@@ -56,6 +60,9 @@ pub struct M3Config {
     pub downmix: AjocDownmix,
     /// 动态核心改用 ADR-0009 M4-2 的最小 A-SPX。只能与 [`AjocDownmix::Dynamic`] 同用。
     pub aspx: bool,
+    /// 加入 ADR-0010 的一路独立 LFE。只能与 [`AjocDownmix::Dynamic`] 同用；开启后 [`M3Encoder::push`] 在对象片段之后
+    /// 再接一段 LFE。
+    pub lfe: bool,
     /// 核心五路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
@@ -137,6 +144,13 @@ impl Signal {
     }
 }
 
+/// ADR-0010 的独立 LFE：块缓冲和 ADR-0005 第 4 条的输入预检。
+#[derive(Debug)]
+struct LfeInput {
+    signal: Signal,
+    check: LfeBandCheck,
+}
+
 /// M3 编码器。用 [`M3Encoder::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`M3Encoder::finish`]。
 ///
 /// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
@@ -149,6 +163,8 @@ pub struct M3Encoder {
     estimator: DryMatrixEstimator,
     /// 开启 A-SPX 时的包络估计器。
     aspx: Option<AspxEnvelopeEstimator>,
+    /// 开启 LFE 时的输入。
+    lfe: Option<LfeInput>,
     objects: Vec<Signal>,
     core: [Signal; AJOC_CORE_CHANNELS],
     /// 当前块已填入的采样数，各对象相同。
@@ -166,6 +182,7 @@ impl M3Encoder {
     ///
     /// - 增益渐变用了 [`GainRamps::RSteps`]：[`Error::GainRampsUnsupported`]。
     /// - 静态核心开启 A-SPX：[`Error::AspxNeedsDynamicCore`]。
+    /// - 静态核心开启 LFE：[`Error::LfeNeedsDynamicCore`]。
     /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
@@ -175,6 +192,9 @@ impl M3Encoder {
         }
         if config.aspx && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::AspxNeedsDynamicCore);
+        }
+        if config.lfe && config.downmix != AjocDownmix::Dynamic {
+            return Err(Error::LfeNeedsDynamicCore);
         }
         BitWriter::new(config.frame_limit_bytes)?;
         let schedule =
@@ -186,6 +206,10 @@ impl M3Encoder {
             downmix: StaticDownmix::new(objects.len()),
             estimator: DryMatrixEstimator::new(objects.len()),
             aspx: config.aspx.then(AspxEnvelopeEstimator::new),
+            lfe: config.lfe.then(|| LfeInput {
+                signal: Signal::new(),
+                check: LfeBandCheck::default(),
+            }),
             objects: objects.iter().map(|_| Signal::new()).collect(),
             core: core::array::from_fn(|_| Signal::new()),
             filled: 0,
@@ -217,22 +241,28 @@ impl M3Encoder {
         self.schedule.check_events_within(input_samples)
     }
 
-    /// 送入一段归一化 PCM（1.0 为数字满幅），每个对象一段，长度相同。返回这段输入完成的帧，可能为空。
+    /// 送入一段归一化 PCM（1.0 为数字满幅），每个对象一段，开启 LFE 时最后再接一段 LFE，长度相同。
+    /// 返回这段输入完成的帧，可能为空。
     ///
     /// # Errors
     ///
-    /// - 片段数与对象数不同，或片段长度不同：[`Error::ObjectInputMismatch`]。
-    /// - 采样不是有限值：[`Error::NonFiniteObjectSample`]。
+    /// - 片段数与对象数不同，或片段长度不同：[`Error::ObjectInputMismatch`]；开启 LFE 时为 [`Error::LfeInputMismatch`]。
+    /// - 采样不是有限值：[`Error::NonFiniteObjectSample`]、[`Error::NonFiniteLfeSample`]。
+    /// - LFE 预检不通过：[`Error::LfeOutOfBand`]。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
     pub fn push(&mut self, samples: &[&[f32]]) -> Result<Vec<Vec<u8>>> {
         let objects = self.objects.len();
+        let slices = objects.saturating_add(usize::from(self.lfe.is_some()));
         let length = samples.first().map_or(0, |pcm| pcm.len());
-        if samples.len() != objects || samples.iter().any(|pcm| pcm.len() != length) {
-            return Err(Error::ObjectInputMismatch {
-                objects,
-                slices: samples.len(),
+        if samples.len() != slices || samples.iter().any(|pcm| pcm.len() != length) {
+            let slices = samples.len();
+            return Err(if self.lfe.is_some() {
+                Error::LfeInputMismatch { objects, slices }
+            } else {
+                Error::ObjectInputMismatch { objects, slices }
             });
         }
+        let (object_samples, lfe_samples) = samples.split_at(objects);
         let mut frames = Vec::new();
         let mut offset = 0;
         while offset < length {
@@ -240,7 +270,7 @@ impl M3Encoder {
                 .saturating_sub(self.filled)
                 .min(length.saturating_sub(offset));
             let end = offset.saturating_add(take);
-            for (object, (signal, pcm)) in self.objects.iter_mut().zip(samples).enumerate() {
+            for (object, (signal, pcm)) in self.objects.iter_mut().zip(object_samples).enumerate() {
                 let piece = pcm.get(offset..end).expect("片段长度已核对");
                 let slots = signal.current.iter_mut().skip(self.filled);
                 for (index, (slot, sample)) in slots.zip(piece).enumerate() {
@@ -254,12 +284,30 @@ impl M3Encoder {
                     *slot = f64::from(*sample) * ASF_UNITS_PER_FULL_SCALE;
                 }
             }
+            if let (Some(lfe), Some(pcm)) = (&mut self.lfe, lfe_samples.first()) {
+                let piece = pcm.get(offset..end).expect("片段长度已核对");
+                let slots = lfe.signal.current.iter_mut().skip(self.filled);
+                for (index, (slot, sample)) in slots.zip(piece).enumerate() {
+                    if !sample.is_finite() {
+                        let index = u64::try_from(index).unwrap_or(u64::MAX);
+                        return Err(Error::NonFiniteLfeSample {
+                            sample: self.input_samples.saturating_add(index),
+                        });
+                    }
+                    *slot = f64::from(*sample) * ASF_UNITS_PER_FULL_SCALE;
+                    lfe.check.push(f64::from(*sample));
+                }
+            }
             self.filled = self.filled.saturating_add(take);
             self.input_samples = self
                 .input_samples
                 .saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
             offset = end;
             if self.filled == LONG_BLOCK_LINES {
+                // 本帧 LFE 分析窗的输入已经齐全，不需要末尾延拓。
+                if let Some(lfe) = &mut self.lfe {
+                    lfe.check.check_next(&self.mdct)?;
+                }
                 frames.push(self.encode_frame()?);
             }
         }
@@ -271,6 +319,7 @@ impl M3Encoder {
     /// # Errors
     ///
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
+    /// - LFE 预检不通过：[`Error::LfeOutOfBand`]。剩余的分析窗在追加尾帧前检查。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
     pub fn finish(self) -> Result<(Vec<Vec<u8>>, M3Record)> {
         let mut frames = Vec::new();
@@ -286,13 +335,17 @@ impl M3Encoder {
     /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
     pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M3Record> {
         self.check_events_within(self.input_samples)?;
+        if let Some(lfe) = &mut self.lfe {
+            lfe.check.finish(&self.mdct)?;
+        }
         let needed = if self.input_samples == 0 {
             0
         } else {
             M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
         while self.frames < needed {
-            for signal in &mut self.objects {
+            let lfe = self.lfe.as_mut().map(|lfe| &mut lfe.signal);
+            for signal in self.objects.iter_mut().chain(lfe) {
                 for slot in signal.current.iter_mut().skip(self.filled) {
                     *slot = 0.0;
                 }
@@ -368,19 +421,34 @@ impl M3Encoder {
         let dry = self.estimator.frame(&downmix, &essences, &routes, &noise);
         let oamd = self.schedule.frame(self.frames);
         let limit = self.config.frame_limit_bytes;
-        let frame = match &mut self.aspx {
-            Some(estimator) => {
-                let envelopes = estimator.frame(&downmix);
-                write_aspx_ajoc_frame(self.counter, &spectra, &envelopes, &dry, &oamd, limit)?
-            }
-            None => write_ajoc_frame(
+        let frame = match self.config.downmix {
+            AjocDownmix::Static => write_ajoc_frame(
                 self.counter,
-                self.config.downmix,
+                AjocDownmix::Static,
                 &spectra,
                 &dry,
                 &oamd,
                 limit,
             )?,
+            AjocDownmix::Dynamic => {
+                let envelopes = self
+                    .aspx
+                    .as_mut()
+                    .map(|estimator| estimator.frame(&downmix));
+                let lfe = self
+                    .lfe
+                    .as_ref()
+                    .map(|lfe| {
+                        lfe_spectrum(&self.mdct, &lfe.signal.block(), self.config.scale_factor)
+                    })
+                    .transpose()?;
+                let core = DynamicCore {
+                    spectra: &spectra,
+                    aspx: envelopes.as_ref(),
+                    lfe: lfe.as_ref(),
+                };
+                write_dynamic_ajoc_frame(self.counter, core, &dry, &oamd, limit)?
+            }
         };
         for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
             if let Some(deviation) = route.and_then(|r| gain_deviation(r, row, object, self.frames))
@@ -392,7 +460,8 @@ impl M3Encoder {
                 self.gain_deviations.push(deviation);
             }
         }
-        for signal in self.objects.iter_mut().chain(&mut self.core) {
+        let lfe = self.lfe.as_mut().map(|lfe| &mut lfe.signal);
+        for signal in self.objects.iter_mut().chain(&mut self.core).chain(lfe) {
             signal.advance();
         }
         self.filled = 0;
@@ -436,13 +505,14 @@ mod tests {
     use super::*;
     use crate::aspx::AspxEnvelope;
     use crate::downmix::pan_5_0;
-    use crate::frame::{AJOC_PARAMETER_BANDS, AjocDryRow};
+    use crate::frame::{AJOC_PARAMETER_BANDS, AjocDryRow, write_aspx_ajoc_frame};
     use crate::oamd::{OamdFrame, ObjectPosition};
     use crate::scene::{Event, RoomPosition, Timeline};
 
     const CONFIG: M3Config = M3Config {
         downmix: AjocDownmix::Static,
         aspx: false,
+        lfe: false,
         scale_factor: 160,
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::Reject,
@@ -949,5 +1019,220 @@ mod tests {
                 .expect("排块");
         let (_, position) = schedule.trajectory(0, 0).expect("对象存在");
         assert_eq!(position, ObjectPosition::new(46, 38, 0).expect("网格"));
+    }
+
+    /// ADR-0010 第 1 条：LFE 只用于动态核心；开启后对象片段之后须再接一段 LFE。
+    #[test]
+    fn lfe_inputs_are_checked() {
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let lfe = M3Config {
+            lfe: true,
+            ..CONFIG
+        };
+        assert_eq!(
+            M3Encoder::new(lfe, &objects).map(|_| ()),
+            Err(Error::LfeNeedsDynamicCore)
+        );
+        let dynamic = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            ..lfe
+        };
+        let mut encoder = M3Encoder::new(dynamic, &objects).expect("配置合法");
+        let ten = [0.0_f32; 10];
+        assert_eq!(
+            encoder.push(&[&ten]),
+            Err(Error::LfeInputMismatch {
+                objects: 1,
+                slices: 1
+            })
+        );
+        let mut bad = [0.0_f32; 10];
+        *bad.get_mut(3).expect("序号") = f32::INFINITY;
+        assert_eq!(
+            encoder.push(&[&ten, &bad]),
+            Err(Error::NonFiniteLfeSample { sample: 3 })
+        );
+        // 997 Hz 的 LFE 在第 0 帧的预检中被拒绝（ADR-0005 第 4 条）。
+        let mut encoder = M3Encoder::new(dynamic, &objects).expect("配置合法");
+        let tone: Vec<f32> = (0..4096)
+            .map(|n| {
+                let time = f64::from(u32::try_from(n).expect("不溢出")) / 48_000.0;
+                (0.5 * libm::sin(core::f64::consts::TAU * 997.0 * time)) as f32
+            })
+            .collect();
+        let silence = vec![0.0_f32; tone.len()];
+        assert!(matches!(
+            encoder.push(&[&silence, &tone]),
+            Err(Error::LfeOutOfBand { frame: 0, .. })
+        ));
+    }
+
+    /// 把 raw 帧 TOC 中 10 位的 `sequence_counter` 改为 `counter`（`TS103190-2:v1.3.1:6.2.1.1`），其余字节不变。
+    fn with_counter(raw: &[u8], counter: u16) -> Vec<u8> {
+        let mut frame = raw.to_vec();
+        let [high, low, ..] = frame.as_mut_slice() else {
+            panic!("TOC 至少两字节");
+        };
+        let [upper, lower] = (counter << 4).to_be_bytes();
+        *high = (*high & 0xC0) | (upper & 0x3F);
+        *low = (*low & 0x0F) | (lower & 0xF0);
+        frame
+    }
+
+    /// 同一记录的 DRP 预卷：把末尾的静音 I 帧复制两份放在节目之前，依次重编序号，再写同步帧。
+    fn with_preroll(frames: &[Vec<u8>]) -> Vec<u8> {
+        let last = frames.last().expect("至少一帧");
+        let mut sync = Vec::new();
+        for (counter, raw) in [last, last].into_iter().chain(frames).enumerate() {
+            let counter = u16::try_from(counter).expect("短流");
+            sync.extend(crate::write_sync_frame(&with_counter(raw, counter)).expect("同步帧"));
+        }
+        sync
+    }
+
+    fn sync_stream(frames: &[Vec<u8>]) -> Vec<u8> {
+        let mut sync = Vec::new();
+        for frame in frames {
+            sync.extend(crate::write_sync_frame(frame).expect("同步帧"));
+        }
+        sync
+    }
+
+    /// `docs/verification/m5-lfe-controls-8226468.json` 的五锚点：tools/check_m3_levels.py 的五个 PCM16 正弦，
+    /// 加入 −10 dBFS、60 Hz 的 float32 LFE，比例因子上限 160。无 LFE 的两条同步帧分别等于 M4-1 和 M4-2 的编码器输出；
+    /// 有 LFE 的两条由测试外程序把声道式 5.1 编码器的 LFE 谱位串插入前者得到。
+    #[test]
+    fn five_anchor_lfe_streams_match_the_registered_hashes() {
+        use sha2::{Digest, Sha256};
+
+        const RATE: f64 = 48_000.0;
+        let positions = [(-1.0, 1.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)];
+        let objects: Vec<_> = positions
+            .iter()
+            .map(|&(x, y)| fixed(RoomPosition { x, y, z: 0.0 }, 0.0))
+            .collect();
+        let time = |n: usize| f64::from(u32::try_from(n).expect("不溢出")) / RATE;
+        let mut inputs: Vec<Vec<f32>> = [750.0, 2250.0, 4500.0, 7500.0, 12_000.0]
+            .iter()
+            .map(|&hz| {
+                (0..48_000)
+                    .map(|n| {
+                        let value = libm::rint(
+                            4096.0 * libm::sin(2.0 * core::f64::consts::PI * hz * time(n)),
+                        );
+                        (value / 32_768.0) as f32
+                    })
+                    .collect()
+            })
+            .collect();
+        let amplitude = libm::pow(10.0, -10.0 / 20.0);
+        let lfe: Vec<f32> = (0..48_000)
+            .map(|n| (amplitude * libm::sin(2.0 * core::f64::consts::PI * 60.0 * time(n))) as f32)
+            .collect();
+        // 返回同步帧和两帧预卷后的同步帧各自的 SHA-256。
+        let stream = |aspx: bool, with_lfe: bool, inputs: &[Vec<f32>]| {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                aspx,
+                lfe: with_lfe,
+                ..CONFIG
+            };
+            let (frames, _) = encode_with(config, &objects, inputs, 8192);
+            let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+            (hash(&sync_stream(&frames)), hash(&with_preroll(&frames)))
+        };
+        let pair = |sync: &str, preroll: &str| (sync.to_owned(), preroll.to_owned());
+        assert_eq!(
+            stream(false, false, &inputs),
+            pair(
+                "1de0e44005cdd014d403b33da0b8984a7f42013ef0e9aa34380396c1f47e4be5",
+                "0600928aa85665dfff85c605baff39040501b23951be4c9a752081c0cf271c3f"
+            )
+        );
+        assert_eq!(
+            stream(true, false, &inputs),
+            pair(
+                "d689b9dd0def42835cc023f0a747c0c272891524857055acfa1265fee54106fa",
+                "5902e3dbac2886d64d288e599b6fe91f3824d91815140fef1107cf3c3f008b41"
+            )
+        );
+        inputs.push(lfe);
+        assert_eq!(
+            stream(false, true, &inputs),
+            pair(
+                "22d6cb797050cf83502fe8346e10b263e854863d930b673a59f09fbc1e1ffb77",
+                "2e7417da9ee4f95abd48fec6d8809484d35b073082abb1d52baa6b5560ea0bd4"
+            )
+        );
+        assert_eq!(
+            stream(true, true, &inputs),
+            pair(
+                "37c03fa8affac0ad6de19d39d315b5971e2749fb3e96a73f0675389d64d24383",
+                "0df39ae7758941be8e30e7ef5c103e13fb430e4774174e3cb568170cd81def81"
+            )
+        );
+    }
+
+    /// 同一记录只有 300 Hz LFE 发声的受控流：ADR-0005 补测的 float32 偶延拓余弦，按 M1 分帧取上限 160 的 LFE 谱，
+    /// 与声道式 5.1 编码器的 LFE 谱位串相同。五路核心为参考比例因子 126 的零谱，唯一的上混对象是 (31, 0, 0) 的静音中置，
+    /// dry 全取 60。编码器对静音中置写的核心比例因子为上限 160、dry 为零增益 50，所以这条流由测试拼出。
+    #[test]
+    fn lfe_only_300_hz_control_matches_the_registered_hashes() {
+        use sha2::{Digest, Sha256};
+
+        let samples = 102_400_usize;
+        let amplitude = libm::pow(10.0, -6.0 / 20.0);
+        let cosine: Vec<f64> = (0..samples)
+            .map(|n| {
+                let phase = (f64::from(u32::try_from(n).expect("不溢出")) + 0.5) / 48_000.0;
+                let value = amplitude * libm::cos(2.0 * core::f64::consts::PI * 300.0 * phase);
+                f64::from(value as f32) * ASF_UNITS_PER_FULL_SCALE
+            })
+            .collect();
+        let mdct = LongFrameMdct::new();
+        let frames = (M1_DELAY + 102_400).div_ceil(HOP);
+        let core = [126; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
+        let rows = vec![[[60; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
+        let centre = crate::oamd::ObjectProperties {
+            gain: crate::oamd::ObjectGain::UNITY,
+            position: ObjectPosition::new(31, 0, 0).expect("网格"),
+        };
+        let oamd = OamdFrame::new(
+            0,
+            vec![crate::oamd::OamdBlock::new(0, 0, vec![centre]).expect("块")],
+        )
+        .expect("帧");
+        let mut raw_frames = Vec::new();
+        let mut counter = SequenceCounter::FIRST;
+        for k in 0..frames {
+            // 第 k 帧的长块覆盖输入 [(k − 1) × 2048, (k + 1) × 2048)，输入外补零。
+            let start = usize::try_from(k).expect("短流").saturating_mul(2048);
+            let block: [f64; LONG_BLOCK_WINDOW] = core::array::from_fn(|j| {
+                (start + j)
+                    .checked_sub(2048)
+                    .and_then(|n| cosine.get(n).copied())
+                    .unwrap_or(0.0)
+            });
+            let lfe = lfe_spectrum(&mdct, &block, 160).expect("LFE 谱");
+            let audio = DynamicCore {
+                spectra: &core,
+                aspx: None,
+                lfe: Some(&lfe),
+            };
+            raw_frames.push(
+                write_dynamic_ajoc_frame(counter, audio, &rows, &oamd, 16_384).expect("写帧"),
+            );
+            counter = counter.next();
+        }
+        assert_eq!(raw_frames.len(), 52);
+        let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+        assert_eq!(
+            hash(&sync_stream(&raw_frames)),
+            "d743fa5767a655b4f491f61364cc6ed3a6080d089c41de6f0479a00878eaed04"
+        );
+        assert_eq!(
+            hash(&with_preroll(&raw_frames)),
+            "e9bf722e1d6651b73a52d714bd1d1c9bdba8a369063f706e58e2f8a1dad8d414"
+        );
     }
 }
