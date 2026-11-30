@@ -1173,6 +1173,72 @@ mod tests {
         );
     }
 
+    /// ADR-0005 的整周期余弦，端点镜像延拓后可通过 LFE 预检。
+    fn lfe_cosine_300_hz() -> Vec<f32> {
+        let amplitude = libm::pow(10.0, -6.0 / 20.0);
+        (0..102_400_u32)
+            .map(|n| {
+                let time = (f64::from(n) + 0.5) / 48_000.0;
+                (amplitude * libm::cos(core::f64::consts::TAU * 300.0 * time)) as f32
+            })
+            .collect()
+    }
+
+    /// 以两档上限从 PCM 送入动态核心。哈希取自 DRP、ICLForge 独立实解过的 m3_encode 输出。
+    #[test]
+    fn encodes_the_300_hz_lfe_through_push_and_finish() {
+        use sha2::{Digest, Sha256};
+
+        let cosine = lfe_cosine_300_hz();
+        let inputs = [vec![0.0; cosine.len()], cosine];
+        let objects = [fixed(
+            RoomPosition {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
+            0.0,
+        )];
+        for (scale_factor, aspx, sha256) in [
+            (
+                136,
+                false,
+                "c9feaba19c85dedbdc9893ea316e9182c99b87c902fcebd9055d79a032b1f4b7",
+            ),
+            (
+                136,
+                true,
+                "45c027ba83c7a21b32330bb662bfa4cb5c28fc6164ba3780b9cb28773413c69d",
+            ),
+            (
+                160,
+                false,
+                "f9e523d69fe961c2f70a7fbdc56ae2990cc7bd139542b698f6ed710cc2e271d5",
+            ),
+            (
+                160,
+                true,
+                "11a36fad0b5a233deb2310d5822b304d0b0fd55e2bed5112dfb4f635c8e27436",
+            ),
+        ] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                lfe: true,
+                aspx,
+                scale_factor,
+                ..CONFIG
+            };
+            let (frames, record) = encode_with(config, &objects, &inputs, 3000);
+            assert_eq!((record.input_samples, record.frames), (102_400, 52));
+            let hash = Sha256::digest(sync_stream(&frames));
+            assert_eq!(
+                format!("{hash:x}"),
+                sha256,
+                "上限 {scale_factor}，A-SPX {aspx}"
+            );
+        }
+    }
+
     /// 同一记录只有 300 Hz LFE 发声的受控流：ADR-0005 补测的 float32 偶延拓余弦，按 M1 分帧取上限 160 的 LFE 谱，
     /// 与声道式 5.1 编码器的 LFE 谱位串相同。五路核心为参考比例因子 126 的零谱，唯一的上混对象是 (31, 0, 0) 的静音中置，
     /// dry 全取 60。编码器对静音中置写的核心比例因子为上限 160、dry 为零增益 50，所以这条流由测试拼出。
@@ -1180,15 +1246,7 @@ mod tests {
     fn lfe_only_300_hz_control_matches_the_registered_hashes() {
         use sha2::{Digest, Sha256};
 
-        let samples = 102_400_usize;
-        let amplitude = libm::pow(10.0, -6.0 / 20.0);
-        let cosine: Vec<f64> = (0..samples)
-            .map(|n| {
-                let phase = (f64::from(u32::try_from(n).expect("不溢出")) + 0.5) / 48_000.0;
-                let value = amplitude * libm::cos(2.0 * core::f64::consts::PI * 300.0 * phase);
-                f64::from(value as f32) * ASF_UNITS_PER_FULL_SCALE
-            })
-            .collect();
+        let cosine = lfe_cosine_300_hz();
         let mdct = LongFrameMdct::new();
         let frames = (M1_DELAY + 102_400).div_ceil(HOP);
         let core = [126; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
@@ -1210,8 +1268,8 @@ mod tests {
             let block: [f64; LONG_BLOCK_WINDOW] = core::array::from_fn(|j| {
                 (start + j)
                     .checked_sub(2048)
-                    .and_then(|n| cosine.get(n).copied())
-                    .unwrap_or(0.0)
+                    .and_then(|n| cosine.get(n))
+                    .map_or(0.0, |&sample| f64::from(sample) * ASF_UNITS_PER_FULL_SCALE)
             });
             let lfe = lfe_spectrum(&mdct, &block, 160).expect("LFE 谱");
             let audio = DynamicCore {
