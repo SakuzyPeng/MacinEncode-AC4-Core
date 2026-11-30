@@ -531,6 +531,7 @@ pub fn write_dynamic_ajoc_frame(
 /// # Errors
 ///
 /// - 未填充的帧长超过 `frame_bytes`：[`Error::ConstantRateFrameTooLarge`]。
+/// - 无法为 `frame_bytes` 字节的结果预留内存：[`Error::OutputAllocationFailed`]。
 /// - 其余同 [`write_dynamic_ajoc_frame`]，帧长上限足以容纳 8192 字节的子流。
 #[cfg(feature = "ajoc-tables")]
 pub fn write_constant_rate_ajoc_frame(
@@ -568,12 +569,16 @@ pub(crate) fn write_unpadded_constant_rate_frame(
 /// 在最后一个子流之后补零，使帧长恰为 `frame_bytes`。
 #[cfg(feature = "ajoc-tables")]
 pub(crate) fn pad_constant_rate_frame(mut frame: Vec<u8>, frame_bytes: usize) -> Result<Vec<u8>> {
-    if frame.len() > frame_bytes {
-        return Err(Error::ConstantRateFrameTooLarge {
-            bytes: frame.len(),
-            frame_bytes,
-        });
-    }
+    let fill_bytes =
+        frame_bytes
+            .checked_sub(frame.len())
+            .ok_or(Error::ConstantRateFrameTooLarge {
+                bytes: frame.len(),
+                frame_bytes,
+            })?;
+    frame
+        .try_reserve_exact(fill_bytes)
+        .map_err(|_| Error::OutputAllocationFailed { bytes: frame_bytes })?;
     frame.resize(frame_bytes, 0);
     Ok(frame)
 }
@@ -2229,6 +2234,16 @@ pub(crate) mod tests {
                     bytes: unpadded.len(),
                     frame_bytes: short,
                 })
+            );
+            assert_eq!(
+                write_constant_rate_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    core,
+                    &rows(),
+                    &centre(),
+                    usize::MAX
+                ),
+                Err(Error::OutputAllocationFailed { bytes: usize::MAX })
             );
         }
 
