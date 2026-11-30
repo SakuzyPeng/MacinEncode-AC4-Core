@@ -1,0 +1,1658 @@
+[
+  {
+    "scene": "equal",
+    "mode": "simple",
+    "kbps": 128,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "3e005270b9d0ce3a495d6605ad9addc4d067285841d2c523f81bbbf0be91dc8a",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.36,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2045
+      },
+      "strong": {
+        "ac41_sha256": "3e005270b9d0ce3a495d6605ad9addc4d067285841d2c523f81bbbf0be91dc8a",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.36,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2045
+      },
+      "weak": {
+        "ac41_sha256": "3e005270b9d0ce3a495d6605ad9addc4d067285841d2c523f81bbbf0be91dc8a",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.36,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2045
+      },
+      "fill": {
+        "ac41_sha256": "da29c2885f611b00afdb9954f73e79748f7063619b307d8715e7c91f34c8f488",
+        "channel_snr_db": [
+          6.1173,
+          5.4048,
+          5.5862,
+          5.5458,
+          5.6289
+        ],
+        "pooled_snr_db": 5.6498,
+        "below_18khz_channel_snr_db": [
+          6.5658,
+          5.7552,
+          5.9418,
+          5.9005,
+          6.0155
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 725
+      }
+    }
+  },
+  {
+    "scene": "equal",
+    "mode": "simple",
+    "kbps": 256,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "b4577b9c224286994d18997ed2773bf785c5e0d0060e67e7ccec1bbcda852585",
+        "channel_snr_db": [
+          8.2163,
+          7.4557,
+          7.435,
+          7.4237,
+          7.5522
+        ],
+        "pooled_snr_db": 7.6054,
+        "below_18khz_channel_snr_db": [
+          9.0677,
+          8.124,
+          8.0702,
+          8.0628,
+          8.2582
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 3105
+      },
+      "strong": {
+        "ac41_sha256": "b4577b9c224286994d18997ed2773bf785c5e0d0060e67e7ccec1bbcda852585",
+        "channel_snr_db": [
+          8.2163,
+          7.4557,
+          7.435,
+          7.4237,
+          7.5522
+        ],
+        "pooled_snr_db": 7.6054,
+        "below_18khz_channel_snr_db": [
+          9.0677,
+          8.124,
+          8.0702,
+          8.0628,
+          8.2582
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 3105
+      },
+      "weak": {
+        "ac41_sha256": "b4577b9c224286994d18997ed2773bf785c5e0d0060e67e7ccec1bbcda852585",
+        "channel_snr_db": [
+          8.2163,
+          7.4557,
+          7.435,
+          7.4237,
+          7.5522
+        ],
+        "pooled_snr_db": 7.6054,
+        "below_18khz_channel_snr_db": [
+          9.0677,
+          8.124,
+          8.0702,
+          8.0628,
+          8.2582
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 3105
+      },
+      "fill": {
+        "ac41_sha256": "8e5876865206c9e3e245e5ade71a2540b8cd9efb3a7e3464245b5443e0ee8dec",
+        "channel_snr_db": [
+          8.4224,
+          7.9132,
+          7.6791,
+          7.8695,
+          7.779
+        ],
+        "pooled_snr_db": 7.9243,
+        "below_18khz_channel_snr_db": [
+          9.3271,
+          8.6797,
+          8.3625,
+          8.5995,
+          8.535
+        ],
+        "nonuniform_frames": 14,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 1496
+      }
+    }
+  },
+  {
+    "scene": "equal",
+    "mode": "simple",
+    "kbps": 768,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "4fa470ca698c2cfac0839484200514e80a3c72dd2a9392a8e32119f8f07e8129",
+        "channel_snr_db": [
+          14.2706,
+          14.0922,
+          14.1018,
+          14.094,
+          14.0102
+        ],
+        "pooled_snr_db": 14.1137,
+        "below_18khz_channel_snr_db": [
+          21.4706,
+          20.3901,
+          19.8586,
+          19.9666,
+          20.3972
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 6257
+      },
+      "strong": {
+        "ac41_sha256": "4fa470ca698c2cfac0839484200514e80a3c72dd2a9392a8e32119f8f07e8129",
+        "channel_snr_db": [
+          14.2706,
+          14.0922,
+          14.1018,
+          14.094,
+          14.0102
+        ],
+        "pooled_snr_db": 14.1137,
+        "below_18khz_channel_snr_db": [
+          21.4706,
+          20.3901,
+          19.8586,
+          19.9666,
+          20.3972
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 6257
+      },
+      "weak": {
+        "ac41_sha256": "4fa470ca698c2cfac0839484200514e80a3c72dd2a9392a8e32119f8f07e8129",
+        "channel_snr_db": [
+          14.2706,
+          14.0922,
+          14.1018,
+          14.094,
+          14.0102
+        ],
+        "pooled_snr_db": 14.1137,
+        "below_18khz_channel_snr_db": [
+          21.4706,
+          20.3901,
+          19.8586,
+          19.9666,
+          20.3972
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 6257
+      },
+      "fill": {
+        "ac41_sha256": "f573aa2ea7d7bfa258723d19f9dd5a693e303cbe046607474f738e958b0fbf61",
+        "channel_snr_db": [
+          14.3441,
+          14.1984,
+          14.2986,
+          14.2918,
+          14.0923
+        ],
+        "pooled_snr_db": 14.2459,
+        "below_18khz_channel_snr_db": [
+          21.8825,
+          20.8801,
+          20.6809,
+          20.8121,
+          20.778
+        ],
+        "nonuniform_frames": 15,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 4424
+      }
+    }
+  },
+  {
+    "scene": "equal",
+    "mode": "aspx",
+    "kbps": 128,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "2b1ade70d11d2ef88d0fd32753bc215c389403b8f02077bbbdf22b99d08e793e",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.36,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 1757
+      },
+      "strong": {
+        "ac41_sha256": "2b1ade70d11d2ef88d0fd32753bc215c389403b8f02077bbbdf22b99d08e793e",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.36,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 1757
+      },
+      "weak": {
+        "ac41_sha256": "2b1ade70d11d2ef88d0fd32753bc215c389403b8f02077bbbdf22b99d08e793e",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.36,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 1757
+      },
+      "fill": {
+        "ac41_sha256": "e7aaac1b00087c0a3791335227ebd282ea5f6d0a0bf49ba5c5d9a96bddf19070",
+        "channel_snr_db": [
+          6.0926,
+          5.3618,
+          5.5916,
+          5.5459,
+          5.6081
+        ],
+        "pooled_snr_db": 5.6334,
+        "below_18khz_channel_snr_db": [
+          6.5376,
+          5.7073,
+          5.9479,
+          5.9006,
+          5.992
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 615
+      }
+    }
+  },
+  {
+    "scene": "equal",
+    "mode": "aspx",
+    "kbps": 256,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "f62e2fc6c1855ded431f72e568c6a9848e65ebb2c6142d6d71cdbaad84da1051",
+        "channel_snr_db": [
+          8.3476,
+          7.5603,
+          7.5158,
+          7.4879,
+          7.6493
+        ],
+        "pooled_snr_db": 7.6996,
+        "below_18khz_channel_snr_db": [
+          9.2325,
+          8.2502,
+          8.1666,
+          8.1395,
+          8.3762
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2924
+      },
+      "strong": {
+        "ac41_sha256": "f62e2fc6c1855ded431f72e568c6a9848e65ebb2c6142d6d71cdbaad84da1051",
+        "channel_snr_db": [
+          8.3476,
+          7.5603,
+          7.5158,
+          7.4879,
+          7.6493
+        ],
+        "pooled_snr_db": 7.6996,
+        "below_18khz_channel_snr_db": [
+          9.2325,
+          8.2502,
+          8.1666,
+          8.1395,
+          8.3762
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2924
+      },
+      "weak": {
+        "ac41_sha256": "f62e2fc6c1855ded431f72e568c6a9848e65ebb2c6142d6d71cdbaad84da1051",
+        "channel_snr_db": [
+          8.3476,
+          7.5603,
+          7.5158,
+          7.4879,
+          7.6493
+        ],
+        "pooled_snr_db": 7.6996,
+        "below_18khz_channel_snr_db": [
+          9.2325,
+          8.2502,
+          8.1666,
+          8.1395,
+          8.3762
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2924
+      },
+      "fill": {
+        "ac41_sha256": "9e398c9fa0c307df9e2e8f042138e7d105be497503e7c2389dd4184ee5b47b00",
+        "channel_snr_db": [
+          8.4224,
+          7.9476,
+          7.7267,
+          8.0096,
+          7.9284
+        ],
+        "pooled_snr_db": 7.9993,
+        "below_18khz_channel_snr_db": [
+          9.3271,
+          8.7218,
+          8.4201,
+          8.7711,
+          8.7193
+        ],
+        "nonuniform_frames": 15,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 1533
+      }
+    }
+  },
+  {
+    "scene": "equal",
+    "mode": "aspx",
+    "kbps": 768,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "ecfe65719174dc0add286cfa46bcf4813998109b6494b7367a6cd10803f137b5",
+        "channel_snr_db": [
+          14.4414,
+          14.333,
+          14.3689,
+          14.3415,
+          14.2227
+        ],
+        "pooled_snr_db": 14.3422,
+        "below_18khz_channel_snr_db": [
+          22.496,
+          21.571,
+          21.007,
+          21.0441,
+          21.4496
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 5608
+      },
+      "strong": {
+        "ac41_sha256": "ecfe65719174dc0add286cfa46bcf4813998109b6494b7367a6cd10803f137b5",
+        "channel_snr_db": [
+          14.4414,
+          14.333,
+          14.3689,
+          14.3415,
+          14.2227
+        ],
+        "pooled_snr_db": 14.3422,
+        "below_18khz_channel_snr_db": [
+          22.496,
+          21.571,
+          21.007,
+          21.0441,
+          21.4496
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 5608
+      },
+      "weak": {
+        "ac41_sha256": "ecfe65719174dc0add286cfa46bcf4813998109b6494b7367a6cd10803f137b5",
+        "channel_snr_db": [
+          14.4414,
+          14.333,
+          14.3689,
+          14.3415,
+          14.2227
+        ],
+        "pooled_snr_db": 14.3422,
+        "below_18khz_channel_snr_db": [
+          22.496,
+          21.571,
+          21.007,
+          21.0441,
+          21.4496
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 5608
+      },
+      "fill": {
+        "ac41_sha256": "6a9c8de94e919f92cff2323825a41483d131d2702c62b4015680208e0b01e700",
+        "channel_snr_db": [
+          14.4791,
+          14.3814,
+          14.49,
+          14.4299,
+          14.3085
+        ],
+        "pooled_snr_db": 14.4189,
+        "below_18khz_channel_snr_db": [
+          22.7523,
+          21.8358,
+          21.6127,
+          21.4876,
+          21.9382
+        ],
+        "nonuniform_frames": 10,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 4264
+      }
+    }
+  },
+  {
+    "scene": "descending",
+    "mode": "simple",
+    "kbps": 128,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "36d5de14078e5c653682d35289fe105d9d884863686435a3e411b9a2d54a0260",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2167,
+          5.3685
+        ],
+        "pooled_snr_db": 5.6393,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7228
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2045
+      },
+      "strong": {
+        "ac41_sha256": "223f76c58c2ca7e1ed96b6fde7c5d99a27d18e43b06f65657ee851390f0284f9",
+        "channel_snr_db": [
+          7.0425,
+          5.9334,
+          5.5623,
+          4.4793,
+          3.7095
+        ],
+        "pooled_snr_db": 6.718,
+        "below_18khz_channel_snr_db": [
+          7.6419,
+          6.3505,
+          5.9153,
+          4.724,
+          3.9018
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1636
+      },
+      "weak": {
+        "ac41_sha256": "9fbf5852603b283dbc7f831c23e4a460ebea83588510dbc1c17375974c4eaa10",
+        "channel_snr_db": [
+          4.4581,
+          4.3028,
+          4.7876,
+          5.75,
+          7.1124
+        ],
+        "pooled_snr_db": 4.4476,
+        "below_18khz_channel_snr_db": [
+          4.7126,
+          4.5398,
+          5.0581,
+          6.129,
+          7.7294
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1313
+      },
+      "fill": {
+        "ac41_sha256": "30c8a7eda06d6a23532926e0f7318c6620ee68a79a5bee25ba3126ae7bf0c617",
+        "channel_snr_db": [
+          6.1173,
+          5.4049,
+          5.5861,
+          5.5455,
+          5.6283
+        ],
+        "pooled_snr_db": 5.9448,
+        "below_18khz_channel_snr_db": [
+          6.5658,
+          5.7552,
+          5.9418,
+          5.9003,
+          6.0152
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 725
+      }
+    }
+  },
+  {
+    "scene": "descending",
+    "mode": "simple",
+    "kbps": 256,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "1d87df054413036625862e01c24487631a5856fa0a665fa5e8fe92d281bb503a",
+        "channel_snr_db": [
+          8.2163,
+          7.4557,
+          7.435,
+          7.4238,
+          7.5511
+        ],
+        "pooled_snr_db": 8.0189,
+        "below_18khz_channel_snr_db": [
+          9.0677,
+          8.124,
+          8.0703,
+          8.0629,
+          8.257
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 3105
+      },
+      "strong": {
+        "ac41_sha256": "85a670a254bd1a39b6a3feb9a9ac8fd154095f08967aff1b888cb1b22c6ad366",
+        "channel_snr_db": [
+          10.1334,
+          8.9003,
+          8.0366,
+          6.6117,
+          5.5553
+        ],
+        "pooled_snr_db": 9.7325,
+        "below_18khz_channel_snr_db": [
+          11.641,
+          9.9271,
+          8.7964,
+          7.1103,
+          5.9326
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 2435
+      },
+      "weak": {
+        "ac41_sha256": "fb71ef2658fdd091d20152575ffb141c812e009473bb32eb85cda07d121d1fc1",
+        "channel_snr_db": [
+          6.5265,
+          6.2294,
+          6.8908,
+          8.338,
+          9.8488
+        ],
+        "pooled_snr_db": 6.4907,
+        "below_18khz_channel_snr_db": [
+          7.0374,
+          6.687,
+          7.429,
+          9.1763,
+          11.2531
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 2912
+      },
+      "fill": {
+        "ac41_sha256": "46931be5805ca7add7541625ce1e150c6e470ad36ea882468469d4bc432ba4f7",
+        "channel_snr_db": [
+          8.4224,
+          7.9132,
+          7.6791,
+          7.8696,
+          7.7776
+        ],
+        "pooled_snr_db": 8.2808,
+        "below_18khz_channel_snr_db": [
+          9.3271,
+          8.6797,
+          8.3625,
+          8.5997,
+          8.5331
+        ],
+        "nonuniform_frames": 14,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 1496
+      }
+    }
+  },
+  {
+    "scene": "descending",
+    "mode": "simple",
+    "kbps": 768,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "c7ea138f414278b9ce420a54803a325fadd8a254e9ba8b54c9ebbc3c21a578b5",
+        "channel_snr_db": [
+          14.2706,
+          14.0921,
+          14.1018,
+          14.0937,
+          14.0058
+        ],
+        "pooled_snr_db": 14.2273,
+        "below_18khz_channel_snr_db": [
+          21.4706,
+          20.3899,
+          19.8588,
+          19.9655,
+          20.3876
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 6257
+      },
+      "strong": {
+        "ac41_sha256": "b5549cd743fba712af60afb3883fac512458590c4a62c1b905684901e454f7a1",
+        "channel_snr_db": [
+          14.631,
+          14.4585,
+          14.3395,
+          13.7363,
+          12.9987
+        ],
+        "pooled_snr_db": 14.5799,
+        "below_18khz_channel_snr_db": [
+          23.9256,
+          22.3012,
+          20.8658,
+          18.6886,
+          17.0194
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 6212
+      },
+      "weak": {
+        "ac41_sha256": "fcfd474534cae7bd674eebab340c72bfd0aa79d1f012ea826d674f96f00ba8e0",
+        "channel_snr_db": [
+          13.6551,
+          13.5621,
+          13.8363,
+          14.3829,
+          14.5601
+        ],
+        "pooled_snr_db": 13.6483,
+        "below_18khz_channel_snr_db": [
+          18.8627,
+          18.4262,
+          18.9118,
+          21.2481,
+          23.7071
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 5914
+      },
+      "fill": {
+        "ac41_sha256": "bcf580ba54c344e38994450ffe8af36f2788bb8a7dc6a366bd07d2b8297451df",
+        "channel_snr_db": [
+          14.3441,
+          14.1984,
+          14.2986,
+          14.2918,
+          14.0889
+        ],
+        "pooled_snr_db": 14.3138,
+        "below_18khz_channel_snr_db": [
+          21.8825,
+          20.8803,
+          20.681,
+          20.812,
+          20.7639
+        ],
+        "nonuniform_frames": 15,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 4424
+      }
+    }
+  },
+  {
+    "scene": "descending",
+    "mode": "aspx",
+    "kbps": 128,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "49580acbaa867a9217ad34c566cdb076bee7bdf3938d27c78a489846592cf5da",
+        "channel_snr_db": [
+          5.7916,
+          5.1682,
+          5.2856,
+          5.2167,
+          5.3685
+        ],
+        "pooled_snr_db": 5.6393,
+        "below_18khz_channel_snr_db": [
+          6.1959,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7228
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 1755
+      },
+      "strong": {
+        "ac41_sha256": "38644be4b45dbf09e205e55b05f3223379b5fc49819bfa5355aadc8a6821ada3",
+        "channel_snr_db": [
+          7.0005,
+          5.8992,
+          5.5265,
+          4.4529,
+          3.6839
+        ],
+        "pooled_snr_db": 6.6782,
+        "below_18khz_channel_snr_db": [
+          7.5922,
+          6.3115,
+          5.8752,
+          4.6952,
+          3.874
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1534
+      },
+      "weak": {
+        "ac41_sha256": "0ae53646881762ae3ed4c13b9e6450b2ac5ec4c0afe714b8ccd9f737cd47d08c",
+        "channel_snr_db": [
+          4.4581,
+          4.3028,
+          4.7876,
+          5.75,
+          7.1124
+        ],
+        "pooled_snr_db": 4.4476,
+        "below_18khz_channel_snr_db": [
+          4.7126,
+          4.5398,
+          5.0581,
+          6.129,
+          7.7294
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1103
+      },
+      "fill": {
+        "ac41_sha256": "9567f3bc295d058d0078e5cb4864879185028b0093c89cecedbb4973e92d5ff9",
+        "channel_snr_db": [
+          6.0926,
+          5.3618,
+          5.5915,
+          5.5457,
+          5.6065
+        ],
+        "pooled_snr_db": 5.9178,
+        "below_18khz_channel_snr_db": [
+          6.5376,
+          5.7073,
+          5.9478,
+          5.9004,
+          5.9906
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 614
+      }
+    }
+  },
+  {
+    "scene": "descending",
+    "mode": "aspx",
+    "kbps": 256,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "744e8746d08c58e691c9682f4fc9c191c5f96ece9ac91f9f439757138953ed21",
+        "channel_snr_db": [
+          8.3476,
+          7.5603,
+          7.5158,
+          7.4881,
+          7.6482
+        ],
+        "pooled_snr_db": 8.1414,
+        "below_18khz_channel_snr_db": [
+          9.2325,
+          8.2502,
+          8.1666,
+          8.1397,
+          8.3748
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2920
+      },
+      "strong": {
+        "ac41_sha256": "95bde7efaaa16c76f792aaec46445f0bc78079442f4dbb19e8735ccce21f3edc",
+        "channel_snr_db": [
+          10.1859,
+          8.9507,
+          8.0751,
+          6.6463,
+          5.5924
+        ],
+        "pooled_snr_db": 9.7834,
+        "below_18khz_channel_snr_db": [
+          11.7178,
+          9.9933,
+          8.8436,
+          7.1504,
+          5.9745
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 2517
+      },
+      "weak": {
+        "ac41_sha256": "a96ae73c2e0785e9f28ea67d57809555404bbb98965df83999af321e171b2c92",
+        "channel_snr_db": [
+          6.6367,
+          6.3083,
+          6.9639,
+          8.4442,
+          9.9951
+        ],
+        "pooled_snr_db": 6.5929,
+        "below_18khz_channel_snr_db": [
+          7.1657,
+          6.7778,
+          7.514,
+          9.309,
+          11.4629
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 2566
+      },
+      "fill": {
+        "ac41_sha256": "1cdf240e786467f7d5bacd468e872f1f481fcb3e61c2375ed8637a7386d2b82c",
+        "channel_snr_db": [
+          8.4224,
+          7.9476,
+          7.7268,
+          7.9489,
+          7.9268
+        ],
+        "pooled_snr_db": 8.2908,
+        "below_18khz_channel_snr_db": [
+          9.3271,
+          8.7218,
+          8.4201,
+          8.6966,
+          8.7171
+        ],
+        "nonuniform_frames": 14,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 1541
+      }
+    }
+  },
+  {
+    "scene": "descending",
+    "mode": "aspx",
+    "kbps": 768,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "ebaa8b8e8f914b2e225a118ea25e59044eaebaaa418020a6cd531f9abbb3c86d",
+        "channel_snr_db": [
+          14.4414,
+          14.333,
+          14.3689,
+          14.3414,
+          14.2193
+        ],
+        "pooled_snr_db": 14.4168,
+        "below_18khz_channel_snr_db": [
+          22.496,
+          21.5709,
+          21.007,
+          21.0449,
+          21.4314
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 5606
+      },
+      "strong": {
+        "ac41_sha256": "a912c4c9842e4bbe1c17f71385aa0355b2ad9a3118c80de1a4630bdec13a452d",
+        "channel_snr_db": [
+          14.7411,
+          14.6027,
+          14.5253,
+          14.0358,
+          13.3367
+        ],
+        "pooled_snr_db": 14.7013,
+        "below_18khz_channel_snr_db": [
+          24.9984,
+          23.297,
+          21.8046,
+          19.7363,
+          17.967
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 5766
+      },
+      "weak": {
+        "ac41_sha256": "1686af4a1753b2f89451261126d3cc2939f0c1c678b804e0bc4e90b85029eb7e",
+        "channel_snr_db": [
+          13.8893,
+          13.8217,
+          14.0753,
+          14.5299,
+          14.6599
+        ],
+        "pooled_snr_db": 13.8874,
+        "below_18khz_channel_snr_db": [
+          19.7238,
+          19.3066,
+          19.7593,
+          22.0306,
+          24.6558
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 6186
+      },
+      "fill": {
+        "ac41_sha256": "7543da8f229d2768d44c52216f8b3406e712fc27f2e153534468a06b97debe53",
+        "channel_snr_db": [
+          14.4791,
+          14.3814,
+          14.49,
+          14.4296,
+          14.3064
+        ],
+        "pooled_snr_db": 14.4609,
+        "below_18khz_channel_snr_db": [
+          22.7523,
+          21.8358,
+          21.6127,
+          21.4874,
+          21.9197
+        ],
+        "nonuniform_frames": 10,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 4262
+      }
+    }
+  },
+  {
+    "scene": "ascending",
+    "mode": "simple",
+    "kbps": 128,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "471e7f48ea854fa7b474686d6be8a12768ecbd72905152eaef33663209e3e456",
+        "channel_snr_db": [
+          5.7911,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.3338,
+        "below_18khz_channel_snr_db": [
+          6.1954,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2045
+      },
+      "strong": {
+        "ac41_sha256": "aaa3551af6b0ca02a04ac29f3be8f3656b5935a226c3cb9204df1a5006e2b916",
+        "channel_snr_db": [
+          4.1263,
+          4.5149,
+          5.6348,
+          6.0893,
+          6.5591
+        ],
+        "pooled_snr_db": 6.4035,
+        "below_18khz_channel_snr_db": [
+          4.3508,
+          4.7713,
+          5.996,
+          6.5121,
+          7.079
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1588
+      },
+      "weak": {
+        "ac41_sha256": "d604def64c43d311e58abf5d26cac0b1e8cd73e84946e1f7d49ddca34b10c429",
+        "channel_snr_db": [
+          7.5408,
+          5.5344,
+          4.6395,
+          4.2188,
+          4.0664
+        ],
+        "pooled_snr_db": 4.1278,
+        "below_18khz_channel_snr_db": [
+          8.2381,
+          5.9003,
+          4.8958,
+          4.4407,
+          4.2879
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1667
+      },
+      "fill": {
+        "ac41_sha256": "baec9f6ee7d02643b91734102cb21685033aa37973f8b97dcbb5a065756a8f13",
+        "channel_snr_db": [
+          6.1166,
+          5.4049,
+          5.5861,
+          5.5458,
+          5.6289
+        ],
+        "pooled_snr_db": 5.6097,
+        "below_18khz_channel_snr_db": [
+          6.5652,
+          5.7553,
+          5.9418,
+          5.9005,
+          6.0155
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 725
+      }
+    }
+  },
+  {
+    "scene": "ascending",
+    "mode": "simple",
+    "kbps": 256,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "bc1219afab8173baa7e56e293b43264ed4636530fa138fe252b163eace42837b",
+        "channel_snr_db": [
+          8.215,
+          7.4555,
+          7.435,
+          7.4237,
+          7.5522
+        ],
+        "pooled_snr_db": 7.5206,
+        "below_18khz_channel_snr_db": [
+          9.0664,
+          8.1239,
+          8.0703,
+          8.0628,
+          8.2582
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 3105
+      },
+      "strong": {
+        "ac41_sha256": "b768e46e5cf54e36832e3c7f5bd73133c3e87c7bc4774927ac098ba04805d90f",
+        "channel_snr_db": [
+          5.9225,
+          6.5053,
+          7.9867,
+          8.6651,
+          9.2517
+        ],
+        "pooled_snr_db": 9.046,
+        "below_18khz_channel_snr_db": [
+          6.3444,
+          7.0044,
+          8.7351,
+          9.5889,
+          10.4265
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 3167
+      },
+      "weak": {
+        "ac41_sha256": "a54cfb2138287956731b7fc796e018846c858ba47a56eeff24d88e8e8a6f574b",
+        "channel_snr_db": [
+          10.5308,
+          8.1584,
+          6.7041,
+          6.1454,
+          5.9346
+        ],
+        "pooled_snr_db": 6.0176,
+        "below_18khz_channel_snr_db": [
+          12.2358,
+          8.9825,
+          7.2115,
+          6.576,
+          6.3614
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 3447
+      },
+      "fill": {
+        "ac41_sha256": "960587d275239408b6c8d03cc6d18836daf3bae2dae32d8fed64e6e1949a1a78",
+        "channel_snr_db": [
+          8.4216,
+          7.9131,
+          7.6791,
+          7.8695,
+          7.779
+        ],
+        "pooled_snr_db": 7.7919,
+        "below_18khz_channel_snr_db": [
+          9.3263,
+          8.6796,
+          8.3625,
+          8.5996,
+          8.535
+        ],
+        "nonuniform_frames": 14,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 1496
+      }
+    }
+  },
+  {
+    "scene": "ascending",
+    "mode": "simple",
+    "kbps": 768,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "5f6cd93373c4163103d74264776d031c238db44469a44b6fa4443538ee478538",
+        "channel_snr_db": [
+          14.2687,
+          14.0922,
+          14.1018,
+          14.094,
+          14.0102
+        ],
+        "pooled_snr_db": 14.0314,
+        "below_18khz_channel_snr_db": [
+          21.4586,
+          20.3895,
+          19.8588,
+          19.9667,
+          20.3972
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 6257
+      },
+      "strong": {
+        "ac41_sha256": "42c07fb2e4d5fd7df7ce8df72e3d58caf83bb1d0ca59ddd684bc2f2372df66aa",
+        "channel_snr_db": [
+          13.3741,
+          13.7646,
+          14.3735,
+          14.5146,
+          14.4618
+        ],
+        "pooled_snr_db": 14.465,
+        "below_18khz_channel_snr_db": [
+          17.966,
+          19.1018,
+          21.0291,
+          21.9524,
+          22.9415
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 5901
+      },
+      "weak": {
+        "ac41_sha256": "5cf6b3fbc9430d23673e0002371eadc2e04ae47e3e8cd9f1d21548b437b6af6f",
+        "channel_snr_db": [
+          14.7228,
+          14.3582,
+          13.8549,
+          13.5749,
+          13.3212
+        ],
+        "pooled_snr_db": 13.3989,
+        "below_18khz_channel_snr_db": [
+          24.8143,
+          21.7047,
+          18.9744,
+          18.1857,
+          17.9137
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 5734
+      },
+      "fill": {
+        "ac41_sha256": "e199a90e26003d4ffa73477680f73fce4aa44c84038932a75b1aacc4dc6fffac",
+        "channel_snr_db": [
+          14.3397,
+          14.1987,
+          14.2986,
+          14.2917,
+          14.0923
+        ],
+        "pooled_snr_db": 14.1414,
+        "below_18khz_channel_snr_db": [
+          21.8621,
+          20.8792,
+          20.681,
+          20.8121,
+          20.778
+        ],
+        "nonuniform_frames": 15,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 4424
+      }
+    }
+  },
+  {
+    "scene": "ascending",
+    "mode": "aspx",
+    "kbps": 128,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "9438605fce9db2647d627ba7171155f88a8876a807ae315973ebb69f728b50fa",
+        "channel_snr_db": [
+          5.7911,
+          5.1682,
+          5.2856,
+          5.2166,
+          5.3688
+        ],
+        "pooled_snr_db": 5.3338,
+        "below_18khz_channel_snr_db": [
+          6.1954,
+          5.4916,
+          5.6071,
+          5.5342,
+          5.7231
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 1755
+      },
+      "strong": {
+        "ac41_sha256": "eb33ee0e9b9215afc11610883d6e92a03f00ad59d2f3c071abddcb8fab85cc51",
+        "channel_snr_db": [
+          4.1006,
+          4.4982,
+          5.5973,
+          6.0463,
+          6.509
+        ],
+        "pooled_snr_db": 6.3559,
+        "below_18khz_channel_snr_db": [
+          4.3228,
+          4.7531,
+          5.954,
+          6.4633,
+          7.021
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1476
+      },
+      "weak": {
+        "ac41_sha256": "9d2d74abe740513b99c5ec26b31219a5b118227d25c8b1f99c4663811f39131f",
+        "channel_snr_db": [
+          7.5408,
+          5.5344,
+          4.6395,
+          4.2188,
+          4.0664
+        ],
+        "pooled_snr_db": 4.1278,
+        "below_18khz_channel_snr_db": [
+          8.2381,
+          5.9003,
+          4.8958,
+          4.4407,
+          4.2879
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 1441
+      },
+      "fill": {
+        "ac41_sha256": "79c5f661a69e8d608cbf4bde80f6356b1b9a4bd014d3f25ab2f066229b0e94cf",
+        "channel_snr_db": [
+          6.0921,
+          5.3618,
+          5.5915,
+          5.5459,
+          5.6081
+        ],
+        "pooled_snr_db": 5.5943,
+        "below_18khz_channel_snr_db": [
+          6.5371,
+          5.7073,
+          5.9478,
+          5.9006,
+          5.992
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 614
+      }
+    }
+  },
+  {
+    "scene": "ascending",
+    "mode": "aspx",
+    "kbps": 256,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "15426ce1b428903bc6bb23963b729d8faa8659518e72b18aaa919d1eadea4ad7",
+        "channel_snr_db": [
+          8.3471,
+          7.5603,
+          7.5158,
+          7.4879,
+          7.6493
+        ],
+        "pooled_snr_db": 7.6102,
+        "below_18khz_channel_snr_db": [
+          9.232,
+          8.25,
+          8.1666,
+          8.1395,
+          8.3762
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 2920
+      },
+      "strong": {
+        "ac41_sha256": "e1c8f160a9f11f7259c5e6a7762082fabbfde9f68b73a86f5255c41fe3532a65",
+        "channel_snr_db": [
+          6.0211,
+          6.5952,
+          8.0843,
+          8.7789,
+          9.3988
+        ],
+        "pooled_snr_db": 9.1824,
+        "below_18khz_channel_snr_db": [
+          6.4572,
+          7.1087,
+          8.8547,
+          9.7342,
+          10.6265
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 2788
+      },
+      "weak": {
+        "ac41_sha256": "3639e9bbf682146006d42089422172129316172db04405ba90049bd06d9bc67f",
+        "channel_snr_db": [
+          10.6505,
+          8.4088,
+          6.878,
+          6.3222,
+          6.0828
+        ],
+        "pooled_snr_db": 6.1725,
+        "below_18khz_channel_snr_db": [
+          12.4187,
+          9.2957,
+          7.4137,
+          6.7777,
+          6.5304
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 2876
+      },
+      "fill": {
+        "ac41_sha256": "2d1113fa4cef05c70c71d61ce05f9bbd74f124452c9a2c3eeedb722f53e870b3",
+        "channel_snr_db": [
+          8.4695,
+          7.9475,
+          7.7268,
+          7.8757,
+          7.9284
+        ],
+        "pooled_snr_db": 7.9077,
+        "below_18khz_channel_snr_db": [
+          9.3875,
+          8.7216,
+          8.4201,
+          8.6071,
+          8.7193
+        ],
+        "nonuniform_frames": 14,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 1541
+      }
+    }
+  },
+  {
+    "scene": "ascending",
+    "mode": "aspx",
+    "kbps": 768,
+    "frames": 18,
+    "policies": {
+      "uniform": {
+        "ac41_sha256": "2f9e7496c878678f611f0f27219f9a67f8a846f5619e17911012f02ea09bbb5b",
+        "channel_snr_db": [
+          14.4394,
+          14.3329,
+          14.3689,
+          14.3415,
+          14.2227
+        ],
+        "pooled_snr_db": 14.2535,
+        "below_18khz_channel_snr_db": [
+          22.4793,
+          21.5705,
+          21.007,
+          21.044,
+          21.4496
+        ],
+        "nonuniform_frames": 0,
+        "max_distinct_offsets": 1,
+        "total_fill_bytes": 5605
+      },
+      "strong": {
+        "ac41_sha256": "707377ce8724c99d7c3e47bffbf607fc2669423bb3841a3fa74eb79df72ce3a2",
+        "channel_snr_db": [
+          13.6687,
+          13.9988,
+          14.5462,
+          14.6411,
+          14.5838
+        ],
+        "pooled_snr_db": 14.591,
+        "below_18khz_channel_snr_db": [
+          18.9113,
+          19.9931,
+          21.9183,
+          22.7198,
+          23.9201
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 5970
+      },
+      "weak": {
+        "ac41_sha256": "aada4f39c6215b03d72b273e72ab887bb53d2fc3ea303ffc79646b8fe85550c8",
+        "channel_snr_db": [
+          14.8004,
+          14.5019,
+          14.0822,
+          13.8465,
+          13.5841
+        ],
+        "pooled_snr_db": 13.6614,
+        "below_18khz_channel_snr_db": [
+          25.7119,
+          22.5954,
+          19.7864,
+          19.0568,
+          18.7482
+        ],
+        "nonuniform_frames": 17,
+        "max_distinct_offsets": 5,
+        "total_fill_bytes": 5976
+      },
+      "fill": {
+        "ac41_sha256": "4f494d11eec03636ed7a2aa455c80607b8f2d20fedcb610a0ee031cfcdc2efa2",
+        "channel_snr_db": [
+          14.4763,
+          14.3811,
+          14.49,
+          14.4299,
+          14.3085
+        ],
+        "pooled_snr_db": 14.3414,
+        "below_18khz_channel_snr_db": [
+          22.7345,
+          21.8348,
+          21.6127,
+          21.4876,
+          21.9382
+        ],
+        "nonuniform_frames": 10,
+        "max_distinct_offsets": 2,
+        "total_fill_bytes": 4261
+      }
+    }
+  }
+]

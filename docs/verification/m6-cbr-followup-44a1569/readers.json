@@ -1,0 +1,231 @@
+{
+  "versions": {
+    "mediainfo": "MediaInfoLib - v26.01",
+    "gpac": "MP4Box - GPAC version 26.02-revrelease",
+    "ffprobe": "ffprobe version 8.0.1 Copyright (c) 2007-2025 the FFmpeg developers"
+  },
+  "tracks": [
+    {
+      "target_bps": 128000,
+      "precision_bps": 125,
+      "frames": 98,
+      "raw_bytes": 66901,
+      "raw_average_bps": 127999.362245,
+      "mp4": {
+        "mediainfo": {
+          "audio_mode": "CBR",
+          "audio_bps": "128000",
+          "audio_text": "128 kb/s",
+          "precision_in_full_json": false,
+          "trace": {
+            "bit_rate_mode": 1,
+            "bit_rate": 128000,
+            "bit_rate_precision": 125,
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 130666,
+        "mp4box": {
+          "total_bytes": 66901,
+          "duration_ms": 4138,
+          "average_kbps": 129.34,
+          "max_kbps": 133.33,
+          "dac4_rate_attributes": {}
+        },
+        "ffprobe": {
+          "stream_bps": "127999",
+          "format_bps": "132628"
+        }
+      },
+      "ac41": {
+        "mediainfo": {
+          "audio_mode": null,
+          "audio_bps": null,
+          "audio_text": null,
+          "precision_in_full_json": false,
+          "trace": {
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 129124,
+        "ffprobe": {
+          "stream_bps": null,
+          "format_bps": null
+        }
+      }
+    },
+    {
+      "target_bps": 256000,
+      "precision_bps": 125,
+      "frames": 98,
+      "raw_bytes": 133802,
+      "raw_average_bps": 255998.72449,
+      "mp4": {
+        "mediainfo": {
+          "audio_mode": "CBR",
+          "audio_bps": "256000",
+          "audio_text": "256 kb/s",
+          "precision_in_full_json": false,
+          "trace": {
+            "bit_rate_mode": 1,
+            "bit_rate": 256000,
+            "bit_rate_precision": 125,
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 261332,
+        "mp4box": {
+          "total_bytes": 133802,
+          "duration_ms": 4138,
+          "average_kbps": 258.68,
+          "max_kbps": 266.66,
+          "dac4_rate_attributes": {}
+        },
+        "ffprobe": {
+          "stream_bps": "255998",
+          "format_bps": "263294"
+        }
+      },
+      "ac41": {
+        "mediainfo": {
+          "audio_mode": null,
+          "audio_bps": null,
+          "audio_text": null,
+          "precision_in_full_json": false,
+          "trace": {
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 257123,
+        "ffprobe": {
+          "stream_bps": null,
+          "format_bps": null
+        }
+      }
+    },
+    {
+      "target_bps": 768000,
+      "precision_bps": 0,
+      "frames": 98,
+      "raw_bytes": 401408,
+      "raw_average_bps": 768000.0,
+      "mp4": {
+        "mediainfo": {
+          "audio_mode": "CBR",
+          "audio_bps": "768000",
+          "audio_text": "768 kb/s",
+          "precision_in_full_json": false,
+          "trace": {
+            "bit_rate_mode": 1,
+            "bit_rate": 768000,
+            "bit_rate_precision": 0,
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 784000,
+        "mp4box": {
+          "total_bytes": 401408,
+          "duration_ms": 4138,
+          "average_kbps": 776.04,
+          "max_kbps": 800.0,
+          "dac4_rate_attributes": {}
+        },
+        "ffprobe": {
+          "stream_bps": "768000",
+          "format_bps": "785962"
+        }
+      },
+      "ac41": {
+        "mediainfo": {
+          "audio_mode": null,
+          "audio_bps": null,
+          "audio_text": null,
+          "precision_in_full_json": false,
+          "trace": {
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 769125,
+        "ffprobe": {
+          "stream_bps": null,
+          "format_bps": null
+        }
+      }
+    },
+    {
+      "target_bps": 1500000,
+      "precision_bps": 0,
+      "frames": 98,
+      "raw_bytes": 784000,
+      "raw_average_bps": 1500000.0,
+      "mp4": {
+        "mediainfo": {
+          "audio_mode": "CBR",
+          "audio_bps": "1500000",
+          "audio_text": "1 500 kb/s",
+          "precision_in_full_json": false,
+          "trace": {
+            "bit_rate_mode": 1,
+            "bit_rate": 1500000,
+            "bit_rate_precision": 0,
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 1531250,
+        "mp4box": {
+          "total_bytes": 784000,
+          "duration_ms": 4138,
+          "average_kbps": 1515.71,
+          "max_kbps": 1562.5,
+          "dac4_rate_attributes": {}
+        },
+        "ffprobe": {
+          "stream_bps": "1500000",
+          "format_bps": "1533212"
+        }
+      },
+      "ac41": {
+        "mediainfo": {
+          "audio_mode": null,
+          "audio_bps": null,
+          "audio_text": null,
+          "precision_in_full_json": false,
+          "trace": {
+            "wait_frames": 0
+          }
+        },
+        "gpac_pid_bps": 1501125,
+        "ffprobe": {
+          "stream_bps": null,
+          "format_bps": null
+        }
+      }
+    }
+  ],
+  "changed_dsi_same_samples": {
+    "mediainfo": {
+      "audio_mode": "CBR",
+      "audio_bps": "256000",
+      "audio_text": "256 kb/s",
+      "precision_in_full_json": false,
+      "trace": {
+        "bit_rate_mode": 1,
+        "bit_rate": 300000,
+        "bit_rate_precision": 50000,
+        "wait_frames": 0
+      }
+    },
+    "gpac_pid_bps": 261332,
+    "mp4box": {
+      "total_bytes": 133802,
+      "duration_ms": 4138,
+      "average_kbps": 258.68,
+      "max_kbps": 266.66,
+      "dac4_rate_attributes": {}
+    },
+    "ffprobe": {
+      "stream_bps": "255998",
+      "format_bps": "263294"
+    }
+  }
+}

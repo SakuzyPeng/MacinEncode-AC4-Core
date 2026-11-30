@@ -159,6 +159,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
 `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率，对应 `M3Config::rate = RateControl::Constant(...)`，至多 1500 kbps。每帧补齐到目标码率分配的字节数，摘要给出比例因子偏移的范围、放粗的帧数和填充字节数，`M3Record::constant_rate` 逐帧记录偏移与填充。
+核对 MP4 声明的码率与精度可用 `mediainfo --Details=1 文件.mp4` 查看 `ac4_bitrate_dsi`。[读取工具、起音与声道分配实测](docs/decisions/0011-dynamic-core-constant-bit-rate.md#读取工具起音与声道分配复测)
 
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]

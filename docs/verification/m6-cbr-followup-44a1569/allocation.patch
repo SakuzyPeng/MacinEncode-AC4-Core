@@ -1,0 +1,149 @@
+--- a/crates/macinencode-ac4-core/src/ajoc_encoder.rs
++++ b/crates/macinencode-ac4-core/src/ajoc_encoder.rs
+@@ -555,9 +555,18 @@
+         moments: &FrameMoments,
+         routes: &[Option<ExclusiveRoute>],
+     ) -> Result<Candidate> {
++        self.candidate_with_offsets([offset; AJOC_CORE_CHANNELS], moments, routes)
++    }
++
++    fn candidate_with_offsets(
++        &self,
++        offsets: [u8; AJOC_CORE_CHANNELS],
++        moments: &FrameMoments,
++        routes: &[Option<ExclusiveRoute>],
++    ) -> Result<Candidate> {
+         let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
+         let mut core_lines = self.shared.then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+-        for (lines, base) in self.lines.iter().zip(&self.scale_factors) {
++        for ((lines, base), offset) in self.lines.iter().zip(&self.scale_factors).zip(offsets) {
+             let scale_factor = base.saturating_add(offset);
+             let quantized = quantize_lines(lines, scale_factor)?;
+             if let Some(core_lines) = &mut core_lines {
+@@ -572,6 +581,44 @@
+             spectra: spectra.try_into().expect("核心五路"),
+             dry: moments.solve(routes, &noise),
+         })
++    }
++
++    /// 按细化一步节省的谱域平方误差除以本路谱能量排序。只选误差确实下降的活动声道。
++    fn refinement_order(&self, offset: u8, power: &[f64]) -> Result<Vec<usize>> {
++        let mut ranked = Vec::new();
++        for (channel, ((lines, base), &energy)) in self
++            .lines
++            .iter()
++            .zip(&self.scale_factors)
++            .zip(power)
++            .enumerate()
++        {
++            if energy == 0.0 {
++                continue;
++            }
++            let error = |delta: u8| -> Result<f64> {
++                let sf = base.saturating_add(delta);
++                let q = quantize_lines(lines, sf)?;
++                Ok(lines
++                    .iter()
++                    .zip(reconstruct_lines(&q, sf))
++                    .map(|(source, decoded)| {
++                        let diff = source - decoded;
++                        diff * diff
++                    })
++                    .sum())
++            };
++            let finer = match error(offset.saturating_sub(1)) {
++                Err(Error::QuantizedLineOutOfRange { .. }) => continue,
++                result => result?,
++            };
++            let gain = (error(offset)? - finer) / energy;
++            if gain > 0.0 {
++                ranked.push((channel, gain));
++            }
++        }
++        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
++        Ok(ranked.into_iter().map(|(channel, _)| channel).collect())
+     }
+
+     /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，返回未填充帧长不超过 `budget` 的首个候选及其偏移
+@@ -592,12 +639,78 @@
+             .unwrap_or(0);
+         let mut required: Option<usize> = None;
+         let mut skipped = None;
+-        for offset in 0..=last {
++        // 仅供等预算实验。各路原谱能量相对最强路每低 6.02 dB 加一档，最多六档。
++        let power: Vec<f64> = self
++            .lines
++            .iter()
++            .map(|lines| lines.iter().map(|x| x * x).sum())
++            .collect();
++        let peak = power.iter().copied().fold(0.0, f64::max);
++        let levels: Vec<Option<u8>> = power
++            .iter()
++            .map(|&p| {
++                (p > 0.0).then(|| {
++                    [4.0, 16.0, 64.0, 256.0, 1024.0, 4096.0]
++                        .into_iter()
++                        .take_while(|ratio| p * ratio <= peak)
++                        .count() as u8
++                })
++            })
++            .collect();
++        let weakest = levels.iter().flatten().copied().max().unwrap_or(0);
++        let policy = std::env::var("M6_PROBE_PRIORITY").expect("choose strong, weak or fill");
++        let first_biased = u8::from(weakest == 0 || policy == "fill");
++        let biased = (first_biased..=last).map(|offset| {
++            let mut offsets = [offset; AJOC_CORE_CHANNELS];
++            for (step, level) in offsets.iter_mut().zip(&levels) {
++                if let Some(level) = *level {
++                    let bias = match policy.as_str() {
++                        "strong" => level,
++                        "weak" => weakest.saturating_sub(level),
++                        "fill" => 0,
++                        _ => panic!("choose strong, weak or fill"),
++                    };
++                    *step = offset.saturating_add(bias);
++                }
++            }
++            (offset, offsets)
++        });
++        // 原量化若能装下，直接返回与正式编码器相同的帧。其余候选按实际字节数选择。
++        for (offset, offsets) in std::iter::once((0, [0; AJOC_CORE_CHANNELS])).chain(biased) {
+             let written = self
+-                .candidate(offset, moments, routes)
++                .candidate_with_offsets(offsets, moments, routes)
+                 .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
+             match written {
+-                Ok((bytes, dry)) if bytes.len() <= budget => return Ok((bytes, dry, offset)),
++                Ok((mut bytes, mut dry)) if bytes.len() <= budget => {
++                    if policy == "fill" && offset > 0 && bytes.len() < budget {
++                        // 只用这一帧的余量，每路至多细化一步。重新求 dry、试写整帧后才接受。
++                        let mut selected = offsets;
++                        for channel in self.refinement_order(offset, &power)? {
++                            let mut next = selected;
++                            *next.get_mut(channel).expect("核心声道序号") =
++                                offset.saturating_sub(1);
++                            let trial = self
++                                .candidate_with_offsets(next, moments, routes)
++                                .and_then(|c| Ok((write(&c)?, c.dry)));
++                            match trial {
++                                Ok((frame, matrix)) if frame.len() <= budget => {
++                                    selected = next;
++                                    bytes = frame;
++                                    dry = matrix;
++                                }
++                                Ok(_)
++                                | Err(
++                                    Error::QuantizedLineOutOfRange { .. }
++                                    | Error::SubstreamPayloadTooLarge { .. },
++                                ) => {}
++                                Err(Error::CapacityExceeded { limit_bits, .. })
++                                    if limit_bits / 8 >= budget => {}
++                                Err(other) => return Err(other),
++                            }
++                        }
++                    }
++                    return Ok((bytes, dry, offset));
++                }
+                 Ok((bytes, _)) => {
+                     required = Some(required.map_or(bytes.len(), |r| r.min(bytes.len())));
+                 }
