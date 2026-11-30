@@ -197,7 +197,12 @@ fn write_track<F: AsRef<[u8]>>(
                     independent,
                     aspx,
                     lfe: found_lfe,
+                    constant_rate,
                 } = ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
+                if constant_rate {
+                    // 恒定码率的轨道声明与样本长度核对尚未接入封装器。
+                    return Err(Error::InvalidObjectToc { index });
+                }
                 if found_downmix != downmix {
                     return Err(Error::AjocTrackDownmixMismatch {
                         index,

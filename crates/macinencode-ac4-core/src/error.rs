@@ -156,6 +156,37 @@ pub enum Error {
         power: Power,
         out_of_band: Power,
     },
+    /// 恒定码率不在 1–1 500 000 bit/s 内（ADR-0011 第 2 条）。
+    ConstantBitRateOutOfRange { bit_rate: u32 },
+    /// 恒定码率的帧序号 `frame` 加 1 溢出，无法计算累计字节数。
+    ConstantRateFrameIndexOverflow { frame: u64 },
+    /// 未填充的 `raw_ac4_frame` 有 `bytes` 字节，超过恒定码率给该帧的 `frame_bytes` 字节。
+    ConstantRateFrameTooLarge { bytes: usize, frame_bytes: usize },
+    /// 第 `frame` 帧的所有可表示候选都超过 `budget_bytes`；`required_bytes` 是其中最短的未填充帧长（ADR-0011 第 2 条）。
+    ConstantRateBudgetExceeded {
+        frame: u64,
+        budget_bytes: usize,
+        required_bytes: usize,
+    },
+    /// 恒定码率只用于 ADR-0011 的动态核心，编码设置却选了静态核心。
+    ConstantRateNeedsDynamicCore,
+    /// 恒定码率的最大计划帧长 `frame_bytes` 超过编码设置的 `limit_bytes`。
+    ConstantRateExceedsFrameLimit {
+        frame_bytes: usize,
+        limit_bytes: usize,
+    },
+    /// 第 `index` 个 A-JOC 样本的 TOC 码率信令与轨道声明不符。`expected` 和 `found` 表示是否为恒定码率。
+    AjocTrackRateMismatch {
+        index: usize,
+        expected: bool,
+        found: bool,
+    },
+    /// 第 `index` 个恒定码率样本有 `found` 字节，按声明的码率应为 `expected` 字节。
+    AjocTrackFrameSizeMismatch {
+        index: usize,
+        expected: usize,
+        found: usize,
+    },
 }
 
 /// 预检报告的功率值。按位保存和比较，使 [`Error`] 保持 `Eq`。
@@ -455,6 +486,58 @@ impl fmt::Display for Error {
                  low-pass it before encoding",
                 out_of_band.value(),
                 power.value()
+            ),
+            Self::ConstantBitRateOutOfRange { bit_rate } => write!(
+                f,
+                "a constant bit rate of {bit_rate} bit/s is outside 1 to 1500000 bit/s"
+            ),
+            Self::ConstantRateFrameIndexOverflow { frame } => {
+                write!(f, "constant-rate frame {frame} has no successor index")
+            }
+            Self::ConstantRateFrameTooLarge { bytes, frame_bytes } => write!(
+                f,
+                "the frame needs {bytes} bytes before padding, more than its {frame_bytes}-byte constant-rate size"
+            ),
+            Self::ConstantRateBudgetExceeded {
+                frame,
+                budget_bytes,
+                required_bytes,
+            } => write!(
+                f,
+                "frame {frame} needs at least {required_bytes} bytes at every scale factor offset, \
+                 more than its {budget_bytes}-byte constant-rate budget"
+            ),
+            Self::ConstantRateNeedsDynamicCore => f.write_str(
+                "a constant bit rate is only supported with the dynamic five-point core",
+            ),
+            Self::ConstantRateExceedsFrameLimit {
+                frame_bytes,
+                limit_bytes,
+            } => write!(
+                f,
+                "constant-rate frames of up to {frame_bytes} bytes exceed the {limit_bytes}-byte frame limit"
+            ),
+            Self::AjocTrackRateMismatch {
+                index,
+                expected,
+                found,
+            } => write!(
+                f,
+                "A-JOC sample {index} {} constant-rate signalling, but the track {}",
+                if found { "has" } else { "lacks" },
+                if expected {
+                    "declares a constant bit rate"
+                } else {
+                    "does not"
+                }
+            ),
+            Self::AjocTrackFrameSizeMismatch {
+                index,
+                expected,
+                found,
+            } => write!(
+                f,
+                "constant-rate A-JOC sample {index} has {found} bytes instead of {expected}"
             ),
         }
     }

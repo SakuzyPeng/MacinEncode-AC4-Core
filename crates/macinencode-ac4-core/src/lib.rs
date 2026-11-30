@@ -18,6 +18,7 @@
 //! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
+//! - [`rate`]：ADR-0011 的码率模式，恒定码率的逐帧字节分配与 `ac4_bitrate_dsi` 精度。
 //! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2、5.1、M3 与 M4-1 的 `dac4` 和编辑列表。
 //! - [`error`]：结构化错误。
 //!
@@ -56,6 +57,7 @@ pub mod oamd;
 pub mod object_encoder;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 mod qmf;
+pub mod rate;
 #[cfg(feature = "spec-tables")]
 mod refinement;
 pub mod scene;
@@ -86,6 +88,7 @@ pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_o
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 #[cfg(feature = "spec-tables")]
 pub use object_encoder::{M2Config, M2Encoder, M2Record};
+pub use rate::{ConstantBitRate, MAX_CONSTANT_BIT_RATE, RateControl};
 pub use scene::{
     Event, FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule, RoomPosition, Timeline,
 };

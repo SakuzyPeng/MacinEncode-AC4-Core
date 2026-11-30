@@ -48,6 +48,19 @@ const BITSTREAM_VERSION: u64 = 2;
 const FS_INDEX: u64 = 1;
 /// `frame_rate_index = 13`，每帧 2048 采样。
 const FRAME_RATE_INDEX: u64 = 13;
+
+/// TOC 的码率信令（`TS103190-1:v1.4.1:4.3.3.2.3`、`TS103190-1:v1.4.1:4.3.3.2.4`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TocRate {
+    /// `b_wait_frames = 0`：不声明码率。M1 至 M5 与固定量化都这样写。
+    Unspecified,
+    /// `b_wait_frames = 1`、`wait_frames = 0`：恒定码率，不写 `br_code`（ADR-0011 第 4 条）。
+    Constant,
+}
+
+/// 逐候选写未填充的恒定码率帧时的帧长上限，容得下 TOC 和 8192 字节的子流。
+#[cfg(feature = "ajoc-tables")]
+const UNPADDED_FRAME_LIMIT_BYTES: usize = 2 * SUBSTREAM_PAYLOAD_LIMIT_BYTES;
 /// `dialnorm_bits = 124`，即 −31 dBFS（`TS103190-1:v1.4.1:4.3.12.2.1`）。取值是 ADR-0003 第 5 条的工程选择。
 const DIALNORM_BITS: u64 = 124;
 /// M2 一帧可载的对象数（ADR-0004 第 1 条）。
@@ -283,7 +296,13 @@ pub fn write_raw_frame(
         audio_substream(AudioElement::Mono(spectrum), limit_bytes)?,
         presentation_substream(Layout::Mono, limit_bytes)?,
     ];
-    assemble(sequence_counter, Layout::Mono, &substreams, limit_bytes)
+    assemble(
+        sequence_counter,
+        Layout::Mono,
+        &substreams,
+        limit_bytes,
+        TocRate::Unspecified,
+    )
 }
 
 /// 写出一帧 ADR-0005 声道式 5.1 的 `raw_ac4_frame`，总长不超过 `limit_bytes`。
@@ -318,7 +337,13 @@ pub fn write_five_one_frame(
             limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
         });
     }
-    assemble(sequence_counter, Layout::FiveOne, &substreams, limit_bytes)
+    assemble(
+        sequence_counter,
+        Layout::FiveOne,
+        &substreams,
+        limit_bytes,
+        TocRate::Unspecified,
+    )
 }
 
 /// 写出一帧 M2 的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
@@ -373,7 +398,13 @@ pub fn write_object_frame(
             limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
         });
     }
-    assemble(sequence_counter, layout, &substreams, limit_bytes)
+    assemble(
+        sequence_counter,
+        layout,
+        &substreams,
+        limit_bytes,
+        TocRate::Unspecified,
+    )
 }
 
 /// 写出一帧 A-JOC 的 `raw_ac4_frame`，总长不超过 `limit_bytes`。`downmix` 取 [`AjocDownmix::Static`] 时为
@@ -408,7 +439,15 @@ pub fn write_ajoc_frame(
         aspx: None,
         lfe: None,
     };
-    write_ajoc_frame_with(sequence_counter, downmix, core, dry, oamd, limit_bytes)
+    write_ajoc_frame_with(
+        sequence_counter,
+        downmix,
+        core,
+        dry,
+        oamd,
+        limit_bytes,
+        TocRate::Unspecified,
+    )
 }
 
 /// 写出一帧 ADR-0009 M4-2 的 `raw_ac4_frame`：在 M4-1 的动态五点核心上改用 A-SPX，`aspx` 依次是核心 L、R、C、
@@ -473,22 +512,84 @@ pub fn write_dynamic_ajoc_frame(
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
-    let audio = CoreAudio {
-        spectra: core.spectra,
-        aspx: core.aspx.map(|envelopes| AspxCore {
-            envelopes,
-            settings: &M4_2_ASPX_SETTINGS,
-        }),
-        lfe: core.lfe,
-    };
     write_ajoc_frame_with(
         sequence_counter,
         AjocDownmix::Dynamic,
-        audio,
+        core.audio(),
         dry,
         oamd,
         limit_bytes,
+        TocRate::Unspecified,
     )
+}
+
+/// 写出一帧恒定码率的动态五点核心 `raw_ac4_frame`（ADR-0011 第 2、4 条）。
+///
+/// TOC 写 `b_wait_frames = 1`、`wait_frames = 0`，不写 `br_code`。最后一个子流之后写全零 `fill_area`，
+/// 使帧长恰为 `frame_bytes`（`TS103190-1:v1.4.1:4.3.1.1`）。其余内容同 [`write_dynamic_ajoc_frame`]。
+///
+/// # Errors
+///
+/// - 未填充的帧长超过 `frame_bytes`：[`Error::ConstantRateFrameTooLarge`]。
+/// - 其余同 [`write_dynamic_ajoc_frame`]，帧长上限足以容纳 8192 字节的子流。
+#[cfg(feature = "ajoc-tables")]
+pub fn write_constant_rate_ajoc_frame(
+    sequence_counter: SequenceCounter,
+    core: DynamicCore<'_>,
+    dry: &[AjocDryRow],
+    oamd: &OamdFrame,
+    frame_bytes: usize,
+) -> Result<Vec<u8>> {
+    pad_constant_rate_frame(
+        write_unpadded_constant_rate_frame(sequence_counter, core, dry, oamd)?,
+        frame_bytes,
+    )
+}
+
+/// 写恒定码率帧的未填充部分，供逐候选计量（ADR-0011 第 2 条）。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn write_unpadded_constant_rate_frame(
+    sequence_counter: SequenceCounter,
+    core: DynamicCore<'_>,
+    dry: &[AjocDryRow],
+    oamd: &OamdFrame,
+) -> Result<Vec<u8>> {
+    write_ajoc_frame_with(
+        sequence_counter,
+        AjocDownmix::Dynamic,
+        core.audio(),
+        dry,
+        oamd,
+        UNPADDED_FRAME_LIMIT_BYTES,
+        TocRate::Constant,
+    )
+}
+
+/// 在最后一个子流之后补零，使帧长恰为 `frame_bytes`。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn pad_constant_rate_frame(mut frame: Vec<u8>, frame_bytes: usize) -> Result<Vec<u8>> {
+    if frame.len() > frame_bytes {
+        return Err(Error::ConstantRateFrameTooLarge {
+            bytes: frame.len(),
+            frame_bytes,
+        });
+    }
+    frame.resize(frame_bytes, 0);
+    Ok(frame)
+}
+
+#[cfg(feature = "ajoc-tables")]
+impl<'a> DynamicCore<'a> {
+    fn audio(self) -> CoreAudio<'a> {
+        CoreAudio {
+            spectra: self.spectra,
+            aspx: self.aspx.map(|envelopes| AspxCore {
+                envelopes,
+                settings: &M4_2_ASPX_SETTINGS,
+            }),
+            lfe: self.lfe,
+        }
+    }
 }
 
 /// 一帧核心的音频。`aspx` 和 `lfe` 只用于动态核心。
@@ -509,6 +610,7 @@ fn write_ajoc_frame_with(
     dry: &[AjocDryRow],
     oamd: &OamdFrame,
     limit_bytes: usize,
+    rate: TocRate,
 ) -> Result<Vec<u8>> {
     let lfe = core.lfe.filter(|_| downmix == AjocDownmix::Dynamic);
     if let Some(spectrum) = lfe
@@ -566,7 +668,7 @@ fn write_ajoc_frame_with(
             limit_bytes: SUBSTREAM_PAYLOAD_LIMIT_BYTES,
         });
     }
-    assemble(sequence_counter, layout, &substreams, limit_bytes)
+    assemble(sequence_counter, layout, &substreams, limit_bytes, rate)
 }
 
 /// 动态核心每帧的 OAMD：采样 0 的一个零时长斜坡块，五个对象依次位于 [`DYNAMIC_CORE_POSITIONS`]，增益 0 dB。
@@ -597,10 +699,11 @@ fn assemble(
     layout: Layout,
     substreams: &[Vec<u8>],
     limit_bytes: usize,
+    rate: TocRate,
 ) -> Result<Vec<u8>> {
     let sizes: Vec<usize> = substreams.iter().map(Vec::len).collect();
     let mut frame = BitWriter::new(limit_bytes)?;
-    write_toc(&mut frame, sequence_counter, layout, &sizes)?;
+    write_toc(&mut frame, sequence_counter, layout, &sizes, rate)?;
     for substream in substreams {
         frame.write_bytes(substream)?;
     }
@@ -613,10 +716,17 @@ fn write_toc(
     sequence_counter: SequenceCounter,
     layout: Layout,
     substream_sizes: &[usize],
+    rate: TocRate,
 ) -> Result<()> {
     w.write_bits(BITSTREAM_VERSION, 2)?;
     w.write_bits(u64::from(sequence_counter.value()), 10)?;
-    w.write_bool(false)?; // b_wait_frames
+    match rate {
+        TocRate::Unspecified => w.write_bool(false)?, // b_wait_frames
+        TocRate::Constant => {
+            w.write_bool(true)?; // b_wait_frames
+            w.write_bits(0, 3)?; // wait_frames = 0：CBR，其后没有 br_code
+        }
+    }
     w.write_bits(FS_INDEX, 1)?;
     w.write_bits(FRAME_RATE_INDEX, 4)?;
     // presentation 子流逐帧独立，对象码流由 OAMD 决定全局 I 帧（`TS103190-2:v1.3.1:6.3.2.1.3`）。
@@ -637,18 +747,38 @@ fn write_toc(
     Ok(())
 }
 
-/// 读回本配置 TOC 中的同步标志（`TS103190-2:v1.3.1:6.2.1.1`）。
-/// 版本 2 的 10 位序号后依次是 b_wait_frames、fs_index、4 位帧率索引和 b_iframe_global。
-pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
-    let &[version_seq, seq_rate, flags, ..] = raw else {
-        return None;
+/// 本子集 TOC 的开头字段（`TS103190-2:v1.3.1:6.2.1.1`）。
+struct TocHeader {
+    sequence_counter: usize,
+    rate: TocRate,
+    /// `b_iframe_global`。
+    independent: bool,
+}
+
+/// 读取 TOC 开头：版本 2、10 位序号、码率信令、`fs_index`、4 位帧率索引和 `b_iframe_global`。`wait_frames` 只接受 0
+/// （ADR-0011 第 4 条），ABR 与 VBR 的声明不在本子集内。
+fn read_toc_header(bits: &mut TocReader<'_>) -> Option<TocHeader> {
+    let version = bits.read(2)?;
+    let sequence_counter = bits.read(10)?;
+    let rate = match bits.read(1)? {
+        0 => TocRate::Unspecified,
+        _ if bits.read(3)? == 0 => TocRate::Constant,
+        _ => return None,
     };
-    let rate_index = ((seq_rate & 0b11) << 2) | (flags >> 6);
-    let fixed_header = u64::from(version_seq >> 6) == BITSTREAM_VERSION
-        && seq_rate & 0x08 == 0
-        && u64::from((seq_rate >> 2) & 1) == FS_INDEX
-        && u64::from(rate_index) == FRAME_RATE_INDEX;
-    fixed_header.then_some(flags & 0x20 != 0)
+    let fixed = u64::try_from(version).ok()? == BITSTREAM_VERSION
+        && u64::try_from(bits.read(1)?).ok()? == FS_INDEX
+        && u64::try_from(bits.read(4)?).ok()? == FRAME_RATE_INDEX;
+    let independent = bits.read(1)? != 0;
+    fixed.then_some(TocHeader {
+        sequence_counter,
+        rate,
+        independent,
+    })
+}
+
+/// 读回本配置 TOC 中的同步标志 `b_iframe_global`（`TS103190-2:v1.3.1:6.2.1.1`）。
+pub(crate) fn toc_sync_flag(raw: &[u8]) -> Option<bool> {
+    read_toc_header(&mut TocReader::new(raw)).map(|header| header.independent)
 }
 
 /// A-JOC 组轨所需的 TOC 字段和动态核心的编码模式。
@@ -664,18 +794,26 @@ pub(crate) struct AjocSampleInfo {
     pub(crate) aspx: bool,
     /// `b_lfe`：ADR-0010 动态核心的独立 LFE。
     pub(crate) lfe: bool,
+    /// TOC 写 `wait_frames = 0`：ADR-0011 的恒定码率帧。
+    pub(crate) constant_rate: bool,
 }
 
 /// 读回 ADR-0008、ADR-0009 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界，
 /// 动态核心的路数和对象分配也由这一对照核对。不依赖谱或 Huffman 码表，因而也可单独复用已有的帧。
 pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
-    // 序号占位 2..12，b_lfe 在位 63，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。静态核心的
+    ajoc_sample_layout(raw).map(|(info, _)| info)
+}
+
+/// 同 [`ajoc_sample_info`]，另给出两个子流在 `raw` 中的字节范围。其后只能是恒定码率帧的全零 `fill_area`。
+pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::ops::Range<usize>)> {
+    // 序号占位 2..12，b_lfe 在位 63，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。恒定码率的 TOC 在
+    // b_wait_frames 之后另有 3 位 wait_frames，以下各位后移 3 位。静态核心的
     // n_fullband_upmix_signals_minus1 占位 69..73，substream_index_table 从位 80 开始；动态核心在 b_static_dmx 后
     // 多出 4 位核心路数和 1 位 b_dyn_objects_only，两者各后移 5 位。其他布局的位偏移不同，由下方的完整 TOC 对照排除。
     let mut bits = TocReader::new(raw);
-    bits.skip(2)?;
-    let counter = SequenceCounter::new(u16::try_from(bits.read(10)?).ok()?).ok()?;
-    bits.skip(51)?;
+    let header = read_toc_header(&mut bits)?;
+    let counter = SequenceCounter::new(u16::try_from(header.sequence_counter).ok()?).ok()?;
+    bits.skip(44)?; // b_single_presentation 至 b_lfe 之前
     let lfe = bits.read(1)? == 1;
     let downmix = if bits.read(1)? == 1 {
         AjocDownmix::Static
@@ -689,7 +827,7 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
     bits.skip(4)?; // b_oamd_common_data_present 与 oamd_common_data()
     let objects = bits.read(4)?.checked_add(1)?;
     bits.skip(7)?; // 上混的 bed_dyn_obj_assignment() 至 b_content_type
-    let independent = toc_sync_flag(raw)?;
+    let independent = header.independent;
     if objects > MAX_AJOC_OBJECTS || bits.read(2)? != 2 {
         return None;
     }
@@ -718,28 +856,38 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
     if payload_bytes > SUBSTREAM_PAYLOAD_LIMIT_BYTES {
         return None;
     }
-    let (toc, payload) = raw.split_at_checked(raw.len().checked_sub(payload_bytes)?)?;
-    let mut header = BitWriter::new(toc.len()).ok()?;
     let layout = Layout::Ajoc {
         downmix,
         objects,
         independent,
         lfe,
     };
-    write_toc(&mut header, counter, layout, &sizes).ok()?;
-    if header.finish().ok()? != toc {
+    // 用同一写帧语法重写 TOC：其后紧接两个子流，恒定码率帧的帧尾只能是全零填充。
+    let mut toc = BitWriter::new(raw.len()).ok()?;
+    write_toc(&mut toc, counter, layout, &sizes, header.rate).ok()?;
+    let toc = toc.finish().ok()?;
+    let (payload, fill) = raw
+        .strip_prefix(toc.as_slice())?
+        .split_at_checked(payload_bytes)?;
+    let padded = match header.rate {
+        TocRate::Unspecified => fill.is_empty(),
+        TocRate::Constant => fill.iter().all(|&byte| byte == 0),
+    };
+    if !padded {
         return None;
     }
     let (audio, presentation) = payload.split_at_checked(audio_bytes)?;
     let data = ajoc_audio_payload(layout, audio, presentation)?;
     let aspx = downmix == AjocDownmix::Dynamic && dynamic_core_uses_aspx(data, independent)?;
-    Some(AjocSampleInfo {
+    let info = AjocSampleInfo {
         downmix,
         objects,
         independent,
         aspx,
         lfe,
-    })
+        constant_rate: header.rate == TocRate::Constant,
+    };
+    Some((info, toc.len()..toc.len().checked_add(payload_bytes)?))
 }
 
 /// 动态五点核心的 `audio_data_ajoc()` 从活动标志和可选的五位掩码开始，其后是
@@ -1825,6 +1973,7 @@ pub(crate) mod tests {
                         independent: flag,
                         aspx: false,
                         lfe: false,
+                        constant_rate: false,
                     })
                 );
             }
@@ -1957,6 +2106,142 @@ pub(crate) mod tests {
                     limit_bytes: 8192
                 })
             );
+        }
+    }
+
+    /// ADR-0011 的恒定码率：TOC 的 `wait_frames` 与帧尾的 `fill_area`。
+    #[cfg(feature = "ajoc-tables")]
+    mod constant_rate {
+        use super::*;
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, ObjectGain};
+
+        fn zero_core() -> [LongFrameSpectrum; AJOC_CORE_CHANNELS] {
+            [126; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero)
+        }
+
+        fn rows() -> Vec<AjocDryRow> {
+            vec![[[60; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]]
+        }
+
+        fn centre() -> OamdFrame {
+            let block = OamdBlock::new(0, 0, vec![props(ObjectGain::UNITY, at(31, 0, 0))]);
+            OamdFrame::new(0, vec![block.expect("块合法")]).expect("帧合法")
+        }
+
+        fn bits(bytes: &[u8]) -> String {
+            bytes.iter().map(|byte| format!("{byte:08b}")).collect()
+        }
+
+        /// 固定量化与恒定码率各写一帧，`frame_bytes` 为 `None` 时不填充。
+        fn frames(frame_bytes: Option<usize>) -> (Vec<u8>, Vec<u8>) {
+            let spectra = zero_core();
+            let core = DynamicCore {
+                spectra: &spectra,
+                aspx: None,
+                lfe: None,
+            };
+            let fixed =
+                write_dynamic_ajoc_frame(SequenceCounter::FIRST, core, &rows(), &centre(), 1024)
+                    .expect("放得下");
+            let cbr = match frame_bytes {
+                None => write_unpadded_constant_rate_frame(
+                    SequenceCounter::FIRST,
+                    core,
+                    &rows(),
+                    &centre(),
+                ),
+                Some(bytes) => write_constant_rate_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    core,
+                    &rows(),
+                    &centre(),
+                    bytes,
+                ),
+            }
+            .expect("放得下");
+            (fixed, cbr)
+        }
+
+        /// 序号后的 `b_wait_frames = 1`、`wait_frames = 000`，其余 TOC 字段逐位相同，子流逐字节相同。
+        #[test]
+        fn toc_declares_wait_frames_zero_before_the_same_substreams() {
+            let (fixed, cbr) = frames(None);
+            let (fixed_info, fixed_payload) = ajoc_sample_layout(&fixed).expect("可读回");
+            let (cbr_info, cbr_payload) = ajoc_sample_layout(&cbr).expect("可读回");
+            assert!(!fixed_info.constant_rate && cbr_info.constant_rate);
+            assert_eq!(
+                AjocSampleInfo {
+                    constant_rate: false,
+                    ..cbr_info
+                },
+                fixed_info
+            );
+            let (fixed_bits, cbr_bits) = (bits(&fixed), bits(&cbr));
+            assert_eq!(cbr_bits.get(..12), fixed_bits.get(..12));
+            assert_eq!(fixed_bits.get(12..13), Some("0"));
+            assert_eq!(cbr_bits.get(12..16), Some("1000"));
+            // 两个 TOC 只差这 3 位，对齐填充都是零，按较短的一方比较其余各位。
+            let rest = (fixed_payload.start * 8 - 13).min(cbr_payload.start * 8 - 16);
+            assert_eq!(cbr_bits.get(16..16 + rest), fixed_bits.get(13..13 + rest));
+            assert_eq!(fixed_payload.end, fixed.len());
+            assert_eq!(cbr_payload.end, cbr.len());
+            assert_eq!(cbr.get(cbr_payload), fixed.get(fixed_payload));
+            assert_eq!(toc_sync_flag(&cbr), Some(true));
+        }
+
+        #[test]
+        fn frames_are_padded_with_zeros_to_their_size() {
+            let (_, unpadded) = frames(None);
+            let (_, padded) = frames(Some(600));
+            assert_eq!(padded.len(), 600);
+            let (_, payload) = ajoc_sample_layout(&padded).expect("可读回");
+            assert_eq!(padded.get(..payload.end), Some(unpadded.as_slice()));
+            assert!(
+                padded
+                    .get(payload.end..)
+                    .expect("帧尾")
+                    .iter()
+                    .all(|&b| b == 0)
+            );
+            let (_, exact) = frames(Some(unpadded.len()));
+            assert_eq!(exact, unpadded);
+            let short = unpadded.len().checked_sub(1).expect("非空");
+            let spectra = zero_core();
+            let core = DynamicCore {
+                spectra: &spectra,
+                aspx: None,
+                lfe: None,
+            };
+            assert_eq!(
+                write_constant_rate_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    core,
+                    &rows(),
+                    &centre(),
+                    short
+                ),
+                Err(Error::ConstantRateFrameTooLarge {
+                    bytes: unpadded.len(),
+                    frame_bytes: short,
+                })
+            );
+        }
+
+        /// 填充必须为零，且只出现在恒定码率帧中。`wait_frames` 非零的 ABR、VBR 声明不在本子集内。
+        #[test]
+        fn readers_reject_other_fill_and_rate_signalling() {
+            let (mut fixed, mut padded) = frames(Some(600));
+            assert!(ajoc_sample_info(&padded).is_some());
+            *padded.last_mut().expect("非空") = 1;
+            assert_eq!(ajoc_sample_info(&padded), None);
+            fixed.push(0);
+            assert_eq!(ajoc_sample_info(&fixed), None);
+            let (_, mut abr) = frames(None);
+            // 第 13–15 位是 wait_frames，位于第 1 字节的低 3 位。
+            *abr.get_mut(1).expect("TOC") |= 0b001;
+            assert_eq!(toc_sync_flag(&abr), None);
+            assert_eq!(ajoc_sample_info(&abr), None);
         }
     }
 
@@ -2101,6 +2386,7 @@ pub(crate) mod tests {
                         independent: true,
                         aspx,
                         lfe: with_lfe,
+                        constant_rate: false,
                     })
                 );
             }
@@ -2244,8 +2530,14 @@ pub(crate) mod tests {
                     substream.finish().expect("放得下"),
                     presentation_substream(layout, 16).expect("放得下"),
                 ];
-                let raw =
-                    assemble(SequenceCounter::FIRST, layout, &substreams, 1024).expect("放得下");
+                let raw = assemble(
+                    SequenceCounter::FIRST,
+                    layout,
+                    &substreams,
+                    1024,
+                    TocRate::Unspecified,
+                )
+                .expect("放得下");
                 let dependent = write_dynamic_ajoc_frame(
                     SequenceCounter::FIRST.next(),
                     DynamicCore {
@@ -2305,7 +2597,14 @@ pub(crate) mod tests {
                     independent: false,
                     lfe: false,
                 };
-                write_toc(&mut toc, counter, layout, &[usize::from(audio_bytes), 3]).unwrap();
+                write_toc(
+                    &mut toc,
+                    counter,
+                    layout,
+                    &[usize::from(audio_bytes), 3],
+                    TocRate::Unspecified,
+                )
+                .unwrap();
                 let mut raw = toc.finish().unwrap();
                 let audio_size = audio_bytes.checked_sub(4).unwrap(); // 两字节头和两字节 metadata
                 raw.extend((audio_size << 1).to_be_bytes());
@@ -2317,6 +2616,7 @@ pub(crate) mod tests {
                     independent: false,
                     aspx: false,
                     lfe: false,
+                    constant_rate: false,
                 };
                 assert_eq!(ajoc_sample_info(&raw), Some(expected));
                 raw.push(0);
@@ -2345,7 +2645,7 @@ pub(crate) mod tests {
             };
             let frame = |counter, sizes: [usize; 2], payload: &[u8]| {
                 let mut w = BitWriter::new(128).unwrap();
-                write_toc(&mut w, counter, layout, &sizes).unwrap();
+                write_toc(&mut w, counter, layout, &sizes, TocRate::Unspecified).unwrap();
                 w.write_bytes(payload).unwrap();
                 w.finish().unwrap()
             };

@@ -100,7 +100,7 @@ fn historical_frame(
         audio_substream_bytes(audio)?,
         presentation_substream(layout, 64)?,
     ];
-    assemble(counter, layout, &substreams, 8192)
+    assemble(counter, layout, &substreams, 8192, TocRate::Unspecified)
 }
 
 fn stream_hash(
