@@ -148,10 +148,10 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     ))
 }
 
-/// 写帧失败时标出帧号。元数据错误已给出对象序号和事件采样，不加帧号。
+/// LFE 预检报告实际分析窗，元数据错误报告对象与采样。其余写帧错误使用下一帧的序号。
 fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     match error {
-        Error::Metadata { .. } => error.to_string(),
+        Error::Metadata { .. } | Error::LfeOutOfBand { .. } => error.to_string(),
         _ => format!("frame {next_frame}: {error}"),
     }
 }
@@ -308,6 +308,29 @@ mod tests {
         let message =
             encode_scene(dir.path(), "static.txt", &scene).expect_err("静态核心不接受 LFE");
         assert!(message.contains("dynamic five-point core"), "{message}");
+    }
+
+    #[test]
+    fn reports_the_failing_lfe_tail_window() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["centre.wav"], 3000);
+        // 60 Hz 底音的最后 96 个采样叠加 997 Hz，只有第二个尾窗（帧 2）超限。
+        let phase = core::f64::consts::TAU / 48_000.0;
+        let low: Vec<u8> = (0..3000_u16)
+            .flat_map(|n| {
+                let base = 0.35 * libm::cos(phase * 60.0 * (f64::from(n) + 0.5));
+                let tail = n
+                    .checked_sub(2904)
+                    .map_or(0.0, |i| 0.2 * libm::sin(phase * 997.0 * f64::from(i)));
+                ((base + tail) as f32).to_le_bytes()
+            })
+            .collect();
+        std::fs::write(dir.path().join("low.wav"), wav_file(3, 1, 48_000, 32, &low))
+            .expect("写入 LFE WAV");
+        let scene = "object centre.wav\nposition 0 1 0\nlfe low.wav\n";
+        let error = encode_scene_with(dir.path(), "tail.txt", scene, &["--dynamic-core"])
+            .expect_err("末个分析窗应超限");
+        assert!(error.starts_with("the LFE input of frame 2 "), "{error}");
     }
 
     #[test]
