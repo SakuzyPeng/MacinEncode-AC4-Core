@@ -27,7 +27,7 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M6 动态五点核心的恒定码率已通过 ADR-0011 第 6 条验收。** 编码器按实际量化重算 dry，选择能装入帧预算的最小比例因子偏移，再用 `fill_area` 补齐帧长。42 条完整码流和一个截片首帧均通过 DRP 两种模式与 ICLForge 解码，两种封装在 macOS arm64 和 Linux x86_64 上逐字节相同。13 条带 LFE 码流的节目窗口与固定量化逐采样相同。五路粉噪的 1500 kbps 整体 SNR 均高于 768 kbps。128 kbps 的全带 SNR 约为 5 dB。[ADR-0011 验收结果与音质读数](docs/decisions/0011-dynamic-core-constant-bit-rate.md#第-6-条验收)
 
-**M7 拟降低 A-JOC 参数侧的码率。** 15 个粉噪对象在 128 kbps 下，参数带数从 23 降至 7，dry 从每帧平均 409 字节降至 138 字节，核心从 125 字节增至 351 字节。ICLForge 解出的最差对象全带 SNR 从 1.251 dB 升至 1.440 dB。相同改动在 256 kbps 下使最差对象下降。提案保留既有 CBR 调用的 23 带，自动选择需显式开启，并按码率和核心配置分别验收。M7-1 涵盖参数带数、稀疏矩阵和对象缺席，M7-2 涵盖 I 帧日程、时间差分和 OAMD 复用。[参数带数探针、实解与验收条件（ADR-0012，Proposed）](docs/decisions/0012-ajoc-parameter-side-rate.md)
+**M7 拟降低 A-JOC 参数侧的码率。** 15 个粉噪对象在 128 kbps 下，参数带数从 23 降至 7，dry 从每帧平均 409 字节降至 138 字节，核心从 125 字节增至 351 字节。ICLForge 解出的最差对象全带 SNR 从 1.251 dB 升至 1.440 dB。相同改动在 256 kbps 下使最差对象下降。提案保留既有 CBR 调用的 23 带，自动选择需显式开启，并按码率和核心配置分别验收。M7-1 涵盖参数带数、稀疏矩阵和对象缺席，M7-2 涵盖 I 帧日程、时间差分和 OAMD 复用。M7-1 已在写帧器、dry 估计、编码器和 `m3_encode` 中实现，缺省输出不变。正式编码器显式指定带数后，与探针的 24 组 AC41、MP4 逐字节相同，上述实解读数因此适用于正式输出。写帧语法与测试外原型逐位相同，写法等价和参数带数的实解验收尚待进行，自动选带数等首个档位通过验收后再接入。[参数带数探针、实解与验收条件（ADR-0012，Proposed）](docs/decisions/0012-ajoc-parameter-side-rate.md) · [M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查)
 
 ## 项目目标
 
@@ -162,9 +162,11 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
 `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率，对应 `M3Config::rate = RateControl::Constant(...)`，至多 1500 kbps。每帧补齐到目标码率分配的字节数，摘要给出比例因子偏移的范围、放粗的帧数和填充字节数，`M3Record::constant_rate` 逐帧记录偏移与填充。
 核对 MP4 声明的码率与精度可用 `mediainfo --Details=1 文件.mp4` 查看 `ac4_bitrate_dsi`。[读取工具、起音与声道分配实测](docs/decisions/0011-dynamic-core-constant-bit-rate.md#读取工具起音与声道分配复测)
+以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，对应 `M3Config::parameters`，缺省为 ADR-0008 的 23 带稠密矩阵。`--bands N` 取表 78 的参数带数；`--sparse` 在省略零行能少写 5 位以上时用稀疏矩阵；`--absent` 把本帧与上一帧 dry 行都为零的对象写作缺席。摘要给出所用写法和 dry 码字的字节数，`M3Record::dry_bits` 逐帧记录 dry 位数。
+[M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
