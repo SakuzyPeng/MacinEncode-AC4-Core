@@ -25,7 +25,7 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 五锚点、同带双对象和 15 对象场景加入 60 Hz LFE 后，DRP 两种渲染模式的五个全带声道和 ICLForge 的全带对象在规定窗口内均逐采样相同。五种 LFE 输入的 20 个编码组合均通过音质验收，最低帧 SNR 为 27.29 dB。DRP 在 2.0 和 5.1 输出上的 8 组 LFE trim 开关对照均逐采样相同。DRP 显式对象模式从原始同步帧直接起播时测得全带泄漏。[编码器输出复测](docs/decisions/0010-dynamic-core-lfe.md#m5-编码器输出复测) · [M5 音质、trim 与冷启动报告](docs/decisions/0010-dynamic-core-lfe.md#m5-音质与-trim-验收)
 38 个正例的同步流和 MP4 在 macOS arm64 与 Linux x86_64 上逐字节相同，1660 个随机访问入口均通过独立语法读回。[跨平台与结构验收](docs/decisions/0010-dynamic-core-lfe.md#m5-跨平台与结构验收)
 
-**M6 已实现动态五点核心的恒定码率。** 固定量化下，5 个或 15 个粉噪对象的 8 种组合有 7 种超过每帧 8192 字节的子流兼容上限。编码器按目标码率给每帧分配字节，按实际量化重算 dry，选出能装入预算的最小比例因子偏移，再用 `fill_area` 补齐帧长。15 个粉噪对象在 128 至 1500 kbps 下均能写完，测试复现了截片首帧的偏移 41 与 dry 哈希。完整 15 对象粉噪的 128 kbps 受控同步流在 SIMPLE、A-SPX 下均通过 DRP 两种模式和 ICLForge 解码，另一个受约束的 768 kbps 对照逐采样验证了独立 LFE。正式编码器输出的实解验收尚未进行。[ADR-0011 实现与自查（Proposed）](docs/decisions/0011-dynamic-core-constant-bit-rate.md#m6-实现与自查)
+**M6 已实现动态五点核心的恒定码率。** 固定量化下，5 个或 15 个粉噪对象的 8 种组合有 7 种超过每帧 8192 字节的子流兼容上限。编码器按目标码率给每帧分配字节，按实际量化重算 dry，选出能装入预算的最小比例因子偏移，再用 `fill_area` 补齐帧长。15 个粉噪对象在 128 至 1500 kbps 下均能写完，测试复现了截片首帧的偏移 41 与 dry 哈希。DRP 核心模式、对象模式和 ICLForge 均解完了正式编码器的两条 98 帧码流，分别为 15 对象 SIMPLE 128 kbps 和 5 对象带 LFE 的 A-SPX 768 kbps。后者的 LFE 与固定量化对照逐采样相同。完整验收范围见 [ADR-0011（Proposed）](docs/decisions/0011-dynamic-core-constant-bit-rate.md#正式编码器解码抽测)。
 
 ## 项目目标
 

@@ -119,7 +119,20 @@
 | 5 个粉噪对象 | SIMPLE | 1500 | 0–1 | 7 / 98 | 0.8 |
 | 15 个粉噪对象 | A-SPX | 1500 | 0–2 | 18 / 98 | 0.8 |
 
-第 6 条中的解码、音频和跨平台判据仍须在 DRP、ICLForge 和 macOS 输出上验收。
+### 正式编码器解码抽测
+
+在 macOS arm64 和 Debian 12 的 Linux x86_64 运行环境中，用 `a75806e` 的 release 构建编码。输入由既有探针的 `prepare` 命令从 `m1_signals` 的粉噪生成，每路 196608 个采样。两条流的比例因子上限均为 160，两个平台写出的 AC41 和 MP4 分别逐字节相同。[输入生成命令](../verification/m6-rate-probe-1cd980e/probe.py)
+
+| 场景 | `m3_encode` 选项 | AC41 SHA-256 | MP4 SHA-256 |
+| --- | --- | --- | --- |
+| noise15 | `--dynamic-core --cbr 128` | `46bba559d1a643bf14081982b7052f770a43a4e77ca3b42ba803c6fdd4eb0df4` | `bf85993be596f69a05706f611db6ac9812e7d1da783202bed30a0aaa015b3fc1` |
+| noise5-lfe | `--aspx --cbr 768` | `033c9040671ecd6817e17f4fbce12887fb59af54ea3b5c019f5cea6be3ab1f3d` | `37fe5f40eb9d3637ffb7a65901c61f3d06b2b352e7eb8755951cb4464f4cdb4a` |
+
+两条流各 98 帧。逐帧核对了预算、全零填充和 AC41 的 CRC，ffprobe 从 MP4 取出的样本与同步帧载荷逐字节相同。DRP 核心和对象模式均将两种封装解至流尾。ICLForge 每帧分别输出 15 个对象和含 LFE 的 6 个对象。
+
+试写容量回归另测五锚点 PCM16 白噪声。第 `i` 路（从 0 起）用 Python 的 `random.Random(42 + i)` 连取 4096 个 `randint(-16000, 16000)` 采样。SIMPLE、768 kbps、上限 136 时，四帧填充前依次为 3875、3938、4082、157 字节，填充后均为 4096 字节。两种封装在两个平台上分别逐字节相同，DRP 两种模式及 ICLForge 均解至流尾。
+
+对 noise5-lfe 另用 `--aspx` 编码固定量化对照。在第 6 条的节目窗口内，196608 个 LFE 采样逐个相同。两帧预卷后，DRP 两种模式从采样 7488 取得的 PCM16 SHA-256 均为 `083755ea…`。ICLForge 从原始对象 0 的采样 3361 取得的 float32 SHA-256 为 `0e1d1f91…`。三个结果均与已登记的受控对照一致。第 6 条的完整场景矩阵仍待验收。[受控输入与完整 LFE 哈希](../verification/m6-rate-probe-1cd980e/results.json)
 
 ## 后果
 
