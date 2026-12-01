@@ -151,10 +151,14 @@ pub enum Error {
     AjocAbsentFlagsMismatch { objects: usize, flags: usize },
     /// 第 `object` 个对象标为缺席，所写参数带内的 dry 索引却不全为 50（ADR-0012 第 3 条）。
     AjocAbsentObjectNotSilent { object: usize },
+    /// 依赖帧给出 `references` 个对象的 dry 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条）。
+    AjocTimeReferenceMismatch { objects: usize, references: usize },
     /// ADR-0012 的参数带数、稀疏矩阵和对象缺席只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
+    /// ADR-0012 的入口间隔、时间差分和 OAMD 复用只用于动态核心，编码设置却选了静态核心。
+    FrameDependencyNeedsDynamicCore,
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
     /// 第 0 路有 `expected` 个。
     ChannelInputMismatch {
@@ -497,12 +501,23 @@ impl fmt::Display for Error {
                 f,
                 "A-JOC object {object} is marked absent but has non-zero dry parameters"
             ),
+            Self::AjocTimeReferenceMismatch {
+                objects,
+                references,
+            } => write!(
+                f,
+                "{references} time-differential references were given for {objects} A-JOC objects"
+            ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
                 "A-JOC parameter band counts, sparse matrices and absent objects are only supported \
                  with the dynamic five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",
+            ),
+            Self::FrameDependencyNeedsDynamicCore => f.write_str(
+                "I-frame intervals, time-differential A-JOC parameters and OAMD reuse are only \
+                 supported with the dynamic five-point core",
             ),
             Self::ChannelInputMismatch {
                 channel,

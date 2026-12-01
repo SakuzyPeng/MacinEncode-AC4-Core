@@ -34,8 +34,8 @@ use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 #[cfg(feature = "ajoc-tables")]
 use crate::oamd::{
-    OamdBlock, ObjectGain, ObjectPosition, ObjectProperties, ObjectTrim, write_lfe_dyndata,
-    write_object_major_dyndata, write_timing_data,
+    OamdBlock, OamdCoding, ObjectGain, ObjectPosition, ObjectProperties, ObjectTrim,
+    write_coded_object_major_dyndata, write_coded_timing_data, write_lfe_dyndata,
 };
 use crate::oamd::{OamdFrame, write_oamd_common_data, write_oamd_substream};
 
@@ -231,32 +231,107 @@ impl<'a> AjocDryMatrix<'a> {
         Ok(coding)
     }
 
-    /// 实际写出的全部 dry 码字的位数，不含 `ajoc_ctrl_info` 等控制字段（ADR-0012 第 6 条的记录口径）。
+    /// 实际写出的全部 dry 码字的位数，不含 `ajoc_ctrl_info` 和 `ajoc_b_nodt` 等控制字段，含依赖帧各行的
+    /// `diff_type`（ADR-0012 第 6 条的记录口径）。`previous` 同 [`FrameLinks::previous_dry`]，I 帧取 `None`。
     ///
     /// # Errors
     ///
-    /// 同 [`write_dynamic_ajoc_frame`] 中与 dry 参数有关的错误。
+    /// 同 [`write_dynamic_ajoc_frame`] 中与 dry 参数有关的错误，以及前值对象数不符时的
+    /// [`Error::AjocTimeReferenceMismatch`]。
     #[cfg(feature = "spec-tables")]
-    pub(crate) fn dry_bits(&self) -> Result<usize> {
-        let bands = self.bands.count();
+    pub(crate) fn dry_bits(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<usize> {
         let mut bits = 0_usize;
-        for (row, coding) in self.rows.iter().zip(self.plan()?) {
-            let ObjectCoding::Present(mask) = coding else {
-                continue;
-            };
-            for (channel, values) in row.iter().enumerate() {
-                if transmitted(mask, channel) {
-                    let values = values.get(..bands).expect("带数不超过 23");
-                    bits = bits.saturating_add(frequency_bits(
-                        AjocMatrix::Dry,
-                        AjocQuantization::Fine,
-                        values,
-                    )?);
-                }
-            }
-        }
+        self.for_each_row(previous, |values, coding| {
+            let row = crate::ajoc::huff_data_bits(
+                AjocMatrix::Dry,
+                AjocQuantization::Fine,
+                values,
+                coding,
+            )?;
+            bits = bits.saturating_add(row);
+            Ok(())
+        })?;
         Ok(bits)
     }
+
+    /// 按 `ajoc_data()` 的顺序遍历写出的各行，给出所写带内的索引和差分方式（ADR-0012 第 3、4 条）。没有前值时为
+    /// `b_dfonly` 的隐式频率差分；给出前值时各行写 `diff_type`，对象上一帧存在则与前值比较码长，否则只用频率差分。
+    fn for_each_row(
+        &self,
+        previous: Option<&[Option<AjocDryRow>]>,
+        mut visit: impl FnMut(&[u8], AjocDiffCoding<'_>) -> Result<()>,
+    ) -> Result<()> {
+        let coding = self.plan()?;
+        if let Some(previous) = previous
+            && previous.len() != self.rows.len()
+        {
+            return Err(Error::AjocTimeReferenceMismatch {
+                objects: self.rows.len(),
+                references: previous.len(),
+            });
+        }
+        let bands = self.bands.count();
+        for (object, (row, coding)) in self.rows.iter().zip(&coding).enumerate() {
+            let ObjectCoding::Present(mask) = *coding else {
+                continue;
+            };
+            let reference = previous.map(|previous| previous.get(object).and_then(Option::as_ref));
+            for (channel, values) in row.iter().enumerate() {
+                if !transmitted(mask, channel) {
+                    continue;
+                }
+                let values = values.get(..bands).expect("带数不超过 23");
+                let coding = match reference {
+                    None => AjocDiffCoding::ImplicitFrequency,
+                    Some(None) => AjocDiffCoding::Frequency,
+                    Some(Some(earlier)) => AjocDiffCoding::Cheaper {
+                        reference: earlier
+                            .get(channel)
+                            .and_then(|earlier| earlier.get(..bands))
+                            .expect("五路，带数不超过 23"),
+                        reference_quantization: AjocQuantization::Fine,
+                    },
+                };
+                visit(values, coding)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 一帧的跨帧写法（ADR-0012 第 4、5 条），供编码器写依赖帧。公开的写帧器都用 [`FrameLinks::NONE`]。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FrameLinks<'a> {
+    /// 请求随机访问入口：两份 OAMD 都能从帧首独立建立状态时写 I 帧，否则写依赖帧。不请求时总写依赖帧。
+    pub(crate) entry: bool,
+    /// 依赖帧的 dry 时间差分前值：逐对象为解码端上一帧还原的索引，`None` 表示该对象上一帧缺席，只用频率差分。
+    /// 给出时依赖帧写 `ajoc_b_nodt = 0`；I 帧不用（`TS103190-2:v1.3.1:6.3.6.3.1`、`TS103190-2:v1.3.1:5.7.3.2`）。
+    /// 带数与量化方式整条流不变，前值与本帧同带布局。
+    pub(crate) previous_dry: Option<&'a [Option<AjocDryRow>]>,
+    /// 动态核心 OAMD 的写法。静态核心没有这一份 OAMD。
+    pub(crate) core_oamd: OamdCoding<'a>,
+    /// 上混 OAMD 的写法。
+    pub(crate) upmix_oamd: OamdCoding<'a>,
+}
+
+#[cfg(feature = "ajoc-tables")]
+impl FrameLinks<'_> {
+    /// M7-1 及以前的写法：每帧请求入口，只有 OAMD 需要前值的帧写作依赖帧；A-JOC 参数只用频率差分，
+    /// 两份 OAMD 写出全部块且不复用。
+    pub(crate) const NONE: Self = Self {
+        entry: true,
+        previous_dry: None,
+        core_oamd: OamdCoding::Explicit,
+        upmix_oamd: OamdCoding::Explicit,
+    };
+}
+
+/// 本帧是否写作 I 帧：请求了入口，且上混 OAMD 能从帧首独立建立状态。动态核心的 OAMD 每帧都在帧首以绝对块建立
+/// （ADR-0009 第 2 条），所以不影响结果。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn writes_iframe(entry: bool, oamd: &OamdFrame) -> bool {
+    entry && oamd.is_independent()
 }
 
 /// 一个上混对象在本帧的写法。
@@ -367,6 +442,8 @@ struct AjocContent<'a> {
     aspx: Option<AspxCore<'a>>,
     /// ADR-0010 动态核心的独立 LFE；没有 LFE 或静态核心时为 `None`。
     lfe: Option<&'a LongFrameSpectrum>,
+    /// dry 时间差分与两份 OAMD 的写法（ADR-0012 第 4、5 条）。I 帧不带时间差分前值，入口请求在此不再使用。
+    links: FrameLinks<'a>,
 }
 
 /// 动态核心的 A-SPX 数据：每路一组量化值，依次为 L、R、C、后左、后右，以及配置写法（ADR-0009 第 3 条）。
@@ -641,6 +718,7 @@ pub fn write_ajoc_frame(
         oamd,
         limit_bytes,
         TocRate::Unspecified,
+        FrameLinks::NONE,
     )
 }
 
@@ -712,6 +790,33 @@ pub fn write_dynamic_ajoc_frame(
     oamd: &OamdFrame,
     limit_bytes: usize,
 ) -> Result<Vec<u8>> {
+    write_linked_dynamic_ajoc_frame(
+        sequence_counter,
+        core,
+        dry,
+        oamd,
+        limit_bytes,
+        FrameLinks::NONE,
+    )
+}
+
+/// 同 [`write_dynamic_ajoc_frame`]，入口请求、依赖帧的 dry 时间差分和两份 OAMD 的写法按 `links`（ADR-0012 第 4、5 条）。
+///
+/// # Errors
+///
+/// - 写作 I 帧时任一份 OAMD 省去全部块：[`Error::OamdFieldOutOfRange`]，字段为 `num_obj_info_blocks`。
+/// - 时间差分前值的对象数与 dry 参数不同：[`Error::AjocTimeReferenceMismatch`]。
+/// - 复用参照的对象数与 OAMD 不同：[`Error::OamdObjectCountMismatch`]。
+/// - 其余同 [`write_dynamic_ajoc_frame`]。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn write_linked_dynamic_ajoc_frame(
+    sequence_counter: SequenceCounter,
+    core: DynamicCore<'_>,
+    dry: AjocDryMatrix<'_>,
+    oamd: &OamdFrame,
+    limit_bytes: usize,
+    links: FrameLinks<'_>,
+) -> Result<Vec<u8>> {
     write_ajoc_frame_with(
         sequence_counter,
         AjocDownmix::Dynamic,
@@ -720,6 +825,7 @@ pub fn write_dynamic_ajoc_frame(
         oamd,
         limit_bytes,
         TocRate::Unspecified,
+        links,
     )
 }
 
@@ -742,18 +848,19 @@ pub fn write_constant_rate_ajoc_frame(
     frame_bytes: usize,
 ) -> Result<Vec<u8>> {
     pad_constant_rate_frame(
-        write_unpadded_constant_rate_frame(sequence_counter, core, dry, oamd)?,
+        write_unpadded_constant_rate_frame(sequence_counter, core, dry, oamd, FrameLinks::NONE)?,
         frame_bytes,
     )
 }
 
-/// 写恒定码率帧的未填充部分，供逐候选计量（ADR-0011 第 2 条）。
+/// 写恒定码率帧的未填充部分，供逐候选计量（ADR-0011 第 2 条）。跨帧写法同 [`write_linked_dynamic_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
 pub(crate) fn write_unpadded_constant_rate_frame(
     sequence_counter: SequenceCounter,
     core: DynamicCore<'_>,
     dry: AjocDryMatrix<'_>,
     oamd: &OamdFrame,
+    links: FrameLinks<'_>,
 ) -> Result<Vec<u8>> {
     write_ajoc_frame_with(
         sequence_counter,
@@ -763,6 +870,7 @@ pub(crate) fn write_unpadded_constant_rate_frame(
         oamd,
         UNPADDED_FRAME_LIMIT_BYTES,
         TocRate::Constant,
+        links,
     )
 }
 
@@ -806,8 +914,13 @@ struct CoreAudio<'a> {
     lfe: Option<&'a LongFrameSpectrum>,
 }
 
-/// [`write_ajoc_frame`]、[`write_aspx_ajoc_frame`] 与 [`write_dynamic_ajoc_frame`] 的共同实现。
+/// [`write_ajoc_frame`]、[`write_aspx_ajoc_frame`] 与 [`write_dynamic_ajoc_frame`] 的共同实现。`links` 给出入口请求、
+/// 依赖帧的 dry 时间差分和两份 OAMD 的写法（ADR-0012 第 4、5 条）。
 #[cfg(feature = "ajoc-tables")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "各参数分别对应帧序号、核心、上混参数、OAMD、长度上限、码率信令和跨帧写法"
+)]
 fn write_ajoc_frame_with(
     sequence_counter: SequenceCounter,
     downmix: AjocDownmix,
@@ -816,6 +929,7 @@ fn write_ajoc_frame_with(
     oamd: &OamdFrame,
     limit_bytes: usize,
     rate: TocRate,
+    links: FrameLinks<'_>,
 ) -> Result<Vec<u8>> {
     let lfe = core.lfe.filter(|_| downmix == AjocDownmix::Dynamic);
     if let Some(spectrum) = lfe
@@ -842,12 +956,29 @@ fn write_ajoc_frame_with(
         AjocDownmix::Static => None,
         AjocDownmix::Dynamic => Some(dynamic_core_oamd()?),
     };
-    // 两侧都能从帧首独立建立状态时才是 I 帧（ADR-0009 第 2 条）。
-    let independent =
-        oamd.is_independent() && core_oamd.as_ref().is_none_or(OamdFrame::is_independent);
+    // 两侧都能从帧首独立建立状态时才可能是 I 帧（ADR-0009 第 2 条）；还须请求了入口（ADR-0012 第 4 条）。
+    let independent = writes_iframe(links.entry, oamd)
+        && core_oamd.as_ref().is_none_or(OamdFrame::is_independent);
     if sequence_counter == SequenceCounter::FIRST && !independent {
         return Err(Error::FirstFrameNeedsPreroll);
     }
+    let omitted = links.upmix_oamd == OamdCoding::Omitted
+        || (core_oamd.is_some() && links.core_oamd == OamdCoding::Omitted);
+    if independent && omitted {
+        // I 帧的每份 OAMD 至少要有一块（TS103190-2:v1.3.1:6.3.9.3.6）。
+        return Err(Error::OamdFieldOutOfRange {
+            field: "num_obj_info_blocks",
+            value: 0,
+        });
+    }
+    let links = if independent {
+        FrameLinks {
+            previous_dry: None,
+            ..links
+        }
+    } else {
+        links
+    };
     let layout = Layout::Ajoc {
         downmix,
         objects,
@@ -862,6 +993,7 @@ fn write_ajoc_frame_with(
         iframe: independent,
         aspx: core.aspx.filter(|_| downmix == AjocDownmix::Dynamic),
         lfe,
+        links,
     };
     let substreams = [
         audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
@@ -878,7 +1010,7 @@ fn write_ajoc_frame_with(
 
 /// 动态核心每帧的 OAMD：采样 0 的一个零时长斜坡块，五个对象依次位于 [`DYNAMIC_CORE_POSITIONS`]，增益 0 dB。
 #[cfg(feature = "ajoc-tables")]
-fn dynamic_core_oamd() -> Result<OamdFrame> {
+pub(crate) fn dynamic_core_oamd() -> Result<OamdFrame> {
     let mut objects = Vec::with_capacity(AJOC_CORE_CHANNELS);
     for (x, y, z) in DYNAMIC_CORE_POSITIONS {
         objects.push(ObjectProperties {
@@ -1394,12 +1526,25 @@ fn write_five_x_channel_element(
 
 /// `ajoc(5, N)`（`TS103190-2:v1.3.1:6.2.5.1`–`TS103190-2:v1.3.1:6.2.5.5`）：没有去相关器，一个数据点从
 /// `start_slot` 起一步切换，细量化。参数带数、稀疏矩阵和对象缺席按 `dry` 的写法（ADR-0012 第 2、3 条）。
-/// `ajoc_b_nodt = 1`，唯一的数据点只用频率差分（`b_dfonly`）。缺席对象不写配置和参数；稀疏矩阵的对象逐路写
-/// `ajoc_mix_mtx_dry_present`，只传掩码为真的行。
+/// 没有 `previous` 时写 `ajoc_b_nodt = 1`，唯一的数据点只用频率差分（`b_dfonly`）。依赖帧给出前值时写
+/// `ajoc_b_nodt = 0`，各行写 `diff_type`，上一帧存在的对象逐行取频率差分与时间差分中较短者（ADR-0012 第 4 条）。
+/// 缺席对象不写配置和参数；稀疏矩阵的对象逐路写 `ajoc_mix_mtx_dry_present`，只传掩码为真的行。
 #[cfg(feature = "ajoc-tables")]
-fn write_ajoc(w: &mut BitWriter, dry: AjocDryMatrix<'_>, start_slot: u8) -> Result<()> {
+fn write_ajoc(
+    w: &mut BitWriter,
+    dry: AjocDryMatrix<'_>,
+    start_slot: u8,
+    previous: Option<&[Option<AjocDryRow>]>,
+) -> Result<()> {
     let coding = dry.plan()?;
-    let bands = dry.bands.count();
+    if let Some(previous) = previous
+        && previous.len() != dry.rows.len()
+    {
+        return Err(Error::AjocTimeReferenceMismatch {
+            objects: dry.rows.len(),
+            references: previous.len(),
+        });
+    }
     // ajoc_ctrl_info(5, 0, N)（6.2.5.2）。
     w.write_bits(0, 3)?; // ajoc_num_decorr
     for object in &coding {
@@ -1421,24 +1566,10 @@ fn write_ajoc(w: &mut BitWriter, dry: AjocDryMatrix<'_>, start_slot: u8) -> Resu
         }
     }
     // ajoc_data(5, N)（6.2.5.3）。
-    w.write_bool(true)?; // ajoc_b_nodt
-    for (row, object) in dry.rows.iter().zip(&coding) {
-        let ObjectCoding::Present(mask) = *object else {
-            continue;
-        };
-        for (channel, values) in row.iter().enumerate() {
-            if transmitted(mask, channel) {
-                write_ajoc_huff_data(
-                    w,
-                    AjocMatrix::Dry,
-                    AjocQuantization::Fine,
-                    values.get(..bands).expect("带数不超过 23"),
-                    AjocDiffCoding::ImplicitFrequency,
-                )?;
-            }
-        }
-    }
-    Ok(())
+    w.write_bool(previous.is_none())?; // ajoc_b_nodt
+    dry.for_each_row(previous, |values, coding| {
+        write_ajoc_huff_data(w, AjocMatrix::Dry, AjocQuantization::Fine, values, coding).map(|_| ())
+    })
 }
 
 /// `audio_data_ajoc(N, b_static_dmx, 5, b_lfe, b_iframe)`（`TS103190-2:v1.3.1:6.2.3.4`），取值见 ADR-0008 第 3 条、
@@ -1455,20 +1586,27 @@ fn write_audio_data_ajoc(
     if let Some(core_oamd) = content.core_oamd {
         w.write_bool(false)?; // b_some_signals_inactive：活动掩码只覆盖五个全带信号
         write_dynamic_core(w, content.core, content.iframe, content.aspx, content.lfe)?;
+        let coding = content.links.core_oamd;
         w.write_bool(true)?; // b_dmx_timing
-        write_timing_data(w, core_oamd)?;
+        write_coded_timing_data(w, core_oamd, coding)?;
         // oamd_dyndata_single(5 + b_lfe, …, b_iframe, b_alternative = 0, …)：LFE 之后是五个动态对象。
         if content.lfe.is_some() {
-            write_lfe_dyndata(w, core_oamd, content.iframe, lfe_trim)?;
+            write_lfe_dyndata(w, core_oamd, content.iframe, lfe_trim, coding)?;
         }
-        write_object_major_dyndata(w, core_oamd, content.iframe, ObjectTrim::Disabled)?;
+        write_coded_object_major_dyndata(
+            w,
+            core_oamd,
+            content.iframe,
+            ObjectTrim::Disabled,
+            coding,
+        )?;
         w.write_bool(false)?; // b_oamd_extension_present
     } else {
         // audio_data_chan(5.0)：b_has_lfe = 0 的 5_X_channel_element。SIMPLE 没有 aspx_config()，与 b_iframe 无关。
         w.write_bits(0, 3)?; // 5_X_codec_mode = SIMPLE
         write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])?;
     }
-    write_ajoc(w, content.dry, start_slot)?;
+    write_ajoc(w, content.dry, start_slot, content.links.previous_dry)?;
     // ajoc_dmx_de_data(5, N)（6.2.3.5）：没有对话对象，不写对话下混系数。
     w.write_bool(true)?; // b_dmx_de_cfg
     w.write_bool(false)?; // b_keep_dmx_de_coeffs
@@ -1476,14 +1614,21 @@ fn write_audio_data_ajoc(
     for _ in content.dry.rows {
         w.write_bool(false)?; // de_main_dlg_flag
     }
+    let coding = content.links.upmix_oamd;
     w.write_bool(true)?; // b_umx_timing
-    write_timing_data(w, content.oamd)?;
+    write_coded_timing_data(w, content.oamd, coding)?;
     // oamd_dyndata_single(N + b_lfe, …, b_iframe, b_alternative = 0, …)（6.2.8.3）：LFE 在对象 0，伪代码 15 把它插回
     // 上混输出的第 0 位（TS103190-2:v1.3.1:5.7.2.3）。
     if content.lfe.is_some() {
-        write_lfe_dyndata(w, content.oamd, content.iframe, lfe_trim)?;
+        write_lfe_dyndata(w, content.oamd, content.iframe, lfe_trim, coding)?;
     }
-    write_object_major_dyndata(w, content.oamd, content.iframe, ObjectTrim::Disabled)
+    write_coded_object_major_dyndata(
+        w,
+        content.oamd,
+        content.iframe,
+        ObjectTrim::Disabled,
+        coding,
+    )
 }
 
 /// 动态核心的 `var_channel_element(b_iframe, 5, b_has_lfe)`（`TS103190-2:v1.3.1:6.2.4.4`）。`aspx` 为 `None` 时用 SIMPLE，
@@ -2222,6 +2367,7 @@ pub(crate) mod tests {
                     iframe: metadata.is_independent(),
                     aspx: None,
                     lfe: None,
+                    links: FrameLinks::NONE,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
@@ -2232,6 +2378,132 @@ pub(crate) mod tests {
                 |downmix| audio_bits(&oamd(1, 1), downmix) - audio_bits(&oamd(0, 1), downmix);
             assert_eq!(growth(AjocDownmix::Static), 10);
             assert_eq!(growth(AjocDownmix::Dynamic), 10 + 5 * 4);
+        }
+
+        /// 编码器的跨帧写法（ADR-0012 第 4、5 条）：不请求入口的帧写作依赖帧，即使上混 OAMD 能从帧首独立建立状态；
+        /// 流首帧不能写作依赖帧，I 帧不能省去任一份 OAMD 的全部块，I 帧也不带时间差分前值。
+        #[test]
+        fn frame_links_choose_dependent_frames() {
+            let core = zero_core();
+            let rows = zero_rows(1);
+            let second = SequenceCounter::new(1).expect("合法");
+            let write = |counter, links| {
+                write_linked_dynamic_ajoc_frame(
+                    counter,
+                    DynamicCore {
+                        spectra: &core,
+                        aspx: None,
+                        lfe: None,
+                    },
+                    AjocDryMatrix::dense(&rows),
+                    &oamd(0, 1),
+                    1024,
+                    links,
+                )
+            };
+            let dependent = FrameLinks {
+                entry: false,
+                ..FrameLinks::NONE
+            };
+            let iframe = write(second, FrameLinks::NONE).expect("放得下");
+            for (links, flag) in [(FrameLinks::NONE, true), (dependent, false)] {
+                let frame = write(second, links).expect("放得下");
+                let info = ajoc_sample_info(&frame).expect("A-JOC 帧");
+                assert_eq!(info.independent, flag);
+            }
+            assert_eq!(
+                write(SequenceCounter::FIRST, dependent),
+                Err(Error::FirstFrameNeedsPreroll)
+            );
+            let blocks = Err(Error::OamdFieldOutOfRange {
+                field: "num_obj_info_blocks",
+                value: 0,
+            });
+            for links in [
+                FrameLinks {
+                    core_oamd: OamdCoding::Omitted,
+                    ..FrameLinks::NONE
+                },
+                FrameLinks {
+                    upmix_oamd: OamdCoding::Omitted,
+                    ..FrameLinks::NONE
+                },
+            ] {
+                assert_eq!(write(second, links), blocks);
+                assert!(
+                    write(
+                        second,
+                        FrameLinks {
+                            entry: false,
+                            ..links
+                        }
+                    )
+                    .is_ok()
+                );
+            }
+            let previous = [Some(*rows.first().expect("对象 0"))];
+            let with_previous = FrameLinks {
+                previous_dry: Some(&previous),
+                ..FrameLinks::NONE
+            };
+            assert_eq!(write(second, with_previous), Ok(iframe));
+        }
+
+        /// 依赖帧的 OAMD 写法只改两份 OAMD 的位数：与同帧的显式写法相比，复用参照相同的五个核心对象和上混对象各省
+        /// 22 位，省去全部块时两份 OAMD 各只剩 4 位定时头。时间差分只在依赖帧写 `ajoc_b_nodt = 0` 和逐行的
+        /// `diff_type`。
+        #[test]
+        fn dependent_oamd_codings_shorten_only_the_metadata() {
+            let core = zero_core();
+            let rows = zero_rows(1);
+            let core_oamd = dynamic_core_oamd().expect("核心 OAMD 合法");
+            let metadata = oamd(0, 1);
+            let core_previous = core_oamd.blocks().first().expect("一块").objects().to_vec();
+            let upmix_previous = metadata.blocks().first().expect("一块").objects().to_vec();
+            let previous_dry = [Some(*rows.first().expect("对象 0"))];
+            let audio_bits = |iframe: bool, links: FrameLinks<'_>| {
+                let content = AjocContent {
+                    core: &core,
+                    core_oamd: Some(&core_oamd),
+                    dry: AjocDryMatrix::dense(&rows),
+                    oamd: &metadata,
+                    iframe,
+                    aspx: None,
+                    lfe: None,
+                    links,
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
+                w.bit_len()
+            };
+            let explicit = audio_bits(false, FrameLinks::NONE);
+            assert_eq!(explicit - audio_bits(true, FrameLinks::NONE), 6 * 4);
+            let reuse = FrameLinks {
+                core_oamd: OamdCoding::Reuse {
+                    previous: Some(&core_previous),
+                },
+                upmix_oamd: OamdCoding::Reuse {
+                    previous: Some(&upmix_previous),
+                },
+                ..FrameLinks::NONE
+            };
+            assert_eq!(explicit - audio_bits(false, reuse), 6 * 22);
+            let omitted = FrameLinks {
+                core_oamd: OamdCoding::Omitted,
+                upmix_oamd: OamdCoding::Omitted,
+                ..FrameLinks::NONE
+            };
+            // 每份 OAMD 省去一块的 6 位偏移因子和 2 位时长码，以及各对象 38 位的块：核心 5 个、上混 1 个。
+            assert_eq!(
+                explicit - audio_bits(false, omitted),
+                (8 + 5 * 38) + (8 + 38)
+            );
+            // 一个对象五个零行：每行多一位 diff_type，DT(0) 与 F0(50)、DF(0) 一样各 1 位，等长取频率差分。
+            let time = FrameLinks {
+                previous_dry: Some(&previous_dry),
+                ..FrameLinks::NONE
+            };
+            assert_eq!(audio_bits(false, time) - explicit, 5);
         }
 
         /// A-SPX 核心的依赖帧省略 `aspx_config()` 的 15 位和三个元素的交叉子带偏移各 3 位；两份 OAMD 仍按依赖帧
@@ -2255,6 +2527,7 @@ pub(crate) mod tests {
                         settings: &M4_2_ASPX_SETTINGS,
                     }),
                     lfe: None,
+                    links: FrameLinks::NONE,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
@@ -2309,6 +2582,7 @@ pub(crate) mod tests {
                 iframe: true,
                 aspx: None,
                 lfe: None,
+                links: FrameLinks::NONE,
             };
             let layout = Layout::Ajoc {
                 downmix: AjocDownmix::Static,
@@ -2388,6 +2662,7 @@ pub(crate) mod tests {
                     core,
                     AjocDryMatrix::dense(&rows()),
                     &centre(),
+                    FrameLinks::NONE,
                 ),
                 Some(bytes) => write_constant_rate_ajoc_frame(
                     SequenceCounter::FIRST,
@@ -2499,7 +2774,7 @@ pub(crate) mod tests {
         use sha2::{Digest, Sha256};
 
         use super::*;
-        use crate::ajoc::{AJOC_HCB_DRY_FINE_DF, AJOC_HCB_DRY_FINE_F0};
+        use crate::ajoc::{AJOC_HCB_DRY_FINE_DF, AJOC_HCB_DRY_FINE_DT, AJOC_HCB_DRY_FINE_F0};
         use crate::asf::tests::{Reader, read_codeword};
 
         /// 从 `ajoc(5, N)` 读出的写法与还原后的 dry 索引。
@@ -2513,13 +2788,37 @@ pub(crate) mod tests {
             pub(crate) bands_codes: Vec<Option<u8>>,
             /// 稀疏矩阵对象的 `ajoc_mix_mtx_dry_present`。
             pub(crate) masks: Vec<Option<[bool; AJOC_CORE_CHANNELS]>>,
-            /// `ajoc_data()` 中全部 dry 码字的位数。
+            /// `ajoc_data()` 中 `ajoc_b_nodt` 之后全部 dry 码字的位数，含各行的 `diff_type`。
             pub(crate) dry_bits: usize,
+            /// `ajoc_b_nodt`。
+            pub(crate) no_time_differential: bool,
+            /// 按时间差分还原的行数。
+            pub(crate) time_rows: usize,
+        }
+
+        /// 读依赖帧的 `ajoc()` 时，第 `object` 个对象第 `channel` 路的行用了时间差分，读端却没有该对象的前值。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(crate) struct MissingPrevious {
+            pub(crate) object: usize,
+            pub(crate) channel: usize,
         }
 
         /// 按 `TS103190-2:v1.3.1:6.2.5.2`、`TS103190-2:v1.3.1:6.2.5.3` 的语法独立读 `ajoc(5, objects)`。只接受本子集
         /// 的取值：没有去相关器、一个从时隙 0 起一步切换的数据点、细量化和 `ajoc_b_nodt = 1`。
         pub(crate) fn read_ajoc(reader: &mut Reader<'_>, objects: usize) -> ReadAjoc {
+            let read = read_linked_ajoc(reader, objects, None).expect("b_dfonly 不需要前值");
+            assert!(read.no_time_differential, "ajoc_b_nodt");
+            read
+        }
+
+        /// 同 [`read_ajoc`]，也接受依赖帧的 `ajoc_b_nodt = 0`：各行先读 `diff_type`，时间差分按伪代码 16 加到前值上，
+        /// 不取模（`TS103190-2:v1.3.1:5.7.3.2`）。`previous` 是读端此前还原的各对象索引，`None` 表示没有前值，
+        /// 例如从非入口帧冷启。用到缺少的前值时返回 [`MissingPrevious`]。
+        pub(crate) fn read_linked_ajoc(
+            reader: &mut Reader<'_>,
+            objects: usize,
+            previous: Option<&[Option<AjocDryRow>]>,
+        ) -> core::result::Result<ReadAjoc, MissingPrevious> {
             assert_eq!(reader.bits(3), 0, "ajoc_num_decorr");
             let present: Vec<bool> = (0..objects).map(|_| reader.bits(1) == 1).collect();
             assert_eq!(reader.bits(2), 1, "ajoc_num_dpoints");
@@ -2538,10 +2837,13 @@ pub(crate) mod tests {
                     *mask = Some(core::array::from_fn(|_| reader.bits(1) == 1));
                 }
             }
-            assert_eq!(reader.bits(1), 1, "ajoc_b_nodt");
+            let no_time_differential = reader.bits(1) == 1; // ajoc_b_nodt
             let start = reader.tell();
             let mut rows = vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; objects];
-            for ((row, code), mask) in rows.iter_mut().zip(&bands_codes).zip(&masks) {
+            let mut time_rows = 0_usize;
+            for (object, ((row, code), mask)) in
+                rows.iter_mut().zip(&bands_codes).zip(&masks).enumerate()
+            {
                 let Some(code) = code else {
                     continue;
                 };
@@ -2550,6 +2852,27 @@ pub(crate) mod tests {
                     .expect("表 78 的码值");
                 for (channel, values) in row.iter_mut().enumerate() {
                     if mask.is_some_and(|mask| !mask.get(channel).expect("五路")) {
+                        continue;
+                    }
+                    // b_dfonly = (dp == 0 && ajoc_b_nodt)：否则先读 diff_type（6.2.5.5）。
+                    if !no_time_differential && reader.bits(1) == 1 {
+                        // 时间差分：DT 码字序号减 cb_off = 100，加到前值上（伪代码 16）。
+                        let earlier = previous
+                            .and_then(|previous| previous.get(object)?.as_ref())
+                            .ok_or(MissingPrevious { object, channel })?;
+                        let earlier = earlier.get(channel).expect("五路");
+                        for (value, &before) in values.iter_mut().zip(earlier).take(bands) {
+                            let index = read_codeword(reader, AJOC_HCB_DRY_FINE_DT.codes);
+                            let q = usize::from(before)
+                                .checked_add(index)
+                                .and_then(|q| q.checked_sub(100))
+                                .expect("还原的索引不小于 0");
+                            *value = u8::try_from(q)
+                                .ok()
+                                .filter(|&q| q <= 100)
+                                .expect("不超过 100");
+                        }
+                        time_rows = time_rows.checked_add(1).expect("不溢出");
                         continue;
                     }
                     // 首带用 F0，其后各带的 DF 差分按 101 级取模（伪代码 16）。
@@ -2565,13 +2888,15 @@ pub(crate) mod tests {
                 }
             }
             let dry_bits = reader.tell().checked_sub(start).expect("位置递增");
-            ReadAjoc {
+            Ok(ReadAjoc {
                 rows,
                 present,
                 bands_codes,
                 masks,
                 dry_bits,
-            }
+                no_time_differential,
+                time_rows,
+            })
         }
 
         /// 与 tools/check_ajoc_huffman.py 相同的构造：对象 o、核心列 c、参数带 b 取 (13o + 31c + 7b + 5) mod 101。
@@ -2716,7 +3041,7 @@ pub(crate) mod tests {
                     absent: Some(&absent),
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_ajoc(&mut w, matrix, 0).expect("可写");
+                write_ajoc(&mut w, matrix, 0, None).expect("可写");
                 let bits = w.bit_string();
                 assert_eq!(bits.len(), bit_len, "{label}");
                 hasher.update(format!("{label}:{bits}\n"));
@@ -2746,7 +3071,11 @@ pub(crate) mod tests {
                         .flatten()
                         .all(|&code| code == matrix.bands.code())
                 );
-                assert_eq!(read.dry_bits, matrix.dry_bits().expect("可计"), "{label}");
+                assert_eq!(
+                    read.dry_bits,
+                    matrix.dry_bits(None).expect("可计"),
+                    "{label}"
+                );
                 masks.push((label, read.masks));
             }
             assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
@@ -2794,9 +3123,9 @@ pub(crate) mod tests {
                     absent,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                assert_eq!(write_ajoc(&mut w, matrix, 0), Err(expected));
+                assert_eq!(write_ajoc(&mut w, matrix, 0, None), Err(expected));
                 assert_eq!(w.bit_len(), 0);
-                assert_eq!(matrix.dry_bits(), Err(expected));
+                assert_eq!(matrix.dry_bits(None), Err(expected));
             };
             check(
                 &rows,
@@ -2825,7 +3154,189 @@ pub(crate) mod tests {
                 bands: AjocBands::FULL,
                 ..AjocDryMatrix::dense(&extra)
             };
-            assert!(write_ajoc(&mut BitWriter::new(1024).expect("上限合法"), matrix, 0).is_ok());
+            assert!(
+                write_ajoc(
+                    &mut BitWriter::new(1024).expect("上限合法"),
+                    matrix,
+                    0,
+                    None
+                )
+                .is_ok()
+            );
+            // 依赖帧的前值须逐对象给出。
+            let previous = vec![Some(rows.first().copied().expect("对象 0"))];
+            let matrix = AjocDryMatrix {
+                rows: &rows,
+                bands,
+                sparse: false,
+                absent: None,
+            };
+            let mut w = BitWriter::new(1024).expect("上限合法");
+            let mismatch = Error::AjocTimeReferenceMismatch {
+                objects: 2,
+                references: 1,
+            };
+            assert_eq!(
+                write_ajoc(&mut w, matrix, 0, Some(&previous)),
+                Err(mismatch)
+            );
+            assert_eq!(w.bit_len(), 0);
+            assert_eq!(matrix.dry_bits(Some(&previous)), Err(mismatch));
+        }
+
+        /// 原型的前值：与公式行逐带相差 −1、0、+1（near）或 50（far），所写带数之外为 50。
+        fn shifted_row(o: usize, bands: usize, far: bool) -> AjocDryRow {
+            let rows = formula_rows(o.checked_add(1).expect("小值"), bands, &[]);
+            let mut row = *rows.last().expect("对象 o");
+            for (c, values) in row.iter_mut().enumerate() {
+                for (b, value) in values.iter_mut().take(bands).enumerate() {
+                    let shift = if far {
+                        50
+                    } else {
+                        // (v + (o + c + b) mod 3 − 1) mod 101
+                        o.checked_add(c)
+                            .and_then(|sum| sum.checked_add(b))
+                            .map(|sum| sum % 3)
+                            .and_then(|step| step.checked_add(100))
+                            .expect("小值")
+                    };
+                    let shifted = usize::from(*value).checked_add(shift).expect("小值") % 101;
+                    *value = u8::try_from(shifted).expect("小于 101");
+                }
+            }
+            row
+        }
+
+        /// 依赖帧原型的一个用例：标签、dry 索引、参数带数、是否允许稀疏矩阵、缺席标志和解码端前值。
+        type DependentCase = (
+            &'static str,
+            Vec<AjocDryRow>,
+            usize,
+            bool,
+            Vec<bool>,
+            Vec<Option<AjocDryRow>>,
+        );
+
+        /// `tools/check_ajoc_huffman.py` 的四个依赖帧用例（ADR-0012 M7-2）。
+        fn dependent_cases() -> Vec<DependentCase> {
+            let all: &[usize] = &[0, 1, 2, 3, 4];
+            let midpoint = |row: &mut AjocDryRow, channel: usize| {
+                *row.get_mut(channel).expect("五路") = [50; AJOC_PARAMETER_BANDS];
+            };
+            let mut sparse_object_0 = shifted_row(0, 7, false);
+            for channel in 1..5 {
+                midpoint(&mut sparse_object_0, channel);
+            }
+            let mut sparse_object_1 = shifted_row(1, 7, false);
+            *sparse_object_1.get_mut(2).expect("第 2 路") =
+                *shifted_row(1, 7, true).get(2).expect("第 2 路");
+            midpoint(&mut sparse_object_1, 3);
+            let exact = *formula_rows(1, 1, &[]).first().expect("对象 0");
+            vec![
+                (
+                    "dt-23",
+                    formula_rows(2, 23, &[]),
+                    23,
+                    false,
+                    vec![false; 2],
+                    vec![
+                        Some(shifted_row(0, 23, false)),
+                        Some(shifted_row(1, 23, true)),
+                    ],
+                ),
+                (
+                    "dt-sparse-7",
+                    formula_rows(3, 7, &[(0, &[1, 2, 3, 4]), (1, &[2])]),
+                    7,
+                    true,
+                    vec![false; 3],
+                    vec![Some(sparse_object_0), Some(sparse_object_1), None],
+                ),
+                (
+                    "dt-absent-5",
+                    formula_rows(3, 5, &[(1, all)]),
+                    5,
+                    true,
+                    vec![false, true, false],
+                    vec![
+                        Some(shifted_row(0, 5, false)),
+                        Some(shifted_row(1, 5, false)),
+                        Some(shifted_row(2, 5, true)),
+                    ],
+                ),
+                (
+                    "dt-1",
+                    formula_rows(2, 1, &[]),
+                    1,
+                    false,
+                    vec![false; 2],
+                    vec![Some(exact), Some(shifted_row(1, 1, false))],
+                ),
+            ]
+        }
+
+        /// 依赖帧的 `ajoc()` 与测试外原型 `tools/check_ajoc_huffman.py` 逐位相同（ADR-0012 第 4、7 条）：
+        /// `ajoc_b_nodt = 0`，每个写出的行带 `diff_type`；上一帧缺席的对象只用频率差分。按前值独立读回后，各行与输入
+        /// 相同，dry 位数与编码记录的口径一致。不给前值读，在首个时间差分行报缺少前值。
+        #[test]
+        fn dependent_ajoc_syntax_matches_the_independent_prototype() {
+            const BITS: [(&str, usize); 4] = [
+                ("dt-23", 1250),
+                ("dt-sparse-7", 490),
+                ("dt-absent-5", 310),
+                ("dt-1", 55),
+            ];
+            const SHA256: &str = "b399a88d766e306bc1092ed55efaeb251b9b132cd5eb371a8ca0f4f5a6d401e6";
+
+            let mut hasher = Sha256::new();
+            let mut time_rows = Vec::new();
+            for ((label, rows, bands, sparse, absent, previous), (expected, bit_len)) in
+                dependent_cases().into_iter().zip(BITS)
+            {
+                assert_eq!(label, expected);
+                let matrix = AjocDryMatrix {
+                    rows: &rows,
+                    bands: AjocBands::new(bands).expect("表 78 的带数"),
+                    sparse,
+                    absent: Some(&absent),
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                write_ajoc(&mut w, matrix, 0, Some(&previous)).expect("可写");
+                let bits = w.bit_string();
+                assert_eq!(bits.len(), bit_len, "{label}");
+                hasher.update(format!("{label}:{bits}\n"));
+                w.byte_align();
+                let bytes = w.finish().expect("已对齐");
+                let read = read_linked_ajoc(&mut Reader::new(&bytes), rows.len(), Some(&previous))
+                    .expect("前值齐全");
+                assert!(!read.no_time_differential, "{label}");
+                assert_eq!(read.rows, rows, "{label}");
+                assert_eq!(
+                    read.dry_bits,
+                    matrix.dry_bits(Some(&previous)).expect("可计"),
+                    "{label}"
+                );
+                // 与同一组索引的 I 帧写法相比，控制字段等长。
+                let mut independent = BitWriter::new(1024).expect("上限合法");
+                write_ajoc(&mut independent, matrix, 0, None).expect("可写");
+                assert_eq!(
+                    bits.len().checked_sub(read.dry_bits),
+                    independent
+                        .bit_len()
+                        .checked_sub(matrix.dry_bits(None).expect("可计")),
+                    "{label} 的控制字段"
+                );
+                let cold = read_linked_ajoc(&mut Reader::new(&bytes), rows.len(), None);
+                if read.time_rows > 0 {
+                    assert!(cold.is_err(), "{label}");
+                } else {
+                    assert_eq!(cold.map(|cold| cold.rows), Ok(rows.clone()), "{label}");
+                }
+                time_rows.push((label, read.time_rows));
+            }
+            assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
+            // near 前值使时间差分更短，far 前值和上一帧缺席的对象只用频率差分。
+            assert!(time_rows.iter().all(|&(_, rows)| rows > 0), "{time_rows:?}");
         }
     }
 
@@ -2883,6 +3394,7 @@ pub(crate) mod tests {
                     settings: &M4_2_ASPX_SETTINGS,
                 }),
                 lfe,
+                links: FrameLinks::NONE,
             };
             let mut w = BitWriter::new(1024).expect("上限合法");
             write_audio_data_ajoc(&mut w, content, 0, ObjectTrim::Disabled).expect("放得下");
@@ -2923,12 +3435,25 @@ pub(crate) mod tests {
             let metadata = upmix(0, &[(0, 31), (1, 62)]);
             for independent in [true, false] {
                 let mut w = BitWriter::new(16).expect("上限合法");
-                write_lfe_dyndata(&mut w, &metadata, independent, ObjectTrim::Disabled)
-                    .expect("放得下");
+                write_lfe_dyndata(
+                    &mut w,
+                    &metadata,
+                    independent,
+                    ObjectTrim::Disabled,
+                    OamdCoding::Explicit,
+                )
+                .expect("放得下");
                 assert_eq!(w.bit_string(), block(independent) + &block(false));
             }
             let mut w = BitWriter::new(16).expect("上限合法");
-            write_lfe_dyndata(&mut w, &metadata, true, ObjectTrim::Default).expect("放得下");
+            write_lfe_dyndata(
+                &mut w,
+                &metadata,
+                true,
+                ObjectTrim::Default,
+                OamdCoding::Explicit,
+            )
+            .expect("放得下");
             assert_eq!(w.bit_string(), "0100010");
             // 两份 OAMD 各多一个 LFE 对象：I 帧单块各 15 位，全帧多出 LFE 的 12 位 mono_data(1)。
             let lfe = LongFrameSpectrum::zero(121);
@@ -3080,12 +3605,18 @@ pub(crate) mod tests {
                         settings: &M4_2_ASPX_SETTINGS,
                     }),
                     lfe: Some(&lfe),
+                    links: FrameLinks::NONE,
                 };
                 let mut data = BitWriter::new(1024).expect("上限合法");
                 write_audio_data_ajoc(&mut data, content, 0, ObjectTrim::Disabled).expect("放得下");
                 let mut objects = BitWriter::new(64).expect("上限合法");
-                write_object_major_dyndata(&mut objects, &first, true, ObjectTrim::Disabled)
-                    .expect("放得下");
+                crate::oamd::write_object_major_dyndata(
+                    &mut objects,
+                    &first,
+                    true,
+                    ObjectTrim::Disabled,
+                )
+                .expect("放得下");
                 // 上混 OAMD 末尾依次是 LFE 的第二块（16 位）和中置对象的两块，复用位是第二块的第 2 位。
                 let mut bits = data.bit_string();
                 let reuse = bits.len() - objects.bit_len() - 16 + 1;

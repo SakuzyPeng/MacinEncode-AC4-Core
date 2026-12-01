@@ -26,9 +26,15 @@
 //! 恒定码率下可请求自动选带（ADR-0012 第 2 条）：码率、核心配置、比例因子上限和参数写法与某个已验收档位逐项相同时
 //! 取该档位的带数，其余取 23 带。选定的带数在构造时确定，整条流不变。
 //!
+//! [`M3Config::dependency`] 选择 ADR-0012 M7-2 的跨帧写法，同样只用于动态核心：按 I 帧候选间隔安排随机访问入口，
+//! 依赖帧的 dry 行可对上一帧做时间差分，两份 OAMD 可复用上一有效块的属性或省去全部块。编码器保存解码端在上一正式帧
+//! 之后的前值；恒定码率的每个候选都从这份状态开始，选定候选后才更新。缺省写法每帧请求入口，输出不变。
+//!
 //! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
+
+use core::num::NonZeroU32;
 
 use crate::ajoc::{FINE_DRY_ZERO, fine_dry_value};
 use crate::asf::{block_scale_factor, encode, quantize_lines, reconstruct_lines};
@@ -42,12 +48,14 @@ use crate::dry_matrix::{
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, AjocBands, AjocDownmix, AjocDryMatrix, AjocDryRow, DynamicCore,
-    LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter, pad_constant_rate_frame,
-    write_ajoc_frame, write_dynamic_ajoc_frame, write_unpadded_constant_rate_frame,
+    AJOC_CORE_CHANNELS, AjocBands, AjocDownmix, AjocDryMatrix, AjocDryRow, DynamicCore, FrameLinks,
+    LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter, dynamic_core_oamd,
+    pad_constant_rate_frame, write_ajoc_frame, write_linked_dynamic_ajoc_frame,
+    write_unpadded_constant_rate_frame, writes_iframe,
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
+use crate::oamd::{OamdCoding, OamdFrame, OamdHistory};
 use crate::rate::{ConstantBitRate, RateControl};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
 
@@ -96,10 +104,11 @@ struct AcceptedBands {
     scale_factor: u8,
     sparse: bool,
     absent_objects: bool,
+    dependency: FrameDependency,
     bands: usize,
 }
 
-/// ADR-0012「M7-1 显式参数验收」登记的档位。比较在动态核心上使用比例因子上限 160、稠密矩阵和全对象存在，
+/// ADR-0012「M7-1 显式参数验收」登记的档位。比较在动态核心上使用比例因子上限 160、稠密矩阵、全对象存在和逐帧入口，
 /// 每种核心与 LFE 配置分别比较。相邻码率、其他上限和参数写法须各自验收后再加入。
 const ACCEPTED_BANDS: [AcceptedBands; 2] = [
     AcceptedBands {
@@ -109,6 +118,7 @@ const ACCEPTED_BANDS: [AcceptedBands; 2] = [
         scale_factor: 160,
         sparse: false,
         absent_objects: false,
+        dependency: FrameDependency::NONE,
         bands: 7,
     },
     AcceptedBands {
@@ -118,6 +128,7 @@ const ACCEPTED_BANDS: [AcceptedBands; 2] = [
         scale_factor: 160,
         sparse: false,
         absent_objects: false,
+        dependency: FrameDependency::NONE,
         bands: 7,
     },
 ];
@@ -131,6 +142,38 @@ impl AcceptedBands {
             && self.scale_factor == config.scale_factor
             && self.sparse == config.parameters.sparse
             && self.absent_objects == config.parameters.absent_objects
+            && self.dependency == config.dependency
+    }
+}
+
+/// 跨帧依赖的写法（ADR-0012 M7-2）。[`Self::NONE`] 即 M7-1 及以前的写法，输出不变。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FrameDependency {
+    /// I 帧候选间隔 N：第 0 帧和帧号为 N 的整数倍的帧请求随机访问入口，其余帧写作依赖帧。上混 OAMD 需要前值时，
+    /// 该帧仍写作依赖帧，请求顺延到其后第一个能独立建立状态的帧；顺延期间遇到的候选合并，之后的候选仍按原帧号计算
+    /// （第 4 条）。实际写出的入口见 [`M3Record::iframes`]。
+    pub iframe_interval: NonZeroU32,
+    /// 依赖帧写 `ajoc_b_nodt = 0`：上一帧存在的对象逐行取频率差分与时间差分中较短者，上一帧缺席的对象只用频率差分
+    /// （第 4 条）。I 帧不受影响。
+    pub time_differential: bool,
+    /// 核心与上混两份 OAMD 的每个块在复用标志可写、且整组属性与同一对象上一个有效块相同时复用；依赖帧省去全部块后
+    /// 各对象的时序、增益和位置轨迹都不变时写 `num_obj_info_blocks = 0`（第 5 条）。
+    pub oamd_reuse: bool,
+}
+
+impl FrameDependency {
+    /// M7-1 及以前的写法：每帧请求入口，只有上混 OAMD 需要前值的帧写作依赖帧；依赖帧的 A-JOC 参数也只用频率差分，
+    /// 两份 OAMD 写出全部块且不复用。
+    pub const NONE: Self = Self {
+        iframe_interval: NonZeroU32::MIN,
+        time_differential: false,
+        oamd_reuse: false,
+    };
+}
+
+impl Default for FrameDependency {
+    fn default() -> Self {
+        Self::NONE
     }
 }
 
@@ -182,6 +225,9 @@ pub struct M3Config {
     /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用；[`AjocBandSelection::Automatic`] 还须选用恒定码率。
     pub parameters: AjocParameterCoding,
+    /// 入口间隔、时间差分与 OAMD 复用（ADR-0012 M7-2）。[`FrameDependency::NONE`] 以外的写法只能与
+    /// [`AjocDownmix::Dynamic`] 同用。
+    pub dependency: FrameDependency,
 }
 
 /// 恒定码率下一帧的量化变化与填充（ADR-0011 第 3 条）。
@@ -229,8 +275,13 @@ pub struct M3Record {
     pub parameters: AjocParameterCoding,
     /// 实际写出的参数带数：固定带数，或自动选带取到的档位带数，未登记的配置为 23 带。
     pub bands: AjocBands,
-    /// 逐帧写出的 dry 码字位数，不含 `ajoc_ctrl_info` 等控制字段（ADR-0012 第 6 条）。
+    /// 逐帧写出的 dry 码字位数，含依赖帧各行的 `diff_type`，不含 `ajoc_ctrl_info` 与 `ajoc_b_nodt` 等控制字段
+    /// （ADR-0012 第 6 条）。
     pub dry_bits: Vec<usize>,
+    /// 编码设置给出的跨帧依赖写法。
+    pub dependency: FrameDependency,
+    /// 实际写出的 I 帧的帧号，从 0 起递增。即 TOC `b_iframe_global = 1` 的帧，也是 MP4 的同步样本（ADR-0012 第 4 条）。
+    pub iframes: Vec<u64>,
 }
 
 /// 一路信号的上一块和当前块，单位为 ASF 时域幅度。
@@ -309,6 +360,17 @@ pub struct M3Encoder {
     /// 上一正式帧中各对象的 dry 行是否全为零，决定本帧能否写作缺席。首帧之前没有前帧，全为假。
     silent: Vec<bool>,
     dry_bits: Vec<usize>,
+    /// 有尚未写出的入口请求（ADR-0012 第 4 条）。
+    entry_pending: bool,
+    /// 解码端在上一正式帧之后的 dry 前值：存在对象为写出的索引，缺席对象为 `None`。首帧之前为空。
+    previous_dry: Vec<Option<AjocDryRow>>,
+    /// 核心与上混两份 OAMD 的复用参照，首帧之前为 `None`（ADR-0012 第 5 条）。
+    core_history: Option<OamdHistory>,
+    upmix_history: Option<OamdHistory>,
+    iframes: Vec<u64>,
+    /// 测试用：逐帧选定的 dry 索引。
+    #[cfg(test)]
+    committed_dry: Vec<Vec<AjocDryRow>>,
 }
 
 impl M3Encoder {
@@ -321,6 +383,7 @@ impl M3Encoder {
     /// - 静态核心开启 LFE：[`Error::LfeNeedsDynamicCore`]。
     /// - 静态核心选用恒定码率：[`Error::ConstantRateNeedsDynamicCore`]。
     /// - 静态核心选用 ADR-0008 以外的 dry 参数写法：[`Error::ParameterCodingNeedsDynamicCore`]。
+    /// - 静态核心选用 [`FrameDependency::NONE`] 以外的跨帧写法：[`Error::FrameDependencyNeedsDynamicCore`]。
     /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
     /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
     /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
@@ -339,6 +402,9 @@ impl M3Encoder {
         if config.parameters != AjocParameterCoding::DENSE && config.downmix != AjocDownmix::Dynamic
         {
             return Err(Error::ParameterCodingNeedsDynamicCore);
+        }
+        if config.dependency != FrameDependency::NONE && config.downmix != AjocDownmix::Dynamic {
+            return Err(Error::FrameDependencyNeedsDynamicCore);
         }
         if let RateControl::Constant(rate) = config.rate {
             if config.downmix != AjocDownmix::Dynamic {
@@ -377,6 +443,13 @@ impl M3Encoder {
             bands,
             silent: vec![false; objects.len()],
             dry_bits: Vec::new(),
+            entry_pending: false,
+            previous_dry: Vec::new(),
+            core_history: None,
+            upmix_history: None,
+            iframes: Vec::new(),
+            #[cfg(test)]
+            committed_dry: Vec::new(),
         })
     }
 
@@ -494,6 +567,12 @@ impl M3Encoder {
     ///
     /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
     pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M3Record> {
+        self.write_tail(frames)?;
+        Ok(self.into_record())
+    }
+
+    /// 校验事件范围和 LFE 尾窗，补零写出剩余的帧。
+    fn write_tail(&mut self, frames: &mut Vec<Vec<u8>>) -> Result<()> {
         self.check_events_within(self.input_samples)?;
         if let Some(lfe) = &mut self.lfe {
             lfe.check.finish(&self.mdct)?;
@@ -512,7 +591,12 @@ impl M3Encoder {
             }
             frames.push(self.encode_frame()?);
         }
-        Ok(M3Record {
+        Ok(())
+    }
+
+    /// 整次编码的记录。
+    fn into_record(self) -> M3Record {
+        M3Record {
             first_window_start: M1_FIRST_WINDOW_START,
             delay: M1_DELAY,
             frame_origin: FRAME_ORIGIN,
@@ -524,7 +608,18 @@ impl M3Encoder {
             parameters: self.config.parameters,
             bands: self.bands,
             dry_bits: self.dry_bits,
-        })
+            dependency: self.config.dependency,
+            iframes: self.iframes,
+        }
+    }
+
+    /// 测试用：同 [`Self::finish`]，另给出逐帧选定的 dry 索引。
+    #[cfg(test)]
+    fn finish_with_dry(mut self) -> Result<(Vec<Vec<u8>>, M3Record, CommittedDry)> {
+        let mut frames = Vec::new();
+        self.write_tail(&mut frames)?;
+        let dry = core::mem::take(&mut self.committed_dry);
+        Ok((frames, self.into_record(), dry))
     }
 
     /// 混出当前块的下混，编码核心并估计 dry 矩阵，写成一帧。
@@ -583,6 +678,29 @@ impl M3Encoder {
         let moments = self.estimator.analyze(&downmix, &essences);
         let oamd = self.schedule.frame(self.frames);
         let limit = self.config.frame_limit_bytes;
+        let k = self.frames;
+        let dependency = self.config.dependency;
+        // 第 0 帧和帧号为 N 的整数倍的帧请求入口，上混 OAMD 需要前值时请求顺延（ADR-0012 第 4 条）。
+        let interval = u64::from(dependency.iframe_interval.get());
+        let requested = self.entry_pending || k.checked_rem(interval) == Some(0);
+        let independent = writes_iframe(requested, &oamd);
+        let core_oamd = match self.config.downmix {
+            AjocDownmix::Static => None,
+            AjocDownmix::Dynamic => Some(dynamic_core_oamd()?),
+        };
+        let reuse = dependency.oamd_reuse;
+        let links = FrameLinks {
+            entry: requested,
+            // 每个候选都从上一正式帧之后的前值开始（ADR-0012 第 6 条）。
+            previous_dry: (dependency.time_differential
+                && !independent
+                && !self.previous_dry.is_empty())
+            .then_some(self.previous_dry.as_slice()),
+            core_oamd: core_oamd.as_ref().map_or(OamdCoding::Explicit, |frame| {
+                oamd_coding(reuse, independent, self.core_history.as_ref(), frame, k)
+            }),
+            upmix_oamd: oamd_coding(reuse, independent, self.upmix_history.as_ref(), &oamd, k),
+        };
         let (frame, dry) = match (self.config.downmix, self.config.rate) {
             (AjocDownmix::Static, _) => {
                 let Candidate { spectra, dry } = core.candidate(0, &moments, &routes)?;
@@ -621,9 +739,16 @@ impl M3Encoder {
                     let absent = absent_objects(parameters, silent, dry);
                     let dry = dry_matrix(bands, parameters.sparse, dry, absent.as_deref());
                     if constant {
-                        write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd)
+                        write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd, links)
                     } else {
-                        write_dynamic_ajoc_frame(self.counter, core, dry, &oamd, limit)
+                        write_linked_dynamic_ajoc_frame(
+                            self.counter,
+                            core,
+                            dry,
+                            &oamd,
+                            limit,
+                            links,
+                        )
                     }
                 };
                 match rate {
@@ -647,10 +772,38 @@ impl M3Encoder {
                 }
             }
         };
+        if independent {
+            self.iframes.push(k);
+        }
         let absent = absent_objects(parameters, &self.silent, &dry);
-        self.dry_bits
-            .push(dry_matrix(bands, parameters.sparse, &dry, absent.as_deref()).dry_bits()?);
+        let matrix = dry_matrix(bands, parameters.sparse, &dry, absent.as_deref());
+        self.dry_bits.push(matrix.dry_bits(links.previous_dry)?);
+        let omitted =
+            [links.core_oamd, links.upmix_oamd].map(|coding| coding == OamdCoding::Omitted);
+        // 选定的帧写出后才更新跨帧状态：解码端的 dry 前值、两份 OAMD 的复用参照和入口请求。
+        self.previous_dry = dry
+            .iter()
+            .enumerate()
+            .map(|(object, row)| {
+                let absent = absent
+                    .as_ref()
+                    .and_then(|flags| flags.get(object))
+                    .is_some_and(|&flag| flag);
+                (!absent).then_some(*row)
+            })
+            .collect();
+        if reuse {
+            if let (Some(frame), [false, _]) = (&core_oamd, omitted) {
+                self.core_history = Some(OamdHistory::after(frame, k));
+            }
+            if let [_, false] = omitted {
+                self.upmix_history = Some(OamdHistory::after(&oamd, k));
+            }
+        }
+        self.entry_pending = requested && !independent;
         self.silent = dry.iter().map(is_silent).collect();
+        #[cfg(test)]
+        self.committed_dry.push(dry.clone());
         for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
             if let Some(deviation) = route.and_then(|r| gain_deviation(r, row, object, self.frames))
                 && !self
@@ -671,6 +824,10 @@ impl M3Encoder {
         Ok(frame)
     }
 }
+
+/// 测试用：逐帧选定的 dry 索引。
+#[cfg(test)]
+type CommittedDry = Vec<Vec<AjocDryRow>>;
 
 /// 一帧五路核心的原谱和按原规则选出的比例因子 `sf_c`（ADR-0011 第 3 条）。
 struct CoreLines {
@@ -785,6 +942,26 @@ fn absent_objects(
     })
 }
 
+/// 一份 OAMD 在第 `k` 帧的写法（ADR-0012 第 5 条）。不复用时写出全部块；依赖帧省去全部块后轨迹不变时不写块；
+/// 其余按参照复用。首帧之前没有参照，I 帧首块总写绝对属性。
+fn oamd_coding<'a>(
+    reuse: bool,
+    independent: bool,
+    history: Option<&'a OamdHistory>,
+    frame: &OamdFrame,
+    k: u64,
+) -> OamdCoding<'a> {
+    if !reuse {
+        return OamdCoding::Explicit;
+    }
+    match history {
+        Some(history) if !independent && history.unchanged_by(frame, k) => OamdCoding::Omitted,
+        history => OamdCoding::Reuse {
+            previous: history.map(OamdHistory::objects),
+        },
+    }
+}
+
 /// 按实际带数和稀疏开关组成写帧器所用的 dry 参数。
 fn dry_matrix<'a>(
     bands: AjocBands,
@@ -859,9 +1036,9 @@ mod tests {
     use crate::downmix::pan_5_0;
     use crate::frame::{
         AJOC_PARAMETER_BANDS, AjocSampleInfo, ajoc_sample_info, ajoc_sample_layout,
-        write_aspx_ajoc_frame, write_constant_rate_ajoc_frame,
+        write_aspx_ajoc_frame, write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
     };
-    use crate::oamd::{OamdFrame, ObjectPosition};
+    use crate::oamd::ObjectPosition;
     use crate::rate::ConstantBitRate;
     use crate::scene::{Event, RoomPosition, Timeline};
 
@@ -874,6 +1051,7 @@ mod tests {
         gain_ramps: GainRamps::Reject,
         rate: RateControl::Fixed,
         parameters: AjocParameterCoding::DENSE,
+        dependency: FrameDependency::NONE,
     };
 
     fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
@@ -1112,7 +1290,11 @@ mod tests {
         // 逐帧 dry 位数按独立排出的各帧参数计。
         let dry_bits = base
             .iter()
-            .map(|(_, dry, _)| AjocDryMatrix::dense(dry).dry_bits().expect("细量化索引"))
+            .map(|(_, dry, _)| {
+                AjocDryMatrix::dense(dry)
+                    .dry_bits(None)
+                    .expect("细量化索引")
+            })
             .collect();
         assert_eq!(
             record,
@@ -1128,6 +1310,8 @@ mod tests {
                 parameters: AjocParameterCoding::DENSE,
                 bands: AjocBands::FULL,
                 dry_bits,
+                dependency: FrameDependency::NONE,
+                iframes: vec![0, 1, 2, 3, 4],
             }
         );
         let probe_row = |parts: &[Parts], frame: usize| -> AjocDryRow {
@@ -2629,6 +2813,635 @@ mod tests {
                             .flatten()
                             .all(|&code| code == bands.code())
                     );
+                }
+            }
+        }
+    }
+
+    /// ADR-0012 M7-2 的独立读端与验收：按 `TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.5`、
+    /// `TS103190-2:v1.3.1:6.2.8` 的语法读动态核心的整帧，展开 OAMD 的复用、省块和 dry 的时间差分。
+    /// 读端只与编码器共用 ASF、A-JOC 和 A-SPX 码表，不调用写帧器。
+    mod linked {
+        use super::*;
+        use crate::asf::tests::{
+            Decoded, Reader, decode_lfe_mono_data, decode_mono_data, decode_two_channel_data,
+            read_codeword,
+        };
+        use crate::aspx::{ASPX_HCB_ENV_LEVEL_15_F0, ASPX_HCB_NOISE_LEVEL_F0};
+        use crate::frame::tests::ajoc_parameters::{MissingPrevious, ReadAjoc, read_linked_ajoc};
+        use crate::oamd::{ObjectGain, ObjectProperties};
+
+        /// 读端在帧间保留的状态，冷启时为空（ADR-0012 第 4、5 条）。
+        #[derive(Debug, Clone, Default, PartialEq)]
+        struct ReadState {
+            /// 上一帧还原的 dry 索引，缺席对象为 `None`。
+            dry: Option<Vec<Option<AjocDryRow>>>,
+            /// 两份 OAMD 各全带对象上一个有效块的属性。
+            core: Option<Vec<ObjectProperties>>,
+            upmix: Option<Vec<ObjectProperties>>,
+        }
+
+        /// 一份 OAMD 的定时和展开复用后的各块。
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        struct ReadOamd {
+            sample_offset: u8,
+            /// 每块的 `block_offset_factor`、`ramp_duration` 和各全带对象的属性。
+            blocks: Vec<(u8, u16, Vec<ObjectProperties>)>,
+            /// 写 1 的复用标志数，含 LFE。
+            reused: usize,
+        }
+
+        /// 动态核心一帧读出的内容。
+        #[derive(Debug, Clone, PartialEq)]
+        struct ReadFrame {
+            independent: bool,
+            lfe: Option<Decoded>,
+            /// 依次为 Ls、Rs、L、R、C，即写出的顺序。
+            core: Vec<Decoded>,
+            /// A-SPX 各声道的信号与噪声码字序号，顺序同 `core`。
+            aspx: Option<Vec<(usize, usize)>>,
+            core_oamd: ReadOamd,
+            ajoc: ReadAjoc,
+            upmix_oamd: ReadOamd,
+        }
+
+        /// 读端缺少的前值。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum Missing {
+            Dry(MissingPrevious),
+            /// 依赖帧的核心 OAMD 复用或省去全部块，读端却没有前一块。
+            CoreOamd,
+            /// 同上，上混 OAMD。
+            UpmixOamd,
+        }
+
+        /// 读一帧并更新 `state`；缺少前值时返回错误，`state` 不变。
+        fn read_frame(
+            frame: &[u8],
+            objects: usize,
+            state: &mut ReadState,
+        ) -> core::result::Result<ReadFrame, Missing> {
+            let (info, payload) = ajoc_sample_layout(frame).expect("TOC 和子流边界");
+            assert_eq!(
+                (info.downmix, info.objects),
+                (AjocDownmix::Dynamic, objects)
+            );
+            let substreams = frame.get(payload).expect("子流在帧内");
+            let (size, body) = substreams
+                .split_first_chunk::<2>()
+                .expect("音频子流长度字段");
+            let size = u16::from_be_bytes(*size);
+            assert_eq!(size & 1, 0, "audio_size 无扩展位");
+            let audio = body.get(..usize::from(size >> 1)).expect("音频载荷");
+            let iframe = info.independent;
+            let mut reader = Reader::new(audio);
+            assert_eq!(reader.bits(1), 0, "b_some_signals_inactive");
+            let aspx = reader.bits(1) == 1; // var_codec_mode
+            assert_eq!(aspx, info.aspx);
+            if aspx {
+                if iframe {
+                    reader.bits(15); // aspx_config()
+                }
+                assert_eq!(
+                    reader.bits(3),
+                    0b100,
+                    "companding_control(5)：同步、不压扩、不平均"
+                );
+            }
+            let lfe = info.lfe.then(|| decode_lfe_mono_data(&mut reader));
+            let (left_surround, right_surround) = decode_two_channel_data(&mut reader);
+            assert_eq!(reader.bits(1), 0, "var_coding_config");
+            let (left, right) = decode_two_channel_data(&mut reader);
+            let centre = decode_mono_data(&mut reader);
+            let aspx = aspx.then(|| {
+                let mut envelopes = Vec::with_capacity(AJOC_CORE_CHANNELS);
+                for pair in [true, true, false] {
+                    read_aspx_element(&mut reader, iframe, pair, &mut envelopes);
+                }
+                envelopes
+            });
+            assert_eq!(reader.bits(1), 1, "b_dmx_timing");
+            let core_oamd = read_oamd(
+                &mut reader,
+                iframe,
+                AJOC_CORE_CHANNELS,
+                info.lfe,
+                state.core.as_deref(),
+            )
+            .ok_or(Missing::CoreOamd)?;
+            assert_eq!(reader.bits(1), 0, "b_oamd_extension_present");
+            let ajoc = read_linked_ajoc(&mut reader, objects, state.dry.as_deref())
+                .map_err(Missing::Dry)?;
+            // ajoc_dmx_de_data()：b_dmx_de_cfg = 1、不保留系数、de_max_gain = 0，没有对话对象。
+            assert_eq!(reader.bits(4), 0b1000, "ajoc_dmx_de_data");
+            for _ in 0..objects {
+                assert_eq!(reader.bits(1), 0, "de_main_dlg_flag");
+            }
+            assert_eq!(reader.bits(1), 1, "b_umx_timing");
+            let upmix_oamd = read_oamd(
+                &mut reader,
+                iframe,
+                objects,
+                info.lfe,
+                state.upmix.as_deref(),
+            )
+            .ok_or(Missing::UpmixOamd)?;
+            let tail = audio
+                .len()
+                .checked_mul(8)
+                .and_then(|bits| bits.checked_sub(reader.tell()))
+                .expect("读取不越界");
+            assert!(tail < 8, "音频载荷只余对齐位");
+            assert_eq!(
+                reader.bits(u32::try_from(tail).expect("小于 8")),
+                0,
+                "对齐位"
+            );
+            state.dry = Some(
+                ajoc.rows
+                    .iter()
+                    .zip(&ajoc.present)
+                    .map(|(row, &present)| present.then_some(*row))
+                    .collect(),
+            );
+            for (oamd, kept) in [
+                (&core_oamd, &mut state.core),
+                (&upmix_oamd, &mut state.upmix),
+            ] {
+                if let Some((_, _, last)) = oamd.blocks.last() {
+                    *kept = Some(last.clone());
+                }
+            }
+            Ok(ReadFrame {
+                independent: iframe,
+                lfe,
+                core: vec![left_surround, right_surround, left, right, centre],
+                aspx,
+                core_oamd,
+                ajoc,
+                upmix_oamd,
+            })
+        }
+
+        /// `aspx_data_2ch()` 或 `aspx_data_1ch()`：FIXFIX 单包络、频率方向、不用 TNA 和交织，各写首组的 F0 码字
+        /// （`TS103190-1:v1.4.1:4.2.12.2`、`TS103190-1:v1.4.1:4.2.12.3`）。
+        fn read_aspx_element(
+            reader: &mut Reader<'_>,
+            iframe: bool,
+            pair: bool,
+            out: &mut Vec<(usize, usize)>,
+        ) {
+            if iframe {
+                assert_eq!(reader.bits(3), 7, "aspx_xover_subband_offset");
+            }
+            // 两声道元素另有 aspx_balance 与第二个 aspx_framing，aspx_delta_dir、aspx_tna_mode 和 aspx_ah 逐声道写。
+            let (channels, flags) = if pair {
+                (2, 2 + 3 + 4 + 4 + 2 + 2)
+            } else {
+                (1, 2 + 2 + 2 + 1 + 2)
+            };
+            assert_eq!(
+                reader.bits(flags),
+                0,
+                "FIXFIX 单包络、频率方向，不用 TNA、AH 和交织"
+            );
+            let signals: Vec<_> = (0..channels)
+                .map(|_| read_codeword(reader, &ASPX_HCB_ENV_LEVEL_15_F0))
+                .collect();
+            for signal in signals {
+                out.push((signal, read_codeword(reader, &ASPX_HCB_NOISE_LEVEL_F0)));
+            }
+        }
+
+        /// `oamd_timing_data()` 与 `oamd_dyndata_single(objects + b_lfe, …)`。复用或省块却没有前一块时返回 `None`。
+        fn read_oamd(
+            reader: &mut Reader<'_>,
+            iframe: bool,
+            objects: usize,
+            lfe: bool,
+            previous: Option<&[ObjectProperties]>,
+        ) -> Option<ReadOamd> {
+            // oa_sample_offset_type 与 oa_sample_offset_code（表 92、93）。
+            let sample_offset = match (reader.bits(1), reader.bits(0)) {
+                (0, _) => 0,
+                _ if reader.bits(1) == 1 => u8::try_from(reader.bits(5)).expect("5 位"),
+                _ if reader.bits(1) == 0 => 16,
+                _ if reader.bits(1) == 0 => 8,
+                _ => 24,
+            };
+            let count = usize::try_from(reader.bits(3)).expect("3 位");
+            assert!(count > 0 || !iframe, "I 帧至少一块");
+            if count == 0 {
+                previous?;
+            }
+            let mut timing = Vec::with_capacity(count);
+            for _ in 0..count {
+                let factor = u8::try_from(reader.bits(6)).expect("6 位");
+                let ramp = match reader.bits(2) {
+                    0 => 0,
+                    1 => 512,
+                    2 => 1536,
+                    _ => {
+                        assert_eq!(reader.bits(1), 0, "b_use_ramp_table");
+                        u16::try_from(reader.bits(11)).expect("11 位")
+                    }
+                };
+                timing.push((factor, ramp));
+            }
+            let mut reused = 0_usize;
+            if lfe {
+                for block in 0..count {
+                    let no_delta = iframe && block == 0;
+                    assert_eq!(reader.bits(1), 0, "b_object_not_active");
+                    if !no_delta && reader.bits(1) == 1 {
+                        if block == 0 {
+                            previous?;
+                        }
+                        reused = reused.checked_add(1).expect("不溢出");
+                    } else {
+                        assert_eq!(reader.bits(1), 1, "LFE 的缺省基本信息");
+                    }
+                    assert_eq!(reader.bits(13), 0x1080, "一字节附加表，关闭 trim");
+                }
+            }
+            let mut blocks: Vec<Vec<ObjectProperties>> = vec![Vec::with_capacity(objects); count];
+            for object in 0..objects {
+                let mut before = previous.and_then(|previous| previous.get(object).copied());
+                for (block, properties) in blocks.iter_mut().enumerate() {
+                    let no_delta = iframe && block == 0;
+                    assert_eq!(reader.bits(1), 0, "b_object_not_active");
+                    let gain = if !no_delta && reader.bits(1) == 1 {
+                        reused = reused.checked_add(1).expect("不溢出");
+                        before?.gain
+                    } else {
+                        read_gain(reader)
+                    };
+                    let position = if !no_delta && reader.bits(1) == 1 {
+                        reused = reused.checked_add(1).expect("不溢出");
+                        before?.position
+                    } else {
+                        if !no_delta {
+                            assert_eq!(reader.bits(2), 0, "部分复用与差分位置都为 0");
+                        }
+                        let x = u8::try_from(reader.bits(6)).expect("6 位");
+                        let y = u8::try_from(reader.bits(6)).expect("6 位");
+                        let positive = reader.bits(1) == 1;
+                        let z = i8::try_from(reader.bits(4)).expect("4 位");
+                        assert_eq!(reader.bits(2), 3, "缺省区域和其他渲染属性");
+                        let z = if positive { Some(z) } else { z.checked_neg() };
+                        ObjectPosition::new(x, y, z.expect("4 位")).expect("码值在范围内")
+                    };
+                    assert_eq!(reader.bits(13), 0x1080, "一字节附加表，关闭 trim");
+                    let current = ObjectProperties { gain, position };
+                    properties.push(current);
+                    before = Some(current);
+                }
+            }
+            Some(ReadOamd {
+                sample_offset,
+                blocks: timing
+                    .into_iter()
+                    .zip(blocks)
+                    .map(|((factor, ramp), objects)| (factor, ramp, objects))
+                    .collect(),
+                reused,
+            })
+        }
+
+        /// `object_basic_info()`：缺省 0 dB、整数 dB 或静音，优先级缺省（表 100–102）。
+        fn read_gain(reader: &mut Reader<'_>) -> ObjectGain {
+            if reader.bits(1) == 1 {
+                return ObjectGain::UNITY; // b_default_basic_info_md
+            }
+            assert_eq!(reader.bits(1), 0, "basic_info_md：非缺省增益、缺省优先级");
+            if reader.bits(1) == 1 {
+                assert_eq!(reader.bits(1), 0, "object_gain_code = 0b10：静音");
+                return ObjectGain::SILENT;
+            }
+            // 表 102：0…14 表示 15 − v dB，15…63 表示 14 − v dB。
+            let value = i8::try_from(reader.bits(6)).expect("6 位");
+            let db = if value <= 14 {
+                15_i8.checked_sub(value)
+            } else {
+                14_i8.checked_sub(value)
+            };
+            ObjectGain::from_db(db.expect("−49 到 +15")).expect("范围内")
+        }
+
+        fn dependency(interval: u32, time_differential: bool, oamd_reuse: bool) -> FrameDependency {
+            FrameDependency {
+                iframe_interval: NonZeroU32::new(interval).expect("正整数"),
+                time_differential,
+                oamd_reuse,
+            }
+        }
+
+        /// M5 event15 的前五个对象：五锚点的前 16384 个采样，对象 0 在采样 2081 跳到右前、8193 跳回左前，增益 0 dB。
+        /// 第 2、5 帧的上混 OAMD 需要前值。
+        fn event5(lfe: bool) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+            let (mut objects, mut inputs) = anchors();
+            let jump = |sample, x| Event {
+                sample,
+                duration: 0,
+                target: RoomPosition { x, ..LEFT_FRONT },
+            };
+            objects.first_mut().expect("五个对象").position.events =
+                vec![jump(2081, 1.0), jump(8193, -1.0)];
+            if lfe {
+                inputs.push(lfe_60_hz());
+            }
+            for input in &mut inputs {
+                input.truncate(16_384);
+            }
+            (objects, inputs)
+        }
+
+        fn encode_with_dry(
+            config: M3Config,
+            objects: &[ObjectMetadata],
+            inputs: &[Vec<f32>],
+        ) -> (Vec<Vec<u8>>, M3Record, CommittedDry) {
+            let mut encoder = M3Encoder::new(config, objects).expect("配置合法");
+            let pieces: Vec<&[f32]> = inputs.iter().map(Vec::as_slice).collect();
+            let mut frames = encoder.push(&pieces).expect("应能编码");
+            let (tail, record, dry) = encoder.finish_with_dry().expect("应能编码");
+            frames.extend(tail);
+            (frames, record, dry)
+        }
+
+        /// 入口按候选日程请求，上混 OAMD 需要前值时顺延到下一帧，顺延期间的候选合并，之后仍按原帧号（ADR-0012 第 4 条）。
+        /// N = 2 时第 2 帧的请求顺延到第 3 帧，第 4 帧照常设入口；N = 5 时第 5 帧的请求顺延到第 6 帧。
+        /// TOC 的 `b_iframe_global` 与记录相同，MP4 照此写同步样本表。只改入口时其余写法与 M7-1 相同。
+        #[test]
+        fn entries_follow_the_candidate_schedule() {
+            let (objects, inputs) = event5(false);
+            let dynamic = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                ..CONFIG
+            };
+            let (plain, plain_record) = encode_with(dynamic, &objects, &inputs, 16_384);
+            assert_eq!(plain_record.iframes, [0, 1, 3, 4, 6, 7, 8, 9]);
+            assert_eq!(plain_record.dependency, FrameDependency::NONE);
+            for (interval, expected) in [
+                (1, vec![0, 1, 3, 4, 6, 7, 8, 9]),
+                (2, vec![0, 3, 4, 6, 8]),
+                (3, vec![0, 3, 6, 9]),
+                (4, vec![0, 4, 8]),
+                (5, vec![0, 6]),
+                (u32::MAX, vec![0]),
+            ] {
+                let config = M3Config {
+                    dependency: dependency(interval, false, false),
+                    ..dynamic
+                };
+                let (frames, record) = encode_with(config, &objects, &inputs, 16_384);
+                assert_eq!(record.iframes, expected, "N = {interval}");
+                assert_eq!(record.dependency, config.dependency);
+                assert_eq!(frames.len(), plain.len());
+                let mut state = ReadState::default();
+                let mut plain_state = ReadState::default();
+                for (k, (frame, plain_frame)) in frames.iter().zip(&plain).enumerate() {
+                    let read = read_frame(frame, 5, &mut state).expect("不复用时逐帧可读");
+                    let reference = read_frame(plain_frame, 5, &mut plain_state).expect("逐帧可读");
+                    let k = u64::try_from(k).expect("帧号");
+                    assert_eq!(
+                        read.independent,
+                        expected.contains(&k),
+                        "N = {interval} 第 {k} 帧"
+                    );
+                    // 只改帧类型：核心、dry 和 OAMD 的内容都不变。
+                    assert_eq!(
+                        (read.core, read.ajoc.rows, read.upmix_oamd.blocks),
+                        (
+                            reference.core,
+                            reference.ajoc.rows,
+                            reference.upmix_oamd.blocks
+                        )
+                    );
+                }
+                assert_eq!(record.dry_bits, plain_record.dry_bits);
+                let edit = crate::EditWindow {
+                    delay: record.delay,
+                    samples: record.input_samples,
+                };
+                crate::write_ajoc_mp4(
+                    &frames,
+                    edit,
+                    AjocDownmix::Dynamic,
+                    5,
+                    false,
+                    RateControl::Fixed,
+                )
+                .expect("同步样本按 TOC 写出");
+            }
+        }
+
+        /// 固定量化下，时间差分、OAMD 复用与入口间隔只改写法：两种核心、有无 LFE，独立读回的核心谱、A-SPX 包络、
+        /// LFE、dry 索引与两份 OAMD 都与 M7-1 写法相同。省去全部块的帧在对照流中恰是帧首以 R = 0 重发参照的一块。
+        /// 记录的 dry 位数等于读出的位数，码流变短。
+        #[test]
+        fn linked_coding_changes_only_the_writing() {
+            for (aspx, lfe) in [(false, false), (false, true), (true, false), (true, true)] {
+                let (objects, inputs) = event5(lfe);
+                let base = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    aspx,
+                    lfe,
+                    ..CONFIG
+                };
+                let config = M3Config {
+                    dependency: dependency(4, true, true),
+                    ..base
+                };
+                let (plain, _) = encode_with(base, &objects, &inputs, 16_384);
+                let (frames, record) = encode_with(config, &objects, &inputs, 16_384);
+                assert_eq!(record.iframes, [0, 4, 8]);
+                let mut plain_state = ReadState::default();
+                let mut state = ReadState::default();
+                let (mut time_rows, mut reused, mut omitted) = (0, 0, 0);
+                for (k, (plain_frame, frame)) in plain.iter().zip(&frames).enumerate() {
+                    let label = format!("A-SPX {aspx}、LFE {lfe} 第 {k} 帧");
+                    let reference = read_frame(plain_frame, 5, &mut plain_state).expect("逐帧可读");
+                    let before = state.clone();
+                    let read = read_frame(frame, 5, &mut state).expect("连续读");
+                    assert_eq!(read.independent, [0, 4, 8].contains(&k), "{label}");
+                    assert_eq!(
+                        (&read.lfe, &read.core, &read.aspx),
+                        (&reference.lfe, &reference.core, &reference.aspx),
+                        "{label}"
+                    );
+                    assert_eq!(read.ajoc.rows, reference.ajoc.rows, "{label}");
+                    assert_eq!(read.ajoc.present, reference.ajoc.present, "{label}");
+                    assert_eq!(read.ajoc.no_time_differential, read.independent, "{label}");
+                    assert_eq!(Some(&read.ajoc.dry_bits), record.dry_bits.get(k), "{label}");
+                    for (ours, theirs, earlier) in [
+                        (&read.core_oamd, &reference.core_oamd, &before.core),
+                        (&read.upmix_oamd, &reference.upmix_oamd, &before.upmix),
+                    ] {
+                        if ours.blocks.is_empty() {
+                            assert!(!read.independent, "{label}");
+                            let [(0, 0, resend)] = theirs.blocks.as_slice() else {
+                                panic!("{label}：对照帧应只重发一块");
+                            };
+                            assert_eq!((theirs.sample_offset, Some(resend)), (0, earlier.as_ref()));
+                            omitted += 1;
+                        } else {
+                            assert_eq!(
+                                (ours.sample_offset, &ours.blocks),
+                                (theirs.sample_offset, &theirs.blocks),
+                                "{label}"
+                            );
+                        }
+                    }
+                    time_rows += read.ajoc.time_rows;
+                    reused += read.core_oamd.reused + read.upmix_oamd.reused;
+                }
+                // 每个依赖帧都省去核心 OAMD 的全部块；上混 OAMD 只在对象 0 跳变的第 2、5 帧写块。
+                assert_eq!(omitted, 7 + 5, "A-SPX {aspx}、LFE {lfe}");
+                assert!(time_rows > 0 && reused > 0, "A-SPX {aspx}、LFE {lfe}");
+                let bytes = |frames: &[Vec<u8>]| frames.iter().map(Vec::len).sum::<usize>();
+                assert!(bytes(&frames) < bytes(&plain));
+            }
+        }
+
+        /// 从每个入口冷启的读端，到下一入口前读出的内容与连续读相同；非入口帧冷启时缺少前值（ADR-0012 第 7 条）。
+        /// 恒定码率下每个候选都从上一正式帧的状态开始：连续读回的 dry 索引等于编码器逐帧选定的索引，帧长等于预算。
+        #[test]
+        fn every_entry_restarts_the_reader() {
+            let (objects, inputs) = event5(true);
+            let fixed_rate = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                aspx: true,
+                lfe: true,
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let constant = M3Config {
+                aspx: false,
+                rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
+                ..fixed_rate
+            };
+            for config in [fixed_rate, constant] {
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, [0, 3, 6, 9]);
+                let mut state = ReadState::default();
+                let continuous: Vec<_> = frames
+                    .iter()
+                    .map(|frame| read_frame(frame, 5, &mut state).expect("连续读"))
+                    .collect();
+                for (k, (read, rows)) in continuous.iter().zip(&committed).enumerate() {
+                    assert_eq!(&read.ajoc.rows, rows, "第 {k} 帧");
+                }
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let frame = frames.get(k).expect("帧");
+                        let read = read_frame(frame, 5, &mut cold).expect("从入口可读");
+                        assert_eq!(
+                            Some(&read),
+                            continuous.get(k),
+                            "从第 {entry} 帧起的第 {k} 帧"
+                        );
+                    }
+                }
+                for (k, frame) in frames.iter().enumerate() {
+                    let k = u64::try_from(k).expect("帧号");
+                    if !record.iframes.contains(&k) {
+                        let cold = read_frame(frame, 5, &mut ReadState::default());
+                        assert_eq!(cold.map(|_| ()), Err(Missing::CoreOamd), "第 {k} 帧");
+                    }
+                }
+                if let RateControl::Constant(rate) = config.rate {
+                    assert!(
+                        record
+                            .constant_rate
+                            .iter()
+                            .any(|frame| frame.scale_factor_offset > 0)
+                    );
+                    for (k, frame) in frames.iter().enumerate() {
+                        let k = u64::try_from(k).expect("帧号");
+                        assert_eq!(Ok(frame.len()), rate.frame_bytes(k));
+                    }
+                }
+            }
+        }
+
+        /// 对象恢复存在后的第一帧只用频率差分（ADR-0012 第 3、4 条）：锚点 4 的输入前 8192 个采样为零，第 1–3 帧缺席，
+        /// 在依赖帧第 4 帧恢复。读端不为缺席对象保留前值，连续读回的 dry 索引仍等于编码器逐帧选定的索引。
+        #[test]
+        fn returning_objects_restart_with_frequency_differences() {
+            let (objects, mut inputs) = anchors();
+            for sample in inputs.get_mut(4).expect("锚点 4").iter_mut().take(8192) {
+                *sample = 0.0;
+            }
+            for input in &mut inputs {
+                input.truncate(16_384);
+            }
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    sparse: true,
+                    absent_objects: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                dependency: dependency(100, true, true),
+                ..CONFIG
+            };
+            let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+            assert_eq!(record.iframes, [0]);
+            let mut state = ReadState::default();
+            let mut present = Vec::new();
+            let mut time_rows = 0;
+            for (k, (frame, rows)) in frames.iter().zip(&committed).enumerate() {
+                let read = read_frame(frame, 5, &mut state)
+                    .unwrap_or_else(|missing| panic!("第 {k} 帧缺少 {missing:?}"));
+                assert_eq!(&read.ajoc.rows, rows, "第 {k} 帧");
+                present.push(*read.ajoc.present.get(4).expect("锚点 4"));
+                time_rows += read.ajoc.time_rows;
+            }
+            assert_eq!(
+                present.get(..6),
+                Some([true, false, false, false, true, true].as_slice())
+            );
+            assert!(time_rows > 0);
+        }
+
+        /// 跨帧写法只用于动态核心；自动选带的登记档位要求逐帧入口，其余跨帧写法回退 23 带。
+        #[test]
+        fn frame_dependency_needs_the_dynamic_core() {
+            let (objects, _) = anchors();
+            assert_eq!(FrameDependency::default(), FrameDependency::NONE);
+            for coding in [
+                dependency(2, false, false),
+                dependency(1, true, false),
+                dependency(1, false, true),
+            ] {
+                let config = M3Config {
+                    dependency: coding,
+                    ..CONFIG
+                };
+                assert_eq!(
+                    M3Encoder::new(config, &objects).map(|_| ()),
+                    Err(Error::FrameDependencyNeedsDynamicCore)
+                );
+                let dynamic = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    ..config
+                };
+                assert!(M3Encoder::new(dynamic, &objects).is_ok());
+                for aspx in [false, true] {
+                    let tier = M3Config {
+                        aspx,
+                        dependency: coding,
+                        ..automatic(128_000)
+                    };
+                    assert_eq!(written_bands(&tier), Ok(AjocBands::FULL), "{tier:?}");
                 }
             }
         }

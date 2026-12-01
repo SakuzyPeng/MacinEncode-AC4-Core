@@ -637,6 +637,14 @@ pub(crate) mod tests {
         decode_sf_data(reader, max_sfb)
     }
 
+    /// 读 LFE 的 `mono_data(1)`：`sf_info_lfe()` 的 3 位 `max_sfb[0]` 和 `sf_data(ASF)`，`spec_frontend` 隐含为 ASF
+    /// （`TS103190-1:v1.4.1:4.2.6.2`、`TS103190-1:v1.4.1:4.2.7.2`）。
+    #[cfg(feature = "ajoc-tables")]
+    pub(crate) fn decode_lfe_mono_data(reader: &mut Reader<'_>) -> Decoded {
+        let max_sfb = reader.size(3);
+        decode_sf_data(reader, max_sfb)
+    }
+
     /// 读关闭 MDCT 立体声处理的 `two_channel_data()`（`TS103190-1:v1.4.1:4.2.6.7`）。
     pub(crate) fn decode_two_channel_data(reader: &mut Reader<'_>) -> (Decoded, Decoded) {
         assert!(!reader.bit(), "b_enable_mdct_stereo_proc 应为 0");

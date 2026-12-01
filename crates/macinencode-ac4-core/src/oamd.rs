@@ -340,6 +340,94 @@ pub(super) enum ObjectTrim {
     Disabled,
 }
 
+/// 一份 A-JOC OAMD 在本帧的写法（ADR-0012 第 5 条）。
+#[cfg(feature = "ajoc-tables")]
+#[cfg_attr(
+    not(any(test, feature = "spec-tables")),
+    expect(
+        dead_code,
+        reason = "复用写法只由编码器和测试构造，编码器还需要 spec-tables"
+    )
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OamdCoding<'a> {
+    /// 写出全部块，复用标志都写 0（ADR-0004 第 5 条）。
+    Explicit,
+    /// 写出全部块。复用标志可写、且整组属性与同一对象上一个有效块相同时写 1：帧内首块与 `previous` 比较，其余块与
+    /// 本帧上一块比较（`TS103190-2:v1.3.1:6.3.9.6.4`、`TS103190-2:v1.3.1:6.3.9.6.6`）。`previous` 按 OAMD 的对象顺序
+    /// 给出各全带对象此前最后一块的属性；为 `None` 时首块不复用。非动态的 LFE 每块都写缺省基本信息，复用规则相同。
+    Reuse {
+        previous: Option<&'a [ObjectProperties]>,
+    },
+    /// 不写更新块：`num_obj_info_blocks = 0`，只用于依赖帧（`TS103190-2:v1.3.1:6.3.9.3.6`）。
+    Omitted,
+}
+
+/// 写出 A-JOC 一份 OAMD 的 `oamd_timing_data`。省去全部块时写最短的 `sample_offset = 0` 和
+/// `num_obj_info_blocks = 0`，否则同 [`write_timing_data`]。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn write_coded_timing_data(
+    w: &mut BitWriter,
+    frame: &OamdFrame,
+    coding: OamdCoding<'_>,
+) -> Result<()> {
+    if coding == OamdCoding::Omitted {
+        w.write_bits(0b0, 1)?; // oa_sample_offset_type：sample_offset = 0
+        return w.write_bits(0, 3); // num_obj_info_blocks
+    }
+    write_timing_data(w, frame)
+}
+
+/// A-JOC 的 `oamd_dyndata_single`（`b_alternative = 0`）：同 [`write_object_major_dyndata`]，复用标志按 `coding` 写出。
+/// 省去全部块时没有位。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn write_coded_object_major_dyndata(
+    w: &mut BitWriter,
+    frame: &OamdFrame,
+    independent: bool,
+    trim: ObjectTrim,
+    coding: OamdCoding<'_>,
+) -> Result<()> {
+    let previous = match coding {
+        OamdCoding::Explicit => None,
+        OamdCoding::Reuse { previous } => Some(previous),
+        OamdCoding::Omitted => return Ok(()),
+    };
+    if let Some(Some(previous)) = previous
+        && previous.len() != frame.objects()
+    {
+        return Err(Error::OamdObjectCountMismatch {
+            block: 0,
+            expected: frame.objects(),
+            found: previous.len(),
+        });
+    }
+    for object in 0..frame.objects() {
+        let mut before = previous.and_then(|previous| previous?.get(object).copied());
+        for (index, block) in frame.blocks.iter().enumerate() {
+            let properties = *block
+                .objects
+                .get(object)
+                .ok_or(Error::OamdObjectCountMismatch {
+                    block: index,
+                    expected: frame.objects(),
+                    found: block.objects.len(),
+                })?;
+            let no_delta = independent && index == 0;
+            let reuse = match before {
+                Some(before) if previous.is_some() && !no_delta => BlockReuse {
+                    basic: before.gain == properties.gain,
+                    render: before.position == properties.position,
+                },
+                _ => BlockReuse::NONE,
+            };
+            write_reused_object_info_block(w, properties, no_delta, reuse, trim)?;
+            before = Some(properties);
+        }
+    }
+    Ok(())
+}
+
 /// 逐个对象写出它在各块的属性：M2 的 `oamd_dyndata_multi` 与 M3 的 `oamd_dyndata_single` 在 `b_alternative = 0`
 /// 时相同（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.4`）。第 0 块在 `independent` 时省去复用和差分标志，
 /// 即 `b_no_delta = b_iframe && b == 0`，`independent` 分别取 `b_oamd_ndot` 和 `b_audio_ndot`。
@@ -416,47 +504,141 @@ fn write_ramp_duration(w: &mut BitWriter, ramp_duration: u16) -> Result<()> {
     }
 }
 
-/// `object_info_block(b_no_delta, b_dynamic_object = 1)`（`TS103190-2:v1.3.1:6.2.8.5`）。
+/// 一个更新块对同一对象上一块的复用（`TS103190-2:v1.3.1:6.3.9.6.4`、`TS103190-2:v1.3.1:6.3.9.6.6`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BlockReuse {
+    /// `b_basic_info_reuse`：沿用上一块的增益和优先级。
+    pub(crate) basic: bool,
+    /// `b_render_info_reuse`：沿用上一块的位置、区域和其他渲染属性。
+    pub(crate) render: bool,
+}
+
+impl BlockReuse {
+    /// 两组属性都写出，复用标志写 0（ADR-0004 第 5 条）。
+    pub(crate) const NONE: Self = Self {
+        basic: false,
+        render: false,
+    };
+}
+
+/// `object_info_block(b_no_delta, b_dynamic_object = 1)`（`TS103190-2:v1.3.1:6.2.8.5`），两组属性都写出。
 pub(super) fn write_object_info_block(
     w: &mut BitWriter,
     properties: ObjectProperties,
     no_delta: bool,
     trim: ObjectTrim,
 ) -> Result<()> {
+    write_reused_object_info_block(w, properties, no_delta, BlockReuse::NONE, trim)
+}
+
+/// `object_info_block(b_no_delta, b_dynamic_object = 1)`。`no_delta` 时没有复用标志，`reuse` 不起作用。
+/// 复用的一组不写属性；渲染信息不复用时写 `b_render_info_partial_reuse = 0` 和全部渲染属性。
+pub(crate) fn write_reused_object_info_block(
+    w: &mut BitWriter,
+    properties: ObjectProperties,
+    no_delta: bool,
+    reuse: BlockReuse,
+    trim: ObjectTrim,
+) -> Result<()> {
+    let reuse = if no_delta { BlockReuse::NONE } else { reuse };
     w.write_bool(false)?; // b_object_not_active
     if !no_delta {
-        w.write_bool(false)?; // b_basic_info_reuse
+        w.write_bool(reuse.basic)?; // b_basic_info_reuse
     }
-    write_object_basic_info(w, properties.gain)?;
+    if !reuse.basic {
+        write_object_basic_info(w, properties.gain)?;
+    }
     if !no_delta {
-        w.write_bool(false)?; // b_render_info_reuse
-        w.write_bool(false)?; // b_render_info_partial_reuse
+        w.write_bool(reuse.render)?; // b_render_info_reuse
+        if !reuse.render {
+            w.write_bool(false)?; // b_render_info_partial_reuse
+        }
     }
-    write_object_render_info(w, properties.position, no_delta)?;
+    if !reuse.render {
+        write_object_render_info(w, properties.position, no_delta)?;
+    }
     write_add_table_data(w, trim)
 }
 
 /// 非动态的 LFE 对象在一份 OAMD 各块中的 `object_info_block(b_no_delta, b_dynamic_object = 0)`。
 /// A-JOC 动态核心与上混的 OAMD 都把 LFE 排在对象 0，所以它的各块写在全带对象之前
 /// （`TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.8.3`，ADR-0010 第 2 条）。
-/// LFE 固定活动、增益 0 dB，没有渲染信息；`independent` 时第 0 块省去 `b_basic_info_reuse`，其余块都写 0。
+/// LFE 固定活动、增益 0 dB，没有渲染信息；`independent` 时第 0 块省去 `b_basic_info_reuse`。其余块在
+/// [`OamdCoding::Reuse`] 下复用上一块的缺省基本信息（首块须有前帧参照），否则写 0。省去全部块时没有位。
 #[cfg(feature = "ajoc-tables")]
 pub(crate) fn write_lfe_dyndata(
     w: &mut BitWriter,
     frame: &OamdFrame,
     independent: bool,
     trim: ObjectTrim,
+    coding: OamdCoding<'_>,
 ) -> Result<()> {
-    for index in 0..frame.blocks.len() {
+    let blocks = match coding {
+        OamdCoding::Omitted => 0,
+        OamdCoding::Explicit | OamdCoding::Reuse { .. } => frame.blocks.len(),
+    };
+    for index in 0..blocks {
         w.write_bool(false)?; // b_object_not_active
-        if !(independent && index == 0) {
-            w.write_bool(false)?; // b_basic_info_reuse
+        let no_delta = independent && index == 0;
+        let reuse = match coding {
+            OamdCoding::Reuse { previous } => !no_delta && (index > 0 || previous.is_some()),
+            OamdCoding::Explicit | OamdCoding::Omitted => false,
+        };
+        if !no_delta {
+            w.write_bool(reuse)?; // b_basic_info_reuse
         }
-        w.write_bool(true)?; // object_basic_info()：b_default_basic_info_md，0 dB
+        if !reuse {
+            w.write_bool(true)?; // object_basic_info()：b_default_basic_info_md，0 dB
+        }
         // b_dynamic_object = 0：object_render_info_status = DEFAULT，不写渲染信息（TS103190-2:v1.3.1:6.2.8.5）。
         write_add_table_data(w, trim)?;
     }
     Ok(())
+}
+
+/// 一份 OAMD 写出后的跨帧参照（ADR-0012 第 5 条）：各全带对象最后一个有效块的属性，以及这一块的斜坡走完的采样。
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OamdHistory {
+    objects: Vec<ObjectProperties>,
+    /// 最后一块在第 `k` 帧的帧内采样 `u` 生效、过渡时长 `R` 时为 `k × 2048 + u + R`。帧原点 `Δ` 对各帧相同，
+    /// 比较时可略去。`R + 1` 步和 `R` 步两种约定都在此或之前到达目标（ADR-0004 第 6 条）。
+    settled: u64,
+}
+
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+impl OamdHistory {
+    /// 第 `k` 帧写出 `frame` 的全部块之后的参照。
+    pub(crate) fn after(frame: &OamdFrame, k: u64) -> Self {
+        let last = frame.blocks.last().expect("每帧至少一块");
+        let sample = frame.block_samples().last().expect("每帧至少一块");
+        Self {
+            objects: last.objects.clone(),
+            settled: frame_start(k)
+                .saturating_add(u64::from(sample))
+                .saturating_add(u64::from(last.ramp_duration)),
+        }
+    }
+
+    /// 各全带对象最后一个有效块的属性，按 OAMD 的对象顺序。
+    pub(crate) fn objects(&self) -> &[ObjectProperties] {
+        &self.objects
+    }
+
+    /// 第 `k` 帧省去全部块后，每个对象的时序、增益和位置轨迹都不变：本帧只有一块，在帧首以 `R = 0` 生效，
+    /// 各对象属性与参照相同，且参照块的斜坡已在帧首或之前走完。
+    pub(crate) fn unchanged_by(&self, frame: &OamdFrame, k: u64) -> bool {
+        let [block] = frame.blocks.as_slice() else {
+            return false;
+        };
+        frame.is_independent() && block.objects == self.objects && self.settled <= frame_start(k)
+    }
+}
+
+/// 第 `k` 帧帧首的采样坐标 `k × 2048`，略去帧原点。
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+fn frame_start(k: u64) -> u64 {
+    k.saturating_mul(u64::from(crate::frame::FRAME_LENGTH))
 }
 
 /// `b_add_table_data` 及其后的附加表数据（`TS103190-2:v1.3.1:6.2.8.5`、`TS103190-2:v1.3.1:6.2.8.10`）。
@@ -767,5 +949,323 @@ pub(crate) mod tests {
         assert!(OamdBlock::new(64, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0))]).is_err());
         assert!(OamdBlock::new(0, 2048, vec![props(ObjectGain::UNITY, at(0, 0, 0))]).is_err());
         assert!(OamdBlock::new(0, 0, vec![]).is_err());
+    }
+
+    /// ADR-0012 第 5 条的复用写法：期望位串按 `TS103190-2:v1.3.1:6.2.8.5` 的语法逐字段拼出。
+    #[cfg(feature = "ajoc-tables")]
+    mod reuse {
+        use super::*;
+
+        /// 关闭 trim 的一字节附加表。
+        const TRIM: &str = "1000010000000";
+
+        fn coded(frame: &OamdFrame, independent: bool, coding: OamdCoding<'_>) -> String {
+            bits_of(|w| {
+                write_coded_object_major_dyndata(
+                    w,
+                    frame,
+                    independent,
+                    ObjectTrim::Disabled,
+                    coding,
+                )
+            })
+        }
+
+        fn lfe(frame: &OamdFrame, independent: bool, coding: OamdCoding<'_>) -> String {
+            bits_of(|w| write_lfe_dyndata(w, frame, independent, ObjectTrim::Disabled, coding))
+        }
+
+        fn minus_six() -> ObjectGain {
+            ObjectGain::from_db(-6).expect("范围内")
+        }
+
+        /// 依赖帧首块与前帧参照比较，其后各块与本帧上一块比较；相同的一组只写复用标志，不同的一组写全部属性，
+        /// 渲染信息另写 `b_render_info_partial_reuse = 0`。对象按 object-major 顺序写出。
+        #[test]
+        fn dependent_blocks_reuse_only_identical_groups() {
+            let first = props(minus_six(), at(15, 0, 0));
+            let second = props(ObjectGain::UNITY, at(62, 31, 0));
+            let blocks = vec![
+                OamdBlock::new(0, 0, vec![first, second]).expect("块合法"),
+                OamdBlock::new(
+                    4,
+                    0,
+                    vec![
+                        props(minus_six(), at(0, 0, 0)),
+                        props(ObjectGain::SILENT, at(62, 31, 0)),
+                    ],
+                )
+                .expect("块合法"),
+            ];
+            let frame = OamdFrame::new(0, blocks).expect("帧合法");
+            let previous = [first, second];
+            let reused = coded(
+                &frame,
+                false,
+                OamdCoding::Reuse {
+                    previous: Some(&previous),
+                },
+            );
+            let expected = concat(&[
+                // 对象 0：首块两组都同参照；第 1 块增益相同、位置改为 (0, 0, 0)。
+                "0", "1", "1", TRIM, //
+                "0", "1", "0", "0", "0", "000000", "000000", "1", "0000", "11", TRIM,
+                // 对象 1：首块两组都同参照；第 1 块改为静音、位置不变。
+                "0", "1", "1", TRIM, //
+                "0", "0", "0010", "1", TRIM,
+            ]);
+            assert_eq!(reused, expected);
+            // 显式写法与 M2 的写法逐位相同。
+            assert_eq!(
+                coded(&frame, false, OamdCoding::Explicit),
+                bits_of(|w| write_object_major_dyndata(w, &frame, false, ObjectTrim::Disabled))
+            );
+            // 没有前帧参照时首块写全部属性，第 1 块仍与首块比较。
+            let without = coded(&frame, false, OamdCoding::Reuse { previous: None });
+            let explicit_first = |gain: &str, x: &str, y: &str| {
+                concat(&["0", "0", gain, "0", "0", "0", x, y, "1", "0000", "11", TRIM])
+            };
+            let expected = concat(&[
+                &explicit_first("000010100", "001111", "000000"),
+                "0",
+                "1",
+                "0",
+                "0",
+                "0",
+                "000000",
+                "000000",
+                "1",
+                "0000",
+                "11",
+                TRIM,
+                &explicit_first("1", "111110", "011111"),
+                "0",
+                "0",
+                "0010",
+                "1",
+                TRIM,
+            ]);
+            assert_eq!(without, expected);
+        }
+
+        /// 帧内各块与本帧上一块比较，而不是与前帧参照比较：参照为 P 时，Q、Q、P 三块依次写全部属性、复用、
+        /// 全部属性。
+        #[test]
+        fn later_blocks_compare_with_the_block_before() {
+            let p = props(ObjectGain::UNITY, at(0, 0, 0));
+            let q = props(minus_six(), at(62, 0, 0));
+            let frame = OamdFrame::new(
+                0,
+                [0, 1, 2]
+                    .into_iter()
+                    .zip([q, q, p])
+                    .map(|(factor, block)| OamdBlock::new(factor, 0, vec![block]).expect("块合法"))
+                    .collect(),
+            )
+            .expect("帧合法");
+            let previous = [p];
+            let expected = concat(&[
+                "0",
+                "0",
+                "000010100",
+                "0",
+                "0",
+                "0",
+                "111110",
+                "000000",
+                "1",
+                "0000",
+                "11",
+                TRIM,
+                "0",
+                "1",
+                "1",
+                TRIM, //
+                "0",
+                "0",
+                "1",
+                "0",
+                "0",
+                "0",
+                "000000",
+                "000000",
+                "1",
+                "0000",
+                "11",
+                TRIM,
+            ]);
+            assert_eq!(
+                coded(
+                    &frame,
+                    false,
+                    OamdCoding::Reuse {
+                        previous: Some(&previous)
+                    }
+                ),
+                expected
+            );
+        }
+
+        /// I 帧首块没有复用标志，写绝对属性；同帧后续块与首块比较。省去全部块时没有位。
+        #[test]
+        fn iframe_first_blocks_stay_absolute() {
+            let only = props(ObjectGain::UNITY, at(31, 0, 0));
+            let frame = OamdFrame::new(
+                0,
+                vec![
+                    OamdBlock::new(0, 0, vec![only]).expect("块合法"),
+                    OamdBlock::new(1, 0, vec![only]).expect("块合法"),
+                ],
+            )
+            .expect("帧合法");
+            let previous = [props(minus_six(), at(0, 0, 0))];
+            let expected = concat(&[
+                "0", "1", "011111", "000000", "1", "0000", "11", TRIM, //
+                "0", "1", "1", TRIM,
+            ]);
+            for previous in [Some(previous.as_slice()), None] {
+                assert_eq!(
+                    coded(&frame, true, OamdCoding::Reuse { previous }),
+                    expected
+                );
+            }
+            assert_eq!(coded(&frame, true, OamdCoding::Omitted), "");
+            assert_eq!(coded(&frame, false, OamdCoding::Omitted), "");
+        }
+
+        /// LFE 只有基本信息：首块在 I 帧写缺省基本信息，复用标志可写且有参照时写 1；省去全部块时没有位。
+        #[test]
+        fn lfe_blocks_reuse_the_default_basic_information() {
+            let frame = OamdFrame::new(
+                0,
+                vec![
+                    OamdBlock::new(0, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0))])
+                        .expect("块合法"),
+                    OamdBlock::new(2, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0))])
+                        .expect("块合法"),
+                ],
+            )
+            .expect("帧合法");
+            let previous = [props(ObjectGain::UNITY, at(0, 0, 0))];
+            let with = OamdCoding::Reuse {
+                previous: Some(&previous),
+            };
+            let without = OamdCoding::Reuse { previous: None };
+            let block = |flags: &str| concat(&["0", flags, TRIM]);
+            assert_eq!(lfe(&frame, true, with), block("1") + &block("1"));
+            assert_eq!(lfe(&frame, false, with), block("1") + &block("1"));
+            assert_eq!(lfe(&frame, false, without), block("01") + &block("1"));
+            assert_eq!(
+                lfe(&frame, false, OamdCoding::Explicit),
+                block("01") + &block("01")
+            );
+            assert_eq!(
+                lfe(&frame, true, OamdCoding::Explicit),
+                block("1") + &block("01")
+            );
+            assert_eq!(lfe(&frame, false, OamdCoding::Omitted), "");
+        }
+
+        /// 省去全部块时，定时数据只写 `sample_offset = 0` 和 `num_obj_info_blocks = 0`；其余写法照常写块。
+        #[test]
+        fn omitted_frames_keep_only_the_timing_header() {
+            let block = OamdBlock::new(0, 512, vec![props(ObjectGain::UNITY, at(0, 0, 0))])
+                .expect("块合法");
+            let frame = OamdFrame::new(16, vec![block]).expect("帧合法");
+            assert_eq!(
+                bits_of(|w| write_coded_timing_data(w, &frame, OamdCoding::Omitted)),
+                "0000"
+            );
+            let written = bits_of(|w| write_timing_data(w, &frame));
+            for coding in [OamdCoding::Explicit, OamdCoding::Reuse { previous: None }] {
+                assert_eq!(
+                    bits_of(|w| write_coded_timing_data(w, &frame, coding)),
+                    written
+                );
+            }
+        }
+
+        /// 参照的对象数须与 OAMD 相同，在写入任何位之前核对。
+        #[test]
+        fn references_must_cover_every_object() {
+            let frame = OamdFrame::new(
+                0,
+                vec![
+                    OamdBlock::new(0, 0, vec![props(ObjectGain::UNITY, at(0, 0, 0)); 2])
+                        .expect("块合法"),
+                ],
+            )
+            .expect("帧合法");
+            let previous = [props(ObjectGain::UNITY, at(0, 0, 0))];
+            let mut w = BitWriter::new(64).expect("上限合法");
+            assert_eq!(
+                write_coded_object_major_dyndata(
+                    &mut w,
+                    &frame,
+                    false,
+                    ObjectTrim::Disabled,
+                    OamdCoding::Reuse {
+                        previous: Some(&previous)
+                    },
+                ),
+                Err(Error::OamdObjectCountMismatch {
+                    block: 0,
+                    expected: 2,
+                    found: 1
+                })
+            );
+            assert_eq!(w.bit_len(), 0);
+        }
+    }
+
+    /// 跨帧参照只在省去全部块不改变轨迹时允许省略（ADR-0012 第 5 条）。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    #[test]
+    fn omission_needs_a_settled_identical_resend() {
+        let here = props(ObjectGain::UNITY, at(31, 0, 0));
+        let there = props(ObjectGain::UNITY, at(31, 62, 0));
+        let resend = |properties| {
+            OamdFrame::new(
+                0,
+                vec![OamdBlock::new(0, 0, vec![properties]).expect("块合法")],
+            )
+            .expect("帧合法")
+        };
+        let history = OamdHistory::after(&resend(here), 3);
+        assert_eq!(history.objects(), [here]);
+        assert!(history.unchanged_by(&resend(here), 4));
+        assert!(history.unchanged_by(&resend(here), 9));
+        assert!(!history.unchanged_by(&resend(there), 4));
+        // 两块、帧首以外的偏移或正的过渡时长都不是重发。
+        let two = OamdFrame::new(
+            0,
+            vec![
+                OamdBlock::new(0, 0, vec![here]).expect("块合法"),
+                OamdBlock::new(1, 0, vec![here]).expect("块合法"),
+            ],
+        )
+        .expect("帧合法");
+        assert!(!history.unchanged_by(&two, 4));
+        let offset = OamdFrame::new(8, vec![OamdBlock::new(0, 0, vec![here]).expect("块合法")])
+            .expect("帧合法");
+        assert!(!history.unchanged_by(&offset, 4));
+        let ramp = OamdFrame::new(0, vec![OamdBlock::new(0, 1, vec![here]).expect("块合法")])
+            .expect("帧合法");
+        assert!(!history.unchanged_by(&ramp, 4));
+        // 第 3 帧 u = 1024 起的渐变：时长 1024 时在第 4 帧帧首走完，1025 时还差一个采样。
+        let ramped = |duration| {
+            let frame = OamdFrame::new(
+                0,
+                vec![
+                    OamdBlock::new(0, 0, vec![there]).expect("块合法"),
+                    OamdBlock::new(32, duration, vec![here]).expect("块合法"),
+                ],
+            )
+            .expect("帧合法");
+            OamdHistory::after(&frame, 3)
+        };
+        assert!(ramped(1024).unchanged_by(&resend(here), 4));
+        assert!(!ramped(1025).unchanged_by(&resend(here), 4));
+        assert!(ramped(1025).unchanged_by(&resend(here), 5));
     }
 }
