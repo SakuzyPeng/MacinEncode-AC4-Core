@@ -33,7 +33,7 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **CBR 自动选带已通过实解验收。** 显式请求 `--bands auto` 时，128 kbps、无 LFE、上限 160、稠密且全对象存在的 SIMPLE 和 A-SPX 取 7 带，其他配置取 23 带。81 条流的 AC41 和 MP4 在两个平台上均与旧版显式对照逐字节相同，3550 个入口通过 ICLForge 冷启核对。既有调用缺省 23 带。[自动选带验收](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实解验收)
 
-**M7-2 已实现入口间隔、时间差分与 OAMD 复用，尚待实解验收。** 三项都由调用方显式开启，缺省输出不变。依赖帧的 `ajoc()` 与测试外原型逐位相同。测试另写独立读端核对：只改写法时核心、dry 与两份 OAMD 不变，从每个入口冷启的内容与连续读相同，非入口冷启缺少前值。noise15 在 128 kbps 下取 N = 24 并开启三项，平均比例因子偏移从 30.56 降到 29.06。[实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查) · [字节统计](docs/verification/m7-2-bytes-9651b5e/README.md)
+**M7-2 支持 I 帧候选间隔、dry 时间差分和 OAMD 复用。** 编码器在流首尽早提供第二个入口，每份 OAMD 最多连续五帧省去全部块。DRP 两种模式直接播放已测短片和长片，均与逐帧入口对照逐采样相同。noise15 在 128 kbps、N = 24 下开启三项，核心由 124.7 增至 195.4 字节/帧，平均比例因子偏移由 30.56 降至 29.17。[实现范围](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查) · [实解与字节统计](docs/verification/m7-2-fixes-558bc3d/README.md)
 
 ## 项目目标
 

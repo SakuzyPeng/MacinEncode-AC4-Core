@@ -942,7 +942,7 @@ fn absent_objects(
     })
 }
 
-/// 一份 OAMD 在第 `k` 帧的写法（ADR-0012 第 5 条）。不复用时写出全部块；依赖帧省去全部块后轨迹不变时不写块；
+/// 一份 OAMD 在第 `k` 帧的写法（ADR-0012 第 5 条）。不复用时写出全部块；依赖帧按轨迹和重发间隔判断是否省去全部块；
 /// 其余按参照复用。首帧之前没有参照，I 帧首块总写绝对属性。
 fn oamd_coding<'a>(
     reuse: bool,
@@ -3413,7 +3413,7 @@ mod tests {
                     time_rows += read.ajoc.time_rows;
                     reused += read.core_oamd.reused + read.upmix_oamd.reused;
                 }
-                // 每个依赖帧都省去核心 OAMD 的全部块；上混 OAMD 只在对象 0 跳变的第 2、5 帧写块。
+                // 此用例相邻入口最多隔四帧，每个依赖帧都能省去核心更新；上混 OAMD 只在对象 0 跳变的第 2、5 帧写块。
                 assert_eq!(omitted, 6 + 4, "A-SPX {aspx}、LFE {lfe}");
                 assert!(time_rows > 0 && reused > 0, "A-SPX {aspx}、LFE {lfe}");
                 let bytes = |frames: &[Vec<u8>]| frames.iter().map(Vec::len).sum::<usize>();
