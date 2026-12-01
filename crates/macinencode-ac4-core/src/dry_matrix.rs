@@ -1,7 +1,8 @@
 //! M3 的 dry 矩阵估计（ADR-0008 第 6 条）。
 //!
 //! 对未编码的 5.0 下混 x 和增益前的对象本体 s 连续做 QMF 分析。第 k 帧参数的 32 个时隙依次送入输入采样
-//! `[k × 2048 − 736, (k + 1) × 2048 − 736)`，由调用方截取。每个参数带（表 28 的 23 带划分）在全部时隙和子带上累加
+//! `[k × 2048 − 736, (k + 1) × 2048 − 736)`，由调用方截取。每个参数带（表 28 中所选带数的一列，缺省为 23 带，
+//! ADR-0012 第 2 条）在全部时隙和子带上累加
 //! `R_xx = Σ Re(x xᴴ)`、`R_sx = Σ Re(s xᴴ)`、`R_ss = Σ |s|²`，令 `T = tr(R_xx)`：
 //!
 //! - 下混或对象在该带没有能量时，写零行。
@@ -13,16 +14,16 @@
 //!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
-use crate::ajoc::{
-    AJOC_NUM_BANDS, AJOC_SUBBAND_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index,
-};
+use crate::ajoc::{AJOC_NUM_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index};
 use crate::downmix::{CORE_CHANNELS, pan_5_0};
+use crate::frame::AjocBands;
 use crate::mdct::{Complex, LONG_BLOCK_LINES};
 use crate::oamd::ObjectGain;
 use crate::qmf::{HISTORY, QMF_SUBBANDS, QmfAnalysis};
 use crate::scene::ObjectSchedule;
 
-/// 参数带数：`ajoc_num_bands_code = 0`（表 78）。
+/// 二阶矩与 dry 行按表 78 的最大带数留出存储（`ajoc_num_bands_code = 0`）。所选带数较少时只用前几项，
+/// 其余参数带没有能量，求解后保持零行。
 pub(crate) const PARAMETER_BANDS: usize = crate::frame::AJOC_PARAMETER_BANDS;
 
 /// 每帧参数所用的新采样数，即 32 个 QMF 时隙（表 189）。
@@ -45,9 +46,11 @@ type Vector = [f64; CORE_CHANNELS];
 /// 各参数带的核心量化误差矩阵。两轴分别按对应声道的原始 MDCT 均方根归一化。
 pub(crate) type CoreNoise = [Matrix; PARAMETER_BANDS];
 
-/// 对本帧五路原谱和实际 ASF 重建谱计算误差的互相关。相关的误差也会随核心声道相加或相消。
+/// 对本帧五路原谱和实际 ASF 重建谱计算误差的互相关。相关的误差也会随核心声道相加或相消。谱线按 QMF 子带
+/// 归入 `bands` 的参数带，与 [`DryMatrixEstimator`] 的划分相同。
 pub(crate) fn relative_core_noise(
     spectra: &[([f64; LONG_BLOCK_LINES], [f64; LONG_BLOCK_LINES])],
+    bands: AjocBands,
 ) -> CoreNoise {
     const { assert!(LONG_BLOCK_LINES.is_multiple_of(QMF_SUBBANDS)) };
     assert_eq!(
@@ -56,7 +59,7 @@ pub(crate) fn relative_core_noise(
         "每个核心声道对应一组原谱和重建谱"
     );
     let width = LONG_BLOCK_LINES / QMF_SUBBANDS;
-    let [bands, ..] = AJOC_SUBBAND_BANDS;
+    let bands = bands.subband_bands();
     let mut powers = [[0.0; CORE_CHANNELS]; PARAMETER_BANDS];
     let mut noise = [[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
     for (k, band) in bands
@@ -170,15 +173,15 @@ pub(crate) struct DryMatrixEstimator {
 }
 
 impl DryMatrixEstimator {
-    pub(crate) fn new(objects: usize) -> Self {
+    /// `bands` 决定二阶矩按表 28 的哪一列累加，也就是所求 dry 参数的带数。
+    pub(crate) fn new(objects: usize, bands: AjocBands) -> Self {
         const {
             assert!(AJOC_NUM_BANDS[0] == PARAMETER_BANDS);
         }
-        let [bands, ..] = AJOC_SUBBAND_BANDS;
         Self {
             downmix: vec![QmfAnalysis::new(); CORE_CHANNELS],
             objects: vec![QmfAnalysis::new(); objects],
-            bands,
+            bands: bands.subband_bands(),
         }
     }
 
@@ -509,13 +512,101 @@ mod tests {
         })
     }
 
+    /// 较少的参数带把表 28 中相邻的 23 带合并（ADR-0012 第 2 条）。同一输入下，每个粗带的三种二阶矩等于其成员带
+    /// 之和，成员关系由两列在同一子带上的取值得出。所写带数之外的存储保持为零。
+    #[test]
+    fn coarse_bands_sum_the_moments_of_their_member_bands() {
+        let essences = [tone(3, 0), tone(17, 0), tone(40, 0)];
+        let gains = [
+            [0.8, 0.2, 0.0, 0.0, 0.0],
+            [0.0, 0.5, 0.5, 0.0, 0.3],
+            [0.1, 0.0, 0.0, 0.7, 0.7],
+        ];
+        let objects: Vec<_> = essences.iter().map(AsRef::as_ref).zip(gains).collect();
+        let downmix = mix(&objects);
+        let full = AjocBands::FULL.subband_bands();
+        for bands in [15, 12, 9, 7, 5, 3, 1] {
+            let coarse_bands = AjocBands::new(bands).expect("表 78 的带数");
+            let coarse = coarse_bands.subband_bands();
+            let mut fine_estimator = DryMatrixEstimator::new(3, AjocBands::FULL);
+            let mut coarse_estimator = DryMatrixEstimator::new(3, coarse_bands);
+            for _ in 0..2 {
+                let fine = fine_estimator.analyze(&downmix, &essences);
+                let merged = coarse_estimator.analyze(&downmix, &essences);
+                let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
+                let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; 3];
+                let mut ss = vec![[0.0; PARAMETER_BANDS]; 3];
+                for band in 0..PARAMETER_BANDS {
+                    let subband = full
+                        .iter()
+                        .position(|&b| usize::from(b) == band)
+                        .expect("每个 23 带都有子带");
+                    let target = usize::from(*coarse.get(subband).expect("64 个子带"));
+                    let add = |sum: &mut f64, value: f64| *sum += value;
+                    for (row, fine_row) in xx
+                        .get_mut(target)
+                        .expect("粗带")
+                        .iter_mut()
+                        .zip(fine.xx.get(band).expect("细带"))
+                    {
+                        for (sum, &value) in row.iter_mut().zip(fine_row) {
+                            add(sum, value);
+                        }
+                    }
+                    for (object, (cross, power)) in sx.iter_mut().zip(&mut ss).enumerate() {
+                        let fine_cross =
+                            fine.sx.get(object).and_then(|c| c.get(band)).expect("细带");
+                        for (sum, &value) in cross
+                            .get_mut(target)
+                            .expect("粗带")
+                            .iter_mut()
+                            .zip(fine_cross)
+                        {
+                            add(sum, value);
+                        }
+                        let fine_power =
+                            fine.ss.get(object).and_then(|p| p.get(band)).expect("细带");
+                        add(power.get_mut(target).expect("粗带"), *fine_power);
+                    }
+                }
+                let close =
+                    |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-12);
+                let flat = |m: &[[f64; CORE_CHANNELS]; CORE_CHANNELS]| {
+                    m.iter().flatten().copied().collect::<Vec<_>>()
+                };
+                for (band, (expected, found)) in xx.iter().zip(&merged.xx).enumerate() {
+                    assert!(
+                        flat(expected)
+                            .iter()
+                            .zip(flat(found))
+                            .all(|(&a, b)| close(a, b)),
+                        "{bands} 带第 {band} 带的 R_xx"
+                    );
+                    if band >= bands {
+                        assert!(flat(found).iter().all(|&value| value == 0.0));
+                    }
+                }
+                for (expected, found) in sx.iter().zip(&merged.sx) {
+                    for (a, b) in expected.iter().flatten().zip(found.iter().flatten()) {
+                        assert!(close(*a, *b), "{bands} 带的 R_sx");
+                    }
+                }
+                for (expected, found) in ss.iter().zip(&merged.ss) {
+                    for (a, b) in expected.iter().zip(found) {
+                        assert!(close(*a, *b), "{bands} 带的 R_ss");
+                    }
+                }
+            }
+        }
+    }
+
     fn at(x: u8, y: u8) -> ObjectPosition {
         ObjectPosition::new(x, y, 0).expect("坐标在网格上")
     }
 
     /// 第 `frames` 帧的估计结果，前面的帧使 QMF 进入稳态。
     fn steady(objects: &[(usize, [f64; CORE_CHANNELS])], frames: usize) -> Vec<DryRow> {
-        let mut estimator = DryMatrixEstimator::new(objects.len());
+        let mut estimator = DryMatrixEstimator::new(objects.len(), AjocBands::FULL);
         let mut rows = Vec::new();
         for k in 0..frames {
             let first = k.saturating_mul(PARAMETER_WINDOW);
@@ -611,7 +702,7 @@ mod tests {
         let schedule =
             ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
         let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW as u64);
-        let mut estimator = DryMatrixEstimator::new(2);
+        let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let window = |amplitude: f64, phase: f64| {
             Box::new(core::array::from_fn(|n| {
                 amplitude * libm::sin(2.0 * PI * 4500.0 * n as f64 / 48_000.0 + phase)
@@ -821,7 +912,7 @@ mod tests {
             ])))
         );
         for phase in [0.0, PI / 4.0, PI / 2.0] {
-            let mut estimator = DryMatrixEstimator::new(2);
+            let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
             let mut rows = Vec::new();
             for k in 0..3_usize {
                 let first = k.saturating_mul(PARAMETER_WINDOW);
@@ -862,7 +953,7 @@ mod tests {
         *original.get_mut(384).unwrap() = 3.0;
         *original.get_mut(416).unwrap() = 4.0;
         *decoded.get_mut(416).unwrap() = 4.0;
-        let noise = relative_core_noise(&spectra);
+        let noise = relative_core_noise(&spectra, AjocBands::FULL);
         let first = noise.get(11).unwrap();
         assert_eq!(entry(first, 0, 0), 1.0 / 16.0);
         assert_eq!(entry(first, 0, 2), -1.0 / 8.0);
@@ -876,7 +967,7 @@ mod tests {
     /// 全静音时每个带的 T 都为 0，全部写 50。
     #[test]
     fn silence_writes_zero_everywhere() {
-        let mut estimator = DryMatrixEstimator::new(2);
+        let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let silent = || Box::new([0.0; PARAMETER_WINDOW]);
         let rows = estimator.frame(
             &core::array::from_fn(|_| silent()),
@@ -892,7 +983,7 @@ mod tests {
 
     #[test]
     fn a_silent_object_has_a_zero_row_when_another_object_occupies_its_band() {
-        let mut estimator = DryMatrixEstimator::new(2);
+        let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let objects = [Box::new([0.0; PARAMETER_WINDOW]), tone(44, 0)];
         let [_, sounding] = &objects;
         let core = mix(&[(sounding, pan_5_0(at(8, 0)))]);

@@ -208,6 +208,28 @@ pub(crate) fn write_ajoc_huff_data(
     Ok(diff_type)
 }
 
+/// 一组参数只用频率差分时的码字总位数，不含 `diff_type`。ADR-0012 第 3 条据此比较稀疏矩阵的写法，
+/// 编码记录也按它计 dry 位数。
+///
+/// # Errors
+///
+/// 同 [`write_ajoc_huff_data`] 的前两种错误。
+pub(crate) fn frequency_bits(
+    matrix: AjocMatrix,
+    quantization: AjocQuantization,
+    values: &[u8],
+) -> Result<usize> {
+    if !AJOC_NUM_BANDS.contains(&values.len()) {
+        return Err(Error::UnsupportedAjocBandCount {
+            bands: values.len(),
+        });
+    }
+    let levels = ajoc_levels(matrix, quantization);
+    check_indices(values, levels)?;
+    let [f0, df, _] = codebooks(matrix, quantization);
+    Ok(total_length(&frequency_codes(values, levels, f0, df)))
+}
+
 /// 每个索引都须小于等级数。
 fn check_indices(indices: &[u8], levels: u8) -> Result<()> {
     match indices

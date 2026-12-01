@@ -9,6 +9,10 @@
 以及全部 "标签-用例:位串\\n" 依次相接后的 SHA-256。结果应与 crates/macinencode-ac4-core/src/ajoc.rs 的
 EXPECTED、EXPECTED_SHA256 相同。另用细量化参考检查粗量化可表示的时间差和整组回退。
 
+ADR-0012 M7-1 另按 6.2.5.2、6.2.5.3 与表 78 写出 ajoc(5, N) 的整段位串：表 78 的八种参数带数、稀疏矩阵掩码
+（省略零行节省的位数多于 5 个存在标志时才用）和对象缺席。各用例的 dry 索引按固定公式构造，打印位长和
+"标签:位串\\n" 依次相接后的 SHA-256，应与 crates/macinencode-ac4-core/src/frame.rs 的 AJOC_SYNTAX_SHA256 相同。
+
 用法：
 
     python3 tools/check_ajoc_huffman.py [--spec-dir DIR]
@@ -131,6 +135,62 @@ def main() -> None:
         if near != ("T", "1100") or far != encode(kind, "COARSE", values, "frequency", None):
             sys.exit(f"{kind}: fine-to-coarse differential mismatch")
         print(f"{kind} fine-to-coarse: {near[1]}, out-of-range delta uses frequency")
+
+    # ajoc(5, N)：ajoc_ctrl_info() 与 ajoc_data()，没有去相关器，一个数据点从时隙 0 一步切换，细量化 dry。
+    band_counts = [23, 15, 12, 9, 7, 5, 3, 1]  # 表 78，下标即 ajoc_num_bands_code
+    zero = 50  # 细量化 dry 的中点 (nquant − 1) / 2，伪代码 16
+
+    def row(o: int, c: int, nb: int) -> list[int]:
+        return [(13 * o + 31 * c + 7 * b + 5) % 101 for b in range(nb)]
+
+    def ajoc_bits(rows: list[list[list[int]]], nb: int, sparse: bool, absent: list[bool]) -> str:
+        code = band_counts.index(nb)
+        zero_row_bits = len(frequency_bits("DRY", "FINE", [zero] * nb))
+        plan = []
+        for o, obj in enumerate(rows):
+            zeros = [all(v == zero for v in r) for r in obj]
+            if absent[o]:
+                assert all(zeros), "缺席对象须全为零行"
+                plan.append("absent")
+                continue
+            saved = zero_row_bits * sum(zeros)
+            plan.append([not z for z in zeros] if sparse and saved > 5 else None)
+        bits = "000"  # ajoc_num_decorr
+        bits += "".join("0" if p == "absent" else "1" for p in plan)  # ajoc_object_present
+        bits += "01" + "00000" + "000000"  # ajoc_num_dpoints、ajoc_start_pos、ajoc_ramp_len_minus1
+        for p in plan:
+            if p == "absent":
+                continue
+            bits += format(code, "03b") + "0" + ("1" if p else "0")  # 带数码、细量化、ajoc_sparse_select
+            if p:
+                bits += "".join("1" if present else "0" for present in p)  # ajoc_mix_mtx_dry_present
+        bits += "1"  # ajoc_b_nodt
+        for o, p in enumerate(plan):
+            if p == "absent":
+                continue
+            for c, r in enumerate(rows[o]):
+                if p is None or p[c]:
+                    bits += frequency_bits("DRY", "FINE", r)
+        return bits
+
+    def objects(nb: int, count: int, zero_rows: dict[int, list[int]]) -> list[list[list[int]]]:
+        return [[[zero] * nb if c in zero_rows.get(o, []) else row(o, c, nb) for c in range(5)]
+                for o in range(count)]
+
+    cases = [(f"bands-{nb}", objects(nb, 2, {}), nb, False, [False, False]) for nb in band_counts]
+    cases += [
+        ("sparse-23", objects(23, 3, {0: [1, 2, 3, 4], 1: [2]}), 23, True, [False] * 3),
+        ("sparse-5", objects(5, 2, {0: [4], 1: [3, 4]}), 5, True, [False] * 2),
+        ("sparse-1", objects(1, 2, {0: [0, 1, 2, 3, 4]}), 1, True, [False] * 2),
+        ("dense-23", objects(23, 2, {0: [1, 2, 3, 4]}), 23, False, [False] * 2),
+        ("absent-7", objects(7, 3, {1: [0, 1, 2, 3, 4], 2: [0, 1, 2, 3, 4]}), 7, True, [False, True, False]),
+    ]
+    syntax = []
+    for label, rows, nb, sparse, absent in cases:
+        bits = ajoc_bits(rows, nb, sparse, absent)
+        print(f"ajoc {label:10} {len(bits):5}")
+        syntax.append(f"{label}:{bits}\n")
+    print("ajoc sha256", hashlib.sha256("".join(syntax).encode()).hexdigest())
 
 
 if __name__ == "__main__":

@@ -140,6 +140,19 @@ pub enum Error {
         bands: usize,
         reference_bands: usize,
     },
+    /// 第 `object` 个对象第 `channel` 路 dry 行的第 `band` 项在所写的参数带之外，却不是细量化零点 50
+    /// （ADR-0012 第 2 条）。
+    AjocUnusedBandNotZero {
+        object: usize,
+        channel: usize,
+        band: usize,
+    },
+    /// 给出 `flags` 个对象缺席标志，dry 参数有 `objects` 个对象。
+    AjocAbsentFlagsMismatch { objects: usize, flags: usize },
+    /// 第 `object` 个对象标为缺席，所写参数带内的 dry 索引却不全为 50（ADR-0012 第 3 条）。
+    AjocAbsentObjectNotSilent { object: usize },
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席只用于动态核心，编码设置却选了静态核心。
+    ParameterCodingNeedsDynamicCore,
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
     /// 第 0 路有 `expected` 个。
     ChannelInputMismatch {
@@ -464,6 +477,27 @@ impl fmt::Display for Error {
             } => write!(
                 f,
                 "the time-differential reference has {reference_bands} bands, the A-JOC parameters have {bands}"
+            ),
+            Self::AjocUnusedBandNotZero {
+                object,
+                channel,
+                band,
+            } => write!(
+                f,
+                "A-JOC object {object}, core channel {channel} has a non-zero dry index in band {band}, \
+                 beyond the parameter bands being written"
+            ),
+            Self::AjocAbsentFlagsMismatch { objects, flags } => write!(
+                f,
+                "{flags} A-JOC absence flags do not match the {objects} objects"
+            ),
+            Self::AjocAbsentObjectNotSilent { object } => write!(
+                f,
+                "A-JOC object {object} is marked absent but has non-zero dry parameters"
+            ),
+            Self::ParameterCodingNeedsDynamicCore => f.write_str(
+                "A-JOC parameter band counts, sparse matrices and absent objects are only supported \
+                 with the dynamic five-point core",
             ),
             Self::ChannelInputMismatch {
                 channel,
