@@ -1,0 +1,482 @@
+[
+  {
+    "position": [
+      0,
+      0,
+      0
+    ],
+    "hashes": {
+      ".ac4": "ab209f60ac9f9e4ed064e153788b3b7689862be000ed38977a003c06affb320f",
+      ".mp4": "3446111a687a28706958a0de5301ee507dd8f94863b7afcc6589ffe32b49bd91"
+    },
+    "control_sha256": "5779091aa09b1b63e208b36e0fd03f8534e9f2cb5f7e6e798c09e650b6801c54",
+    "indices": [
+      60,
+      50,
+      50,
+      50,
+      50
+    ],
+    "predicted_body_db": 0.00848,
+    "forge_body_db": -0.02079,
+    "pan": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "core": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "full": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "fixed_core_full": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "forge_mix": [
+      0.961559,
+      0.0,
+      0.0,
+      0.274598,
+      0.0
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.0,
+    "full_vs_core_max": 0.0,
+    "full_vs_control_max": 0.0
+  },
+  {
+    "position": [
+      8,
+      0,
+      0
+    ],
+    "hashes": {
+      ".ac4": "7ceda0e5bc0ab5f45e38edd6ab5e551220f8146c802b0463cc2f1c532290aa06",
+      ".mp4": "c1771288ef049e8c02e24f5ca7fd9066442436d7686885173a8ce13d78cd43cc"
+    },
+    "control_sha256": "9a51db3c62b6f4452a0aff0cecc67ac9a603d24973256b78614c8b2245cb0574",
+    "indices": [
+      59,
+      50,
+      54,
+      50,
+      50
+    ],
+    "predicted_body_db": -0.12452,
+    "forge_body_db": -0.11413,
+    "pan": [
+      0.918958,
+      0.0,
+      0.394356,
+      0.0,
+      0.0
+    ],
+    "core": [
+      0.920088,
+      0.0,
+      0.391711,
+      0.0,
+      0.0
+    ],
+    "full": [
+      0.918964,
+      0.0,
+      0.39434,
+      0.0,
+      0.0
+    ],
+    "fixed_core_full": [
+      0.918963,
+      0.0,
+      0.394345,
+      0.0,
+      0.0
+    ],
+    "forge_mix": [
+      0.992944,
+      0.0,
+      0.0,
+      0.118588,
+      0.0
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.002645,
+    "full_vs_core_max": 0.00263,
+    "full_vs_control_max": 4e-06
+  },
+  {
+    "position": [
+      3,
+      14,
+      0
+    ],
+    "hashes": {
+      ".ac4": "f392a16f0c20921ecd861289e1215b914aad6d2dcd0662a25151291fcf55509c",
+      ".mp4": "fb94718757a607ef0eecfafe0264c0e8b3c39a050cf41323e78ae818b740bcbe"
+    },
+    "control_sha256": "8fe4013f3bf956c5c46e7ecc53f90f8ea81ada70ec4b21a99d17c600675e52c4",
+    "indices": [
+      57,
+      50,
+      51,
+      56,
+      50
+    ],
+    "predicted_body_db": -0.65751,
+    "forge_body_db": -0.63558,
+    "pan": [
+      0.750008,
+      0.0,
+      0.114897,
+      0.649492,
+      0.049461
+    ],
+    "core": [
+      0.749778,
+      0.0,
+      0.11486,
+      0.64976,
+      0.049517
+    ],
+    "full": [
+      0.750005,
+      0.0,
+      0.114924,
+      0.64949,
+      0.049477
+    ],
+    "fixed_core_full": [
+      0.750003,
+      0.0,
+      0.114924,
+      0.649492,
+      0.049477
+    ],
+    "forge_mix": [
+      0.851289,
+      0.0,
+      0.0,
+      0.524697,
+      0.0
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.000268,
+    "full_vs_core_max": 0.00027,
+    "full_vs_control_max": 3e-06
+  },
+  {
+    "position": [
+      59,
+      25,
+      0
+    ],
+    "hashes": {
+      ".ac4": "da936199f99962305a10297e4ec625bce586dc13a59f3a24062015cdac00bdd3",
+      ".mp4": "c2026cabee52e22d075a654ae60ae71e165ea2eb1fefafe3df6f6b48cb79ac07"
+    },
+    "control_sha256": "f0f185bd457588928ce1f1794fa036dd42fbe4fad2bf1167cd59089bad39ecdd",
+    "indices": [
+      50,
+      53,
+      50,
+      51,
+      59
+    ],
+    "predicted_body_db": -0.41637,
+    "forge_body_db": -0.40131,
+    "pan": [
+      0.0,
+      0.295911,
+      0.045332,
+      0.072451,
+      0.951385
+    ],
+    "core": [
+      0.0,
+      0.295791,
+      0.04525,
+      0.072475,
+      0.951424
+    ],
+    "full": [
+      0.0,
+      0.295869,
+      0.045302,
+      0.072421,
+      0.951401
+    ],
+    "fixed_core_full": [
+      0.0,
+      0.295866,
+      0.045324,
+      0.072429,
+      0.951401
+    ],
+    "forge_mix": [
+      0.0,
+      0.582177,
+      0.0,
+      0.0,
+      0.813062
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.00012,
+    "full_vs_core_max": 7.8e-05,
+    "full_vs_control_max": 2.3e-05
+  },
+  {
+    "position": [
+      25,
+      31,
+      0
+    ],
+    "hashes": {
+      ".ac4": "0404b61f5724306affc6194cfb9648e9f2f3efcc396faadbccefb38a0adc0119",
+      ".mp4": "b407d9cd226c6e22a44c489a83205740b34704fc4a545806805627d7c109d4d3"
+    },
+    "control_sha256": "9897321b403bb736037475a5dfd65d09675b8dbe3e83f41a05759b7b72c288df",
+    "indices": [
+      50,
+      50,
+      50,
+      58,
+      56
+    ],
+    "predicted_body_db": 0.00803,
+    "forge_body_db": 0.00337,
+    "pan": [
+      0.0,
+      0.0,
+      0.0,
+      0.806028,
+      0.591877
+    ],
+    "core": [
+      0.0,
+      0.0,
+      0.0,
+      0.805256,
+      0.592927
+    ],
+    "full": [
+      0.0,
+      0.0,
+      0.0,
+      0.806015,
+      0.591895
+    ],
+    "fixed_core_full": [
+      0.0,
+      0.0,
+      0.0,
+      0.806014,
+      0.591897
+    ],
+    "forge_mix": [
+      0.367323,
+      0.0,
+      0.0,
+      0.930094,
+      0.0
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.00105,
+    "full_vs_core_max": 0.001032,
+    "full_vs_control_max": 1e-06
+  },
+  {
+    "position": [
+      31,
+      62,
+      0
+    ],
+    "hashes": {
+      ".ac4": "6af5cf61460835be9f1968806123de872166c4b54899bf970fd628fdd664a67a",
+      ".mp4": "71c056a86d975d67e1753c00a81fdffd98c6550cfffe55ea6c4e354dd9ccb5ba"
+    },
+    "control_sha256": "2d7b8c3b01f03cd43e38489bcd96ede1ecba29fe047765fc4f926f7f1d154432",
+    "indices": [
+      50,
+      50,
+      50,
+      57,
+      57
+    ],
+    "predicted_body_db": -0.07926,
+    "forge_body_db": -0.10853,
+    "pan": [
+      0.0,
+      0.0,
+      0.0,
+      0.707107,
+      0.707107
+    ],
+    "core": [
+      0.0,
+      0.0,
+      0.0,
+      0.707107,
+      0.707107
+    ],
+    "full": [
+      0.0,
+      0.0,
+      0.0,
+      0.707091,
+      0.707123
+    ],
+    "fixed_core_full": [
+      0.0,
+      0.0,
+      0.0,
+      0.70709,
+      0.707123
+    ],
+    "forge_mix": [
+      0.0,
+      0.0,
+      0.0,
+      0.707107,
+      0.707107
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.0,
+    "full_vs_core_max": 1.6e-05,
+    "full_vs_control_max": 0.0
+  },
+  {
+    "position": [
+      3,
+      14,
+      15
+    ],
+    "hashes": {
+      ".ac4": "211135b8437bc7a8df2bb1a1817de1d5ffd238863cf08e383b2ae0e3a711704f",
+      ".mp4": "6130fb8eb112bc56a79e52417217e2ca859fabf92173ff1356a6220789f2d0d4"
+    },
+    "control_sha256": "3c204f2dc33ed0d212e40a692996d4cc0bd403242ff60e69c1f2de76f43b1766",
+    "indices": [
+      57,
+      50,
+      51,
+      56,
+      50
+    ],
+    "predicted_body_db": -0.65751,
+    "forge_body_db": -0.63558,
+    "pan": [
+      0.750008,
+      0.0,
+      0.114897,
+      0.649492,
+      0.049461
+    ],
+    "core": [
+      0.749778,
+      0.0,
+      0.11486,
+      0.64976,
+      0.049517
+    ],
+    "full": [
+      0.750005,
+      0.0,
+      0.114924,
+      0.64949,
+      0.049477
+    ],
+    "fixed_core_full": [
+      0.750003,
+      0.0,
+      0.114924,
+      0.649492,
+      0.049477
+    ],
+    "forge_mix": [
+      0.851289,
+      0.0,
+      0.0,
+      0.524697,
+      0.0
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.000268,
+    "full_vs_core_max": 0.00027,
+    "full_vs_control_max": 3e-06
+  },
+  {
+    "position": [
+      59,
+      25,
+      -15
+    ],
+    "hashes": {
+      ".ac4": "7f1c01699c2f2851a4b1a1f55e20600bd12c5c2d0c2426e0c9001187b30b0e62",
+      ".mp4": "f93342d7bc939481a155ecf221cd601e024391b787b9f0083b2ba7068ee12154"
+    },
+    "control_sha256": "b0ccc02114cabb324393e8af6efab97ff794bc2ca8dbf240ff0632e22f8dbf25",
+    "indices": [
+      50,
+      53,
+      50,
+      51,
+      59
+    ],
+    "predicted_body_db": -0.41637,
+    "forge_body_db": -0.40131,
+    "pan": [
+      0.0,
+      0.295911,
+      0.045332,
+      0.072451,
+      0.951385
+    ],
+    "core": [
+      0.0,
+      0.295791,
+      0.04525,
+      0.072475,
+      0.951424
+    ],
+    "full": [
+      0.0,
+      0.295869,
+      0.045302,
+      0.072421,
+      0.951401
+    ],
+    "fixed_core_full": [
+      0.0,
+      0.295866,
+      0.045324,
+      0.072429,
+      0.951401
+    ],
+    "forge_mix": [
+      0.0,
+      0.582177,
+      0.0,
+      0.0,
+      0.813062
+    ],
+    "forge_vs_control_max": 0.0,
+    "core_vs_pan_max": 0.00012,
+    "full_vs_core_max": 7.8e-05,
+    "full_vs_control_max": 2.3e-05
+  }
+]

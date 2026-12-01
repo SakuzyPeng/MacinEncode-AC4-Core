@@ -1,0 +1,257 @@
+{
+  "7": {
+    "frames": 26,
+    "hashes": {
+      ".ac4": "984ce545a7194061b96bd9195211e839da171bdba681bbdcc85cf83f4084335a",
+      ".mp4": "145efb58a2aeb96edd172ac212017160874e4df51e7d644e4fccff1ea51229f6"
+    },
+    "mediainfo": {
+      "b_ajoc": "Yes",
+      "b_static_dmx": "Yes",
+      "b_presentation_core_differs": "Yes",
+      "b_presentation_core_channel_coded": "Yes",
+      "dsi_presentation_channel_mode_core": "0",
+      "n_umx_objects_minus1": "6",
+      "n_fullband_upmix_signals_minus1": "6"
+    },
+    "marker_bands": [
+      0,
+      2,
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "expected_row": [
+      50,
+      50,
+      60,
+      50,
+      50
+    ],
+    "predicted_vs_m2_db": 0.008478,
+    "controls": {
+      "original": {
+        "ac41_sha256": "984ce545a7194061b96bd9195211e839da171bdba681bbdcc85cf83f4084335a",
+        "index_failures": [],
+        "level_failures": [],
+        "leakage_failures": [],
+        "own_vs_m2_db": [
+          -0.03287,
+          0.02452,
+          0.01267,
+          0.0031,
+          0.04933,
+          0.00536,
+          0.00696
+        ],
+        "worst_other_vs_m2_db": -73.63201
+      },
+      "swap-0-1": {
+        "ac41_sha256": "d2b770a0b20eb728fad422678b743640ed3fa21a3a066429a1946031047a1941",
+        "index_failures": [
+          0,
+          1
+        ],
+        "level_failures": [
+          0,
+          1
+        ],
+        "leakage_failures": [
+          0,
+          1
+        ],
+        "own_vs_m2_db": [
+          -73.67432,
+          -73.67434,
+          0.01267,
+          0.0031,
+          0.04933,
+          0.00536,
+          0.00696
+        ],
+        "worst_other_vs_m2_db": 0.04312
+      },
+      "attenuate-last": {
+        "ac41_sha256": "2b9d47418911c6f59d2c42102cc0b3eaecd89fc5d02bec164af4f73946e2594a",
+        "index_failures": [
+          6
+        ],
+        "level_failures": [
+          6
+        ],
+        "leakage_failures": [],
+        "own_vs_m2_db": [
+          -0.03287,
+          0.02452,
+          0.01267,
+          0.0031,
+          0.04933,
+          0.00536,
+          -6.01361
+        ],
+        "worst_other_vs_m2_db": -73.63201
+      }
+    },
+    "drp_vs_sum_m2_max_marker_db": 0.05231,
+    "drp_vs_sum_m2_rms_by_channel_pcm16": [
+      0.0,
+      0.0,
+      6.99208,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "15": {
+    "frames": 26,
+    "hashes": {
+      ".ac4": "621a5c55890c0d0ad292f9dc3e4fe7b97a3adf55a3e6ec24ac8de7ca45a9909c",
+      ".mp4": "9dc7a8172e7d4eca66a45d864cbb412bcb2b2ba529626e1cd29cfcd45c4ac601"
+    },
+    "mediainfo": {
+      "b_ajoc": "Yes",
+      "b_static_dmx": "Yes",
+      "b_presentation_core_differs": "Yes",
+      "b_presentation_core_channel_coded": "Yes",
+      "dsi_presentation_channel_mode_core": "0",
+      "n_umx_objects_minus1": "14",
+      "n_fullband_upmix_signals_minus1": "14"
+    },
+    "marker_bands": [
+      0,
+      2,
+      4,
+      6,
+      8,
+      10,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      21
+    ],
+    "expected_row": [
+      50,
+      50,
+      60,
+      50,
+      50
+    ],
+    "predicted_vs_m2_db": 0.008478,
+    "controls": {
+      "original": {
+        "ac41_sha256": "621a5c55890c0d0ad292f9dc3e4fe7b97a3adf55a3e6ec24ac8de7ca45a9909c",
+        "index_failures": [],
+        "level_failures": [],
+        "leakage_failures": [],
+        "own_vs_m2_db": [
+          -0.03287,
+          0.0245,
+          0.01265,
+          0.00305,
+          0.04929,
+          0.0052,
+          0.00515,
+          0.00522,
+          0.00523,
+          0.00703,
+          0.00859,
+          0.00852,
+          0.00866,
+          0.00857,
+          0.00858
+        ],
+        "worst_other_vs_m2_db": -73.5737
+      },
+      "swap-0-1": {
+        "ac41_sha256": "416f4975d8d06caf53cc572ac2ff6436708263079f6ac418dbef53336f3b8a34",
+        "index_failures": [
+          0,
+          1
+        ],
+        "level_failures": [
+          0,
+          1
+        ],
+        "leakage_failures": [
+          0,
+          1
+        ],
+        "own_vs_m2_db": [
+          -73.67444,
+          -73.67406,
+          0.01265,
+          0.00305,
+          0.04929,
+          0.0052,
+          0.00515,
+          0.00522,
+          0.00523,
+          0.00703,
+          0.00859,
+          0.00852,
+          0.00866,
+          0.00857,
+          0.00858
+        ],
+        "worst_other_vs_m2_db": 0.0431
+      },
+      "attenuate-last": {
+        "ac41_sha256": "f6b626a0d4d23995df11c7f8338bf5d50a3360e92ebfd1365a7b5fdbf7a10e23",
+        "index_failures": [
+          14
+        ],
+        "level_failures": [
+          14
+        ],
+        "leakage_failures": [],
+        "own_vs_m2_db": [
+          -0.03287,
+          0.0245,
+          0.01265,
+          0.00305,
+          0.04929,
+          0.0052,
+          0.00515,
+          0.00522,
+          0.00523,
+          0.00703,
+          0.00859,
+          0.00852,
+          0.00866,
+          0.00857,
+          -6.01202
+        ],
+        "worst_other_vs_m2_db": -73.5737
+      }
+    },
+    "drp_vs_sum_m2_max_marker_db": 0.05244,
+    "drp_vs_sum_m2_rms_by_channel_pcm16": [
+      0.0,
+      0.0,
+      7.20182,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "core": {
+    "anchor_channel_frames": 130,
+    "silence": {
+      "silence": {
+        "frames": 26,
+        "zero_indices": 2990
+      },
+      "cancel": {
+        "frames": 26,
+        "zero_indices": 5980
+      }
+    }
+  }
+}

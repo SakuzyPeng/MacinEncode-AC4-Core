@@ -1,0 +1,660 @@
+{
+  "scale_factor_ceiling": 160,
+  "window": [
+    16384,
+    32768
+  ],
+  "muted_frames": 26,
+  "rows": [
+    {
+      "gain_db": -49,
+      "target_peak_pcm16": 56.770142,
+      "centre_index": 100,
+      "predicted_db": -35.012122,
+      "best_representable_db": -35.012122,
+      "reported": true,
+      "drp_db": -34.061644,
+      "ac41_sha256": "a7225b9cd7f51d2a520a9366c8755344e559b8af2b298d640ed3d3a0b424b73d"
+    },
+    {
+      "gain_db": -48,
+      "target_peak_pcm16": 63.697147,
+      "centre_index": 100,
+      "predicted_db": -34.012122,
+      "best_representable_db": -34.012122,
+      "reported": true,
+      "drp_db": -35.061644,
+      "ac41_sha256": "82901e743f7640bb8dd1da0265c18fabd3aca5bb5c86c0c3c201239825d97e0c"
+    },
+    {
+      "gain_db": -47,
+      "target_peak_pcm16": 71.469375,
+      "centre_index": 100,
+      "predicted_db": -33.012122,
+      "best_representable_db": -33.012122,
+      "reported": true,
+      "drp_db": -33.051344,
+      "ac41_sha256": "11ca15ac142d06d2e3bb1cecd0a96a2eb34af36d801186237549f9f0010bbb0b"
+    },
+    {
+      "gain_db": -46,
+      "target_peak_pcm16": 80.189957,
+      "centre_index": 100,
+      "predicted_db": -32.012122,
+      "best_representable_db": -32.012122,
+      "reported": true,
+      "drp_db": -31.935015,
+      "ac41_sha256": "bf0aa079dacc5cb9b1d90d12d25e71889495582d76f085c846c245a9243237d7"
+    },
+    {
+      "gain_db": -45,
+      "target_peak_pcm16": 89.974612,
+      "centre_index": 100,
+      "predicted_db": -31.012122,
+      "best_representable_db": -31.012122,
+      "reported": true,
+      "drp_db": -31.705166,
+      "ac41_sha256": "a369932fe18f19d4c1c3af07848318e920c2df1d0167b0e7e5faefbe17bcc3b9"
+    },
+    {
+      "gain_db": -44,
+      "target_peak_pcm16": 100.953175,
+      "centre_index": 100,
+      "predicted_db": -30.012122,
+      "best_representable_db": -30.012122,
+      "reported": true,
+      "drp_db": -29.971579,
+      "ac41_sha256": "d419714a5ac7129cd9eee1e98637de56e7532ff0c56e476e7cf6d33310518c74"
+    },
+    {
+      "gain_db": -43,
+      "target_peak_pcm16": 113.271326,
+      "centre_index": 100,
+      "predicted_db": -29.012122,
+      "best_representable_db": -29.012122,
+      "reported": true,
+      "drp_db": -29.082936,
+      "ac41_sha256": "b8983d549ec9151d94e827e2f82d7acaf73a40e65abf9654b6a091de57d7a262"
+    },
+    {
+      "gain_db": -42,
+      "target_peak_pcm16": 127.092518,
+      "centre_index": 100,
+      "predicted_db": -28.012122,
+      "best_representable_db": -28.012122,
+      "reported": true,
+      "drp_db": -27.76033,
+      "ac41_sha256": "5396f30338f3a587f7f138d067fdc3d3a87f88329371f757dde32bdf3f081cf7"
+    },
+    {
+      "gain_db": -41,
+      "target_peak_pcm16": 142.60015,
+      "centre_index": 100,
+      "predicted_db": -27.012122,
+      "best_representable_db": -27.012122,
+      "reported": true,
+      "drp_db": -27.504573,
+      "ac41_sha256": "112bfa4f62e1de0c555c298b7e0195f4e680434509735740626c23ac5ad5d913"
+    },
+    {
+      "gain_db": -40,
+      "target_peak_pcm16": 160.0,
+      "centre_index": 100,
+      "predicted_db": -26.012122,
+      "best_representable_db": -26.012122,
+      "reported": true,
+      "drp_db": -26.153381,
+      "ac41_sha256": "f440cdb5514f8468e49ecf83f2c2f96499099f8f1c16114ce9b1e6f9d4af213d"
+    },
+    {
+      "gain_db": -39,
+      "target_peak_pcm16": 179.522953,
+      "centre_index": 100,
+      "predicted_db": -25.012122,
+      "best_representable_db": -25.012122,
+      "reported": true,
+      "drp_db": -25.120042,
+      "ac41_sha256": "7c655ff2aff9fd52330236b384078821c8493a03db63f3c4fdcc808897685fb4"
+    },
+    {
+      "gain_db": -38,
+      "target_peak_pcm16": 201.428066,
+      "centre_index": 100,
+      "predicted_db": -24.012122,
+      "best_representable_db": -24.012122,
+      "reported": true,
+      "drp_db": -24.147478,
+      "ac41_sha256": "bcc65fa6faa0d5fc70ec6dc5f9ba81e2a5d4627a2f8be0da48133d28151c52b6"
+    },
+    {
+      "gain_db": -37,
+      "target_peak_pcm16": 226.006007,
+      "centre_index": 100,
+      "predicted_db": -23.012122,
+      "best_representable_db": -23.012122,
+      "reported": true,
+      "drp_db": -23.170818,
+      "ac41_sha256": "cf43433cbcfd76a325cb292957c028fa60dcc43e0568b474e87df598a9c53f3b"
+    },
+    {
+      "gain_db": -36,
+      "target_peak_pcm16": 253.582911,
+      "centre_index": 100,
+      "predicted_db": -22.012122,
+      "best_representable_db": -22.012122,
+      "reported": true,
+      "drp_db": -22.136431,
+      "ac41_sha256": "c35eed78c51f5d9ef0593f7067500fb25eb19975c6abc7e176746aec4aba8d60"
+    },
+    {
+      "gain_db": -35,
+      "target_peak_pcm16": 284.524706,
+      "centre_index": 100,
+      "predicted_db": -21.012122,
+      "best_representable_db": -21.012122,
+      "reported": true,
+      "drp_db": -21.080442,
+      "ac41_sha256": "82dc1d119779bf1c8d3379ac4b58418a3c5036c6295db3da7dcf89330c3664b5"
+    },
+    {
+      "gain_db": -34,
+      "target_peak_pcm16": 319.24197,
+      "centre_index": 100,
+      "predicted_db": -20.012122,
+      "best_representable_db": -20.012122,
+      "reported": true,
+      "drp_db": -20.122714,
+      "ac41_sha256": "d34051e3232d0b2ee670b19ea7033353c58a94755d2b6ce409541c8eea1b179a"
+    },
+    {
+      "gain_db": -33,
+      "target_peak_pcm16": 358.195382,
+      "centre_index": 100,
+      "predicted_db": -19.012122,
+      "best_representable_db": -19.012122,
+      "reported": true,
+      "drp_db": -19.085001,
+      "ac41_sha256": "b9b3f1b4be32deb62ed012272ca5811b350089066ecae35d518c9ed6944b31ef"
+    },
+    {
+      "gain_db": -32,
+      "target_peak_pcm16": 401.901829,
+      "centre_index": 100,
+      "predicted_db": -18.012122,
+      "best_representable_db": -18.012122,
+      "reported": true,
+      "drp_db": -18.105412,
+      "ac41_sha256": "e1adc74408f788028e29b8d3f01c7431c2bce676be24c5f2cd9bd1e2120f5198"
+    },
+    {
+      "gain_db": -31,
+      "target_peak_pcm16": 450.941269,
+      "centre_index": 100,
+      "predicted_db": -17.012122,
+      "best_representable_db": -17.012122,
+      "reported": true,
+      "drp_db": -17.037882,
+      "ac41_sha256": "1c3da657e2bc350d4fb461e5fe8699dd98067d6fd5560dca8d99945ffadbf32d"
+    },
+    {
+      "gain_db": -30,
+      "target_peak_pcm16": 505.964426,
+      "centre_index": 100,
+      "predicted_db": -16.012122,
+      "best_representable_db": -16.012122,
+      "reported": true,
+      "drp_db": -16.090078,
+      "ac41_sha256": "025b33e0dec2294e44260d15ea6a6296445756042a222e438a97176799e10d42"
+    },
+    {
+      "gain_db": -29,
+      "target_peak_pcm16": 567.701423,
+      "centre_index": 100,
+      "predicted_db": -15.012122,
+      "best_representable_db": -15.012122,
+      "reported": true,
+      "drp_db": -15.033054,
+      "ac41_sha256": "80966942312425702d8bb8f76ac6f8227497908e166382f156888f1b5c69206e"
+    },
+    {
+      "gain_db": -28,
+      "target_peak_pcm16": 636.971473,
+      "centre_index": 100,
+      "predicted_db": -14.012122,
+      "best_representable_db": -14.012122,
+      "reported": true,
+      "drp_db": -13.99154,
+      "ac41_sha256": "a2e90cd402838279fd47efd237da2dfd99c5b3bc2937169e7bc7df1d9b644d48"
+    },
+    {
+      "gain_db": -27,
+      "target_peak_pcm16": 714.693747,
+      "centre_index": 100,
+      "predicted_db": -13.012122,
+      "best_representable_db": -13.012122,
+      "reported": true,
+      "drp_db": -13.078212,
+      "ac41_sha256": "1394de06cc1fe3d4695f4461c16fbf3de3505b50ab18cee8caf934d134a904a7"
+    },
+    {
+      "gain_db": -26,
+      "target_peak_pcm16": 801.899574,
+      "centre_index": 100,
+      "predicted_db": -12.012122,
+      "best_representable_db": -12.012122,
+      "reported": true,
+      "drp_db": -12.00732,
+      "ac41_sha256": "d13b1f0a17b2b1d90ad046b25b543a96ab2b0083d56ac4ee9d7791f4d4f440d1"
+    },
+    {
+      "gain_db": -25,
+      "target_peak_pcm16": 899.74612,
+      "centre_index": 100,
+      "predicted_db": -11.012122,
+      "best_representable_db": -11.012122,
+      "reported": true,
+      "drp_db": -10.994579,
+      "ac41_sha256": "acc0a4d0bfe7e595b76e4cf22cd338085a06c0b58dc1cb76889cc7457223112e"
+    },
+    {
+      "gain_db": -24,
+      "target_peak_pcm16": 1009.531751,
+      "centre_index": 100,
+      "predicted_db": -10.012122,
+      "best_representable_db": -10.012122,
+      "reported": true,
+      "drp_db": -10.035465,
+      "ac41_sha256": "96e16058cd3592932005a8d39247895a4c23ed704d19685b6ad9a8fd42384e18"
+    },
+    {
+      "gain_db": -23,
+      "target_peak_pcm16": 1132.713255,
+      "centre_index": 100,
+      "predicted_db": -9.012122,
+      "best_representable_db": -9.012122,
+      "reported": true,
+      "drp_db": -9.017418,
+      "ac41_sha256": "cee7449ca77da0b2bacd91fd27b9382602727efca840ed35e63b71eac1d630b6"
+    },
+    {
+      "gain_db": -22,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -8.012122,
+      "best_representable_db": -8.012122,
+      "reported": true,
+      "drp_db": -8.026685,
+      "ac41_sha256": "046a3302c22fc11a63350a4572d5658c0f8b8eb1372a317ac88e11dce4895923"
+    },
+    {
+      "gain_db": -21,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -7.012122,
+      "best_representable_db": -7.012122,
+      "reported": true,
+      "drp_db": -7.018353,
+      "ac41_sha256": "b76b98ef563b5774d96aaff7e695a30051aa4f434e66880c74d0b30f4240327d"
+    },
+    {
+      "gain_db": -20,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -6.012122,
+      "best_representable_db": -6.012122,
+      "reported": true,
+      "drp_db": -6.029912,
+      "ac41_sha256": "731cd5f795fddc43f256a9f2e2b50c2c9c546ee65f8d5b4383ab96e2e6995f52"
+    },
+    {
+      "gain_db": -19,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -5.012122,
+      "best_representable_db": -5.012122,
+      "reported": true,
+      "drp_db": -5.027962,
+      "ac41_sha256": "dd0d1678901fec96049594ed2cce50b5ea4764291f66ad3377f97e9596ac8acb"
+    },
+    {
+      "gain_db": -18,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -4.012122,
+      "best_representable_db": -4.012122,
+      "reported": true,
+      "drp_db": -4.028222,
+      "ac41_sha256": "1eb98444f4508368ff3282a2232da21c1b67fe6f2999e5398c36a9d6a7df28c8"
+    },
+    {
+      "gain_db": -17,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -3.012122,
+      "best_representable_db": -3.012122,
+      "reported": true,
+      "drp_db": -3.025576,
+      "ac41_sha256": "07b4b49729a32499bd1d5422b808f9c5ff63483398d838adcecfc45495181f9d"
+    },
+    {
+      "gain_db": -16,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -2.012122,
+      "best_representable_db": -2.012122,
+      "reported": true,
+      "drp_db": -2.019322,
+      "ac41_sha256": "b1b9f0c0879d290c7e83bbcc0c08ae544ca0ac3ab3841b00bca2f92669161ac3"
+    },
+    {
+      "gain_db": -15,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -1.012122,
+      "best_representable_db": -1.012122,
+      "reported": true,
+      "drp_db": -1.021732,
+      "ac41_sha256": "2c55be5178adf2696707c67f662ae3f5743be80ac3fdd07bb8e83e4a4313a584"
+    },
+    {
+      "gain_db": -14,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 100,
+      "predicted_db": -0.012122,
+      "best_representable_db": -0.012122,
+      "reported": false,
+      "drp_db": -0.019794,
+      "ac41_sha256": "2e0d88e8dfaac56b33a900f0757e092ae3a3a4422c802c40ea657e6801fbaadc"
+    },
+    {
+      "gain_db": -13,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 95,
+      "predicted_db": 0.072728,
+      "best_representable_db": 0.072728,
+      "reported": false,
+      "drp_db": 0.058594,
+      "ac41_sha256": "3a48c909776c56089ac4f05a3be098ab3773aefccb35be1197d6a8de5637b3de"
+    },
+    {
+      "gain_db": -12,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 90,
+      "predicted_db": 0.049678,
+      "best_representable_db": 0.049678,
+      "reported": false,
+      "drp_db": 0.037364,
+      "ac41_sha256": "41a449d252fde2718009161811625cf138e6133f76c0e62362f2b152f01d91ec"
+    },
+    {
+      "gain_db": -11,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 85,
+      "predicted_db": -0.110161,
+      "best_representable_db": -0.110161,
+      "reported": true,
+      "drp_db": -0.118187,
+      "ac41_sha256": "749f504f001077c0aca8c9e3626756f696b654a89e12f3c889ecfd21a8d49e87"
+    },
+    {
+      "gain_db": -10,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 82,
+      "predicted_db": 0.111478,
+      "best_representable_db": 0.111478,
+      "reported": true,
+      "drp_db": 0.104677,
+      "ac41_sha256": "7b3f201e91c993ad180a34a89c71d2bbf56382090dff66848887a2f1c41f7d9d"
+    },
+    {
+      "gain_db": -9,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 78,
+      "predicted_db": -0.048361,
+      "best_representable_db": -0.048361,
+      "reported": false,
+      "drp_db": -0.055337,
+      "ac41_sha256": "7a7fbabc52af44dc9ed5178fea3445f99b9cf7aa1c62ea26201f8ae9a57dd300"
+    },
+    {
+      "gain_db": -8,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 75,
+      "predicted_db": -0.032722,
+      "best_representable_db": -0.032722,
+      "reported": false,
+      "drp_db": -0.041188,
+      "ac41_sha256": "a7e5a820d15d64521cfd623064c74501662ee7cd14b432e2332693382350b721"
+    },
+    {
+      "gain_db": -7,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 72,
+      "predicted_db": -0.143068,
+      "best_representable_db": -0.143068,
+      "reported": true,
+      "drp_db": -0.151107,
+      "ac41_sha256": "754cb681d95b5f3c5606353a1e4afa9fe9962aab3bf3b8708f812c54b3f46d7b"
+    },
+    {
+      "gain_db": -6,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 70,
+      "predicted_db": 0.029078,
+      "best_representable_db": 0.029078,
+      "reported": false,
+      "drp_db": 0.020558,
+      "ac41_sha256": "16bbdea5b6985fea29c703a1e7b3bb85835b07a0c5ea65a382da800ca4df4834"
+    },
+    {
+      "gain_db": -5,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 68,
+      "predicted_db": 0.113928,
+      "best_representable_db": 0.113928,
+      "reported": true,
+      "drp_db": 0.107701,
+      "ac41_sha256": "6354478cf683344c4a6a73e561a919f44eb2d99827085200fb76434ff2024d4c"
+    },
+    {
+      "gain_db": -4,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 66,
+      "predicted_db": 0.090878,
+      "best_representable_db": 0.090878,
+      "reported": false,
+      "drp_db": 0.08447,
+      "ac41_sha256": "984d346230054d8bc445080bc2d83401d940821a54dab7e6a367107ee3e1c07b"
+    },
+    {
+      "gain_db": -3,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 64,
+      "predicted_db": -0.068961,
+      "best_representable_db": -0.068961,
+      "reported": false,
+      "drp_db": -0.076012,
+      "ac41_sha256": "a68f3920d78cfb0a09a94ee5d4e2c93c69f2fdde9ce6dce3eef617591aa6f028"
+    },
+    {
+      "gain_db": -2,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 63,
+      "predicted_db": 0.287345,
+      "best_representable_db": 0.287345,
+      "reported": true,
+      "drp_db": 0.280938,
+      "ac41_sha256": "cbeed8c3cb523add2a46797643849fd4ec10c4b867bbaa3487a87f4abdb888d4"
+    },
+    {
+      "gain_db": -1,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 61,
+      "predicted_db": -0.163668,
+      "best_representable_db": -0.163668,
+      "reported": true,
+      "drp_db": -0.16986,
+      "ac41_sha256": "16bc4add91230dafbb6594495663cb41b85cd59e3a4a1897c6d0eac2a49bd85c"
+    },
+    {
+      "gain_db": 0,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 60,
+      "predicted_db": 0.008478,
+      "best_representable_db": 0.008478,
+      "reported": false,
+      "drp_db": 0.00357,
+      "ac41_sha256": "6a118ac207f0362592fec4f651600ddd8a0a6b161d54a345360556c4c35d8db2"
+    },
+    {
+      "gain_db": 1,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 59,
+      "predicted_db": 0.093328,
+      "best_representable_db": 0.093328,
+      "reported": false,
+      "drp_db": 0.086887,
+      "ac41_sha256": "9daa0cfa03068ff1cf240edc30ecbb0171653a4594f7cd140f45792463c39047"
+    },
+    {
+      "gain_db": 2,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 58,
+      "predicted_db": 0.070278,
+      "best_representable_db": 0.070278,
+      "reported": false,
+      "drp_db": 0.064344,
+      "ac41_sha256": "805602ae58bd34948a09d521306203db6530613c3df19b77bb793cf3fed7302f"
+    },
+    {
+      "gain_db": 3,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 57,
+      "predicted_db": -0.089561,
+      "best_representable_db": -0.089561,
+      "reported": false,
+      "drp_db": -0.095646,
+      "ac41_sha256": "accf742700d8aa1f059a740dda55f22eed80cb2b5c31ca38f9220c9324bb6c97"
+    },
+    {
+      "gain_db": 4,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 56,
+      "predicted_db": -0.428497,
+      "best_representable_db": -0.428497,
+      "reported": true,
+      "drp_db": -0.434444,
+      "ac41_sha256": "90e4f235932e0ac72a84c3247acdfeb2677c3484f6f4c01db136a306e12a5992"
+    },
+    {
+      "gain_db": 5,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 56,
+      "predicted_db": 0.571503,
+      "best_representable_db": 0.571503,
+      "reported": true,
+      "drp_db": 0.565501,
+      "ac41_sha256": "ddbf0460e622dd330f578fff6f0f7bf6662bd730ef028382b3f3fbeb621a8a40"
+    },
+    {
+      "gain_db": 6,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 55,
+      "predicted_db": -0.012122,
+      "best_representable_db": -0.012122,
+      "reported": false,
+      "drp_db": -0.017815,
+      "ac41_sha256": "bc9217098639bfc06beac10b7015ea2cb328fd02def5076d644a1723a54ea0d9"
+    },
+    {
+      "gain_db": 7,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 54,
+      "predicted_db": -0.950322,
+      "best_representable_db": -0.950322,
+      "reported": true,
+      "drp_db": -0.955974,
+      "ac41_sha256": "7b4094aab5cd1c8fb3e9a23058ecaac412e2bc342f78ecb6a114be5a86b9d465"
+    },
+    {
+      "gain_db": 8,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 54,
+      "predicted_db": 0.049678,
+      "best_representable_db": 0.049678,
+      "reported": false,
+      "drp_db": 0.044123,
+      "ac41_sha256": "4d8f18bfbf614f8c427fca959ad347091eff5651d02b524465175ba34425e641"
+    },
+    {
+      "gain_db": 9,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 54,
+      "predicted_db": 1.049678,
+      "best_representable_db": 1.049678,
+      "reported": true,
+      "drp_db": 1.044752,
+      "ac41_sha256": "78148c2b5f72bfb58e73ae473b10a4203a549d3a4fcf4d181826418b2406e86c"
+    },
+    {
+      "gain_db": 10,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 53,
+      "predicted_db": -0.449097,
+      "best_representable_db": -0.449097,
+      "reported": true,
+      "drp_db": -0.454393,
+      "ac41_sha256": "ba1f61bfba4254c925b2f8f696533398cda3eacfb478c0b8bfb1d755eb7616ae"
+    },
+    {
+      "gain_db": 11,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 53,
+      "predicted_db": 0.550903,
+      "best_representable_db": 0.550903,
+      "reported": true,
+      "drp_db": 0.545841,
+      "ac41_sha256": "b06f2828c61a5edbfc6f6d6d62c4fe5dacfc32bf47a159e29edbfb6a73d4521f"
+    },
+    {
+      "gain_db": 12,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 53,
+      "predicted_db": 1.550903,
+      "best_representable_db": 1.550903,
+      "reported": true,
+      "drp_db": 1.545681,
+      "ac41_sha256": "1f1bf5732897ff53ed19961b0570a09d8b070b897dcf95e41cefc8c577a97e74"
+    },
+    {
+      "gain_db": 13,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 52,
+      "predicted_db": -0.970922,
+      "best_representable_db": -0.970922,
+      "reported": true,
+      "drp_db": -0.975865,
+      "ac41_sha256": "551ffcfcf571e53e9965b97d56a08b827f6a9f42cde919ed508b6642dc38da14"
+    },
+    {
+      "gain_db": 14,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 52,
+      "predicted_db": 0.029078,
+      "best_representable_db": 0.029078,
+      "reported": false,
+      "drp_db": 0.023645,
+      "ac41_sha256": "e9c1a1b53a68a64dabd6b8ff6dafab27d2477e809ad50a3ada096113f5938b08"
+    },
+    {
+      "gain_db": 15,
+      "target_peak_pcm16": 1200.0,
+      "centre_index": 52,
+      "predicted_db": 1.029078,
+      "best_representable_db": 1.029078,
+      "reported": true,
+      "drp_db": 1.023979,
+      "ac41_sha256": "aa1c9d7da61474dc0d0b94eb91b2cbb5e86f669e93984b1fa0f9a6d2804f3c84"
+    }
+  ]
+}
