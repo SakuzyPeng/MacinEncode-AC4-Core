@@ -33,7 +33,7 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **CBR 自动选带已通过实解验收。** 显式请求 `--bands auto` 时，128 kbps、无 LFE、上限 160、稠密且全对象存在的 SIMPLE 和 A-SPX 取 7 带，其他配置取 23 带。81 条流的 AC41 和 MP4 在两个平台上均与旧版显式对照逐字节相同，3550 个入口通过 ICLForge 冷启核对。既有调用缺省 23 带。[自动选带验收](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实解验收)
 
-**M7-2 支持 I 帧候选间隔、dry 时间差分和 OAMD 复用。** 编码器在流首尽早提供第二个入口，每份 OAMD 最多连续五帧省去全部块。DRP 两种模式直接播放已测短片和长片，均与逐帧入口对照逐采样相同。noise15 在 128 kbps、N = 24 下开启三项，核心由 124.7 增至 195.4 字节/帧，平均比例因子偏移由 30.56 降至 29.17。[实现范围](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查) · [实解与字节统计](docs/verification/m7-2-fixes-558bc3d/README.md)
+**M7-2 的入口间隔、时间差分和 OAMD 复用已通过 ADR-0012 第 7 条的验收。** 272 组正式配置的 AC41、MP4 在 macOS arm64 和 Linux x86_64 上逐字节相同。1,381 个随机访问入口经独立解码核对，其中 1,000 个 CBR 入口的对象 PCM 与保留同一量化核心的绝对参数对照逐样本相同。完整十五对象位置跳变场景取 N = 24 并开启时间差分和 OAMD 复用后，在 128 kbps、23 带下也能写出 SIMPLE、A-SPX 及其带 LFE 的码流。[验收与复跑](docs/verification/m7-2-acceptance-26df4ba/README.md) · [决策与范围](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实解验收)
 
 ## 项目目标
 
