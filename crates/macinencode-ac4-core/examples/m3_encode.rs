@@ -17,7 +17,7 @@
 //! 以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
 //! 参数带数 23、15、12、9、7、5、3 或 1；`--sparse` 允许稀疏矩阵省略零行；`--absent` 把本帧与上一帧 dry 行都为零的
 //! 对象写作缺席。`--bands auto` 只用于 `--cbr`，按 ADR-0012 第 2 条取已验收档位的带数，其余取 23 带。
-//! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 只在第 0 帧和帧号为
+//! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变的依赖帧省去全部块。MP4 按实际入口写同步样本表。
 
@@ -769,18 +769,18 @@ mod tests {
             ],
         )
         .expect("依赖帧");
-        // ceil((3392 + 12000) / 2048) = 8 帧，第 0、4 帧请求入口。
+        // ceil((3392 + 12000) / 2048) = 8 帧，第 0、1、4 帧请求入口。
         assert!(summary.contains("wrote 8 frames"), "{summary}");
         assert!(
             summary.contains(
-                ", I-frame candidate interval 4 (2 I-frames), time-differential dry rows, OAMD reuse, \
+                ", I-frame candidate interval 4 (3 I-frames), time-differential dry rows, OAMD reuse, \
                  codecs"
             ) && summary.contains("bytes of dry codewords"),
             "{summary}"
         );
         let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出");
         assert!(read("linked.ac4").len() < read("plain.ac4").len());
-        assert_eq!(sync_samples(&read("linked.mp4")), Some(vec![1, 5]));
+        assert_eq!(sync_samples(&read("linked.mp4")), Some(vec![1, 2, 5]));
         assert_eq!(sync_samples(&read("plain.mp4")), None);
         let summary = encode_scene_with(
             dir.path(),
@@ -790,11 +790,11 @@ mod tests {
         )
         .expect("只改入口");
         assert!(
-            summary.contains(", I-frame candidate interval 3 (3 I-frames), codecs")
+            summary.contains(", I-frame candidate interval 3 (4 I-frames), codecs")
                 && !summary.contains("dry codewords"),
             "{summary}"
         );
-        assert_eq!(sync_samples(&read("interval.mp4")), Some(vec![1, 4, 7]));
+        assert_eq!(sync_samples(&read("interval.mp4")), Some(vec![1, 2, 4, 7]));
         let error = encode_scene_with(dir.path(), "static.txt", scene, &["--oamd-reuse"])
             .expect_err("静态核心不能写依赖帧");
         assert!(error.contains("dynamic five-point core"), "{error}");

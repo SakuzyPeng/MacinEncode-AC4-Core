@@ -600,6 +600,8 @@ pub(crate) fn write_lfe_dyndata(
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OamdHistory {
+    /// 最近一次实际发送更新块的帧号。
+    last_update_frame: u64,
     objects: Vec<ObjectProperties>,
     /// 最后一块在第 `k` 帧的帧内采样 `u` 生效、过渡时长 `R` 时为 `k × 2048 + u + R`。帧原点 `Δ` 对各帧相同，
     /// 比较时可略去。`R + 1` 步和 `R` 步两种约定都在此或之前到达目标（ADR-0004 第 6 条）。
@@ -613,6 +615,7 @@ impl OamdHistory {
         let last = frame.blocks.last().expect("每帧至少一块");
         let sample = frame.block_samples().last().expect("每帧至少一块");
         Self {
+            last_update_frame: k,
             objects: last.objects.clone(),
             settled: frame_start(k)
                 .saturating_add(u64::from(sample))
@@ -627,11 +630,16 @@ impl OamdHistory {
 
     /// 第 `k` 帧省去全部块后，每个对象的时序、增益和位置轨迹都不变：本帧只有一块，在帧首以 `R = 0` 生效，
     /// 各对象属性与参照相同，且参照块的斜坡已在帧首或之前走完。
-    pub(crate) fn unchanged_by(&self, frame: &OamdFrame, k: u64) -> bool {
+    /// 每份 OAMD 最多连续五帧不发更新块，按 DRP 显式对象模式的实解结果选择（ADR-0012 第 5 条）。
+    pub(crate) fn can_omit(&self, frame: &OamdFrame, k: u64) -> bool {
         let [block] = frame.blocks.as_slice() else {
             return false;
         };
-        frame.is_independent() && block.objects == self.objects && self.settled <= frame_start(k)
+        const MAX_OMITTED_FRAMES: u64 = 5;
+        k.saturating_sub(self.last_update_frame) <= MAX_OMITTED_FRAMES
+            && frame.is_independent()
+            && block.objects == self.objects
+            && self.settled <= frame_start(k)
     }
 }
 
@@ -1233,9 +1241,10 @@ pub(crate) mod tests {
         };
         let history = OamdHistory::after(&resend(here), 3);
         assert_eq!(history.objects(), [here]);
-        assert!(history.unchanged_by(&resend(here), 4));
-        assert!(history.unchanged_by(&resend(here), 9));
-        assert!(!history.unchanged_by(&resend(there), 4));
+        assert!(history.can_omit(&resend(here), 4));
+        assert!(history.can_omit(&resend(here), 8));
+        assert!(!history.can_omit(&resend(here), 9));
+        assert!(!history.can_omit(&resend(there), 4));
         // 两块、帧首以外的偏移或正的过渡时长都不是重发。
         let two = OamdFrame::new(
             0,
@@ -1245,13 +1254,13 @@ pub(crate) mod tests {
             ],
         )
         .expect("帧合法");
-        assert!(!history.unchanged_by(&two, 4));
+        assert!(!history.can_omit(&two, 4));
         let offset = OamdFrame::new(8, vec![OamdBlock::new(0, 0, vec![here]).expect("块合法")])
             .expect("帧合法");
-        assert!(!history.unchanged_by(&offset, 4));
+        assert!(!history.can_omit(&offset, 4));
         let ramp = OamdFrame::new(0, vec![OamdBlock::new(0, 1, vec![here]).expect("块合法")])
             .expect("帧合法");
-        assert!(!history.unchanged_by(&ramp, 4));
+        assert!(!history.can_omit(&ramp, 4));
         // 第 3 帧 u = 1024 起的渐变：时长 1024 时在第 4 帧帧首走完，1025 时还差一个采样。
         let ramped = |duration| {
             let frame = OamdFrame::new(
@@ -1264,8 +1273,8 @@ pub(crate) mod tests {
             .expect("帧合法");
             OamdHistory::after(&frame, 3)
         };
-        assert!(ramped(1024).unchanged_by(&resend(here), 4));
-        assert!(!ramped(1025).unchanged_by(&resend(here), 4));
-        assert!(ramped(1025).unchanged_by(&resend(here), 5));
+        assert!(ramped(1024).can_omit(&resend(here), 4));
+        assert!(!ramped(1025).can_omit(&resend(here), 4));
+        assert!(ramped(1025).can_omit(&resend(here), 5));
     }
 }

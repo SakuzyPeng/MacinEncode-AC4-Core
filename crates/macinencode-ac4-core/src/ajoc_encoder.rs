@@ -149,7 +149,7 @@ impl AcceptedBands {
 /// 跨帧依赖的写法（ADR-0012 M7-2）。[`Self::NONE`] 即 M7-1 及以前的写法，输出不变。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FrameDependency {
-    /// I 帧候选间隔 N：第 0 帧和帧号为 N 的整数倍的帧请求随机访问入口，其余帧写作依赖帧。上混 OAMD 需要前值时，
+    /// I 帧候选间隔 N：第 0、1 帧和其后帧号为 N 的整数倍的帧请求随机访问入口。上混 OAMD 需要前值时，
     /// 该帧仍写作依赖帧，请求顺延到其后第一个能独立建立状态的帧；顺延期间遇到的候选合并，之后的候选仍按原帧号计算
     /// （第 4 条）。实际写出的入口见 [`M3Record::iframes`]。
     pub iframe_interval: NonZeroU32,
@@ -157,7 +157,7 @@ pub struct FrameDependency {
     /// （第 4 条）。I 帧不受影响。
     pub time_differential: bool,
     /// 核心与上混两份 OAMD 的每个块在复用标志可写、且整组属性与同一对象上一个有效块相同时复用；依赖帧省去全部块后
-    /// 各对象的时序、增益和位置轨迹都不变时写 `num_obj_info_blocks = 0`（第 5 条）。
+    /// 各对象的时序、增益和位置轨迹都不变时，最多连续五帧写 `num_obj_info_blocks = 0`（第 5 条）。
     pub oamd_reuse: bool,
 }
 
@@ -680,9 +680,9 @@ impl M3Encoder {
         let limit = self.config.frame_limit_bytes;
         let k = self.frames;
         let dependency = self.config.dependency;
-        // 第 0 帧和帧号为 N 的整数倍的帧请求入口，上混 OAMD 需要前值时请求顺延（ADR-0012 第 4 条）。
+        // DRP 显式对象模式起播需要尽早取得第二个入口。第 1 帧也发起请求，OAMD 需要前值时照常顺延（ADR-0012 第 4 条）。
         let interval = u64::from(dependency.iframe_interval.get());
-        let requested = self.entry_pending || k.checked_rem(interval) == Some(0);
+        let requested = k == 1 || self.entry_pending || k.is_multiple_of(interval);
         let independent = writes_iframe(requested, &oamd);
         let core_oamd = match self.config.downmix {
             AjocDownmix::Static => None,
@@ -955,7 +955,7 @@ fn oamd_coding<'a>(
         return OamdCoding::Explicit;
     }
     match history {
-        Some(history) if !independent && history.unchanged_by(frame, k) => OamdCoding::Omitted,
+        Some(history) if !independent && history.can_omit(frame, k) => OamdCoding::Omitted,
         history => OamdCoding::Reuse {
             previous: history.map(OamdHistory::objects),
         },
@@ -3184,11 +3184,11 @@ mod tests {
             assert_eq!(plain_record.dependency, FrameDependency::NONE);
             for (interval, expected) in [
                 (1, vec![0, 1, 3, 4, 6, 7, 8, 9]),
-                (2, vec![0, 3, 4, 6, 8]),
-                (3, vec![0, 3, 6, 9]),
-                (4, vec![0, 4, 8]),
-                (5, vec![0, 6]),
-                (u32::MAX, vec![0]),
+                (2, vec![0, 1, 3, 4, 6, 8]),
+                (3, vec![0, 1, 3, 6, 9]),
+                (4, vec![0, 1, 4, 8]),
+                (5, vec![0, 1, 6]),
+                (u32::MAX, vec![0, 1]),
             ] {
                 let config = M3Config {
                     dependency: dependency(interval, false, false),
@@ -3236,6 +3236,33 @@ mod tests {
             }
         }
 
+        /// 第 1 帧从采样 1 跳变，须承接首帧的状态。即使片长不足 N，下一帧也应补上起播入口。
+        #[test]
+        fn startup_request_waits_for_absolute_metadata() {
+            let (mut objects, inputs) = event5(false);
+            objects
+                .first_mut()
+                .expect("五个对象")
+                .position
+                .events
+                .first_mut()
+                .expect("位置跳变")
+                .sample = 1;
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                dependency: dependency(24, true, true),
+                ..CONFIG
+            };
+            let (frames, record) = encode_with(config, &objects, &inputs, 2048);
+            assert_eq!(record.iframes, [0, 2]);
+            let mut cold = ReadState::default();
+            assert!(
+                read_frame(frames.get(2).expect("第 2 帧"), 5, &mut cold)
+                    .expect("从第二个入口冷启")
+                    .independent
+            );
+        }
+
         /// 固定量化下，时间差分、OAMD 复用与入口间隔只改写法：两种核心、有无 LFE，独立读回的核心谱、A-SPX 包络、
         /// LFE、dry 索引与两份 OAMD 都与 M7-1 写法相同。省去全部块的帧在对照流中恰是帧首以 R = 0 重发参照的一块。
         /// 记录的 dry 位数等于读出的位数，码流变短。
@@ -3255,7 +3282,7 @@ mod tests {
                 };
                 let (plain, _) = encode_with(base, &objects, &inputs, 16_384);
                 let (frames, record) = encode_with(config, &objects, &inputs, 16_384);
-                assert_eq!(record.iframes, [0, 4, 8]);
+                assert_eq!(record.iframes, [0, 1, 4, 8]);
                 let mut plain_state = ReadState::default();
                 let mut state = ReadState::default();
                 let (mut time_rows, mut reused, mut omitted) = (0, 0, 0);
@@ -3264,7 +3291,7 @@ mod tests {
                     let reference = read_frame(plain_frame, 5, &mut plain_state).expect("逐帧可读");
                     let before = state.clone();
                     let read = read_frame(frame, 5, &mut state).expect("连续读");
-                    assert_eq!(read.independent, [0, 4, 8].contains(&k), "{label}");
+                    assert_eq!(read.independent, [0, 1, 4, 8].contains(&k), "{label}");
                     assert_eq!(
                         (&read.lfe, &read.core, &read.aspx),
                         (&reference.lfe, &reference.core, &reference.aspx),
@@ -3297,7 +3324,7 @@ mod tests {
                     reused += read.core_oamd.reused + read.upmix_oamd.reused;
                 }
                 // 每个依赖帧都省去核心 OAMD 的全部块；上混 OAMD 只在对象 0 跳变的第 2、5 帧写块。
-                assert_eq!(omitted, 7 + 5, "A-SPX {aspx}、LFE {lfe}");
+                assert_eq!(omitted, 6 + 4, "A-SPX {aspx}、LFE {lfe}");
                 assert!(time_rows > 0 && reused > 0, "A-SPX {aspx}、LFE {lfe}");
                 let bytes = |frames: &[Vec<u8>]| frames.iter().map(Vec::len).sum::<usize>();
                 assert!(bytes(&frames) < bytes(&plain));
@@ -3323,7 +3350,7 @@ mod tests {
             };
             for config in [fixed_rate, constant] {
                 let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
-                assert_eq!(record.iframes, [0, 3, 6, 9]);
+                assert_eq!(record.iframes, [0, 1, 3, 6, 9]);
                 let mut state = ReadState::default();
                 let continuous: Vec<_> = frames
                     .iter()
@@ -3394,7 +3421,7 @@ mod tests {
                 ..CONFIG
             };
             let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
-            assert_eq!(record.iframes, [0]);
+            assert_eq!(record.iframes, [0, 1]);
             let mut state = ReadState::default();
             let mut present = Vec::new();
             let mut time_rows = 0;
