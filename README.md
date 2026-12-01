@@ -177,8 +177,9 @@ M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库
 局部细化用 `--refine 136` 或 `--refine 160`，库入口为 `M1Encoder::new_locally_refined(config)`。
 流式输入最多等待四个后续长块，结束时调用 `finish()` 取出尾帧。块自适应两档在第二组噪声脉冲上均有超限
 （Dolby Reference Player 有 2 帧，Librempeg 有 1 帧）。局部细化消除了这些超限，码率增加 0.35%。
-另有一组脉冲在 Librempeg 上仍有一个帧边界用例超限。
-[ADR-0003 流式局部细化](docs/decisions/0003-minimal-encoding-subset.md#流式局部细化)
+采样 2047 起音时，未量化输入通过 Librempeg 原生 QMF 已测得 +54.19 dB 的帧内最高频带误差，细化实解为 +55.91 dB。
+在另行复核的 11 个脉冲输入中，两档细化各有 6 个同时通过两台解码器的 QMF 对照门限。
+[ADR-0003 扩展瞬态复核](docs/decisions/0003-minimal-encoding-subset.md#扩展瞬态复核)
 
 音频验收（ADR-0003 第 12 条）的测试信号和比较例程不依赖码表。以下命令在已有目录 `OUT_DIR` 下写出 11 个 48 kHz
 单声道 32 位浮点 WAV，已存在的文件不会被覆盖。各平台写出的文件逐字节相同。

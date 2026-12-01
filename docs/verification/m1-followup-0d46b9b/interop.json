@@ -1,0 +1,119 @@
+{
+  "frames_per_stream": 50,
+  "source_wav_sha256": "f7f7124d9659fc94d3674b0aaf0e2a591e18eac1b6158c01525fe26d301bd18a",
+  "bento4_codec_string": "ac-4.02.01.00",
+  "rows": [
+    {
+      "presentation_audio_indices": [
+        1,
+        0
+      ],
+      "dialnorm_bits": 124,
+      "drp_reference_db": -31,
+      "ac41_sha256": "73b4b2d95cff3eed69288f24965f35a984375999e27e367ebe67b3787bf1cade",
+      "mp4_sha256": "3b5d912a022c14786ffc36ac1f3785cebdf7603763cffee3abaa53cfa9a6c5a7",
+      "drp_program_i16le_sha256": "b301046af969258b46fc21fefb4a12a877e91967a6ae7e0cc235bae8a9745ebf",
+      "drp_gain_db": 0.0,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        1,
+        0
+      ],
+      "dialnorm_bits": 124,
+      "drp_reference_db": -23,
+      "ac41_sha256": "73b4b2d95cff3eed69288f24965f35a984375999e27e367ebe67b3787bf1cade",
+      "mp4_sha256": "3b5d912a022c14786ffc36ac1f3785cebdf7603763cffee3abaa53cfa9a6c5a7",
+      "drp_program_i16le_sha256": "5549fe7b8acbb9f0d190e09a0f1044584f4706d2c77531ca1a45990b9730fe14",
+      "drp_gain_db": 8.0,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        1,
+        0
+      ],
+      "dialnorm_bits": 92,
+      "drp_reference_db": -31,
+      "ac41_sha256": "2740c30ca3b322d6c94c8734bfe0941cecc5a8e77f3d630d445173240a1f3411",
+      "mp4_sha256": "925a3a0f9246e084e5f920c86d6e59dc25025d206640a354168811126560ebac",
+      "drp_program_i16le_sha256": "010186d9f59da25cf5384ec984fc49d43459aec606cb8810b75a384bff6f777c",
+      "drp_gain_db": -7.9955,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        1,
+        0
+      ],
+      "dialnorm_bits": 92,
+      "drp_reference_db": -23,
+      "ac41_sha256": "2740c30ca3b322d6c94c8734bfe0941cecc5a8e77f3d630d445173240a1f3411",
+      "mp4_sha256": "925a3a0f9246e084e5f920c86d6e59dc25025d206640a354168811126560ebac",
+      "drp_program_i16le_sha256": "812e9a65679879fd72609d4bf12f317592d983886ea1eab8ec45d30857217855",
+      "drp_gain_db": 0.0045,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        0,
+        1
+      ],
+      "dialnorm_bits": 124,
+      "drp_reference_db": -31,
+      "ac41_sha256": "a11c4b674a89fddc8995650fb4395cb8683d87fa467a098e05e0b1d739fa8fa0",
+      "mp4_sha256": "22a97ad33e8a59320e3aac47c7c58f086b2b9309b806034c352395740896b3d1",
+      "drp_program_i16le_sha256": "b301046af969258b46fc21fefb4a12a877e91967a6ae7e0cc235bae8a9745ebf",
+      "drp_gain_db": 0.0,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        0,
+        1
+      ],
+      "dialnorm_bits": 124,
+      "drp_reference_db": -23,
+      "ac41_sha256": "a11c4b674a89fddc8995650fb4395cb8683d87fa467a098e05e0b1d739fa8fa0",
+      "mp4_sha256": "22a97ad33e8a59320e3aac47c7c58f086b2b9309b806034c352395740896b3d1",
+      "drp_program_i16le_sha256": "5549fe7b8acbb9f0d190e09a0f1044584f4706d2c77531ca1a45990b9730fe14",
+      "drp_gain_db": 8.0,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        0,
+        1
+      ],
+      "dialnorm_bits": 92,
+      "drp_reference_db": -31,
+      "ac41_sha256": "d04cec52d4bd97aaa28b26c290990a44359549db0755641503f42609d34b9378",
+      "mp4_sha256": "44a74cf85f25f9f2f4cda03d9a48f2cccad400c3ad4b90a4412e7b074e372cff",
+      "drp_program_i16le_sha256": "010186d9f59da25cf5384ec984fc49d43459aec606cb8810b75a384bff6f777c",
+      "drp_gain_db": -7.9955,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    },
+    {
+      "presentation_audio_indices": [
+        0,
+        1
+      ],
+      "dialnorm_bits": 92,
+      "drp_reference_db": -23,
+      "ac41_sha256": "d04cec52d4bd97aaa28b26c290990a44359549db0755641503f42609d34b9378",
+      "mp4_sha256": "44a74cf85f25f9f2f4cda03d9a48f2cccad400c3ad4b90a4412e7b074e372cff",
+      "drp_program_i16le_sha256": "812e9a65679879fd72609d4bf12f317592d983886ea1eab8ec45d30857217855",
+      "drp_gain_db": 0.0045,
+      "lib_untrimmed_f32le_sha256": "dacbeb86c1d45b536a548f3998eca64aa1c39e6697587621e5983f17b5f4da32",
+      "lib_gain_db": 0.0
+    }
+  ]
+}

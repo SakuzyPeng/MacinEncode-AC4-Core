@@ -1,0 +1,1078 @@
+[
+  {
+    "scale": 102,
+    "unrepresentable": "frame 1: spectral line 123 needs a quantized magnitude above 8191 at scale factor 102"
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 125,
+    "bytes": 148527,
+    "ac41_sha256": "84d55a0f16efd1f6e55c9bd05d9f8b36c94036873004eb1abacab989d678d33a",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 125,
+    "bytes": 148431,
+    "ac41_sha256": "9bb080d4e136b7ab5d945331d5744dbed95eef021266aa74051427619ef113b7",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 125,
+    "bytes": 148330,
+    "ac41_sha256": "95960a16d11eb302950df7b94a2d10623c80c48b6df1f1a5401b577f13b69570",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 106,
+    "third_scale": 125,
+    "bytes": 148235,
+    "ac41_sha256": "33c99a140919822afd6cf2de441bca8ebc5218064cce6ac7bcc68dc0323b78a1",
+    "lib_frame0_db": [
+      51.11,
+      61.11
+    ],
+    "drp_frame0_db": [
+      47.1,
+      57.82
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 107,
+    "third_scale": 125,
+    "bytes": 148136,
+    "ac41_sha256": "5083d50453d901000101c0ef3fbb1d76a1f478ac04f0c00e543996ac1f20de90",
+    "lib_frame0_db": [
+      48.51,
+      61.3
+    ],
+    "drp_frame0_db": [
+      48.38,
+      64.15
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 108,
+    "third_scale": 125,
+    "bytes": 148046,
+    "ac41_sha256": "8035c49d0c735a0e0764a1cc8cc397fdf1d6dd9e271f909604a63141698d380c",
+    "lib_frame0_db": [
+      49.64,
+      64.4
+    ],
+    "drp_frame0_db": [
+      50.54,
+      63.98
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 109,
+    "third_scale": 125,
+    "bytes": 147954,
+    "ac41_sha256": "61e65cd7916e930d50aa0bc1a5414f0e68ded8285bec7cb906514f985cc5fac8",
+    "lib_frame0_db": [
+      59.31,
+      66.69
+    ],
+    "drp_frame0_db": [
+      51.99,
+      67.11
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 110,
+    "third_scale": 125,
+    "bytes": 147851,
+    "ac41_sha256": "a9248cd50d3647d1b6c1b3d8e8f2fbf885981b3c1a4fd402735cbb72b8f13e54",
+    "lib_frame0_db": [
+      43.28,
+      69.47
+    ],
+    "drp_frame0_db": [
+      54.47,
+      68.99
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 111,
+    "third_scale": 125,
+    "bytes": 147759,
+    "ac41_sha256": "18ebc087f546b3277535e30399f480faf51754301422e83979d4f2f2dee41d88",
+    "lib_frame0_db": [
+      52.67,
+      73.41
+    ],
+    "drp_frame0_db": [
+      56.63,
+      70.98
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 112,
+    "third_scale": 125,
+    "bytes": 147655,
+    "ac41_sha256": "32160bd5b7233930e97b1e4d5a99abfb027a9b0fdfda2ccb407dd54f6408b693",
+    "lib_frame0_db": [
+      62.55,
+      74.27
+    ],
+    "drp_frame0_db": [
+      59.76,
+      72.42
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 135,
+    "third_scale": 125,
+    "bytes": 145543,
+    "ac41_sha256": "2e6efb4af7b4dcef7364688fd071b7b0920674fcb01e8f4618513a06d5c9ad79",
+    "lib_frame0_db": [
+      82.89,
+      97.61
+    ],
+    "drp_frame0_db": [
+      83.57,
+      97.81
+    ],
+    "lib_snr_db": 42.25,
+    "drp_passband_snr_db": 33.82,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 99,
+    "scale": 103,
+    "third_scale": 125,
+    "bytes": 148583,
+    "ac41_sha256": "f825fb025690e3736f638ab6e580ec6ba3bb5104da784fd3f8c4e6f1f5bd9258",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 99,
+    "scale": 104,
+    "third_scale": 125,
+    "bytes": 148487,
+    "ac41_sha256": "38157292ef41198943f3959f9ca0ef003f1ce3933cb0f69d8a0930a911357e20",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 99,
+    "scale": 105,
+    "third_scale": 125,
+    "bytes": 148386,
+    "ac41_sha256": "0501976034c2f8f10e90a5dd3a4f091a0e7b94280dcc51d82f657d90202c4222",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 98,
+    "scale": 103,
+    "third_scale": 125,
+    "bytes": 148611,
+    "ac41_sha256": "6749ba7783232a1466c057036b0172a6f184e3bf33069b308c5f1c480c11fac7",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 98,
+    "scale": 104,
+    "third_scale": 125,
+    "bytes": 148515,
+    "ac41_sha256": "7d7238961d94c9f3ad49f89f3c584346c38bc2db98731f3fdbbb2adac2af3024",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 98,
+    "scale": 105,
+    "third_scale": 125,
+    "bytes": 148414,
+    "ac41_sha256": "a94781f1efa17bed69b8d19045ea92552cc12159fe0db41315480bd00a635c74",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 96,
+    "scale": 103,
+    "third_scale": 125,
+    "bytes": 148741,
+    "ac41_sha256": "9df594a3521d98ca6ce72558a400da57596c317ea531fc7da4b1572517f40a3f",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 96,
+    "scale": 104,
+    "third_scale": 125,
+    "bytes": 148645,
+    "ac41_sha256": "62af81e51740f377326c03815937edfa826f4f96497e7f9f2624657bf8151e24",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 96,
+    "scale": 105,
+    "third_scale": 125,
+    "bytes": 148544,
+    "ac41_sha256": "539fc90d543f6b7aca5a7dbb6c472802974cf102349c0ab87feaacb19a657ec7",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 92,
+    "scale": 103,
+    "third_scale": 125,
+    "bytes": 148955,
+    "ac41_sha256": "420f269cc4b33f178de6f5f56dc8b2433234569a12782da974c827229546ddf7",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 92,
+    "scale": 104,
+    "third_scale": 125,
+    "bytes": 148859,
+    "ac41_sha256": "ed9f59270c65367d4b24a0bfa131aaf31b93c02c229b0f9c6ddfd8e940903256",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 92,
+    "scale": 105,
+    "third_scale": 125,
+    "bytes": 148758,
+    "ac41_sha256": "11dec992baf0e37d23a148c4d970b71369d407c5324a68ee4a0108fad203f292",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 88,
+    "scale": 103,
+    "third_scale": 125,
+    "bytes": 149193,
+    "ac41_sha256": "dfb16fc6f1e0d179b2bd4f8aee71a035da2995f021c0bdc1fd3a12196805a0d5",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 88,
+    "scale": 104,
+    "third_scale": 125,
+    "bytes": 149097,
+    "ac41_sha256": "2b2b46434dc42035557902ff7ba90c757e4252e7eccade50a74aaf02a9c4eb94",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 88,
+    "scale": 105,
+    "third_scale": 125,
+    "bytes": 148996,
+    "ac41_sha256": "6985cb29a775df453b4fef2bd981f5c1b87120b3d557ad6fefbcce163afb001f",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 124,
+    "bytes": 148612,
+    "ac41_sha256": "73683b75edca964687eb9839243f6edefc731e5115dbc7848a050a6db4f72fc6",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 122,
+    "bytes": 148780,
+    "ac41_sha256": "14dbf3c47689d19c44a6477f9801988699267eddb7faa822e25c4da3c60c507f",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 120,
+    "bytes": 148966,
+    "ac41_sha256": "fc5b8c7642eda97e905fb5312d49e9f342bd87fcf31190caa6d2a14890f63a45",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 116,
+    "bytes": 149322,
+    "ac41_sha256": "704e095de742673eb734e99aa115ab8a5317de89469645af84a0c9a5ae4bf2e6",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 112,
+    "bytes": 149690,
+    "ac41_sha256": "6dcf4dd2b007a98cd82e47ea6ea08d48430e720e4e63ad08921365ab53c48029",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 103,
+    "third_scale": 108,
+    "bytes": 150075,
+    "ac41_sha256": "aa6d3509f5d81505a8a9734860d9a41d399042c983c2a2fc7beca259d1cc0e07",
+    "lib_frame0_db": [
+      46.04,
+      57.66
+    ],
+    "drp_frame0_db": [
+      24.6,
+      52.71
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 124,
+    "bytes": 148516,
+    "ac41_sha256": "34cb586a8e10b1ed77f380f59f3ebd5ec96cf34bfd3c90b98ef110deff6c8bb1",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 122,
+    "bytes": 148684,
+    "ac41_sha256": "93786b2769e3ffd8667cac6b7a20ddcded72e084081802a4bee5f6de4000167d",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 120,
+    "bytes": 148870,
+    "ac41_sha256": "be49154d47bdba84c9862d2455338fa87483d9ed368e089ecd7b0d216712de08",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 116,
+    "bytes": 149226,
+    "ac41_sha256": "a0fa29a7605646210b9ba60224dc1922f2a5db30e5941963cbcf4b9d74b4e2de",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 112,
+    "bytes": 149594,
+    "ac41_sha256": "8ca60089512a13b3238a1feb40c85ecae8c9951583d0524989b2e1993a846c56",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 104,
+    "third_scale": 108,
+    "bytes": 149979,
+    "ac41_sha256": "db2d715972eefccafe1c632749932e7bf5327364644b1d05fd18bc249c6b41de",
+    "lib_frame0_db": [
+      30.63,
+      52.32
+    ],
+    "drp_frame0_db": [
+      30.99,
+      54.36
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [],
+    "drp_qmf48_fail": [
+      0
+    ]
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 124,
+    "bytes": 148415,
+    "ac41_sha256": "77030da59ae385f45da892ada32f1ad488c8da0d72432f8cdfd44b67008a884e",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 122,
+    "bytes": 148583,
+    "ac41_sha256": "74fb9b4a9a93208951923ffe44c3222848afcb0aa9991f5add2ddbae62fba425",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.5,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 120,
+    "bytes": 148769,
+    "ac41_sha256": "05b1c89128b5a16cdbf61b8a6d02fd562b3491430cfadacfbc00e9802c9bdbf7",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 116,
+    "bytes": 149125,
+    "ac41_sha256": "12b799ebb11524c175fb48461d585d71fa529c6b7a651c9a8d9f2668eaaa8aff",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 112,
+    "bytes": 149493,
+    "ac41_sha256": "17d7e53392a57cd875b7635731ba76b512ea12ccf3b121142e236b1ce6b2e5bc",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  },
+  {
+    "first_scale": 100,
+    "scale": 105,
+    "third_scale": 108,
+    "bytes": 149878,
+    "ac41_sha256": "a653e7a31464abba2b3501460f27176df921d8a9aa0e616b0d370c646b1a7b31",
+    "lib_frame0_db": [
+      44.98,
+      55.91
+    ],
+    "drp_frame0_db": [
+      30.35,
+      52.32
+    ],
+    "lib_snr_db": 42.51,
+    "drp_passband_snr_db": 33.86,
+    "lib_direct_fail": [
+      0
+    ],
+    "lib_qmf64_fail": [
+      0
+    ],
+    "drp_qmf48_fail": []
+  }
+]

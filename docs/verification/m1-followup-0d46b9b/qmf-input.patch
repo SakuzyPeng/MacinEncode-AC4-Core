@@ -1,0 +1,24 @@
+--- a/libavcodec/ac4dec.c
++++ b/libavcodec/ac4dec.c
+@@ -23,3 +23,5 @@
+ #define ASSERT_LEVEL 2
++#include <stdio.h>
++#include <stdlib.h>
+ #include "libavutil/avassert.h"
+ #include "libavutil/tx.h"
+@@ -5866,5 +5868,14 @@ static void prepare_channel(AC4DecodeContext *s, int ch)
+     spectral_reordering(s, ssch);
+     spectral_synthesis(s, ssch);
+-
++    const char *path = getenv("M1_QMF_PCM");
++    if (path) {
++        FILE *input = fopen(path, "rb");
++        const long count = s->frame_len_base;
++        av_assert0(ch == 0 && count == 2048 && input);
++        av_assert0(fseek(input, s->sequence_counter * count * (long)sizeof(float), SEEK_SET) == 0);
++        av_assert0(fread(ssch->pcm, sizeof(float), count, input) == (size_t)count);
++        fclose(input);
++    }
++
+     qmf_analysis(s, ssch);
+ }
