@@ -19,7 +19,7 @@ ADR-0012 M7-2 另把五组 dry 索引按给定前值写成依赖帧的 ajoc(5, N
 
 用法：
 
-    python3 tools/check_ajoc_huffman.py [--spec-dir DIR]
+    python3 tools/check_ajoc_huffman.py [--spec-dir DIR] [--dependent-vectors LOCAL.json]
 """
 
 from __future__ import annotations
@@ -63,6 +63,7 @@ def main() -> None:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--spec-dir", type=Path, default=root / "spec")
+    parser.add_argument("--dependent-vectors", type=Path, help="为本地实解导出依赖帧位串、前置帧及绝对对照")
     args = parser.parse_args()
     arrays = parse_arrays(attachment_source(args.spec_dir))
 
@@ -234,11 +235,24 @@ def main() -> None:
          True, [False] * 3, [[row(0, c, 1) for c in range(5)], None, None]),
     ]
     dependent = []
+    vectors = []
     for label, rows, nb, sparse, absent, previous in dependent_cases:
         bits = ajoc_bits(rows, nb, sparse, absent, previous)
         print(f"ajoc {label:11} {len(bits):5}")
         dependent.append(f"{label}:{bits}\n")
+        if args.dependent_vectors:
+            # 本帧缺席的对象不引用前值，给它安排全零前帧以满足 ADR-0012 的静音条件。
+            zero_matrix = [[zero] * nb for _ in range(5)]
+            prior = [zero_matrix if p is None or off else p for p, off in zip(previous, absent, strict=True)]
+            all_present = [False] * len(rows)
+            vectors.append(dict(name=label, bands=nb, rows=rows, sparse=sparse, absent=absent,
+                                prior=prior, prior_absent=[p is None for p in previous],
+                                prime=ajoc_bits(prior, nb, False, [p is None for p in previous]),
+                                prime_absolute=ajoc_bits(prior, nb, False, all_present),
+                                current=bits, absolute=ajoc_bits(rows, nb, False, all_present)))
     print("dependent ajoc sha256", hashlib.sha256("".join(dependent).encode()).hexdigest())
+    if args.dependent_vectors:
+        args.dependent_vectors.write_text(json.dumps(vectors), encoding="utf-8")
 
 
 if __name__ == "__main__":

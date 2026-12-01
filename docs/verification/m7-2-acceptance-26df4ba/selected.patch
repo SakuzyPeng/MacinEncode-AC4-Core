@@ -1,0 +1,22 @@
+--- a/crates/macinencode-ac4-core/src/ajoc_encoder.rs
++++ b/crates/macinencode-ac4-core/src/ajoc_encoder.rs
+@@ -776,6 +776,19 @@
+             self.iframes.push(k);
+         }
+         let absent = absent_objects(parameters, &self.silent, &dry);
++        // 验收专用：从已选中的候选记录 dry 索引，尚未更新时间差分前值。
++        {
++            use std::io::{BufWriter, Write};
++            let file = std::fs::OpenOptions::new().create(true).append(true)
++                .open(std::env::var_os("M7_SELECTED_DRY").expect("验收输出")).expect("打开索引文件");
++            let mut out = BufWriter::new(file);
++            for matrix in &dry {
++                for row in matrix {
++                    out.write_all(row.get(..bands.count()).expect("带数")).expect("写索引");
++                }
++            }
++            out.flush().expect("写完本帧");
++        }
+         let matrix = dry_matrix(bands, parameters.sparse, &dry, absent.as_deref());
+         self.dry_bits.push(matrix.dry_bits(links.previous_dry)?);
+         let omitted =
