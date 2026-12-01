@@ -1,0 +1,436 @@
+{
+  "streams": {
+    "point": {
+      "ac41_sha256": "309664fc1196ad3a033b28e02a8b123c07b8aeae2d876be1bfc52f2464f02799",
+      "speaker": -1,
+      "decoded_width": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "width0": {
+      "ac41_sha256": "767f15840cc3f19d37ccafd31e64e1b98ddb2552b6ab670bcb6b5c5de85caf87",
+      "speaker": -1,
+      "decoded_width": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "width15": {
+      "ac41_sha256": "7f460e873ada8a92561c7777d93cf52ddf4cd05f2a2e004fa1e6c2ba2bfbb31b",
+      "speaker": -1,
+      "decoded_width": [
+        0.4838709677419355,
+        0.4838709677419355,
+        0.4838709677419355
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "width16": {
+      "ac41_sha256": "79de2e3adf9b1dc565713a68ae660a1b93b78db795ed5fd5c30a7d00e60744fa",
+      "speaker": -1,
+      "decoded_width": [
+        0.5161290322580645,
+        0.5161290322580645,
+        0.5161290322580645
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "width31": {
+      "ac41_sha256": "3a326fa74c9ea3fef04a4a38cada4ba67d879583de03a87d244bca21beba08ae",
+      "speaker": -1,
+      "decoded_width": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "xyz16": {
+      "ac41_sha256": "158ab7f3b30f539a0520c4252fcf8c2d402cb3a160421269b9b09d48c276d969",
+      "speaker": -1,
+      "decoded_width": [
+        0.5161290322580645,
+        0.5161290322580645,
+        0.5161290322580645
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "x16": {
+      "ac41_sha256": "23e5ee46e8ace3febccdcf632d90208596a0cbe013212c10c74401b749a42dd0",
+      "speaker": -1,
+      "decoded_width": [
+        0.5161290322580645,
+        0.0,
+        0.0
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "bed-C": {
+      "ac41_sha256": "6d32f489edba8abe2c5519f4e4dfbaff69e62bd893599ef2a63477a84c8a9944",
+      "speaker": 2,
+      "decoded_width": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.14434,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          4729.668674,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "full_changed_from_point": 0
+      }
+    },
+    "bed-Ls": {
+      "ac41_sha256": "fe4640d37a924377d7b4c636c5911612227c08e187988b07846166aa8d603db4",
+      "speaker": 4,
+      "decoded_width": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "forge": {
+        "rms": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.14434,
+          0.0
+        ],
+        "full_changed_from_point": 55932
+      },
+      "default": {
+        "rms": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          3547.770639,
+          0.0
+        ],
+        "full_changed_from_point": 55183
+      },
+      "objects": {
+        "rms": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          4098.481836,
+          0.0
+        ],
+        "full_changed_from_point": 51336
+      }
+    }
+  },
+  "full_output_different_values": {
+    "point/width0": {
+      "forge": 0,
+      "default": 0,
+      "objects": 0
+    },
+    "width15/width16": {
+      "forge": 0,
+      "default": 0,
+      "objects": 0
+    },
+    "width16/xyz16": {
+      "forge": 0,
+      "default": 0,
+      "objects": 0
+    },
+    "width16/x16": {
+      "forge": 0,
+      "default": 0,
+      "objects": 0
+    },
+    "point/bed-C": {
+      "forge": 0,
+      "default": 0,
+      "objects": 0
+    },
+    "point/bed-Ls": {
+      "forge": 55932,
+      "default": 55183,
+      "objects": 51336
+    }
+  },
+  "geometry": {
+    "L-R": {
+      "ac41_sha256": "e65c385a974ab2ab475c576b54cfaf61022503fa2e904cd9b33cccfe4d5f03eb",
+      "forge_centre_gain_at_steps_128_256_384": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "default_centre_peak": 0,
+      "objects_centre_peak": 0
+    },
+    "L-C-R": {
+      "ac41_sha256": "60844d0a553b2b88a866337836ba8564961cbbe676953197054e7e96de6fcad1",
+      "forge_centre_gain_at_steps_128_256_384": [
+        0.5,
+        1.0,
+        0.5
+      ],
+      "default_centre_peak": 7598,
+      "objects_centre_peak": 7598
+    }
+  }
+}
