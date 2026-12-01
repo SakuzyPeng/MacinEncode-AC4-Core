@@ -6,8 +6,8 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use macinencode_ac4_core::{
-    AjocDownmix, AjocParameterCoding, ConstantBitRate, EditWindow, M3Config, M3Encoder, RateControl,
-    write_ajoc_mp4, write_sync_frame,
+    AjocDownmix, AjocParameterCoding, ConstantBitRate, EditWindow, M3Config, M3Encoder,
+    RateControl, write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "../../../crates/macinencode-ac4-core/examples/support/scene_file.rs"]
