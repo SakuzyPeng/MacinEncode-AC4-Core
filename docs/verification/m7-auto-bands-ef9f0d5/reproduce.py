@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from tempfile import mkdtemp
 
 HERE = Path(__file__).resolve().parent
 REGISTRY = HERE.parent / "m7-1-b07e7f2" / "structure.json"
@@ -58,16 +59,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("encoder", type=Path)
     parser.add_argument("inputs", type=Path)
-    parser.add_argument("out", type=Path)
+    parser.add_argument("out", nargs="?", type=Path, help="指定新的输出目录，缺省在 artifacts 下为本轮建目录")
     args = parser.parse_args()
     tracks = json.loads(REGISTRY.read_text())["tracks"]
-    args.out.mkdir(parents=True)
+    if args.out is None:
+        artifacts = HERE.parents[2] / "artifacts"
+        artifacts.mkdir(exist_ok=True)
+        out = Path(mkdtemp(prefix="m7-auto-bands-", dir=artifacts))
+    else:
+        out = args.out.resolve()
+        try:
+            out.mkdir(parents=True)
+        except FileExistsError:
+            parser.error(f"输出路径已存在：{out}。省略 out 可为本轮创建新目录。")
+    print(f"复跑目录 {out}", flush=True)
+    encoder = args.encoder.resolve()
+    inputs = args.inputs.resolve()
     with ThreadPoolExecutor(3) as pool:
-        results = dict(
-            pool.map(lambda c: encode(args.encoder.resolve(), args.inputs.resolve(), args.out, tracks, c), cases())
-        )
-    record = {"encoder_sha256": sha(args.encoder), "streams": results}
-    (args.out / "results.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+        results = dict(pool.map(lambda c: encode(encoder, inputs, out, tracks, c), cases()))
+    record = {"encoder_sha256": sha(encoder), "streams": results}
+    (out / "results.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
     passed = [key for key, r in results.items() if r["registered_hashes"] and r["summary"] and r["dry_bytes_match"]]
     for key in results:
         print(("PASS " if key in passed else "FAIL ") + key)

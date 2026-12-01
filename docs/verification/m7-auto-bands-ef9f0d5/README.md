@@ -16,12 +16,12 @@
 
 ## 复跑
 
-从仓库根目录运行。`M7_WORK/inputs` 为 M7-1 验收中 `cases.py prepare` 的输出，见其[复跑方法](../m7-1-b07e7f2/README.md#复跑)。
+从仓库根目录运行。`M7_WORK/inputs` 使用 M7-1 验收中 `cases.py prepare` 的输出。脚本会在 `artifacts/` 下为每轮创建新目录，打印路径，并将逐流结果写入其中的 `results.json`。也可用第三个参数指定尚未创建的输出目录。[M7-1 输入准备](../m7-1-b07e7f2/README.md#复跑)
 
 ```sh
-python3 tools/gen_spec_tables.py --tables all
-export MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables"
+M7_TARGET="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+export MACINENCODE_SPEC_TABLES="$M7_TARGET/spec-tables"
+python3 tools/gen_spec_tables.py --tables all --out "$MACINENCODE_SPEC_TABLES"
 cargo build --locked --release --all-features --example m3_encode
-python3 docs/verification/m7-auto-bands-ef9f0d5/reproduce.py target/release/examples/m3_encode \
-    "$M7_WORK/inputs" "$PWD/artifacts/m7-auto-bands"
+python3 docs/verification/m7-auto-bands-ef9f0d5/reproduce.py "$M7_TARGET/release/examples/m3_encode" "$M7_WORK/inputs"
 ```
