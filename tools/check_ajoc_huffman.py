@@ -13,7 +13,7 @@ ADR-0012 M7-1 另按 6.2.5.2、6.2.5.3 与表 78 写出 ajoc(5, N) 的整段位�
 （省略零行节省的位数多于 5 个存在标志时才用）和对象缺席。各用例的 dry 索引按固定公式构造，打印位长和
 "标签:位串\\n" 依次相接后的 SHA-256，应与 crates/macinencode-ac4-core/src/frame.rs 的 AJOC_SYNTAX_SHA256 相同。
 
-ADR-0012 M7-2 另把四组 dry 索引按给定前值写成依赖帧的 ajoc(5, N)：ajoc_b_nodt = 0，每个写出的行带 diff_type，
+ADR-0012 M7-2 另把五组 dry 索引按给定前值写成依赖帧的 ajoc(5, N)：ajoc_b_nodt = 0，每个写出的行带 diff_type，
 上一帧存在的对象逐行取频率差分与时间差分中较短者，上一帧缺席的对象只用频率差分。前值按伪代码 16 取解码端上一帧的
 索引，稀疏矩阵省略的行为中点 50。打印位长和 SHA-256，应与 frame.rs 依赖帧用例的位长和 SHA-256 相同。
 
@@ -154,7 +154,15 @@ def main() -> None:
         # 索引，稀疏矩阵省略的行为中点 50；上一帧存在的对象逐行取频率差分与时间差分中较短者，等长取频率差分。
         # previous[o] 为 None 表示该对象上一帧缺席，没有可用前值，只写 diff_type = 0 的频率差分。
         code = band_counts.index(nb)
-        zero_row_bits = len(frequency_bits("DRY", "FINE", [zero] * nb))
+        def coded_row(o, c, values):
+            if previous is None:
+                return frequency_bits("DRY", "FINE", values)
+            if previous[o] is None:
+                return "0" + frequency_bits("DRY", "FINE", values)
+            return encode("DRY", "FINE", values, "cheaper", previous[o][c])[1]
+
+        words = [[coded_row(o, c, r) for c, r in enumerate(obj)]
+                 for o, obj in enumerate(rows)]
         plan = []
         for o, obj in enumerate(rows):
             zeros = [all(v == zero for v in r) for r in obj]
@@ -162,7 +170,7 @@ def main() -> None:
                 assert all(zeros), "缺席对象须全为零行"
                 plan.append("absent")
                 continue
-            saved = zero_row_bits * sum(zeros)
+            saved = sum(len(word) for word, silent in zip(words[o], zeros, strict=True) if silent)
             plan.append([not z for z in zeros] if sparse and saved > 5 else None)
         bits = "000"  # ajoc_num_decorr
         bits += "".join("0" if p == "absent" else "1" for p in plan)  # ajoc_object_present
@@ -177,15 +185,9 @@ def main() -> None:
         for o, p in enumerate(plan):
             if p == "absent":
                 continue
-            for c, r in enumerate(rows[o]):
-                if p is not None and not p[c]:
-                    continue
-                if previous is None:
-                    bits += frequency_bits("DRY", "FINE", r)
-                elif previous[o] is None:
-                    bits += "0" + frequency_bits("DRY", "FINE", r)
-                else:
-                    bits += encode("DRY", "FINE", r, "cheaper", previous[o][c])[1]
+            for c, word in enumerate(words[o]):
+                if p is None or p[c]:
+                    bits += word
         return bits
 
     def objects(nb: int, count: int, zero_rows: dict[int, list[int]]) -> list[list[list[int]]]:
@@ -228,6 +230,8 @@ def main() -> None:
           [far(2, c, 5) for c in range(5)]]),
         ("dt-1", objects(1, 2, {}), 1, False, [False] * 2,
          [[row(0, c, 1) for c in range(5)], [near(1, c, 1) for c in range(5)]]),
+        ("dt-sparse-1", objects(1, 3, {0: [1, 2, 3, 4], 1: [2, 3], 2: [2, 3, 4]}), 1,
+         True, [False] * 3, [[row(0, c, 1) for c in range(5)], None, None]),
     ]
     dependent = []
     for label, rows, nb, sparse, absent, previous in dependent_cases:

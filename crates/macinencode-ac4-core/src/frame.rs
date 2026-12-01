@@ -175,7 +175,7 @@ impl<'a> AjocDryMatrix<'a> {
 
     /// 逐对象的写法。先核对缺席标志的个数、所写参数带之外的项和缺席对象的参数，再按码长决定是否用稀疏矩阵。
     /// 一行在所写参数带内全为 50 时是零行，几个零行的码长相同。
-    fn plan(&self) -> Result<Vec<ObjectCoding>> {
+    fn plan(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<Vec<ObjectCoding>> {
         let objects = self.rows.len();
         if let Some(flags) = self.absent
             && flags.len() != objects
@@ -185,13 +185,25 @@ impl<'a> AjocDryMatrix<'a> {
                 flags: flags.len(),
             });
         }
+        if let Some(previous) = previous
+            && previous.len() != objects
+        {
+            return Err(Error::AjocTimeReferenceMismatch {
+                objects,
+                references: previous.len(),
+            });
+        }
         let bands = self.bands.count();
+        // F0(50) 和 DF(0) 都只占一位，零行用时间差分也无法更短。
+        // ajoc_b_nodt = 0 时还须逐行写 diff_type，前帧缺席的对象同样如此。
+        let diff_type_bits = usize::from(previous.is_some());
         let zero_row = [FINE_DRY_ZERO; AJOC_PARAMETER_BANDS];
         let zero_row_bits = frequency_bits(
             AjocMatrix::Dry,
             AjocQuantization::Fine,
             zero_row.get(..bands).expect("带数不超过 23"),
-        )?;
+        )?
+        .saturating_add(diff_type_bits);
         let mut coding = Vec::with_capacity(objects);
         for (object, row) in self.rows.iter().enumerate() {
             let mut zero = [false; AJOC_CORE_CHANNELS];
@@ -241,7 +253,8 @@ impl<'a> AjocDryMatrix<'a> {
     #[cfg(feature = "spec-tables")]
     pub(crate) fn dry_bits(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<usize> {
         let mut bits = 0_usize;
-        self.for_each_row(previous, |values, coding| {
+        let plan = self.plan(previous)?;
+        self.for_each_row(&plan, previous, |values, coding| {
             let row = crate::ajoc::huff_data_bits(
                 AjocMatrix::Dry,
                 AjocQuantization::Fine,
@@ -258,20 +271,12 @@ impl<'a> AjocDryMatrix<'a> {
     /// `b_dfonly` 的隐式频率差分；给出前值时各行写 `diff_type`，对象上一帧存在则与前值比较码长，否则只用频率差分。
     fn for_each_row(
         &self,
+        plan: &[ObjectCoding],
         previous: Option<&[Option<AjocDryRow>]>,
         mut visit: impl FnMut(&[u8], AjocDiffCoding<'_>) -> Result<()>,
     ) -> Result<()> {
-        let coding = self.plan()?;
-        if let Some(previous) = previous
-            && previous.len() != self.rows.len()
-        {
-            return Err(Error::AjocTimeReferenceMismatch {
-                objects: self.rows.len(),
-                references: previous.len(),
-            });
-        }
         let bands = self.bands.count();
-        for (object, (row, coding)) in self.rows.iter().zip(&coding).enumerate() {
+        for (object, (row, coding)) in self.rows.iter().zip(plan).enumerate() {
             let ObjectCoding::Present(mask) = *coding else {
                 continue;
             };
@@ -1536,15 +1541,7 @@ fn write_ajoc(
     start_slot: u8,
     previous: Option<&[Option<AjocDryRow>]>,
 ) -> Result<()> {
-    let coding = dry.plan()?;
-    if let Some(previous) = previous
-        && previous.len() != dry.rows.len()
-    {
-        return Err(Error::AjocTimeReferenceMismatch {
-            objects: dry.rows.len(),
-            references: previous.len(),
-        });
-    }
+    let coding = dry.plan(previous)?;
     // ajoc_ctrl_info(5, 0, N)（6.2.5.2）。
     w.write_bits(0, 3)?; // ajoc_num_decorr
     for object in &coding {
@@ -1567,7 +1564,7 @@ fn write_ajoc(
     }
     // ajoc_data(5, N)（6.2.5.3）。
     w.write_bool(previous.is_none())?; // ajoc_b_nodt
-    dry.for_each_row(previous, |values, coding| {
+    dry.for_each_row(&coding, previous, |values, coding| {
         write_ajoc_huff_data(w, AjocMatrix::Dry, AjocQuantization::Fine, values, coding).map(|_| ())
     })
 }
@@ -3217,7 +3214,7 @@ pub(crate) mod tests {
             Vec<Option<AjocDryRow>>,
         );
 
-        /// `tools/check_ajoc_huffman.py` 的四个依赖帧用例（ADR-0012 M7-2）。
+        /// `tools/check_ajoc_huffman.py` 的五个依赖帧用例（ADR-0012 M7-2）。
         fn dependent_cases() -> Vec<DependentCase> {
             let all: &[usize] = &[0, 1, 2, 3, 4];
             let midpoint = |row: &mut AjocDryRow, channel: usize| {
@@ -3272,6 +3269,14 @@ pub(crate) mod tests {
                     vec![false; 2],
                     vec![Some(exact), Some(shifted_row(1, 1, false))],
                 ),
+                (
+                    "dt-sparse-1",
+                    formula_rows(3, 1, &[(0, &[1, 2, 3, 4]), (1, &[2, 3]), (2, &[2, 3, 4])]),
+                    1,
+                    true,
+                    vec![false; 3],
+                    vec![Some(exact), None, None],
+                ),
             ]
         }
 
@@ -3280,13 +3285,14 @@ pub(crate) mod tests {
         /// 相同，dry 位数与编码记录的口径一致。不给前值读，在首个时间差分行报缺少前值。
         #[test]
         fn dependent_ajoc_syntax_matches_the_independent_prototype() {
-            const BITS: [(&str, usize); 4] = [
+            const BITS: [(&str, usize); 5] = [
                 ("dt-23", 1250),
                 ("dt-sparse-7", 490),
                 ("dt-absent-5", 310),
                 ("dt-1", 55),
+                ("dt-sparse-1", 108),
             ];
-            const SHA256: &str = "b399a88d766e306bc1092ed55efaeb251b9b132cd5eb371a8ca0f4f5a6d401e6";
+            const SHA256: &str = "35f1893845de486fb910dc2f12f36f2823eb7c3363cef0696e96dd4cb6f2b80a";
 
             let mut hasher = Sha256::new();
             let mut time_rows = Vec::new();
@@ -3316,15 +3322,16 @@ pub(crate) mod tests {
                     matrix.dry_bits(Some(&previous)).expect("可计"),
                     "{label}"
                 );
-                // 与同一组索引的 I 帧写法相比，控制字段等长。
-                let mut independent = BitWriter::new(1024).expect("上限合法");
-                write_ajoc(&mut independent, matrix, 0, None).expect("可写");
+                // 核对控制字段。单带边界用例在依赖帧中会额外写掩码。
+                let present = read.present.iter().filter(|&&flag| flag).count();
+                let sparse = read.masks.iter().flatten().count();
+                let control_bits = 17_usize
+                    .saturating_add(rows.len())
+                    .saturating_add(present.saturating_add(sparse).saturating_mul(5));
                 assert_eq!(
                     bits.len().checked_sub(read.dry_bits),
-                    independent
-                        .bit_len()
-                        .checked_sub(matrix.dry_bits(None).expect("可计")),
-                    "{label} 的控制字段"
+                    Some(control_bits),
+                    "{label}"
                 );
                 let cold = read_linked_ajoc(&mut Reader::new(&bytes), rows.len(), None);
                 if read.time_rows > 0 {
