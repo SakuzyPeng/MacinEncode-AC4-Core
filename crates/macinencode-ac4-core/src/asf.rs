@@ -499,12 +499,12 @@ pub(crate) mod tests {
             })
         }
 
-        fn size(&mut self, width: u32) -> usize {
+        pub(crate) fn size(&mut self, width: u32) -> usize {
             usize::try_from(self.bits(width)).expect("不溢出")
         }
 
         /// `variable_bits(n_bits)`（`TS103190-1:v1.4.1:4.2.2` 表 3）。
-        fn variable_bits(&mut self, n_bits: u32) -> u64 {
+        pub(crate) fn variable_bits(&mut self, n_bits: u32) -> u64 {
             let mut value = 0_u64;
             loop {
                 value = value.checked_add(self.bits(n_bits)).expect("不溢出");
@@ -519,13 +519,13 @@ pub(crate) mod tests {
         }
 
         /// 读过对齐位，它们都应为 0。
-        fn align(&mut self) {
+        pub(crate) fn align(&mut self) {
             while !self.position.is_multiple_of(8) {
                 assert!(!self.bit(), "对齐位应为 0");
             }
         }
 
-        fn byte_position(&self) -> usize {
+        pub(crate) fn byte_position(&self) -> usize {
             self.position.checked_div(8).expect("除数非零")
         }
     }
@@ -634,6 +634,14 @@ pub(crate) mod tests {
     pub(crate) fn decode_mono_data(reader: &mut Reader<'_>) -> Decoded {
         assert!(!reader.bit(), "spec_frontend 应为 ASF");
         let max_sfb = decode_sf_info(reader);
+        decode_sf_data(reader, max_sfb)
+    }
+
+    /// 读 LFE 的 `mono_data(1)`：`sf_info_lfe()` 的 3 位 `max_sfb[0]` 和 `sf_data(ASF)`，`spec_frontend` 隐含为 ASF
+    /// （`TS103190-1:v1.4.1:4.2.6.2`、`TS103190-1:v1.4.1:4.2.7.2`）。
+    #[cfg(feature = "ajoc-tables")]
+    pub(crate) fn decode_lfe_mono_data(reader: &mut Reader<'_>) -> Decoded {
+        let max_sfb = reader.size(3);
         decode_sf_data(reader, max_sfb)
     }
 

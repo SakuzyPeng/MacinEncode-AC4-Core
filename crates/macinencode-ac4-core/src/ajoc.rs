@@ -13,12 +13,13 @@
 //! 同一文件还有 QMF 子带到参数带的映射（表 28）、细量化 dry 值（表 30），以及 M3 静态下混所用
 //! TS 103 448 表 A.3 的 5.0 声像目标。
 //!
-//! M3 的写帧器只用细量化的频率差分（ADR-0008 第 3 条），时间差分与粗量化目前只由测试和受控码流调用。
+//! M3 的写帧器用细量化 dry：I 帧只用频率差分（ADR-0008 第 3 条），动态核心的依赖帧可按 ADR-0012 第 4 条对上一帧做
+//! 时间差分。粗量化与 wet 矩阵目前只由测试和受控码流调用。
 #![cfg_attr(
     not(test),
     expect(
         dead_code,
-        reason = "时间差分与粗量化只由测试和受控码流调用（ADR-0007、ADR-0008 第 3 条）"
+        reason = "粗量化与 wet 矩阵只由测试和受控码流调用（ADR-0007、ADR-0008 第 3 条）"
     )
 )]
 
@@ -166,6 +167,40 @@ pub(crate) fn write_ajoc_huff_data(
     values: &[u8],
     coding: AjocDiffCoding<'_>,
 ) -> Result<AjocDiffType> {
+    let (diff_type, codes) = plan_huff_data(matrix, quantization, values, coding)?;
+    if !matches!(coding, AjocDiffCoding::ImplicitFrequency) {
+        w.write_bool(diff_type == AjocDiffType::Time)?; // diff_type
+    }
+    for (length, code) in codes {
+        w.write_bits(u64::from(code), u32::from(length))?; // ajoc_hcw
+    }
+    Ok(diff_type)
+}
+
+/// [`write_ajoc_huff_data`] 会写出的位数，含写出时的 `diff_type`。编码记录据此计 dry 位数（ADR-0012 第 6 条）。
+///
+/// # Errors
+///
+/// 同 [`write_ajoc_huff_data`] 的前三种错误。
+#[cfg(feature = "spec-tables")]
+pub(crate) fn huff_data_bits(
+    matrix: AjocMatrix,
+    quantization: AjocQuantization,
+    values: &[u8],
+    coding: AjocDiffCoding<'_>,
+) -> Result<usize> {
+    let (_, codes) = plan_huff_data(matrix, quantization, values, coding)?;
+    let flag = usize::from(!matches!(coding, AjocDiffCoding::ImplicitFrequency));
+    Ok(total_length(&codes).saturating_add(flag))
+}
+
+/// 核对一组参数并选出差分方式与码字，写入和计位共用（ADR-0007 第 2、3 条）。
+fn plan_huff_data(
+    matrix: AjocMatrix,
+    quantization: AjocQuantization,
+    values: &[u8],
+    coding: AjocDiffCoding<'_>,
+) -> Result<(AjocDiffType, Vec<(u8, u32)>)> {
     if !AJOC_NUM_BANDS.contains(&values.len()) {
         return Err(Error::UnsupportedAjocBandCount {
             bands: values.len(),
@@ -175,7 +210,7 @@ pub(crate) fn write_ajoc_huff_data(
     check_indices(values, levels)?;
     let [f0, df, dt] = codebooks(matrix, quantization);
     let frequency = frequency_codes(values, levels, f0, df);
-    let (diff_type, codes) = match coding {
+    Ok(match coding {
         AjocDiffCoding::ImplicitFrequency | AjocDiffCoding::Frequency => {
             (AjocDiffType::Frequency, frequency)
         }
@@ -198,14 +233,7 @@ pub(crate) fn write_ajoc_huff_data(
                 (AjocDiffType::Frequency, frequency)
             }
         }
-    };
-    if !matches!(coding, AjocDiffCoding::ImplicitFrequency) {
-        w.write_bool(diff_type == AjocDiffType::Time)?; // diff_type
-    }
-    for (length, code) in codes {
-        w.write_bits(u64::from(code), u32::from(length))?; // ajoc_hcw
-    }
-    Ok(diff_type)
+    })
 }
 
 /// 一组参数只用频率差分时的码字总位数，不含 `diff_type`。ADR-0012 第 3 条据此比较稀疏矩阵的写法，

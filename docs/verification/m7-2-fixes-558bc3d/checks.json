@@ -1,0 +1,103 @@
+{
+  "compared_encoders": 2,
+  "cases": {
+    "event5-simple": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "d91add53e7db5a0e80c10a44bb2e3345f114a12cca5684caf8581cb01a91cc53",
+        ".mp4": "59cb690e1ad3b156f11dcac19130c5526a4f2513b1a73b30b42a76965cff1986"
+      }
+    },
+    "event5-simple-lfe": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "a39fcee73b1bcafcebea3117dfe9ffd3d84cccc6def834c550b8784a358b0626",
+        ".mp4": "fc95622b7e5b192b8c343df6b4decab9274c19400469d28226745fac54f3c187"
+      }
+    },
+    "event5-simple-128": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "685e0e11c2bc96ff31e1a80d8ef214d565f586f41dbdc6f4b37d3fe03e6385ad",
+        ".mp4": "386efb5ca053647e521fcc893698097a9a7046bf2c11f5513f2140096d0cc65e"
+      }
+    },
+    "event5-aspx": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "3e923a752d0bc07b4893b4f02ba7d194a52cad9cc319eb5321ca0be6ac513ceb",
+        ".mp4": "2c6d8c7b6a578acf592a70fb4072e9a6c6365542b669986deb25d4c02eb2d91d"
+      }
+    },
+    "event5-aspx-lfe": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "71982d96372c1eb436da495016dae806aed378614f6dfc4b1aa3f22ca65f9174",
+        ".mp4": "b5a0401dfd666c0d1a696904c163300e617db522c71fd4cccad2679bbca0a439"
+      }
+    },
+    "event5-aspx-128": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "a6f747791a19d3cc86e5b72e95aa3e33c1adfd41d9945fddbf0b6649cd74db15",
+        ".mp4": "5422a1b418cef590a9b04031f2236d5b4311fa6b89e88d758b1441871c327a30"
+      }
+    },
+    "anchors-1": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "958a6f06b7fabc18c9c80745c163c468ceefc91792e137c4af4d6ce3acd77a75",
+        ".mp4": "8ce3aa5221b634a0815c026aef92321c7bad3fc36fb7ba202ea45062ce467fd5"
+      },
+      "dense_raw_bytes": 9059,
+      "sparse_raw_bytes": 9012
+    },
+    "aba": {
+      "frames": 26,
+      "entries": [
+        0,
+        1,
+        24
+      ],
+      "sha256": {
+        ".ac4": "a3abb42609ae13ceaae690be01f48556705f78bb2d7a6b5fca6ed32a11aed226",
+        ".mp4": "f1f29345e9d46b7c08bf2a3734ec3f99d73230b493c45698730c73549d5e252f"
+      }
+    }
+  }
+}

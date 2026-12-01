@@ -87,6 +87,7 @@ fn historical_frame(
             settings: &M4_2_ASPX_SETTINGS,
         }),
         lfe: core.lfe,
+        links: FrameLinks::NONE,
     };
     let layout = Layout::Ajoc {
         downmix: AjocDownmix::Dynamic,
