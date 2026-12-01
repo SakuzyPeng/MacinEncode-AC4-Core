@@ -23,6 +23,8 @@
 //! [`M3Config::parameters`] 选择 ADR-0012 M7-1 的 dry 参数写法，只用于动态核心：参数带数决定 dry 估计与核心误差
 //! 按表 28 的哪一列累加；稀疏矩阵省略能少写 5 位以上的零行；对象在本帧和上一正式帧的 dry 行都为零时写作缺席。
 //! 缺省写法即 ADR-0008 的 23 带稠密矩阵，输出不变。恒定码率的每个候选都按上一正式帧判断缺席，选定候选后才更新。
+//! 恒定码率下可请求自动选带（ADR-0012 第 2 条）：码率、核心配置、比例因子上限和参数写法与某个已验收档位逐项相同时
+//! 取该档位的带数，其余取 23 带。选定的带数在构造时确定，整条流不变。
 //!
 //! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
@@ -46,7 +48,7 @@ use crate::frame::{
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
-use crate::rate::RateControl;
+use crate::rate::{ConstantBitRate, RateControl};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
 
 /// 第 i 帧参数窗的起点相对 `i × 2048` 的偏移：352 个采样的帧对齐加 6 个 QMF 历史时隙（ADR-0008 第 6 条）。
@@ -63,11 +65,80 @@ const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 
 const _: () = assert!(PREVIOUS_TAIL as i64 + PARAMETER_WINDOW_OFFSET == 576);
 
+/// 参数带数的取法（ADR-0012 第 2 条）。一条流的所有对象、所有帧使用同一带数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AjocBandSelection {
+    /// 使用给定的表 78 带数。
+    Fixed(AjocBands),
+    /// 只用于恒定码率。目标码率、核心配置、比例因子上限和参数写法与某个已验收档位逐项相同时取该档位的带数，
+    /// 其余取 23 带。实际写出的带数见 [`M3Record::bands`]。
+    Automatic,
+}
+
+impl Default for AjocBandSelection {
+    fn default() -> Self {
+        Self::Fixed(AjocBands::FULL)
+    }
+}
+
+impl From<AjocBands> for AjocBandSelection {
+    fn from(bands: AjocBands) -> Self {
+        Self::Fixed(bands)
+    }
+}
+
+/// 自动选带的一个已验收档位：编码设置逐项相同时取 `bands` 个参数带。
+#[derive(Debug, Clone, Copy)]
+struct AcceptedBands {
+    bit_rate: u32,
+    aspx: bool,
+    lfe: bool,
+    scale_factor: u8,
+    sparse: bool,
+    absent_objects: bool,
+    bands: usize,
+}
+
+/// ADR-0012「M7-1 显式参数验收」登记的档位。比较在动态核心上使用比例因子上限 160、稠密矩阵和全对象存在，
+/// 每种核心与 LFE 配置分别比较。相邻码率、其他上限和参数写法须各自验收后再加入。
+const ACCEPTED_BANDS: [AcceptedBands; 2] = [
+    AcceptedBands {
+        bit_rate: 128_000,
+        aspx: false,
+        lfe: false,
+        scale_factor: 160,
+        sparse: false,
+        absent_objects: false,
+        bands: 7,
+    },
+    AcceptedBands {
+        bit_rate: 128_000,
+        aspx: true,
+        lfe: false,
+        scale_factor: 160,
+        sparse: false,
+        absent_objects: false,
+        bands: 7,
+    },
+];
+
+impl AcceptedBands {
+    /// 恒定码率 `rate` 下的编码设置是否属于本档位。动态核心由构造时的检查保证。
+    fn covers(&self, config: &M3Config, rate: ConstantBitRate) -> bool {
+        self.bit_rate == rate.bit_rate()
+            && self.aspx == config.aspx
+            && self.lfe == config.lfe
+            && self.scale_factor == config.scale_factor
+            && self.sparse == config.parameters.sparse
+            && self.absent_objects == config.parameters.absent_objects
+    }
+}
+
 /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`Self::DENSE`] 即 ADR-0008 的写法。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AjocParameterCoding {
-    /// 所有对象、所有帧共用的参数带数。dry 估计和核心误差按表 28 的对应列累加。
-    pub bands: AjocBands,
+    /// 所有对象、所有帧共用的参数带数，或恒定码率下的自动选择。dry 估计和核心误差按表 28 的对应列累加。
+    pub bands: AjocBandSelection,
     /// 某对象省略零行能少写 5 位以上时写稀疏矩阵（ADR-0012 第 3 条）。
     pub sparse: bool,
     /// 本帧与上一正式帧的 dry 行全为零的对象写作缺席（ADR-0012 第 3 条）。
@@ -77,7 +148,7 @@ pub struct AjocParameterCoding {
 impl AjocParameterCoding {
     /// ADR-0008 的写法：23 个参数带、稠密矩阵，全部对象存在。
     pub const DENSE: Self = Self {
-        bands: AjocBands::FULL,
+        bands: AjocBandSelection::Fixed(AjocBands::FULL),
         sparse: false,
         absent_objects: false,
     };
@@ -109,7 +180,7 @@ pub struct M3Config {
     /// 最大计划帧长不得超过 [`Self::frame_limit_bytes`]。
     pub rate: RateControl,
     /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
-    /// [`AjocDownmix::Dynamic`] 同用。
+    /// [`AjocDownmix::Dynamic`] 同用；[`AjocBandSelection::Automatic`] 还须选用恒定码率。
     pub parameters: AjocParameterCoding,
 }
 
@@ -154,8 +225,10 @@ pub struct M3Record {
     pub gain_deviations: Vec<M3GainDeviation>,
     /// 恒定码率时逐帧的比例因子偏移和填充字节数，固定量化时为空。
     pub constant_rate: Vec<ConstantRateFrame>,
-    /// 所用的 dry 参数写法。
+    /// 编码设置给出的 dry 参数写法。
     pub parameters: AjocParameterCoding,
+    /// 实际写出的参数带数：固定带数，或自动选带取到的档位带数，未登记的配置为 23 带。
+    pub bands: AjocBands,
     /// 逐帧写出的 dry 码字位数，不含 `ajoc_ctrl_info` 等控制字段（ADR-0012 第 6 条）。
     pub dry_bits: Vec<usize>,
 }
@@ -231,6 +304,8 @@ pub struct M3Encoder {
     frames: u64,
     gain_deviations: Vec<M3GainDeviation>,
     constant_rate: Vec<ConstantRateFrame>,
+    /// 实际写出的参数带数，构造时确定。
+    bands: AjocBands,
     /// 上一正式帧中各对象的 dry 行是否全为零，决定本帧能否写作缺席。首帧之前没有前帧，全为假。
     silent: Vec<bool>,
     dry_bits: Vec<usize>,
@@ -246,6 +321,7 @@ impl M3Encoder {
     /// - 静态核心开启 LFE：[`Error::LfeNeedsDynamicCore`]。
     /// - 静态核心选用恒定码率：[`Error::ConstantRateNeedsDynamicCore`]。
     /// - 静态核心选用 ADR-0008 以外的 dry 参数写法：[`Error::ParameterCodingNeedsDynamicCore`]。
+    /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
     /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
     /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
@@ -275,6 +351,7 @@ impl M3Encoder {
                 });
             }
         }
+        let bands = written_bands(&config)?;
         BitWriter::new(config.frame_limit_bytes)?;
         let schedule =
             ObjectSchedule::with_object_limit(objects, config.gain_ramps, MAX_AJOC_OBJECTS)?;
@@ -283,7 +360,7 @@ impl M3Encoder {
             schedule,
             mdct: LongFrameMdct::new(),
             downmix: StaticDownmix::new(objects.len()),
-            estimator: DryMatrixEstimator::new(objects.len(), config.parameters.bands),
+            estimator: DryMatrixEstimator::new(objects.len(), bands),
             aspx: config.aspx.then(AspxEnvelopeEstimator::new),
             lfe: config.lfe.then(|| LfeInput {
                 signal: Signal::new(),
@@ -297,6 +374,7 @@ impl M3Encoder {
             frames: 0,
             gain_deviations: Vec::new(),
             constant_rate: Vec::new(),
+            bands,
             silent: vec![false; objects.len()],
             dry_bits: Vec::new(),
         })
@@ -444,6 +522,7 @@ impl M3Encoder {
             gain_deviations: self.gain_deviations,
             constant_rate: self.constant_rate,
             parameters: self.config.parameters,
+            bands: self.bands,
             dry_bits: self.dry_bits,
         })
     }
@@ -489,6 +568,7 @@ impl M3Encoder {
             lines.push(spectrum);
         }
         let parameters = self.config.parameters;
+        let bands = self.bands;
         let core = CoreLines {
             scale_factors: lines
                 .iter()
@@ -496,7 +576,7 @@ impl M3Encoder {
                 .collect(),
             lines,
             shared: routes.contains(&None),
-            bands: parameters.bands,
+            bands,
         };
         let downmix = self.core.each_ref().map(Signal::parameter_window);
         let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
@@ -539,7 +619,7 @@ impl M3Encoder {
                     };
                     // 每个候选都按上一正式帧判断缺席（ADR-0012 第 6 条）。
                     let absent = absent_objects(parameters, silent, dry);
-                    let dry = dry_matrix(parameters, dry, absent.as_deref());
+                    let dry = dry_matrix(bands, parameters.sparse, dry, absent.as_deref());
                     if constant {
                         write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd)
                     } else {
@@ -569,7 +649,7 @@ impl M3Encoder {
         };
         let absent = absent_objects(parameters, &self.silent, &dry);
         self.dry_bits
-            .push(dry_matrix(parameters, &dry, absent.as_deref()).dry_bits()?);
+            .push(dry_matrix(bands, parameters.sparse, &dry, absent.as_deref()).dry_bits()?);
         self.silent = dry.iter().map(is_silent).collect();
         for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
             if let Some(deviation) = route.and_then(|r| gain_deviation(r, row, object, self.frames))
@@ -705,17 +785,35 @@ fn absent_objects(
     })
 }
 
-/// 按编码设置组成写帧器所用的 dry 参数。
+/// 按实际带数和稀疏开关组成写帧器所用的 dry 参数。
 fn dry_matrix<'a>(
-    parameters: AjocParameterCoding,
+    bands: AjocBands,
+    sparse: bool,
     rows: &'a [AjocDryRow],
     absent: Option<&'a [bool]>,
 ) -> AjocDryMatrix<'a> {
     AjocDryMatrix {
         rows,
-        bands: parameters.bands,
-        sparse: parameters.sparse,
+        bands,
+        sparse,
         absent,
+    }
+}
+
+/// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置的已验收档位，
+/// 没有这样的档位时取 23 带。
+fn written_bands(config: &M3Config) -> Result<AjocBands> {
+    match config.parameters.bands {
+        AjocBandSelection::Fixed(bands) => Ok(bands),
+        AjocBandSelection::Automatic => {
+            let RateControl::Constant(rate) = config.rate else {
+                return Err(Error::AutomaticBandsNeedConstantRate);
+            };
+            ACCEPTED_BANDS
+                .iter()
+                .find(|tier| tier.covers(config, rate))
+                .map_or(Ok(AjocBands::FULL), |tier| AjocBands::new(tier.bands))
+        }
     }
 }
 
@@ -756,6 +854,7 @@ fn gain_deviation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ajoc::AJOC_NUM_BANDS;
     use crate::aspx::AspxEnvelope;
     use crate::downmix::pan_5_0;
     use crate::frame::{
@@ -1027,6 +1126,7 @@ mod tests {
                 gain_deviations: Vec::new(),
                 constant_rate: Vec::new(),
                 parameters: AjocParameterCoding::DENSE,
+                bands: AjocBands::FULL,
                 dry_bits,
             }
         );
@@ -2115,7 +2215,7 @@ mod tests {
         assert_eq!(AjocParameterCoding::default(), AjocParameterCoding::DENSE);
         for coding in [
             AjocParameterCoding {
-                bands: AjocBands::new(7).expect("表 78 的带数"),
+                bands: AjocBands::new(7).expect("表 78 的带数").into(),
                 ..AjocParameterCoding::DENSE
             },
             AjocParameterCoding {
@@ -2222,15 +2322,16 @@ mod tests {
         };
         let (full, _) = encode_with(dynamic, &objects, &inputs, 6144);
         for bands in [12, 7, 1] {
-            let coding = AjocParameterCoding {
-                bands: AjocBands::new(bands).expect("表 78 的带数"),
-                ..AjocParameterCoding::DENSE
-            };
+            let selected = AjocBands::new(bands).expect("表 78 的带数");
             let config = M3Config {
-                parameters: coding,
+                parameters: AjocParameterCoding {
+                    bands: selected.into(),
+                    ..AjocParameterCoding::DENSE
+                },
                 ..dynamic
             };
-            let (coarse, _) = encode_with(config, &objects, &inputs, 6144);
+            let (coarse, record) = encode_with(config, &objects, &inputs, 6144);
+            assert_eq!(record.bands, selected);
             assert_eq!(coarse.len(), full.len());
             for (k, (full_frame, frame)) in full.iter().zip(&coarse).enumerate() {
                 let (full_core, full_read) = read_simple_frame(full_frame, 5);
@@ -2240,7 +2341,7 @@ mod tests {
                     read.bands_codes
                         .iter()
                         .flatten()
-                        .all(|&code| code == coding.bands.code())
+                        .all(|&code| code == selected.code())
                 );
                 for (full_row, row) in full_read.rows.iter().zip(&read.rows) {
                     for (full_values, values) in full_row.iter().zip(row) {
@@ -2260,7 +2361,7 @@ mod tests {
     fn constant_rate_judges_absence_from_the_committed_frames() {
         let (objects, inputs) = anchors_with_a_silent_object();
         let coding = AjocParameterCoding {
-            bands: AjocBands::new(7).expect("表 78 的带数"),
+            bands: AjocBands::new(7).expect("表 78 的带数").into(),
             sparse: true,
             absent_objects: true,
         };
@@ -2307,7 +2408,7 @@ mod tests {
         let fixed = M3Config {
             downmix: AjocDownmix::Dynamic,
             parameters: AjocParameterCoding {
-                bands: AjocBands::new(1).unwrap(),
+                bands: AjocBands::new(1).unwrap().into(),
                 absent_objects: true,
                 ..AjocParameterCoding::DENSE
             },
@@ -2327,5 +2428,209 @@ mod tests {
         assert_eq!(first.present, [true, true]);
         assert!(is_silent(first.rows.first().unwrap()));
         assert_eq!(second.present, [false, true]);
+    }
+
+    /// 动态核心、上限 160、稠密且全对象存在，在 `bit_rate` 的恒定码率下请求自动选带。
+    fn automatic(bit_rate: u32) -> M3Config {
+        M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate: RateControl::Constant(ConstantBitRate::new(bit_rate).expect("码率合法")),
+            parameters: AjocParameterCoding {
+                bands: AjocBandSelection::Automatic,
+                ..AjocParameterCoding::DENSE
+            },
+            ..CONFIG
+        }
+    }
+
+    /// 自动选带只认逐项相同的登记档位（ADR-0012 第 2 条）：128 kbps、无 LFE 的 SIMPLE 和 A-SPX 取 7 带。相邻码率、
+    /// LFE、其他比例因子上限、稀疏矩阵或对象缺席任一不同时取 23 带。固定带数照用，固定量化不能自动选带。
+    #[test]
+    fn automatic_bands_cover_only_the_accepted_tiers() {
+        let seven = AjocBands::new(7).expect("表 78 的带数");
+        for aspx in [false, true] {
+            let tier = M3Config {
+                aspx,
+                ..automatic(128_000)
+            };
+            assert_eq!(written_bands(&tier), Ok(seven));
+            let other_rates = [
+                127_999, 128_001, 96_000, 192_000, 256_000, 768_000, 1_500_000,
+            ]
+            .map(|bit_rate| M3Config {
+                rate: automatic(bit_rate).rate,
+                ..tier
+            });
+            let other_settings = [
+                M3Config { lfe: true, ..tier },
+                M3Config {
+                    scale_factor: 159,
+                    ..tier
+                },
+                M3Config {
+                    scale_factor: 161,
+                    ..tier
+                },
+                M3Config {
+                    scale_factor: 136,
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        sparse: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        absent_objects: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+            ];
+            for config in other_rates.iter().chain(&other_settings) {
+                assert_eq!(written_bands(config), Ok(AjocBands::FULL), "{config:?}");
+            }
+            for count in AJOC_NUM_BANDS {
+                let bands = AjocBands::new(count).expect("表 78 的带数");
+                let fixed = AjocParameterCoding {
+                    bands: bands.into(),
+                    ..AjocParameterCoding::DENSE
+                };
+                for rate in [tier.rate, RateControl::Fixed] {
+                    let config = M3Config {
+                        rate,
+                        parameters: fixed,
+                        ..tier
+                    };
+                    assert_eq!(written_bands(&config), Ok(bands));
+                }
+            }
+            let fixed_rate = M3Config {
+                rate: RateControl::Fixed,
+                ..tier
+            };
+            assert_eq!(
+                written_bands(&fixed_rate),
+                Err(Error::AutomaticBandsNeedConstantRate)
+            );
+            assert_eq!(
+                M3Encoder::new(fixed_rate, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
+                Err(Error::AutomaticBandsNeedConstantRate)
+            );
+        }
+        for rate in [automatic(128_000).rate, RateControl::Fixed] {
+            let config = M3Config {
+                downmix: AjocDownmix::Static,
+                rate,
+                ..automatic(128_000)
+            };
+            assert_eq!(
+                M3Encoder::new(config, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
+                Err(Error::ParameterCodingNeedsDynamicCore)
+            );
+        }
+    }
+
+    /// 登记的档位都是少于 23 的表 78 带数，每种配置只登记一次。23 带是回退值，自动选带写 23 带即没有覆盖该配置的
+    /// 档位，`m3_encode` 的摘要据此区分。
+    #[test]
+    fn accepted_tiers_register_fewer_bands_once_per_configuration() {
+        let key = |tier: &AcceptedBands| {
+            (
+                tier.bit_rate,
+                tier.aspx,
+                tier.lfe,
+                tier.scale_factor,
+                tier.sparse,
+                tier.absent_objects,
+            )
+        };
+        for (k, tier) in ACCEPTED_BANDS.iter().enumerate() {
+            let bands = AjocBands::new(tier.bands).expect("表 78 的带数");
+            assert!(bands.count() < AjocBands::FULL.count());
+            for (j, other) in ACCEPTED_BANDS.iter().enumerate() {
+                assert!(j == k || key(tier) != key(other), "第 {k}、{j} 档配置相同");
+            }
+        }
+    }
+
+    /// 自动选带与显式写法逐字节相同：登记档位等于显式 7 带，码率、LFE、比例因子上限、稀疏或缺席开关不在档位内时
+    /// 等于显式 23 带。记录给出实际带数，SIMPLE 各帧读回的 `ajoc_num_bands_code` 与之相同（ADR-0012 第 7 条）。
+    #[test]
+    fn automatic_bands_match_the_explicit_encodings() {
+        let (objects, mut inputs) = anchors();
+        for input in &mut inputs {
+            input.truncate(6144);
+        }
+        let mut with_lfe = inputs.clone();
+        with_lfe.push(lfe_60_hz().get(..6144).expect("LFE 输入").to_vec());
+        let seven = AjocBands::new(7).expect("表 78 的带数");
+        let tier = automatic(128_000);
+        let cases = [
+            (tier, seven),
+            (M3Config { aspx: true, ..tier }, seven),
+            (automatic(256_000), AjocBands::FULL),
+            (M3Config { lfe: true, ..tier }, AjocBands::FULL),
+            (
+                M3Config {
+                    scale_factor: 136,
+                    ..tier
+                },
+                AjocBands::FULL,
+            ),
+            (
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        sparse: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                AjocBands::FULL,
+            ),
+            (
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        absent_objects: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                AjocBands::FULL,
+            ),
+        ];
+        for (config, bands) in cases {
+            let inputs = if config.lfe { &with_lfe } else { &inputs };
+            let explicit = M3Config {
+                parameters: AjocParameterCoding {
+                    bands: bands.into(),
+                    ..config.parameters
+                },
+                ..config
+            };
+            let (frames, record) = encode_with(config, &objects, inputs, 6144);
+            let (reference, reference_record) = encode_with(explicit, &objects, inputs, 6144);
+            assert_eq!(frames, reference, "{config:?}");
+            assert_eq!(
+                (record.parameters, record.bands),
+                (config.parameters, bands)
+            );
+            assert_eq!(record.dry_bits, reference_record.dry_bits);
+            assert_eq!(record.constant_rate, reference_record.constant_rate);
+            if !config.aspx && !config.lfe {
+                for frame in &frames {
+                    let (_, read) = read_simple_frame(frame, objects.len());
+                    assert!(
+                        read.bands_codes
+                            .iter()
+                            .flatten()
+                            .all(|&code| code == bands.code())
+                    );
+                }
+            }
+        }
     }
 }

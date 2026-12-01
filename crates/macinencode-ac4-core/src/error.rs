@@ -153,6 +153,8 @@ pub enum Error {
     AjocAbsentObjectNotSilent { object: usize },
     /// ADR-0012 的参数带数、稀疏矩阵和对象缺席只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
+    /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
+    AutomaticBandsNeedConstantRate,
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
     /// 第 0 路有 `expected` 个。
     ChannelInputMismatch {
@@ -498,6 +500,9 @@ impl fmt::Display for Error {
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
                 "A-JOC parameter band counts, sparse matrices and absent objects are only supported \
                  with the dynamic five-point core",
+            ),
+            Self::AutomaticBandsNeedConstantRate => f.write_str(
+                "automatic A-JOC parameter band selection is only supported with a constant bit rate",
             ),
             Self::ChannelInputMismatch {
                 channel,
