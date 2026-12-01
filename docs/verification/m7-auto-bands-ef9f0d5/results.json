@@ -1,0 +1,235 @@
+{
+ "encoder_sha256": "5a7dadb43d55d1429b1bd2beeb27140aeb8096663e193db4d5d402273d1d5c8c",
+ "streams": {
+  "noise15-simple-128-b7": {
+   "hashes": {
+    ".ac4": "1a1b9d6620fc31eebac414a71c7b3a0f0ab17f9bf9904eb2b21a5bbb100c907d",
+    ".mp4": "12e387e1e83cc9a18dab38b69610d4125c48b1ad21fdcd9ef788dd13d920c721"
+   },
+   "dry_bytes": 13548,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-simple-256-b23": {
+   "hashes": {
+    ".ac4": "fc464222fd0ef774a7011949fc1f9098dec75091866481c25fd056b252d803ef",
+    ".mp4": "2c1a2739b6cd28e6c07889c13c644bcc5649284054d159d5aa30ce758a4bf51e"
+   },
+   "dry_bytes": 42914,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-simple-768-b23": {
+   "hashes": {
+    ".ac4": "314a2d9ccba42096916504ff821556384ec3dcbcf5eecd9ad31c46333c15448c",
+    ".mp4": "c20d088f3cb95a7cc015beafb935b4007a83886ffa7ab607461af16352488c0a"
+   },
+   "dry_bytes": 50505,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-simple-lfe-128-b23": {
+   "hashes": {
+    ".ac4": "808f65012913483351d2df1ad20aaf0063471940d8261e9a67c4d0cffd60799b",
+    ".mp4": "71e9d55f8d1fea288795da45a8f9f6415b40ede53b186dd6f569e867dfccaf29"
+   },
+   "dry_bytes": 39986,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-simple-lfe-256-b23": {
+   "hashes": {
+    ".ac4": "0c2b31b010a284148563f36ca069960ff0ab015d47d04f26fdc4a64fd7cb77a3",
+    ".mp4": "7e22369aeb90d4b77f76a62c5937e625a9c7b7cc9d7f9e8cda831293b5b40b03"
+   },
+   "dry_bytes": 42851,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-simple-lfe-768-b23": {
+   "hashes": {
+    ".ac4": "64ca80700856cc7fcffcf2556299f175a5497ac62710bdfd31dff22751a3b0bc",
+    ".mp4": "6327c41c23dc30216e5e4769d4787b9a7e3e80f21e5b75f5f9e6dc3f0dcfc4b3"
+   },
+   "dry_bytes": 50462,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-aspx-128-b7": {
+   "hashes": {
+    ".ac4": "6b588f8519793d85a9f672f80b574e6dfb2da3f6fca3a3d99c40372adb01be53",
+    ".mp4": "9d5fb5893bf596b25b07d0d0ee926165e320f605a8cef85fc54274bf327eb7e7"
+   },
+   "dry_bytes": 13536,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-aspx-256-b23": {
+   "hashes": {
+    ".ac4": "5b07e54889c87c14a1e4a956206934660909af53fbcd38f519f9371563930ce1",
+    ".mp4": "2f97d58192133599220200228ea3f0dfddfd0611cfb3bd5d6688b26293e862ee"
+   },
+   "dry_bytes": 42907,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-aspx-768-b23": {
+   "hashes": {
+    ".ac4": "fa33c7dc6a3e3e6961838fad0c1f1d0f5330414c377880842e8fdc5692bdfc0f",
+    ".mp4": "cbc96177c3af949ca3a1916d920b8ca68a9c7ee9220a15d7a81445efe7574a5c"
+   },
+   "dry_bytes": 50675,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-aspx-lfe-128-b23": {
+   "hashes": {
+    ".ac4": "1b23d478353a89c55e4b7441df5359aa01861f2275942ca815395eaa2158648e",
+    ".mp4": "424f5214f73c49afc1e4e4268a7215221b72082c3f3abbbd5341ba9af6b2293d"
+   },
+   "dry_bytes": 39876,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-aspx-lfe-256-b23": {
+   "hashes": {
+    ".ac4": "d12b9b7af112f411cf681d3f9d747887f8f68611a5c5bacaff5e58b48fde208e",
+    ".mp4": "131cd15431ba5d9aa2e1d3828f499985d07b4de1bc17e8c3d46fededddcba55d"
+   },
+   "dry_bytes": 42830,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-aspx-lfe-768-b23": {
+   "hashes": {
+    ".ac4": "8f3257cb6574375faa825e5cc385d74833339e63157be3c47dba2a6707efab25",
+    ".mp4": "2b662ebedc8d55242856755d97bcb4e740d5166ebeeb6698588131b0bb531cf7"
+   },
+   "dry_bytes": 50657,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise15-simple-1500-b23": {
+   "hashes": {
+    ".ac4": "4e76a8b6e29da6ae0ec0294ef9853b9ff346288432f14bfa5df0b4b3c0174a85",
+    ".mp4": "6eb6e636e588019b994229c9989eb5a84b9bb03db021acce10b1f736ee677569"
+   },
+   "dry_bytes": 51709,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise5-simple-128-b7": {
+   "hashes": {
+    ".ac4": "36ec2076d363f6fe8c11c4da9547912ebbee4d42b956e7177d68bb6b8b9d7367",
+    ".mp4": "d600e1765a5497a288c70596bb49671f82ecc31ca1aa1ee84d8239f9ca4eb8b2"
+   },
+   "dry_bytes": 2447,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise5-simple-256-b23": {
+   "hashes": {
+    ".ac4": "451847d90439fe74605f02ed64a042d8712f3afdae2db26527e695803b665b42",
+    ".mp4": "4930cf5efb301b9bf9fe90e3287bcd2ceb706baa176e674465f1953d98857fd1"
+   },
+   "dry_bytes": 7347,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise5-simple-768-b23": {
+   "hashes": {
+    ".ac4": "5a85fe3fbf394cc3956ecd281fc2713adfbec176d45ee08b94053d5eb53afa37",
+    ".mp4": "da96e048151908d62d05e9ddb4fb3c1763b281620f732072df341acc2b600247"
+   },
+   "dry_bytes": 7347,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "noise5-simple-1500-b23": {
+   "hashes": {
+    ".ac4": "0f0d0bd17f5bd3038d80fe24c6bf3a273c0dbd8bec8053539a338bf598e00d52",
+    ".mp4": "8e70dcf24804d74fdaacbceaafd110446aae518650cbaa460ea514ca6a2dce3c"
+   },
+   "dry_bytes": 7347,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "shared-simple-128-b7": {
+   "hashes": {
+    ".ac4": "9108512458bf97d270fbd804d1f08bbbbc8ccc40f5e0fdcb0dab0b3af456abc8",
+    ".mp4": "53346d6bb152df59e52f9b11db708f7243f3a0299dbdad2bfff22c0c0141428c"
+   },
+   "dry_bytes": 941,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "shared-simple-256-b23": {
+   "hashes": {
+    ".ac4": "e6dd841d7aafb0e99b32c72dc8150723133012f5d8e678b8f2e5f707c2d48687",
+    ".mp4": "7ac0b99f290be6f983cd7ae736fef20970e8b83efb3c79cadcb53a03af4f075f"
+   },
+   "dry_bytes": 2507,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "shared-simple-768-b23": {
+   "hashes": {
+    ".ac4": "4dc29d75d083a19101ef7dc70ac7d79f9b43573fdd890e1e905378d83d09c2e8",
+    ".mp4": "a426435394c963679c0c7173ed3e8cee262f1099ef79d15a518fb80933b635ae"
+   },
+   "dry_bytes": 2503,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "shared-aspx-128-b7": {
+   "hashes": {
+    ".ac4": "3f6e18370d4e0dba235e8f5820afc65b77956ede4dbb302698aced9f3a1bd6ce",
+    ".mp4": "cda129d5aa6667cbe661951cb9ce4c4c232359711f8d4ce0edd5183b5d68111f"
+   },
+   "dry_bytes": 944,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "shared-aspx-256-b23": {
+   "hashes": {
+    ".ac4": "1ee5f98ab2ce53b2190889718c906cd4adf088a89e1cb04c7d914abece48809e",
+    ".mp4": "97eec7319bf775d44fa0c72c2a66c8478bfa194214bce09bdb65f07156e91731"
+   },
+   "dry_bytes": 2507,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  },
+  "shared-aspx-768-b23": {
+   "hashes": {
+    ".ac4": "87a322820787cd6b82f2503ddec2df83bb0f969cb9969d41be43897564d35fb7",
+    ".mp4": "e9a819269ab7a5957304e74cacc9442216e43f364f59e606370578e75813c998"
+   },
+   "dry_bytes": 2503,
+   "registered_hashes": true,
+   "summary": true,
+   "dry_bytes_match": true
+  }
+ }
+}

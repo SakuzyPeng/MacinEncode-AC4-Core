@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -16,15 +16,15 @@
 //! 加最小可行偏移，补零到该帧的字节数；TOC 写 `wait_frames = 0`，`dac4` 写 CBR 码率。
 //! 以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
 //! 参数带数 23、15、12、9、7、5、3 或 1；`--sparse` 允许稀疏矩阵省略零行；`--absent` 把本帧与上一帧 dry 行都为零的
-//! 对象写作缺席。
+//! 对象写作缺席。`--bands auto` 只用于 `--cbr`，按 ADR-0012 第 2 条取已验收档位的带数，其余取 23 带。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocBands, AjocDownmix, AjocParameterCoding, ConstantBitRate, EditWindow, Error, M3Config,
-    M3Encoder, RateControl, write_ajoc_mp4, write_sync_frame,
+    AjocBandSelection, AjocBands, AjocDownmix, AjocParameterCoding, ConstantBitRate, EditWindow,
+    Error, M3Config, M3Encoder, RateControl, write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -36,8 +36,8 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N] [--sparse] \
-                     [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
+                     [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -79,11 +79,16 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                 rate = RateControl::Constant(ConstantBitRate::new(bps).map_err(|e| e.to_string())?);
             }
             Some("--bands") if bands.is_none() => {
-                let count = args
-                    .next()
-                    .and_then(|text| text.to_str()?.parse::<usize>().ok())
-                    .ok_or("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1")?;
-                bands = Some(AjocBands::new(count).map_err(|e| e.to_string())?);
+                let value = args.next();
+                bands = Some(match value.as_ref().and_then(|text| text.to_str()) {
+                    Some("auto") => AjocBandSelection::Automatic,
+                    text => {
+                        let count = text
+                            .and_then(|text| text.parse::<usize>().ok())
+                            .ok_or("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1 or auto")?;
+                        AjocBands::new(count).map_err(|e| e.to_string())?.into()
+                    }
+                });
             }
             Some("--sparse") if !parameters.sparse => parameters.sparse = true,
             Some("--absent") if !parameters.absent_objects => parameters.absent_objects = true,
@@ -196,9 +201,17 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         String::new()
     } else {
         let dry_bits: u128 = record.dry_bits.iter().map(|&n| n as u128).sum();
+        // 已验收档位只登记少于 23 的带数，所以自动选带写 23 带即没有覆盖本配置的档位。
+        let selection = match parameters.bands {
+            AjocBandSelection::Fixed(_) => "",
+            AjocBandSelection::Automatic if record.bands == AjocBands::FULL => {
+                " (automatic, no accepted tier)"
+            }
+            AjocBandSelection::Automatic => " (automatic, accepted tier)",
+        };
         format!(
-            ", dry parameter bands {}{}{} ({} bytes of dry codewords)",
-            parameters.bands.count(),
+            ", dry parameter bands {}{selection}{}{} ({} bytes of dry codewords)",
+            record.bands.count(),
             if parameters.sparse {
                 ", sparse rows enabled"
             } else {
@@ -543,6 +556,136 @@ mod tests {
         )
         .expect_err("表 78 没有 8 带");
         assert!(error.contains("unsupported A-JOC band count 8"), "{error}");
+    }
+
+    /// `--bands auto` 只用于恒定码率。128 kbps、无 LFE、上限 160 的稠密写法取登记的 7 带，与显式 `--bands 7`
+    /// 逐字节相同；相邻码率、LFE、其他上限、稀疏或缺席写法取 23 带，与不指定带数相同（ADR-0012 第 2 条）。
+    #[test]
+    fn selects_parameter_bands_automatically() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "right.wav"], 6000);
+        let low: Vec<u8> = (0..6000_u16)
+            .flat_map(|i| {
+                let phase = core::f64::consts::TAU * 50.0 * f64::from(i) / 48_000.0;
+                ((8000.0 * phase.sin()) as i16).to_le_bytes()
+            })
+            .collect();
+        std::fs::write(dir.path().join("low.wav"), wav_file(1, 1, 48_000, 16, &low))
+            .expect("写入 WAV");
+        let scene = "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\n";
+        let with_lfe = format!("{scene}lfe low.wav\n");
+        let encode = |name: &str, scene: &str, flags: &[&str], scale: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, scene).expect("写入场景");
+            run(flags.iter().map(OsString::from).chain([
+                path.into_os_string(),
+                dir.path().as_os_str().to_owned(),
+                OsString::from(scale),
+            ]))
+        };
+        let same = |a: &str, b: &str| {
+            for ext in ["ac4", "mp4"] {
+                let read = |stem: &str| {
+                    std::fs::read(dir.path().join(format!("{stem}.{ext}"))).expect("输出文件")
+                };
+                assert_eq!(read(a), read(b), "{a}.{ext}");
+            }
+        };
+        for core in ["--dynamic-core", "--aspx"] {
+            let auto = format!("tier{core}");
+            let summary = encode(
+                &format!("{auto}.txt"),
+                scene,
+                &["--bands", "auto", "--cbr", "128", core],
+                "160",
+            )
+            .expect("登记档位");
+            assert!(
+                summary.contains("dry parameter bands 7 (automatic, accepted tier) ("),
+                "{summary}"
+            );
+            let explicit = format!("seven{core}");
+            encode(
+                &format!("{explicit}.txt"),
+                scene,
+                &[core, "--cbr", "128", "--bands", "7"],
+                "160",
+            )
+            .expect("显式 7 带");
+            same(&auto, &explicit);
+        }
+        let fallbacks: [(&str, &str, &[&str], &str); 9] = [
+            (
+                "simple-127",
+                scene,
+                &["--dynamic-core", "--cbr", "127"],
+                "160",
+            ),
+            (
+                "simple-129",
+                scene,
+                &["--dynamic-core", "--cbr", "129"],
+                "160",
+            ),
+            ("aspx-127", scene, &["--aspx", "--cbr", "127"], "160"),
+            ("aspx-129", scene, &["--aspx", "--cbr", "129"], "160"),
+            ("rate", scene, &["--dynamic-core", "--cbr", "256"], "160"),
+            ("lfe", &with_lfe, &["--aspx", "--cbr", "128"], "160"),
+            ("scale", scene, &["--dynamic-core", "--cbr", "128"], "136"),
+            (
+                "sparse",
+                scene,
+                &["--dynamic-core", "--cbr", "128", "--sparse"],
+                "160",
+            ),
+            (
+                "absent",
+                scene,
+                &["--aspx", "--cbr", "128", "--absent"],
+                "160",
+            ),
+        ];
+        for (name, scene, flags, scale) in fallbacks {
+            let auto = format!("{name}-auto");
+            let mut auto_flags = flags.to_vec();
+            auto_flags.extend(["--bands", "auto"]);
+            let summary =
+                encode(&format!("{auto}.txt"), scene, &auto_flags, scale).expect("回退 23 带");
+            assert!(
+                summary.contains("dry parameter bands 23 (automatic, no accepted tier)")
+                    && summary.contains("bytes of dry codewords"),
+                "{summary}"
+            );
+            encode(&format!("{name}.txt"), scene, flags, scale).expect("缺省 23 带");
+            same(&auto, name);
+            let explicit = format!("{name}-b23");
+            let mut fixed_flags = flags.to_vec();
+            fixed_flags.extend(["--bands", "23"]);
+            encode(&format!("{explicit}.txt"), scene, &fixed_flags, scale).expect("显式 23 带");
+            same(&auto, &explicit);
+        }
+        let error = encode(
+            "fixed.txt",
+            scene,
+            &["--dynamic-core", "--bands", "auto"],
+            "160",
+        )
+        .expect_err("固定量化不能自动选带");
+        assert!(
+            error.contains("only supported with a constant bit rate"),
+            "{error}"
+        );
+        let error = encode(
+            "word.txt",
+            scene,
+            &["--dynamic-core", "--cbr", "128", "--bands", "fast"],
+            "160",
+        )
+        .expect_err("不是带数");
+        assert!(
+            error.contains("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1 or auto"),
+            "{error}"
+        );
     }
 
     #[test]
