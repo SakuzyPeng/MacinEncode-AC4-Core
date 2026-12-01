@@ -2875,29 +2875,87 @@ mod tests {
             UpmixOamd,
         }
 
+        /// 按 TS103190-2:v1.3.1:6.2.1.1、6.2.1.3、6.2.1.6、6.2.1.9 读取动态 A-JOC 的两子流 TOC。
+        /// presentation 独立时，全局标志须等于音频子流自己的 ndot。返回音频标志、LFE 和 audio_data。
+        fn read_audio_payload(frame: &[u8], objects: usize) -> (bool, bool, &[u8]) {
+            let mut toc = Reader::new(frame);
+            assert_eq!(toc.bits(2), 2, "bitstream_version");
+            toc.bits(10); // sequence_counter
+            let constant_rate = toc.bits(1) == 1;
+            if constant_rate {
+                assert_eq!(toc.bits(3), 0, "wait_frames");
+            }
+            assert_eq!(toc.bits(5), 0b1_1101, "48 kHz，帧率索引 13");
+            let global = toc.bits(1) == 1;
+            assert_eq!(
+                toc.bits(3),
+                0b100,
+                "单 presentation，无 payload_base、program_id"
+            );
+            assert_eq!(
+                toc.bits(7),
+                0b110_0010,
+                "单组、版本 1、md_compat 1，无 presentation_id"
+            );
+            assert_eq!(toc.bits(18), 1 << 10, "emdf_info");
+            assert_eq!(
+                toc.bits(7),
+                0,
+                "组索引 0，没有过滤、虚拟化、附加 EMDF 和 alternative"
+            );
+            assert_eq!(
+                toc.bits(3),
+                0b101,
+                "b_pres_ndot = 1，presentation 子流索引 1"
+            );
+            assert_eq!(toc.bits(6), 0b101001, "单 A-JOC 音频子流");
+            let has_lfe = toc.bits(1) == 1;
+            assert_eq!(toc.bits(6), 0b001001, "动态五点核心，全部为动态对象");
+            assert_eq!(toc.bits(4), 0b1100, "OAMD 公共数据");
+            assert_eq!(toc.size(4).checked_add(1), Some(objects), "上混对象数");
+            assert_eq!(toc.bits(3), 0b100, "动态对象，无采样率乘数与码率信息");
+            let audio_ndot = toc.bits(1) == 1;
+            assert_eq!(audio_ndot, global, "b_audio_ndot 与 b_iframe_global 不一致");
+            assert_eq!(toc.bits(3), 0, "音频子流索引 0，无 content_type");
+            assert_eq!(toc.bits(2), 2, "子流数");
+            let [audio_bytes, presentation_bytes] = std::array::from_fn(|_| {
+                let extended = toc.bits(1) == 1;
+                let low = toc.size(10);
+                let high = if extended { toc.variable_bits(2) } else { 0 };
+                usize::try_from(high)
+                    .ok()
+                    .and_then(|n| n.checked_mul(1024))
+                    .and_then(|n| n.checked_add(low))
+                    .expect("子流长度")
+            });
+            toc.align();
+            let payload = frame.get(toc.byte_position()..).expect("已对齐的 TOC");
+            let (audio, rest) = payload.split_at_checked(audio_bytes).expect("音频子流边界");
+            let (presentation, fill) = rest
+                .split_at_checked(presentation_bytes)
+                .expect("presentation 子流边界");
+            assert_eq!(presentation, [0x7c, 0x04, 0x00], "动态核心的 presentation");
+            assert!(fill.is_empty() || (constant_rate && fill.iter().all(|&byte| byte == 0)));
+            let (header, body) = audio.split_first_chunk::<2>().expect("audio_size");
+            let size = u16::from_be_bytes(*header);
+            assert_eq!(size & 1, 0, "audio_size 无扩展位");
+            let (data, metadata) = body
+                .split_at_checked(usize::from(size >> 1))
+                .expect("audio_data 边界");
+            assert_eq!(metadata, [0x00, 0x20], "音频 metadata");
+            (audio_ndot, has_lfe, data)
+        }
+
         /// 读一帧并更新 `state`；缺少前值时返回错误，`state` 不变。
         fn read_frame(
             frame: &[u8],
             objects: usize,
             state: &mut ReadState,
         ) -> core::result::Result<ReadFrame, Missing> {
-            let (info, payload) = ajoc_sample_layout(frame).expect("TOC 和子流边界");
-            assert_eq!(
-                (info.downmix, info.objects),
-                (AjocDownmix::Dynamic, objects)
-            );
-            let substreams = frame.get(payload).expect("子流在帧内");
-            let (size, body) = substreams
-                .split_first_chunk::<2>()
-                .expect("音频子流长度字段");
-            let size = u16::from_be_bytes(*size);
-            assert_eq!(size & 1, 0, "audio_size 无扩展位");
-            let audio = body.get(..usize::from(size >> 1)).expect("音频载荷");
-            let iframe = info.independent;
+            let (iframe, has_lfe, audio) = read_audio_payload(frame, objects);
             let mut reader = Reader::new(audio);
             assert_eq!(reader.bits(1), 0, "b_some_signals_inactive");
             let aspx = reader.bits(1) == 1; // var_codec_mode
-            assert_eq!(aspx, info.aspx);
             if aspx {
                 if iframe {
                     reader.bits(15); // aspx_config()
@@ -2908,7 +2966,7 @@ mod tests {
                     "companding_control(5)：同步、不压扩、不平均"
                 );
             }
-            let lfe = info.lfe.then(|| decode_lfe_mono_data(&mut reader));
+            let lfe = has_lfe.then(|| decode_lfe_mono_data(&mut reader));
             let (left_surround, right_surround) = decode_two_channel_data(&mut reader);
             assert_eq!(reader.bits(1), 0, "var_coding_config");
             let (left, right) = decode_two_channel_data(&mut reader);
@@ -2925,13 +2983,17 @@ mod tests {
                 &mut reader,
                 iframe,
                 AJOC_CORE_CHANNELS,
-                info.lfe,
+                has_lfe,
                 state.core.as_deref(),
             )
             .ok_or(Missing::CoreOamd)?;
             assert_eq!(reader.bits(1), 0, "b_oamd_extension_present");
             let ajoc = read_linked_ajoc(&mut reader, objects, state.dry.as_deref())
                 .map_err(Missing::Dry)?;
+            assert!(
+                !iframe || ajoc.no_time_differential,
+                "I 帧须独立建立 dry 前值"
+            );
             // ajoc_dmx_de_data()：b_dmx_de_cfg = 1、不保留系数、de_max_gain = 0，没有对话对象。
             assert_eq!(reader.bits(4), 0b1000, "ajoc_dmx_de_data");
             for _ in 0..objects {
@@ -2942,7 +3004,7 @@ mod tests {
                 &mut reader,
                 iframe,
                 objects,
-                info.lfe,
+                has_lfe,
                 state.upmix.as_deref(),
             )
             .ok_or(Missing::UpmixOamd)?;
@@ -3167,6 +3229,34 @@ mod tests {
             let (tail, record, dry) = encoder.finish_with_dry().expect("应能编码");
             frames.extend(tail);
             (frames, record, dry)
+        }
+
+        /// 固定量化和 CBR 分别从 TOC 的第 81、84 位读取 b_audio_ndot，翻转后应在解析载荷前检出。
+        #[test]
+        fn inconsistent_audio_entry_flags_are_detected() {
+            let (objects, inputs) = event5(false);
+            for (rate, bit) in [
+                (RateControl::Fixed, 81_usize),
+                (
+                    RateControl::Constant(ConstantBitRate::new(128_000).expect("合法码率")),
+                    84,
+                ),
+            ] {
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    dependency: dependency(4, true, true),
+                    rate,
+                    ..CONFIG
+                };
+                let (frames, _) = encode_with(config, &objects, &inputs, 16_384);
+                // 帧 0 为 I 帧，帧 2 为依赖帧，两种相反方向的误标都要检出。
+                for index in [0, 2] {
+                    let mut frame = frames.get(index).expect("存在的帧").clone();
+                    read_audio_payload(&frame, 5);
+                    *frame.get_mut(bit / 8).expect("TOC 标志") ^= 0x80 >> (bit % 8);
+                    assert!(std::panic::catch_unwind(|| read_audio_payload(&frame, 5)).is_err());
+                }
+            }
         }
 
         /// 入口按候选日程请求，上混 OAMD 需要前值时顺延到下一帧，顺延期间的候选合并，之后仍按原帧号（ADR-0012 第 4 条）。
