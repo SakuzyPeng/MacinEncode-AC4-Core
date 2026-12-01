@@ -1,0 +1,3002 @@
+{
+  "tapered-60": {
+    "samples": 98304,
+    "wav_sha256": "a8f0eeafb688fb3982d01becd91a329639d16900ae5429210eff7f7eb7bf237c",
+    "historical": "LFE__sine_60hz_m10dbfs_tapered",
+    "precheck": {
+      "max_outside_percent": 7.2e-05,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      47
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 71.4764,
+      "47": 68.7787
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "65fb78f18398b0f2fd34feb247ae51ed350bc2bbb8a8da4c136c5828b9943efd",
+        "mp4_sha256": "d0d1edab5f5f9fd863684287658e3c89d6e008b361dfb3b82fdf9065bc47d79e",
+        "frames": 50,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 30.0156,
+              "minimum_db": 29.3802,
+              "median_db": 30.0059,
+              "first_db": 29.6584,
+              "last_db": 29.3802,
+              "below_20": [],
+              "steady_rms_db": -0.01858,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.0521,
+                0.0134
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 30.0155,
+              "minimum_db": 29.3788,
+              "median_db": 30.0059,
+              "first_db": 29.6528,
+              "last_db": 29.3788,
+              "below_20": [],
+              "steady_rms_db": -0.01858,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.0521,
+                0.0134
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 69.8127,
+              "minimum_db": 66.759,
+              "median_db": 69.4128,
+              "first_db": 68.2011,
+              "last_db": 66.759,
+              "below_20": [],
+              "steady_rms_db": -0.001412,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.0091,
+                0.005
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 69.8732,
+              "minimum_db": 68.0475,
+              "median_db": 69.7632,
+              "first_db": 71.4403,
+              "last_db": 70.0591,
+              "below_20": [],
+              "steady_rms_db": -0.001412,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.0091,
+                0.005
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "0bfc1403db30029858e5805744af96c9655c3c4bf057c90e4eac8a4b499d8403",
+        "mp4_sha256": "f3d03f11f41bce6d2304033911150ab565d92207b4c395c0d71e9feca4ec2700",
+        "frames": 50,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 29.8855,
+              "minimum_db": 27.8648,
+              "median_db": 29.9226,
+              "first_db": 29.2566,
+              "last_db": 27.8648,
+              "below_20": [],
+              "steady_rms_db": -0.005655,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.1776,
+                0.1929
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 29.8855,
+              "minimum_db": 27.8648,
+              "median_db": 29.9226,
+              "first_db": 29.2526,
+              "last_db": 27.8648,
+              "below_20": [],
+              "steady_rms_db": -0.005655,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.1776,
+                0.1929
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 46.3103,
+              "minimum_db": 39.6918,
+              "median_db": 46.8521,
+              "first_db": 47.6753,
+              "last_db": 39.6918,
+              "below_20": [],
+              "steady_rms_db": 0.011509,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.143,
+                0.2087
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 46.3115,
+              "minimum_db": 39.7118,
+              "median_db": 46.8521,
+              "first_db": 47.7711,
+              "last_db": 39.7118,
+              "below_20": [],
+              "steady_rms_db": 0.011509,
+              "judged_band_cells": 192,
+              "band_range_db": [
+                -0.143,
+                0.2087
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "tapered-200": {
+    "samples": 98304,
+    "wav_sha256": "0ed673e5fcbb05f26c04e20e53027f66c4f3c43582a98caad1a1c28f49ec9491",
+    "historical": "LFE__sine_200hz_m06dbfs_tapered",
+    "precheck": {
+      "max_outside_percent": 0.000324,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      47
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 65.235,
+      "47": 65.5645
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "db6063be5c2fd4250779dfc3660cda6b5e03c3d3308223a34fce163e83b6199d",
+        "mp4_sha256": "5deaa2f1ec6fcbfa3824d6c491f0a048ac2c063fa70d4fb840ef30877a60f140",
+        "frames": 50,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 45.019,
+              "minimum_db": 43.6182,
+              "median_db": 45.0288,
+              "first_db": 43.6182,
+              "last_db": 44.2206,
+              "below_20": [],
+              "steady_rms_db": -0.001317,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0392,
+                0.0342
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 45.0209,
+              "minimum_db": 43.7127,
+              "median_db": 45.0288,
+              "first_db": 43.7127,
+              "last_db": 44.3079,
+              "below_20": [],
+              "steady_rms_db": -0.001317,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0392,
+                0.0342
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 70.931,
+              "minimum_db": 63.9982,
+              "median_db": 71.3592,
+              "first_db": 63.9982,
+              "last_db": 64.6411,
+              "below_20": [],
+              "steady_rms_db": -0.001032,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0084,
+                0.005
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 71.1954,
+              "minimum_db": 68.7965,
+              "median_db": 71.3592,
+              "first_db": 70.3692,
+              "last_db": 72.3715,
+              "below_20": [],
+              "steady_rms_db": -0.001032,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0084,
+                0.005
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "1ca5d6ca90299ffdbdec5113c1b36d9dc2d2aff48179dfa23e8e0405d0e53c80",
+        "mp4_sha256": "bc2e4275a24725ad11975d67e9397bb24cd5201f6eec3eabdc5eaa2595948466",
+        "frames": 50,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 43.7885,
+              "minimum_db": 39.8104,
+              "median_db": 44.477,
+              "first_db": 39.8104,
+              "last_db": 44.477,
+              "below_20": [],
+              "steady_rms_db": 0.001575,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0683,
+                0.112
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 43.7903,
+              "minimum_db": 39.8672,
+              "median_db": 44.5034,
+              "first_db": 39.8672,
+              "last_db": 44.5736,
+              "below_20": [],
+              "steady_rms_db": 0.001575,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0683,
+                0.112
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 49.3982,
+              "minimum_db": 46.5014,
+              "median_db": 49.6137,
+              "first_db": 46.8118,
+              "last_db": 46.5014,
+              "below_20": [],
+              "steady_rms_db": 0.001861,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0678,
+                0.1124
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 49.4014,
+              "minimum_db": 46.5655,
+              "median_db": 49.6137,
+              "first_db": 46.968,
+              "last_db": 46.5655,
+              "below_20": [],
+              "steady_rms_db": 0.001861,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0678,
+                0.1124
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "tapered-300": {
+    "samples": 98304,
+    "wav_sha256": "69bc7d9a182fe426768cb3af402efe27a30039fbf8d404601716b6488e178fcd",
+    "historical": "LFE__sine_300hz_m06dbfs_tapered",
+    "precheck": {
+      "max_outside_percent": 2.829,
+      "first_rejected": 0
+    },
+    "boundary_frames": [
+      0,
+      47
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 23.7897,
+      "47": 24.3613
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 0
+      },
+      "160": {
+        "rejected_frame": 0
+      }
+    }
+  },
+  "100": {
+    "samples": 98304,
+    "wav_sha256": "c3c401d345eacec055dce8855f96816e20f0078042e36ad0356b9d9a95b01082",
+    "historical": "LFE__sine_100hz_m06dbfs",
+    "precheck": {
+      "max_outside_percent": 0.100603,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      47
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 39.288,
+      "47": 25.1753
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "371c7eda26531a95e83ecddc59a444c8b309b10943eca69acf9cc132e4a8583c",
+        "mp4_sha256": "539b6fcb8de5a1cbd20bf9fb9cc89029dee6cac0a8e09194ede5f819e8cddea4",
+        "frames": 50,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 29.543,
+              "minimum_db": 23.9711,
+              "median_db": 29.7229,
+              "first_db": 29.5049,
+              "last_db": 23.9711,
+              "below_20": [],
+              "steady_rms_db": -0.005168,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0071,
+                -0.002
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 29.8115,
+              "minimum_db": 29.5045,
+              "median_db": 29.7884,
+              "first_db": 30.0168,
+              "last_db": 30.0511,
+              "below_20": [],
+              "steady_rms_db": -0.005168,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0071,
+                -0.002
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 41.7429,
+              "minimum_db": 25.1793,
+              "median_db": 68.787,
+              "first_db": 39.2853,
+              "last_db": 25.1793,
+              "below_20": [],
+              "steady_rms_db": 0.000504,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0013,
+                0.0023
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 68.7578,
+              "minimum_db": 67.652,
+              "median_db": 68.874,
+              "first_db": 75.8762,
+              "last_db": 73.4399,
+              "below_20": [],
+              "steady_rms_db": 0.000504,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0013,
+                0.0023
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "832640a7cd27534c653381210d20e6360b1d7ab7dead8ee4e77e6300f3b09aca",
+        "mp4_sha256": "7dfa671989613d7c535b297fb50e7b18018dd479cb45f8205e4cff36b53760a1",
+        "frames": 50,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 29.5376,
+              "minimum_db": 23.9033,
+              "median_db": 29.7973,
+              "first_db": 28.8283,
+              "last_db": 23.9033,
+              "below_20": [],
+              "steady_rms_db": -0.002592,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0561,
+                0.0565
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 29.8048,
+              "minimum_db": 29.0638,
+              "median_db": 29.7973,
+              "first_db": 29.2796,
+              "last_db": 29.7147,
+              "below_20": [],
+              "steady_rms_db": -0.002592,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0561,
+                0.0565
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 40.9353,
+              "minimum_db": 25.1673,
+              "median_db": 48.3938,
+              "first_db": 38.5099,
+              "last_db": 25.1673,
+              "below_20": [],
+              "steady_rms_db": 0.003081,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0506,
+                0.063
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 48.5136,
+              "minimum_db": 45.3369,
+              "median_db": 48.3938,
+              "first_db": 47.3409,
+              "last_db": 45.904,
+              "below_20": [],
+              "steady_rms_db": 0.003081,
+              "judged_band_cells": 144,
+              "band_range_db": [
+                -0.0506,
+                0.063
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "997": {
+    "samples": 98304,
+    "wav_sha256": "a9c5dadae5db959563d6e5a1643cf1ae7205fc52c779f19c70437262b4c12840",
+    "historical": "LFE__reject_997hz",
+    "precheck": {
+      "max_outside_percent": 100.0,
+      "first_rejected": 0
+    },
+    "boundary_frames": [
+      0,
+      47
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 0.0056,
+      "47": 0.002
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 0
+      },
+      "160": {
+        "rejected_frame": 0
+      }
+    }
+  },
+  "pink": {
+    "samples": 196608,
+    "wav_sha256": "a14442c1968d3416a8afdc574822a09550ef5909a267706734bf85f84774adcc",
+    "historical": "LFE__pink_20_250hz_rms_m20db",
+    "precheck": {
+      "max_outside_percent": 9.9e-05,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      95
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 65.6667,
+      "95": 68.6246
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "39dae4c0c3293bd1fae410544c6aadc380642f3dcbfa5a3c37bb933e35b1e744",
+        "mp4_sha256": "a4865656a6b78b1f0c26b481b5ba2f6eaed79ced75531175a7bc932b44586828",
+        "frames": 98,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 32.3819,
+              "minimum_db": 30.6581,
+              "median_db": 32.2759,
+              "first_db": 33.0293,
+              "last_db": 31.1718,
+              "below_20": [],
+              "steady_rms_db": -0.014288,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.2623,
+                0.4843
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 32.3819,
+              "minimum_db": 30.6581,
+              "median_db": 32.2759,
+              "first_db": 33.0104,
+              "last_db": 31.1684,
+              "below_20": [],
+              "steady_rms_db": -0.014288,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.2623,
+                0.4843
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 62.4812,
+              "minimum_db": 58.0444,
+              "median_db": 62.3884,
+              "first_db": 58.9194,
+              "last_db": 59.4456,
+              "below_20": [],
+              "steady_rms_db": 1.7e-05,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.0414,
+                0.0517
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 62.4951,
+              "minimum_db": 58.0444,
+              "median_db": 62.3884,
+              "first_db": 60.0302,
+              "last_db": 60.2007,
+              "below_20": [],
+              "steady_rms_db": 1.7e-05,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.0414,
+                0.0517
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "2ba1cf4174865529b43d95468b288b6800045f0d8d92a46cc50d0ece7ab8080a",
+        "mp4_sha256": "1e063512a770af8c80eab40e84e496138210e42ec0024c012b2f006427ad919e",
+        "frames": 98,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 32.2497,
+              "minimum_db": 29.4467,
+              "median_db": 32.0773,
+              "first_db": 33.5488,
+              "last_db": 31.1461,
+              "below_20": [],
+              "steady_rms_db": -0.011702,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.2761,
+                0.4721
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 32.2496,
+              "minimum_db": 29.4467,
+              "median_db": 32.0773,
+              "first_db": 33.5241,
+              "last_db": 31.143,
+              "below_20": [],
+              "steady_rms_db": -0.011702,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.2761,
+                0.4721
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 44.7791,
+              "minimum_db": 41.2035,
+              "median_db": 44.7883,
+              "first_db": 43.7972,
+              "last_db": 43.2645,
+              "below_20": [],
+              "steady_rms_db": 0.00261,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.3117,
+                0.4015
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 44.7792,
+              "minimum_db": 41.2035,
+              "median_db": 44.7883,
+              "first_db": 43.7886,
+              "last_db": 43.285,
+              "below_20": [],
+              "steady_rms_db": 0.00261,
+              "judged_band_cells": 761,
+              "band_range_db": [
+                -0.3117,
+                0.4015
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300": {
+    "samples": 102400,
+    "wav_sha256": "de5848ee27b51e6a42c0eeaabc89b47a8441343e775fa4a293ae9cca7d02a5f7",
+    "historical": "LFE__cosine_300hz_m06dbfs_even",
+    "precheck": {
+      "max_outside_percent": 0.120513,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      49
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3096,
+      "49": 19.7867
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "7d7bd659607938ed1120e5b2aaed57d0d0ab1a9eef9be8301c47c7421f5ce764",
+        "mp4_sha256": "9be0ad98327fe2b2dc64fe3f76c613656331be219a094836febb7ccc709be5b8",
+        "frames": 52,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 27.0106,
+              "minimum_db": 17.8721,
+              "median_db": 28.3877,
+              "first_db": 17.8721,
+              "last_db": 19.363,
+              "below_20": [
+                0,
+                49
+              ],
+              "steady_rms_db": -0.014707,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0412,
+                -0.0139
+              ],
+              "failures": [
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.298,
+              "minimum_db": 27.6929,
+              "median_db": 28.3877,
+              "first_db": 29.5147,
+              "last_db": 29.4624,
+              "below_20": [],
+              "steady_rms_db": -0.014707,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.024,
+                -0.0126
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 30.7272,
+              "minimum_db": 18.306,
+              "median_db": 34.4664,
+              "first_db": 18.306,
+              "last_db": 19.7844,
+              "below_20": [
+                0,
+                49
+              ],
+              "steady_rms_db": -0.002831,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0288,
+                -0.0028
+              ],
+              "failures": [
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 34.6518,
+              "minimum_db": 32.9386,
+              "median_db": 34.4664,
+              "first_db": 71.0422,
+              "last_db": 72.779,
+              "below_20": [],
+              "steady_rms_db": -0.002831,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0122,
+                -0.0002
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "76249f79f6cd1f5d82f4f6d76b4e699cf75441a1afa9c6fb98c9ed385f08bdc1",
+        "mp4_sha256": "cf69e6ee555fe763cab20aa0ae583263c6aec0685f01bda706e3e60b2edcafbf",
+        "frames": 52,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 26.8561,
+              "minimum_db": 17.8148,
+              "median_db": 28.0202,
+              "first_db": 17.8148,
+              "last_db": 19.3401,
+              "below_20": [
+                0,
+                49
+              ],
+              "steady_rms_db": -0.011505,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0441,
+                0.0077
+              ],
+              "failures": [
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.1015,
+              "minimum_db": 27.2873,
+              "median_db": 28.0202,
+              "first_db": 29.3768,
+              "last_db": 29.2361,
+              "below_20": [],
+              "steady_rms_db": -0.011505,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0441,
+                0.009
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 30.6537,
+              "minimum_db": 18.2515,
+              "median_db": 34.4902,
+              "first_db": 18.2515,
+              "last_db": 19.7734,
+              "below_20": [
+                0,
+                49
+              ],
+              "steady_rms_db": 0.000373,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0322,
+                0.0187
+              ],
+              "failures": [
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 34.5168,
+              "minimum_db": 32.9239,
+              "median_db": 34.4902,
+              "first_db": 51.5474,
+              "last_db": 46.0056,
+              "below_20": [],
+              "steady_rms_db": 0.000373,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0322,
+                0.02
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300-fade": {
+    "samples": 102400,
+    "wav_sha256": "c1062602fcb57ee1372a1229b203ff2f85ec65e3b60870b543ddaf173ee1f49b",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.201845,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      49
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 30.1849,
+      "49": 23.736
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "41bebeef80247436bd1d62290013dd192912a3af095ea64e08609c5d79abcf57",
+        "mp4_sha256": "de747482ad393da76bb2646391784d58116ae94c24015341f2a603cb4016e4e6",
+        "frames": 52,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 28.1059,
+              "minimum_db": 22.9431,
+              "median_db": 28.3877,
+              "first_db": 26.2154,
+              "last_db": 22.9431,
+              "below_20": [],
+              "steady_rms_db": -0.014707,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0271,
+                -0.0005
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 28.2174,
+              "minimum_db": 26.0428,
+              "median_db": 28.3877,
+              "first_db": 29.4271,
+              "last_db": 29.3174,
+              "below_20": [],
+              "steady_rms_db": -0.014707,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0271,
+                -0.0093
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 33.9337,
+              "minimum_db": 23.7398,
+              "median_db": 34.4664,
+              "first_db": 30.1998,
+              "last_db": 23.7398,
+              "below_20": [],
+              "steady_rms_db": -0.002831,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0152,
+                0.0125
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 34.379,
+              "minimum_db": 28.7604,
+              "median_db": 34.4664,
+              "first_db": 72.5843,
+              "last_db": 73.7077,
+              "below_20": [],
+              "steady_rms_db": -0.002831,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0152,
+                -0.0011
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "c5a178efad955d624b266534054af50387fbeaa26b79622885548ee3d06755e4",
+        "mp4_sha256": "f26e0f1ec8ffd3e9d11de97f52ac0db8f38d14ea8d50c90f735fcf713c1b294b",
+        "frames": 52,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 27.9228,
+              "minimum_db": 22.8796,
+              "median_db": 28.0202,
+              "first_db": 26.001,
+              "last_db": 22.8796,
+              "below_20": [],
+              "steady_rms_db": -0.011505,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0813,
+                0.0052
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 28.0317,
+              "minimum_db": 26.1245,
+              "median_db": 28.0202,
+              "first_db": 29.0414,
+              "last_db": 29.355,
+              "below_20": [],
+              "steady_rms_db": -0.011505,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0813,
+                0.003
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 33.8226,
+              "minimum_db": 23.6527,
+              "median_db": 34.4902,
+              "first_db": 30.1065,
+              "last_db": 23.6527,
+              "below_20": [],
+              "steady_rms_db": 0.000373,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0695,
+                0.0182
+              ],
+              "failures": []
+            },
+            "boundary_reference": {
+              "overall_db": 34.2644,
+              "minimum_db": 28.7197,
+              "median_db": 34.4902,
+              "first_db": 53.2539,
+              "last_db": 51.1928,
+              "below_20": [],
+              "steady_rms_db": 0.000373,
+              "judged_band_cells": 50,
+              "band_range_db": [
+                -0.0695,
+                0.0109
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "quadrature-300": {
+    "samples": 102400,
+    "wav_sha256": "d5148028d74994a8ac6a88c21f8a96c9085a77fe78546b4904a871e7a5873687",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 5.57884,
+      "first_rejected": 0
+    },
+    "boundary_frames": [
+      0,
+      49
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 22.5954,
+      "49": 21.0007
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 0
+      },
+      "160": {
+        "rejected_frame": 0
+      }
+    }
+  },
+  "quadrature-300-fade": {
+    "samples": 102400,
+    "wav_sha256": "01987a4ca868225d354c1c461edfd76388115edfdeeb479d93408e6cdf8be5d9",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 2.840323,
+      "first_rejected": 0
+    },
+    "boundary_frames": [
+      0,
+      49
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 23.859,
+      "49": 30.351
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 0
+      },
+      "160": {
+        "rejected_frame": 0
+      }
+    }
+  },
+  "cos-300-n80": {
+    "samples": 80,
+    "wav_sha256": "5f5f5c811bf5f8309e406f4a5de4ca0248167a72c86b465fb0a6f3e0b9c238d5",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.076128,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0
+    ],
+    "boundary_reference_middle_vs_original_db": -12.522687,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 2.5
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "34de78753e2d8b9b8e59d7148f569eeb75d1bf013149bf29d62e08e3e7cf37ba",
+        "mp4_sha256": "0b11c3c5a58fff67a89162fc330cec39a9720e95cb28f5e116ce0b1a7c7b6dc5",
+        "frames": 2,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 2.5011,
+              "minimum_db": 2.5011,
+              "median_db": 2.5011,
+              "first_db": 2.5011,
+              "last_db": 2.5011,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -12.533856,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -11.8377,
+                -11.7644
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 40.4156,
+              "minimum_db": 40.4156,
+              "median_db": 40.4156,
+              "first_db": 40.4156,
+              "last_db": 40.4156,
+              "below_20": [],
+              "steady_rms_db": -12.533856,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.0436,
+                -0.0253
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 2.5004,
+              "minimum_db": 2.5004,
+              "median_db": 2.5004,
+              "first_db": 2.5004,
+              "last_db": 2.5004,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -12.520405,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -11.8064,
+                -11.7139
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 64.1562,
+              "minimum_db": 64.1562,
+              "median_db": 64.1562,
+              "first_db": 64.1562,
+              "last_db": 64.1562,
+              "below_20": [],
+              "steady_rms_db": -12.520405,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                0.006,
+                0.007
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "131fd89f76fe58674b63dbc7419cd27b661367052433c1aabaeb110f3316ca73",
+        "mp4_sha256": "9d85f43c7b6207bc51ff9896f266eb7395061440c782e7508d74e68bd4d3bb5d",
+        "frames": 2,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 2.5015,
+              "minimum_db": 2.5015,
+              "median_db": 2.5015,
+              "first_db": 2.5015,
+              "last_db": 2.5015,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -12.534093,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -11.8455,
+                -11.7744
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 39.6491,
+              "minimum_db": 39.6491,
+              "median_db": 39.6491,
+              "first_db": 39.6491,
+              "last_db": 39.6491,
+              "below_20": [],
+              "steady_rms_db": -12.534093,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.0535,
+                -0.0331
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 2.5008,
+              "minimum_db": 2.5008,
+              "median_db": 2.5008,
+              "first_db": 2.5008,
+              "last_db": 2.5008,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -12.521134,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -11.8137,
+                -11.7233
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 64.398,
+              "minimum_db": 64.398,
+              "median_db": 64.398,
+              "first_db": 64.398,
+              "last_db": 64.398,
+              "below_20": [],
+              "steady_rms_db": -12.521134,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.0024,
+                -0.0014
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300-n160": {
+    "samples": 160,
+    "wav_sha256": "b3a8e84d49493df5ccd06c1d0e31acaa3356bd8ecf900b6574cee6d3d6408a57",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.076128,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0
+    ],
+    "boundary_reference_middle_vs_original_db": -4.460877,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 3.9155
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "b462ddd0b7d5e71903da9d0d43b6a565403a715941fd7380a2eb29a40c4973c3",
+        "mp4_sha256": "6d78b33ad8f06dd6acf6992f76b18be3fceb6e59104c3ec4fef66b09f4185467",
+        "frames": 2,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 3.918,
+              "minimum_db": 3.918,
+              "median_db": 3.918,
+              "first_db": 3.918,
+              "last_db": 3.918,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -4.468235,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -8.6616,
+                -4.7622
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 34.7594,
+              "minimum_db": 34.7594,
+              "median_db": 34.7594,
+              "first_db": 34.7594,
+              "last_db": 34.7594,
+              "below_20": [],
+              "steady_rms_db": -4.468235,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.0162,
+                0.3574
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 3.9146,
+              "minimum_db": 3.9146,
+              "median_db": 3.9146,
+              "first_db": 3.9146,
+              "last_db": 3.9146,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -4.464161,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -8.6495,
+                -5.1167
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 66.0732,
+              "minimum_db": 66.0732,
+              "median_db": 66.0732,
+              "first_db": 66.0732,
+              "last_db": 66.0732,
+              "below_20": [],
+              "steady_rms_db": -4.464161,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.0041,
+                0.0029
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "de7ca54784c488afe5ac9f14932d807c4008ddabee338819b52b981f313d469f",
+        "mp4_sha256": "7b496462f4a2bafdc157eea7e423723ffafbeb25871eeb63bf9fa8d860e654c8",
+        "frames": 2,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 3.9186,
+              "minimum_db": 3.9186,
+              "median_db": 3.9186,
+              "first_db": 3.9186,
+              "last_db": 3.9186,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -4.472519,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -8.6674,
+                -4.7495
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 34.2609,
+              "minimum_db": 34.2609,
+              "median_db": 34.2609,
+              "first_db": 34.2609,
+              "last_db": 34.2609,
+              "below_20": [],
+              "steady_rms_db": -4.472519,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.022,
+                0.3702
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 3.9151,
+              "minimum_db": 3.9151,
+              "median_db": 3.9151,
+              "first_db": 3.9151,
+              "last_db": 3.9151,
+              "below_20": [
+                0
+              ],
+              "steady_rms_db": -4.468456,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -8.6556,
+                -5.1036
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "steady_rms",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 55.2774,
+              "minimum_db": 55.2774,
+              "median_db": 55.2774,
+              "first_db": 55.2774,
+              "last_db": 55.2774,
+              "below_20": [],
+              "steady_rms_db": -4.468456,
+              "judged_band_cells": 8,
+              "band_range_db": [
+                -0.0101,
+                0.016
+              ],
+              "failures": [
+                "steady_rms"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300-n2047": {
+    "samples": 2047,
+    "wav_sha256": "b9d7ab4df94ae029e6c51ccf1a654cb389998861253990e222f1acbad956f81d",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 5.24555,
+      "first_rejected": 1
+    },
+    "boundary_frames": [
+      0
+    ],
+    "boundary_reference_middle_vs_original_db": 0.364302,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 16.3983
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 1
+      },
+      "160": {
+        "rejected_frame": 1
+      }
+    }
+  },
+  "cos-300-n2048": {
+    "samples": 2048,
+    "wav_sha256": "b1912432c763ddbd444cd7d9d739fe354dfc7ea6d79896ea878da51c75475d78",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 4.969349,
+      "first_rejected": 1
+    },
+    "boundary_frames": [
+      0
+    ],
+    "boundary_reference_middle_vs_original_db": 0.363606,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 16.3388
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 1
+      },
+      "160": {
+        "rejected_frame": 1
+      }
+    }
+  },
+  "cos-300-n2049": {
+    "samples": 2049,
+    "wav_sha256": "12cc369b405418b9b82d78bc6cb19bb4f6bc4bbe139829e3895ce60ec839b92e",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 4.702699,
+      "first_rejected": 1
+    },
+    "boundary_frames": [
+      0,
+      1
+    ],
+    "boundary_reference_middle_vs_original_db": 0.364355,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 16.3453,
+      "1": -5.3477
+    },
+    "caps": {
+      "136": {
+        "rejected_frame": 1
+      },
+      "160": {
+        "rejected_frame": 1
+      }
+    }
+  },
+  "cos-300-n10239": {
+    "samples": 10239,
+    "wav_sha256": "3b9aa3f265369e63060507940a62675af6b11d598be86b8de75ba810f7353db1",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.120513,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      3,
+      4
+    ],
+    "boundary_reference_middle_vs_original_db": -0.005188,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3096,
+      "3": 33.4884,
+      "4": 19.6789
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "d65d7204554bd8589a5a49fa1162bb02a8090af1a226ba40b7f53c301d8007d1",
+        "mp4_sha256": "f051aa02194b10970a9bc8366ae8621f8f35bc1cbe0a9a14d1aa625caf4d6037",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.8747,
+              "minimum_db": 17.8721,
+              "median_db": 27.7535,
+              "first_db": 17.8721,
+              "last_db": 19.2571,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.024495,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0425,
+                -0.0139
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.9838,
+              "minimum_db": 27.7535,
+              "median_db": 29.4565,
+              "first_db": 29.5147,
+              "last_db": 29.4565,
+              "below_20": [],
+              "steady_rms_db": -0.024495,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.024,
+                -0.0126
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.7538,
+              "minimum_db": 18.306,
+              "median_db": 33.4885,
+              "first_db": 18.306,
+              "last_db": 19.6748,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.012708,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0301,
+                -0.0028
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 39.0016,
+              "minimum_db": 34.4664,
+              "median_db": 71.0422,
+              "first_db": 71.0422,
+              "last_db": 72.9464,
+              "below_20": [],
+              "steady_rms_db": -0.012708,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0122,
+                -0.0012
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "175956472ec1f1659e3a17d9b183d89ea26999066d4ba7bd07eb8c765bbc9120",
+        "mp4_sha256": "9dc9a271fe75015679545f9165fc84e7674a3f06ba027e8da0dd4016d0c6fbec",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.839,
+              "minimum_db": 17.8148,
+              "median_db": 28.0204,
+              "first_db": 17.8148,
+              "last_db": 19.234,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.022298,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0499,
+                0.0077
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.9024,
+              "minimum_db": 28.2113,
+              "median_db": 28.9859,
+              "first_db": 29.3768,
+              "last_db": 28.9859,
+              "below_20": [],
+              "steady_rms_db": -0.022298,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0222,
+                0.009
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.721,
+              "minimum_db": 18.2515,
+              "median_db": 33.1239,
+              "first_db": 18.2515,
+              "last_db": 19.6871,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.010511,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0373,
+                0.0187
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 38.6954,
+              "minimum_db": 34.4902,
+              "median_db": 46.3406,
+              "first_db": 51.5474,
+              "last_db": 46.3406,
+              "below_20": [],
+              "steady_rms_db": -0.010511,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0104,
+                0.02
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300-n10240": {
+    "samples": 10240,
+    "wav_sha256": "43450b5cc72ebacf5fc9ec8ade37bb21fa541be7226e7278e33137bd1b47e4b5",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.120513,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      4
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3096,
+      "4": 19.7867
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "e68d7359a97de361219846c343cd68cb13b7e73b303db11595894ab398abc730",
+        "mp4_sha256": "d1c4632d6f2bf3506755d4fb1197d54d104a212979cd3e597d496edc0e6aa9fe",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.9122,
+              "minimum_db": 17.8721,
+              "median_db": 27.7535,
+              "first_db": 17.8721,
+              "last_db": 19.363,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.024383,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0412,
+                -0.0139
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.7617,
+              "minimum_db": 27.7535,
+              "median_db": 29.0012,
+              "first_db": 29.5147,
+              "last_db": 29.4624,
+              "below_20": [],
+              "steady_rms_db": -0.024383,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.024,
+                -0.0126
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.797,
+              "minimum_db": 18.306,
+              "median_db": 33.4881,
+              "first_db": 18.306,
+              "last_db": 19.7844,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.012593,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0288,
+                -0.0028
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 36.6194,
+              "minimum_db": 33.4881,
+              "median_db": 35.794,
+              "first_db": 71.0422,
+              "last_db": 72.779,
+              "below_20": [],
+              "steady_rms_db": -0.012593,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0122,
+                -0.0002
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "bd1b021a28ac4dd4fcc727e5fdb645af061d4a4372d51c2c42d4a5c7f9a1c66f",
+        "mp4_sha256": "52128ade3237be06318e4dc6e4f93cbc445137e005ea5d700ec7525933945b8d",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.8765,
+              "minimum_db": 17.8148,
+              "median_db": 28.0204,
+              "first_db": 17.8148,
+              "last_db": 19.3401,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.022184,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0414,
+                0.0077
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.7081,
+              "minimum_db": 28.0204,
+              "median_db": 28.9146,
+              "first_db": 29.3768,
+              "last_db": 29.2361,
+              "below_20": [],
+              "steady_rms_db": -0.022184,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0222,
+                0.009
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.7545,
+              "minimum_db": 18.2515,
+              "median_db": 33.1238,
+              "first_db": 18.2515,
+              "last_db": 19.7734,
+              "below_20": [
+                0,
+                4
+              ],
+              "steady_rms_db": -0.010394,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0289,
+                0.0187
+              ],
+              "failures": [
+                "overall",
+                "minimum"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 36.3221,
+              "minimum_db": 33.1238,
+              "median_db": 35.6676,
+              "first_db": 51.5474,
+              "last_db": 46.0056,
+              "below_20": [],
+              "steady_rms_db": -0.010394,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0104,
+                0.02
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300-n10241": {
+    "samples": 10241,
+    "wav_sha256": "0834731c7883e59914316b999d5942d7117e27c47cf27d098ac5ac5be4e0ec6c",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.120513,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      4,
+      5
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3096,
+      "4": 19.9855,
+      "5": 6.832
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "0dec933071bf4d4906e872aa6020aa747474a7411ee24c74b106fa47194ea619",
+        "mp4_sha256": "1f9e38ac57cd344c1495f298dd5fe2e12855ac1cf7f1c6a8a86e2e1335973520",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.9499,
+              "minimum_db": 6.7671,
+              "median_db": 19.5464,
+              "first_db": 17.8721,
+              "last_db": 6.7671,
+              "below_20": [
+                0,
+                4,
+                5
+              ],
+              "steady_rms_db": -0.024383,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0431,
+                -0.0139
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.7562,
+              "minimum_db": 27.7535,
+              "median_db": 29.0012,
+              "first_db": 29.5147,
+              "last_db": 44.0481,
+              "below_20": [],
+              "steady_rms_db": -0.024383,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.024,
+                -0.0126
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.8419,
+              "minimum_db": 6.8308,
+              "median_db": 19.9828,
+              "first_db": 18.306,
+              "last_db": 6.8308,
+              "below_20": [
+                0,
+                4,
+                5
+              ],
+              "steady_rms_db": -0.012593,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0306,
+                -0.0028
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 36.6199,
+              "minimum_db": 33.4881,
+              "median_db": 35.794,
+              "first_db": 71.0422,
+              "last_db": 78.1298,
+              "below_20": [],
+              "steady_rms_db": -0.012593,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0122,
+                -0.0015
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "7bd92ae928668c9934662d8dff17601421530a7d5395dfd34c128b6348b8311a",
+        "mp4_sha256": "e28d6a36f46f231cd570e7b17181feb7e9d3e7dc03119767f15d8959a468aa8d",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.8963,
+              "minimum_db": 6.7775,
+              "median_db": 19.4717,
+              "first_db": 17.8148,
+              "last_db": 6.7775,
+              "below_20": [
+                0,
+                4,
+                5
+              ],
+              "steady_rms_db": -0.022184,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0417,
+                0.0077
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.6474,
+              "minimum_db": 28.0204,
+              "median_db": 28.8909,
+              "first_db": 29.3768,
+              "last_db": 45.5667,
+              "below_20": [],
+              "steady_rms_db": -0.022184,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0222,
+                0.009
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.7927,
+              "minimum_db": 6.8424,
+              "median_db": 19.9546,
+              "first_db": 18.2515,
+              "last_db": 6.8424,
+              "below_20": [
+                0,
+                4,
+                5
+              ],
+              "steady_rms_db": -0.010394,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0292,
+                0.0187
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 36.3367,
+              "minimum_db": 33.1239,
+              "median_db": 35.6676,
+              "first_db": 51.5474,
+              "last_db": 60.0498,
+              "below_20": [],
+              "steady_rms_db": -0.010394,
+              "judged_band_cells": 5,
+              "band_range_db": [
+                -0.0104,
+                0.02
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "cos-300-n10320": {
+    "samples": 10320,
+    "wav_sha256": "2f32fdfebc78079780497048410f2117b6247577c21ac0e0591345e7c5428bb6",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.120513,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      4,
+      5
+    ],
+    "boundary_reference_middle_vs_original_db": 0.0,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3096,
+      "4": 25.4682,
+      "5": 7.2448
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "886619ac73d82d22bef52766f093b1844c550b7e9a8e1719d951c65c74776423",
+        "mp4_sha256": "b97be48db365c6b4db291807636098983877fcf8421cd4a86c3c9e4565f1b488",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.9742,
+              "minimum_db": 6.9712,
+              "median_db": 24.5641,
+              "first_db": 17.8721,
+              "last_db": 6.9712,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.021649,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -9.3661,
+                -0.0139
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.7654,
+              "minimum_db": 27.7535,
+              "median_db": 29.0012,
+              "first_db": 29.5147,
+              "last_db": 31.111,
+              "below_20": [],
+              "steady_rms_db": -0.021649,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.5228,
+                -0.0126
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.8739,
+              "minimum_db": 7.2391,
+              "median_db": 25.4593,
+              "first_db": 18.306,
+              "last_db": 7.2391,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.009949,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -8.8525,
+                -0.0028
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 36.6569,
+              "minimum_db": 33.4881,
+              "median_db": 35.794,
+              "first_db": 71.0422,
+              "last_db": 67.3317,
+              "below_20": [],
+              "steady_rms_db": -0.009949,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0122,
+                -0.0015
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "f12ef4f94707b571b957c5ff43f34c72812f51a1708b059f06aef4218715d39c",
+        "mp4_sha256": "0633000d59e579127a49646a03bcffdbf149eded4feb416042ef86fb49866b36",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 21.9067,
+              "minimum_db": 6.9426,
+              "median_db": 24.2696,
+              "first_db": 17.8148,
+              "last_db": 6.9426,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.019305,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -9.3969,
+                0.0077
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.6268,
+              "minimum_db": 28.0201,
+              "median_db": 28.7397,
+              "first_db": 29.3768,
+              "last_db": 30.9967,
+              "below_20": [],
+              "steady_rms_db": -0.019305,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.5536,
+                0.009
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 22.8155,
+              "minimum_db": 7.2108,
+              "median_db": 25.3497,
+              "first_db": 18.2515,
+              "last_db": 7.2108,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.007613,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -8.8777,
+                0.0187
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "bands"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 36.3705,
+              "minimum_db": 33.1239,
+              "median_db": 35.6676,
+              "first_db": 51.5474,
+              "last_db": 47.3255,
+              "below_20": [],
+              "steady_rms_db": -0.007613,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0344,
+                0.02
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "68-cycles-n10943": {
+    "samples": 10943,
+    "wav_sha256": "106285f70b9c70941ce481cff18a95494960abaca3f293e270000a0c35f433d9",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.023596,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      4,
+      5
+    ],
+    "boundary_reference_middle_vs_original_db": 0.000242,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.376,
+      "4": 24.4114,
+      "5": 12.5154
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "c6a7f90ca7997fb271e44846acda1bfd05c0ef239b0eaff8068f9f47a4ad7454",
+        "mp4_sha256": "d0d77054b40568c2a2f8b3c56a03a9c4c2b2170b652541297e09183f76c02fb0",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 20.9077,
+              "minimum_db": 12.6106,
+              "median_db": 22.9138,
+              "first_db": 17.9621,
+              "last_db": 12.6106,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.011309,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4466,
+                2.7289
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 29.2573,
+              "minimum_db": 28.8951,
+              "median_db": 29.254,
+              "first_db": 29.5202,
+              "last_db": 29.254,
+              "below_20": [],
+              "steady_rms_db": -0.011309,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0259,
+                0.2632
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 21.5589,
+              "minimum_db": 12.5164,
+              "median_db": 24.4083,
+              "first_db": 18.3732,
+              "last_db": 12.5164,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 2.4e-05,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4195,
+                2.6607
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 44.217,
+              "minimum_db": 41.5914,
+              "median_db": 42.0504,
+              "first_db": 72.7768,
+              "last_db": 71.656,
+              "below_20": [],
+              "steady_rms_db": 2.4e-05,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0055,
+                0.0076
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "243b5fc53071e87719fc40fb0079659ec50da258c47bd84686213cc54dbeff98",
+        "mp4_sha256": "b63b75d60c18420bc2a9dc81d95bc46eba4cd28669eb835bd5e3a26eb42c6661",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 20.9224,
+              "minimum_db": 12.66,
+              "median_db": 23.0409,
+              "first_db": 17.9856,
+              "last_db": 12.66,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.009448,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.3836,
+                2.7609
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 29.1067,
+              "minimum_db": 28.6429,
+              "median_db": 28.9662,
+              "first_db": 29.4993,
+              "last_db": 29.4163,
+              "below_20": [],
+              "steady_rms_db": -0.009448,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.034,
+                0.2717
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 21.593,
+              "minimum_db": 12.5615,
+              "median_db": 24.4781,
+              "first_db": 18.3996,
+              "last_db": 12.5615,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.001884,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.3569,
+                2.6912
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 42.7206,
+              "minimum_db": 40.6496,
+              "median_db": 40.8895,
+              "first_db": 51.2614,
+              "last_db": 45.5104,
+              "below_20": [],
+              "steady_rms_db": 0.001884,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0226,
+                0.1122
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "68-cycles-n10944": {
+    "samples": 10944,
+    "wav_sha256": "9b27b7f0a3eef0c8b3fbe665c11c186e2a3fa2509bea4b71e1b8986f713286d3",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.022051,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      4,
+      5
+    ],
+    "boundary_reference_middle_vs_original_db": 0.000253,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3762,
+      "4": 24.5285,
+      "5": 12.5624
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "762a2f0befa208f6b218c36edf403fc0e46f37cedd01917f77ac6382f4e4d680",
+        "mp4_sha256": "509443f350a2a12f3e667435d1b24e7d6d0dbfd3b237b2a4af418b9da6af4270",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 20.933,
+              "minimum_db": 12.6409,
+              "median_db": 23.0303,
+              "first_db": 17.9648,
+              "last_db": 12.6409,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.010344,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4297,
+                2.7574
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 29.267,
+              "minimum_db": 28.8879,
+              "median_db": 29.3215,
+              "first_db": 29.5291,
+              "last_db": 29.3215,
+              "below_20": [],
+              "steady_rms_db": -0.010344,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0269,
+                0.2528
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 21.5915,
+              "minimum_db": 12.5584,
+              "median_db": 24.5386,
+              "first_db": 18.3753,
+              "last_db": 12.5584,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.000981,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4027,
+                2.6887
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 44.3573,
+              "minimum_db": 41.6758,
+              "median_db": 42.2451,
+              "first_db": 74.35,
+              "last_db": 72.8899,
+              "below_20": [],
+              "steady_rms_db": 0.000981,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0044,
+                0.004
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "5c529aeb198f8481cb0ab73ae09854b367d0b9f518a16298880d1144c87a5539",
+        "mp4_sha256": "7b00eee7ae4240bd14b7e1434e3452a9c08e85907fec239af112b3daa4d4ff40",
+        "frames": 7,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 20.907,
+              "minimum_db": 12.588,
+              "median_db": 23.0638,
+              "first_db": 17.9533,
+              "last_db": 12.588,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.002173,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4464,
+                2.7197
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 29.3732,
+              "minimum_db": 28.9883,
+              "median_db": 29.1505,
+              "first_db": 29.7167,
+              "last_db": 29.6272,
+              "below_20": [],
+              "steady_rms_db": 0.002173,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0435,
+                0.2085
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 21.536,
+              "minimum_db": 12.4983,
+              "median_db": 24.4301,
+              "first_db": 18.3439,
+              "last_db": 12.4983,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.013493,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4193,
+                2.6496
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 43.2853,
+              "minimum_db": 40.7328,
+              "median_db": 42.3003,
+              "first_db": 50.0265,
+              "last_db": 46.3805,
+              "below_20": [],
+              "steady_rms_db": 0.013493,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0484,
+                0.0414
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "68-cycles-n10945": {
+    "samples": 10945,
+    "wav_sha256": "a8a8c195a007c27f4006e677fc073ec6edaba268f1607f66fbe34989721c1fce",
+    "historical": null,
+    "precheck": {
+      "max_outside_percent": 0.021586,
+      "first_rejected": null
+    },
+    "boundary_frames": [
+      0,
+      4,
+      5
+    ],
+    "boundary_reference_middle_vs_original_db": 0.000242,
+    "unquantized_28_lines_vs_input_db": {
+      "0": 18.3763,
+      "4": 24.661,
+      "5": 12.6181
+    },
+    "caps": {
+      "136": {
+        "ac4_sha256": "de2d741eee732bb300f10f756f9ca478e27f783e0d26998e914334381b7480ff",
+        "mp4_sha256": "42258723b1bc81b8224c49e16fda7b55efabac0fc33f9f4cf24925669176e89c",
+        "frames": 8,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 20.9598,
+              "minimum_db": 12.6813,
+              "median_db": 23.1347,
+              "first_db": 17.9647,
+              "last_db": 12.6813,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": -0.01023,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4109,
+                2.7922
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 29.2575,
+              "minimum_db": 28.9025,
+              "median_db": 29.2903,
+              "first_db": 29.5161,
+              "last_db": 29.2903,
+              "below_20": [],
+              "steady_rms_db": -0.01023,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0277,
+                0.2654
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 21.6296,
+              "minimum_db": 12.6127,
+              "median_db": 24.6714,
+              "first_db": 18.3759,
+              "last_db": 12.6127,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.001084,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.3841,
+                2.7233
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 44.5295,
+              "minimum_db": 41.8428,
+              "median_db": 42.4185,
+              "first_db": 73.1977,
+              "last_db": 69.6069,
+              "below_20": [],
+              "steady_rms_db": 0.001084,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0041,
+                0.0103
+              ],
+              "failures": []
+            }
+          }
+        }
+      },
+      "160": {
+        "ac4_sha256": "8433e883cbb454b2538686ed75e02442b5e517fc257137a870b1d96db7471ed5",
+        "mp4_sha256": "d48ec813dede72c688439100ae53bb519c5f67b81e2ed2877f1e0cb84434a653",
+        "frames": 8,
+        "drp_mp4_equals_program": true,
+        "lib_ignore_edits_equals_sync": true,
+        "inactive_nonzero": 0,
+        "scores": {
+          "drp": {
+            "original": {
+              "overall_db": 20.8993,
+              "minimum_db": 12.611,
+              "median_db": 23.1352,
+              "first_db": 17.9727,
+              "last_db": 12.611,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.001377,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.4243,
+                2.742
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 28.989,
+              "minimum_db": 28.4582,
+              "median_db": 28.8694,
+              "first_db": 29.611,
+              "last_db": 29.0085,
+              "below_20": [],
+              "steady_rms_db": 0.001377,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0471,
+                0.2478
+              ],
+              "failures": []
+            }
+          },
+          "lib": {
+            "original": {
+              "overall_db": 21.5982,
+              "minimum_db": 12.5482,
+              "median_db": 24.7406,
+              "first_db": 18.3745,
+              "last_db": 12.5482,
+              "below_20": [
+                0,
+                5
+              ],
+              "steady_rms_db": 0.012686,
+              "judged_band_cells": 9,
+              "band_range_db": [
+                -1.3978,
+                2.6728
+              ],
+              "failures": [
+                "overall",
+                "minimum",
+                "median"
+              ]
+            },
+            "boundary_reference": {
+              "overall_db": 43.1955,
+              "minimum_db": 40.7138,
+              "median_db": 41.5766,
+              "first_db": 50.5469,
+              "last_db": 48.6493,
+              "below_20": [],
+              "steady_rms_db": 0.012686,
+              "judged_band_cells": 13,
+              "band_range_db": [
+                -0.0442,
+                0.0325
+              ],
+              "failures": []
+            }
+          }
+        }
+      }
+    }
+  }
+}

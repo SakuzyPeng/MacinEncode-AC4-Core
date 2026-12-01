@@ -1,0 +1,1542 @@
+{
+  "mirror": {
+    "102400": {
+      "unquantized_28_lines": {
+        "constant": {
+          "middle_vs_input_db": -0.001547,
+          "overall_snr_db": 30.7294
+        },
+        "symmetric": {
+          "middle_vs_input_db": -0.001547,
+          "overall_snr_db": 34.4828
+        }
+      },
+      "caps": {
+        "136": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "7d7bd659607938ed1120e5b2aaed57d0d0ab1a9eef9be8301c47c7421f5ce764",
+            "mp4_sha256": "9be0ad98327fe2b2dc64fe3f76c613656331be219a094836febb7ccc709be5b8",
+            "frames": 52,
+            "bytes": 3631,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 30.7272,
+                  "minimum_db": 18.306,
+                  "median_db": 34.4664,
+                  "first_db": 18.306,
+                  "last_db": 19.7844,
+                  "below_20": [
+                    0,
+                    49
+                  ],
+                  "steady_rms_db": -0.002831,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0288,
+                    -0.0028
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.250734,
+                  0.273986
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 27.0106,
+                  "minimum_db": 17.8721,
+                  "median_db": 28.3877,
+                  "first_db": 17.8721,
+                  "last_db": 19.363,
+                  "below_20": [
+                    0,
+                    49
+                  ],
+                  "steady_rms_db": -0.014707,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0412,
+                    -0.0139
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.249512,
+                  0.274628
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              50
+            ],
+            "ac4_sha256": "03028c42b727ab59be427ed42e4bdcd3bdd2e1b9476358fd8be58153f5c75d28",
+            "mp4_sha256": "44e0fc25691705c9b5a4dde7f301cc23429c1dac489e89bddc826de8dcec868e",
+            "frames": 52,
+            "bytes": 3587,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 34.4821,
+                  "minimum_db": 32.9384,
+                  "median_db": 34.4664,
+                  "first_db": 32.9384,
+                  "last_db": 36.8985,
+                  "below_20": [],
+                  "steady_rms_db": -0.002831,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0122,
+                    -0.0078
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.506617,
+                  0.525318
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 28.2502,
+                  "minimum_db": 27.6928,
+                  "median_db": 28.3877,
+                  "first_db": 27.6928,
+                  "last_db": 28.5389,
+                  "below_20": [],
+                  "steady_rms_db": -0.014707,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.024,
+                    -0.0197
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.50528,
+                  0.524658
+                ]
+              }
+            }
+          },
+          "first": {
+            "replaced_blocks": [
+              0
+            ],
+            "ac4_sha256": "f49abdbddbbb2efe221e57eca9017a5d4de812bfc785bafe36a2d3e9e63e7ec9",
+            "mp4_sha256": "181961203c0d34acb18e82a32eb7167de728e33780f5f4e396ec7a9ac0f46e49",
+            "frames": 52,
+            "bytes": 3609,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 32.5056,
+                  "minimum_db": 19.7844,
+                  "median_db": 34.4664,
+                  "first_db": 32.9384,
+                  "last_db": 19.7844,
+                  "below_20": [
+                    49
+                  ],
+                  "steady_rms_db": -0.002831,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0288,
+                    -0.0078
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.506617,
+                  0.273986
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 27.698,
+                  "minimum_db": 19.363,
+                  "median_db": 28.3877,
+                  "first_db": 27.6928,
+                  "last_db": 19.363,
+                  "below_20": [
+                    49
+                  ],
+                  "steady_rms_db": -0.014707,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0412,
+                    -0.0197
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.50528,
+                  0.274628
+                ]
+              }
+            }
+          },
+          "last": {
+            "replaced_blocks": [
+              50
+            ],
+            "ac4_sha256": "9d8a2e968b3ccade8d073a5e6a30d194bab60a75f1e23f81f7a7144a8c3dffc3",
+            "mp4_sha256": "4a25dab7186a1c00c5aa71fd6894a38e274360c500dc8a353eb9c4552720fc62",
+            "frames": 52,
+            "bytes": 3609,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 31.935,
+                  "minimum_db": 18.306,
+                  "median_db": 34.4664,
+                  "first_db": 18.306,
+                  "last_db": 36.8985,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -0.002831,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0122,
+                    -0.0028
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.250734,
+                  0.525318
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 27.4775,
+                  "minimum_db": 17.8721,
+                  "median_db": 28.3877,
+                  "first_db": 17.8721,
+                  "last_db": 28.5389,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -0.014707,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.024,
+                    -0.0139
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.249512,
+                  0.524658
+                ]
+              }
+            }
+          }
+        },
+        "160": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "76249f79f6cd1f5d82f4f6d76b4e699cf75441a1afa9c6fb98c9ed385f08bdc1",
+            "mp4_sha256": "cf69e6ee555fe763cab20aa0ae583263c6aec0685f01bda706e3e60b2edcafbf",
+            "frames": 52,
+            "bytes": 2595,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 30.6537,
+                  "minimum_db": 18.2515,
+                  "median_db": 34.4902,
+                  "first_db": 18.2515,
+                  "last_db": 19.7734,
+                  "below_20": [
+                    0,
+                    49
+                  ],
+                  "steady_rms_db": 0.000373,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0322,
+                    0.0187
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.248805,
+                  0.274369
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 26.8561,
+                  "minimum_db": 17.8148,
+                  "median_db": 28.0202,
+                  "first_db": 17.8148,
+                  "last_db": 19.3401,
+                  "below_20": [
+                    0,
+                    49
+                  ],
+                  "steady_rms_db": -0.011505,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0441,
+                    0.0077
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.247589,
+                  0.274994
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              50
+            ],
+            "ac4_sha256": "673782ac34dc93b5ecaa2876d91b5dd524c5b334fbaf02b4b3cacf8b3129d15e",
+            "mp4_sha256": "12fa63c8d2b1c5c3c1ded461839793cb7077275e8fbcf96337d06118a4b909a0",
+            "frames": 52,
+            "bytes": 2568,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 34.3582,
+                  "minimum_db": 32.9236,
+                  "median_db": 34.4902,
+                  "first_db": 32.9236,
+                  "last_db": 36.8068,
+                  "below_20": [],
+                  "steady_rms_db": 0.000373,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0322,
+                    0.0041
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.507865,
+                  0.525619
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 28.04,
+                  "minimum_db": 27.2872,
+                  "median_db": 28.0202,
+                  "first_db": 27.2872,
+                  "last_db": 27.9134,
+                  "below_20": [],
+                  "steady_rms_db": -0.011505,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0441,
+                    -0.0078
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.50647,
+                  0.524963
+                ]
+              }
+            }
+          },
+          "first": {
+            "replaced_blocks": [
+              0
+            ],
+            "ac4_sha256": "a3ded6071d9eb10448f4cab5ab63d3ffda2629dd34f99f5e6c0c6bbafc79e592",
+            "mp4_sha256": "6b2ffb9b496203ef1f8f1dbc4cd616411e93c7be7ce178942273b556392fab5f",
+            "frames": 52,
+            "bytes": 2582,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 32.4232,
+                  "minimum_db": 19.7734,
+                  "median_db": 34.4902,
+                  "first_db": 32.9236,
+                  "last_db": 19.7734,
+                  "below_20": [
+                    49
+                  ],
+                  "steady_rms_db": 0.000373,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0322,
+                    0.0041
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.507865,
+                  0.274369
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 27.52,
+                  "minimum_db": 19.3401,
+                  "median_db": 28.0202,
+                  "first_db": 27.2872,
+                  "last_db": 19.3401,
+                  "below_20": [
+                    49
+                  ],
+                  "steady_rms_db": -0.011505,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0441,
+                    -0.0078
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.50647,
+                  0.274994
+                ]
+              }
+            }
+          },
+          "last": {
+            "replaced_blocks": [
+              50
+            ],
+            "ac4_sha256": "69827f171204ff20918b941ad9835a4924dd7e80e9fb1a429b7c0f157cd9a8e7",
+            "mp4_sha256": "eb0b872f018eefc17d185de9b26d6668a728ced57e06402b2c41c1a9740b112e",
+            "frames": 52,
+            "bytes": 2581,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 31.8411,
+                  "minimum_db": 18.2515,
+                  "median_db": 34.4902,
+                  "first_db": 18.2515,
+                  "last_db": 36.8068,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": 0.000373,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0322,
+                    0.0187
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.248805,
+                  0.525619
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 27.2986,
+                  "minimum_db": 17.8148,
+                  "median_db": 28.0202,
+                  "first_db": 17.8148,
+                  "last_db": 27.9134,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -0.011505,
+                  "judged_band_cells": 50,
+                  "band_range_db": [
+                    -0.0441,
+                    0.0077
+                  ],
+                  "failures": [
+                    "minimum"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.247589,
+                  0.524963
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "10241": {
+      "unquantized_28_lines": {
+        "constant": {
+          "middle_vs_input_db": -0.010986,
+          "overall_snr_db": 22.8451
+        },
+        "symmetric": {
+          "middle_vs_input_db": -0.010986,
+          "overall_snr_db": 33.9623
+        }
+      },
+      "caps": {
+        "136": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "0dec933071bf4d4906e872aa6020aa747474a7411ee24c74b106fa47194ea619",
+            "mp4_sha256": "1f9e38ac57cd344c1495f298dd5fe2e12855ac1cf7f1c6a8a86e2e1335973520",
+            "frames": 7,
+            "bytes": 522,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 22.8419,
+                  "minimum_db": 6.8308,
+                  "median_db": 19.9828,
+                  "first_db": 18.306,
+                  "last_db": 6.8308,
+                  "below_20": [
+                    0,
+                    4,
+                    5
+                  ],
+                  "steady_rms_db": -0.012593,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0306,
+                    -0.0028
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.250734,
+                  0.280784
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 21.9499,
+                  "minimum_db": 6.7671,
+                  "median_db": 19.5464,
+                  "first_db": 17.8721,
+                  "last_db": 6.7671,
+                  "below_20": [
+                    0,
+                    4,
+                    5
+                  ],
+                  "steady_rms_db": -0.024383,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0431,
+                    -0.0139
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.249512,
+                  0.281403
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              5,
+              6
+            ],
+            "ac4_sha256": "fad7b75613d8f97d4b1e3933a12d193e6ef7d43b867ab9001f729a2bd755c067",
+            "mp4_sha256": "34a7378c815b79d54d98296c88cc60065f943fb423a8c52d128377bd3a99099f",
+            "frames": 7,
+            "bytes": 499,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 33.9588,
+                  "minimum_db": 26.2535,
+                  "median_db": 33.4881,
+                  "first_db": 32.9384,
+                  "last_db": 26.2535,
+                  "below_20": [],
+                  "steady_rms_db": -0.012593,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0122,
+                    -0.008
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.506617,
+                  0.525686
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 28.0774,
+                  "minimum_db": 26.7684,
+                  "median_db": 27.6928,
+                  "first_db": 27.6928,
+                  "last_db": 26.7684,
+                  "below_20": [],
+                  "steady_rms_db": -0.024383,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.024,
+                    -0.0199
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.50528,
+                  0.525024
+                ]
+              }
+            }
+          }
+        },
+        "160": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "7bd92ae928668c9934662d8dff17601421530a7d5395dfd34c128b6348b8311a",
+            "mp4_sha256": "e28d6a36f46f231cd570e7b17181feb7e9d3e7dc03119767f15d8959a468aa8d",
+            "frames": 7,
+            "bytes": 386,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 22.7927,
+                  "minimum_db": 6.8424,
+                  "median_db": 19.9546,
+                  "first_db": 18.2515,
+                  "last_db": 6.8424,
+                  "below_20": [
+                    0,
+                    4,
+                    5
+                  ],
+                  "steady_rms_db": -0.010394,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0292,
+                    0.0187
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.248805,
+                  0.281655
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 21.8963,
+                  "minimum_db": 6.7775,
+                  "median_db": 19.4717,
+                  "first_db": 17.8148,
+                  "last_db": 6.7775,
+                  "below_20": [
+                    0,
+                    4,
+                    5
+                  ],
+                  "steady_rms_db": -0.022184,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0417,
+                    0.0077
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.247589,
+                  0.282318
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              5,
+              6
+            ],
+            "ac4_sha256": "bcec8dd0bda2b88a8e4d1d243ade6f37693daa8c6bae42bf957638e1946c5c57",
+            "mp4_sha256": "c7e4b59d10db57a517681968f716b9ce8ed7ea8fe56a1d5d40a8ca34fde2550b",
+            "frames": 7,
+            "bytes": 354,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 33.8125,
+                  "minimum_db": 26.8379,
+                  "median_db": 33.1239,
+                  "first_db": 32.9236,
+                  "last_db": 26.8379,
+                  "below_20": [],
+                  "steady_rms_db": -0.010394,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0322,
+                    0.0041
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.507865,
+                  0.52416
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 27.8897,
+                  "minimum_db": 27.2271,
+                  "median_db": 27.3897,
+                  "first_db": 27.2872,
+                  "last_db": 27.3897,
+                  "below_20": [],
+                  "steady_rms_db": -0.022184,
+                  "judged_band_cells": 5,
+                  "band_range_db": [
+                    -0.0441,
+                    -0.0078
+                  ],
+                  "failures": []
+                },
+                "pre_and_post_peak_fs": [
+                  0.50647,
+                  0.523529
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "80": {
+      "unquantized_28_lines": {
+        "constant": {
+          "middle_vs_input_db": -12.522687,
+          "overall_snr_db": 2.5
+        },
+        "symmetric": {
+          "middle_vs_input_db": 0.105914,
+          "overall_snr_db": 35.7988
+        }
+      },
+      "caps": {
+        "136": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "34de78753e2d8b9b8e59d7148f569eeb75d1bf013149bf29d62e08e3e7cf37ba",
+            "mp4_sha256": "0b11c3c5a58fff67a89162fc330cec39a9720e95cb28f5e116ce0b1a7c7b6dc5",
+            "frames": 2,
+            "bytes": 169,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 2.5004,
+                  "minimum_db": 2.5004,
+                  "median_db": 2.5004,
+                  "first_db": 2.5004,
+                  "last_db": 2.5004,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -12.520405,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -11.8064,
+                    -11.7139
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.144559,
+                  0.139464
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 2.5011,
+                  "minimum_db": 2.5011,
+                  "median_db": 2.5011,
+                  "first_db": 2.5011,
+                  "last_db": 2.5011,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -12.533856,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -11.8377,
+                    -11.7644
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.143005,
+                  0.140839
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              1
+            ],
+            "ac4_sha256": "92faa54f6d813f3ecd96b3f1e58c2df2e065261a7d1e22254a21d2a71cdc0aac",
+            "mp4_sha256": "373f728dd393d51347bf3884a5c2c0d42ceda883899c0b81756b136cfb08d09d",
+            "frames": 2,
+            "bytes": 139,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 35.7787,
+                  "minimum_db": 35.7787,
+                  "median_db": 35.7787,
+                  "first_db": 35.7787,
+                  "last_db": 35.7787,
+                  "below_20": [],
+                  "steady_rms_db": 0.106556,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    0.0277,
+                    0.0509
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.506617,
+                  0.510999
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 26.7706,
+                  "minimum_db": 26.7706,
+                  "median_db": 26.7706,
+                  "first_db": 26.7706,
+                  "last_db": 26.7706,
+                  "below_20": [],
+                  "steady_rms_db": 0.124829,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -0.2674,
+                    -0.1672
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.50528,
+                  0.510345
+                ]
+              }
+            }
+          }
+        },
+        "160": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "131fd89f76fe58674b63dbc7419cd27b661367052433c1aabaeb110f3316ca73",
+            "mp4_sha256": "9d85f43c7b6207bc51ff9896f266eb7395061440c782e7508d74e68bd4d3bb5d",
+            "frames": 2,
+            "bytes": 159,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 2.5008,
+                  "minimum_db": 2.5008,
+                  "median_db": 2.5008,
+                  "first_db": 2.5008,
+                  "last_db": 2.5008,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -12.521134,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -11.8137,
+                    -11.7233
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.144646,
+                  0.139414
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 2.5015,
+                  "minimum_db": 2.5015,
+                  "median_db": 2.5015,
+                  "first_db": 2.5015,
+                  "last_db": 2.5015,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -12.534093,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -11.8455,
+                    -11.7744
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.143097,
+                  0.140778
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              1
+            ],
+            "ac4_sha256": "596953d279affe9c83b876f941e734de4682cc51de42b7c43486736bc59b07e3",
+            "mp4_sha256": "86ca04b40cd72fba5eef3c924982cbf7846879166a5baec52287aa2b00f88303",
+            "frames": 2,
+            "bytes": 100,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 33.9297,
+                  "minimum_db": 33.9297,
+                  "median_db": 33.9297,
+                  "first_db": 33.9297,
+                  "last_db": 33.9297,
+                  "below_20": [],
+                  "steady_rms_db": 0.131685,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    0.035,
+                    0.0635
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.507865,
+                  0.511389
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 26.1906,
+                  "minimum_db": 26.1906,
+                  "median_db": 26.1906,
+                  "first_db": 26.1906,
+                  "last_db": 26.1906,
+                  "below_20": [],
+                  "steady_rms_db": 0.152302,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -0.2614,
+                    -0.1555
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.50647,
+                  0.510681
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "160": {
+      "unquantized_28_lines": {
+        "constant": {
+          "middle_vs_input_db": -4.460877,
+          "overall_snr_db": 3.9155
+        },
+        "symmetric": {
+          "middle_vs_input_db": 0.116308,
+          "overall_snr_db": 35.2005
+        }
+      },
+      "caps": {
+        "136": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "b462ddd0b7d5e71903da9d0d43b6a565403a715941fd7380a2eb29a40c4973c3",
+            "mp4_sha256": "6d78b33ad8f06dd6acf6992f76b18be3fceb6e59104c3ec4fef66b09f4185467",
+            "frames": 2,
+            "bytes": 166,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 3.9146,
+                  "minimum_db": 3.9146,
+                  "median_db": 3.9146,
+                  "first_db": 3.9146,
+                  "last_db": 3.9146,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -4.464161,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -8.6495,
+                    -5.1167
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.19201,
+                  0.178215
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 3.918,
+                  "minimum_db": 3.918,
+                  "median_db": 3.918,
+                  "first_db": 3.918,
+                  "last_db": 3.918,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -4.468235,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -8.6616,
+                    -4.7622
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.189423,
+                  0.180542
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              1
+            ],
+            "ac4_sha256": "92faa54f6d813f3ecd96b3f1e58c2df2e065261a7d1e22254a21d2a71cdc0aac",
+            "mp4_sha256": "b95a5c84e7b10e4268cb995d655e9296d98f185ca762291d12bfa062cae04375",
+            "frames": 2,
+            "bytes": 139,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 35.1778,
+                  "minimum_db": 35.1778,
+                  "median_db": 35.1778,
+                  "first_db": 35.1778,
+                  "last_db": 35.1778,
+                  "below_20": [],
+                  "steady_rms_db": 0.116883,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -0.0022,
+                    0.1083
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.506617,
+                  0.510999
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 26.9121,
+                  "minimum_db": 26.9121,
+                  "median_db": 26.9121,
+                  "first_db": 26.9121,
+                  "last_db": 26.9121,
+                  "below_20": [],
+                  "steady_rms_db": 0.107415,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -0.9084,
+                    -0.052
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.50528,
+                  0.510345
+                ]
+              }
+            }
+          }
+        },
+        "160": {
+          "zero": {
+            "replaced_blocks": [],
+            "ac4_sha256": "de7ca54784c488afe5ac9f14932d807c4008ddabee338819b52b981f313d469f",
+            "mp4_sha256": "7b496462f4a2bafdc157eea7e423723ffafbeb25871eeb63bf9fa8d860e654c8",
+            "frames": 2,
+            "bytes": 153,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 3.9151,
+                  "minimum_db": 3.9151,
+                  "median_db": 3.9151,
+                  "first_db": 3.9151,
+                  "last_db": 3.9151,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -4.468456,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -8.6556,
+                    -5.1036
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.19216,
+                  0.178027
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 3.9186,
+                  "minimum_db": 3.9186,
+                  "median_db": 3.9186,
+                  "first_db": 3.9186,
+                  "last_db": 3.9186,
+                  "below_20": [
+                    0
+                  ],
+                  "steady_rms_db": -4.472519,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -8.6674,
+                    -4.7495
+                  ],
+                  "failures": [
+                    "overall",
+                    "minimum",
+                    "median",
+                    "steady_rms",
+                    "bands"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.189575,
+                  0.180359
+                ]
+              }
+            }
+          },
+          "mirrored": {
+            "replaced_blocks": [
+              0,
+              1
+            ],
+            "ac4_sha256": "596953d279affe9c83b876f941e734de4682cc51de42b7c43486736bc59b07e3",
+            "mp4_sha256": "7b4aa503c4a98baabab26a6cbac7c56dc9e6f6d782573cc6b9238ac96063878b",
+            "frames": 2,
+            "bytes": 100,
+            "inactive_nonzero": 0,
+            "outside_samples_per_side": 1024,
+            "decoders": {
+              "lib": {
+                "original": {
+                  "overall_db": 33.2624,
+                  "minimum_db": 33.2624,
+                  "median_db": 33.2624,
+                  "first_db": 33.2624,
+                  "last_db": 33.2624,
+                  "below_20": [],
+                  "steady_rms_db": 0.150559,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -0.1243,
+                    0.1106
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.507865,
+                  0.511389
+                ]
+              },
+              "drp": {
+                "original": {
+                  "overall_db": 26.1029,
+                  "minimum_db": 26.1029,
+                  "median_db": 26.1029,
+                  "first_db": 26.1029,
+                  "last_db": 26.1029,
+                  "below_20": [],
+                  "steady_rms_db": 0.141172,
+                  "judged_band_cells": 8,
+                  "band_range_db": [
+                    -1.0446,
+                    -0.0497
+                  ],
+                  "failures": [
+                    "steady_rms"
+                  ]
+                },
+                "pre_and_post_peak_fs": [
+                  0.50647,
+                  0.510681
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "pulse_edits": {
+    "136": {
+      "3392": {
+        "samples": 48000,
+        "mp4_sha256": "9a563af94d9dc7b0fcec04c403ee4406df6bbedf7fa2d686ed0f29e268dd6191",
+        "equals_sync_slice": true,
+        "drp_peaks": [
+          [
+            4800
+          ],
+          [
+            9600
+          ],
+          [
+            14400
+          ],
+          [
+            28797,
+            28798
+          ],
+          [
+            19200
+          ],
+          [
+            24000
+          ]
+        ],
+        "lib_peaks": [
+          [
+            4033
+          ],
+          [
+            8833
+          ],
+          [
+            13633
+          ],
+          [
+            28033
+          ],
+          [
+            18433
+          ],
+          [
+            23233
+          ]
+        ]
+      },
+      "2625": {
+        "samples": 48000,
+        "mp4_sha256": "42abf2393cba88b2ec9bb3e8c5badd330df593f7ca3b73327ddb2f2bf3ade250",
+        "equals_sync_slice": true,
+        "drp_peaks": [
+          [
+            5567
+          ],
+          [
+            10367
+          ],
+          [
+            15167
+          ],
+          [
+            29564,
+            29565
+          ],
+          [
+            19967
+          ],
+          [
+            24767
+          ]
+        ],
+        "lib_peaks": [
+          [
+            4800
+          ],
+          [
+            9600
+          ],
+          [
+            14400
+          ],
+          [
+            28800
+          ],
+          [
+            19200
+          ],
+          [
+            24000
+          ]
+        ]
+      }
+    },
+    "160": {
+      "3392": {
+        "samples": 48000,
+        "mp4_sha256": "6e30b05d6e32082f0a2ed7655b44ebc8631b464289f1cf8d2e9731b2c12b53cd",
+        "equals_sync_slice": true,
+        "drp_peaks": [
+          [
+            4800
+          ],
+          [
+            9600
+          ],
+          [
+            14400
+          ],
+          [
+            28797
+          ],
+          [
+            19200
+          ],
+          [
+            24000
+          ]
+        ],
+        "lib_peaks": [
+          [
+            4033
+          ],
+          [
+            8833
+          ],
+          [
+            13633
+          ],
+          [
+            28033
+          ],
+          [
+            18433
+          ],
+          [
+            23233
+          ]
+        ]
+      },
+      "2625": {
+        "samples": 48000,
+        "mp4_sha256": "41d30399adc86fe358008c5933c7ab2c002af4eda4b64237085b5c8efb6abfd6",
+        "equals_sync_slice": true,
+        "drp_peaks": [
+          [
+            5567
+          ],
+          [
+            10367
+          ],
+          [
+            15167
+          ],
+          [
+            29564
+          ],
+          [
+            19967
+          ],
+          [
+            24767
+          ]
+        ],
+        "lib_peaks": [
+          [
+            4800
+          ],
+          [
+            9600
+          ],
+          [
+            14400
+          ],
+          [
+            28800
+          ],
+          [
+            19200
+          ],
+          [
+            24000
+          ]
+        ]
+      }
+    }
+  },
+  "payload": {
+    "8192": {
+      "centre_amplitude": 0.001801,
+      "frame": 2,
+      "substream_bytes": [
+        8189,
+        3
+      ],
+      "toc_bytes": 13,
+      "ac4_sha256": "d67784a309b080b3d998d7c118783e01e5d3a4afa895c1cbb9e075f08fc4b2d3",
+      "mp4_sha256": "d458df4d985f383983e4690b338c3a38255868cca20627bd8284a536d1a8df60",
+      "drp_left_at_4800_pcm16": 12290,
+      "lib_left_at_4800": 0.5000817179679871
+    },
+    "8193": {
+      "centre_amplitude": 0.001803,
+      "rejected_frame": 2,
+      "output_files": 0
+    }
+  }
+}
