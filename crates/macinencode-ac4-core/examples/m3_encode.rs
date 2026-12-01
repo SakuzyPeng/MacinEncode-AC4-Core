@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -17,8 +17,12 @@
 //! 以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
 //! 参数带数 23、15、12、9、7、5、3 或 1；`--sparse` 允许稀疏矩阵省略零行；`--absent` 把本帧与上一帧 dry 行都为零的
 //! 对象写作缺席。`--bands auto` 只用于 `--cbr`，按 ADR-0012 第 2 条取已验收档位的带数，其余取 23 带。
+//! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 只在第 0 帧和帧号为
+//! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
+//! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变的依赖帧省去全部块。MP4 按实际入口写同步样本表。
 
 use std::ffi::OsString;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -37,7 +41,8 @@ mod wav;
 use scene_file::{ObjectInputs, parse_scene};
 
 const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
-                     [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+                     [--sparse] [--absent] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
+                     SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -64,6 +69,8 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut rate = RateControl::Fixed;
     let mut bands = None;
     let mut parameters = AjocParameterCoding::DENSE;
+    let mut interval = None;
+    let mut dependency = FrameDependency::NONE;
     let scene_path = loop {
         let arg = args.next().ok_or(USAGE)?;
         match arg.to_str() {
@@ -92,6 +99,17 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             }
             Some("--sparse") if !parameters.sparse => parameters.sparse = true,
             Some("--absent") if !parameters.absent_objects => parameters.absent_objects = true,
+            Some("--iframe-interval") if interval.is_none() => {
+                let frames = args
+                    .next()
+                    .and_then(|text| text.to_str()?.parse::<NonZeroU32>().ok())
+                    .ok_or("--iframe-interval takes a positive number of frames")?;
+                interval = Some(frames);
+            }
+            Some("--time-diff") if !dependency.time_differential => {
+                dependency.time_differential = true;
+            }
+            Some("--oamd-reuse") if !dependency.oamd_reuse => dependency.oamd_reuse = true,
             Some("--") => break PathBuf::from(args.next().ok_or(USAGE)?),
             Some(flag) if flag.starts_with("--") => {
                 return Err(format!("unexpected option {flag}\n{USAGE}"));
@@ -100,6 +118,9 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         }
     };
     parameters.bands = bands.unwrap_or_default();
+    if let Some(frames) = interval {
+        dependency.iframe_interval = frames;
+    }
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
     let scale_factor = match args.next() {
         Some(text) => text
@@ -127,7 +148,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         gain_ramps: scene.ramps,
         rate,
         parameters,
-        dependency: FrameDependency::NONE,
+        dependency,
     };
     let metadata = scene.metadata();
     let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
@@ -198,7 +219,11 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             )
         }
     };
-    let parameters = if bands.is_none() && parameters == AjocParameterCoding::DENSE {
+    // 时间差分改变 dry 的码长，所以同样报告 dry 码字总量。
+    let parameters = if bands.is_none()
+        && parameters == AjocParameterCoding::DENSE
+        && !dependency.time_differential
+    {
         String::new()
     } else {
         let dry_bits: u128 = record.dry_bits.iter().map(|&n| n as u128).sum();
@@ -226,10 +251,29 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             dry_bits.div_ceil(8)
         )
     };
+    let dependency = if interval.is_none() && dependency == FrameDependency::NONE {
+        String::new()
+    } else {
+        format!(
+            ", I-frame candidate interval {} ({} I-frames){}{}",
+            dependency.iframe_interval,
+            record.iframes.len(),
+            if dependency.time_differential {
+                ", time-differential dry rows"
+            } else {
+                ""
+            },
+            if dependency.oamd_reuse {
+                ", OAMD reuse"
+            } else {
+                ""
+            }
+        )
+    };
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
-         parameter window at {}, block-adaptive scale factor ceiling {scale_factor}{rate}{parameters}, \
-         codecs {CODECS}): {} ({} bytes), {} ({} bytes)",
+         parameter window at {}, block-adaptive scale factor ceiling \
+         {scale_factor}{rate}{parameters}{dependency}, codecs {CODECS}): {} ({} bytes), {} ({} bytes)",
         record.frames,
         metadata.len(),
         record.input_samples,
@@ -687,6 +731,90 @@ mod tests {
             error.contains("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1 or auto"),
             "{error}"
         );
+    }
+
+    /// MP4 同步样本表列出的样本号，从 1 起；没有 `stss` 时每个样本都是同步样本，返回 `None`。
+    fn sync_samples(mp4: &[u8]) -> Option<Vec<u32>> {
+        let at = mp4.windows(4).position(|w| w == b"stss")?;
+        // 盒类型之后依次是 version 与 flags、entry_count 和各样本号。
+        let body = mp4.get(at.checked_add(8)?..)?;
+        let (count, entries) = body.split_first_chunk::<4>()?;
+        let count = usize::try_from(u32::from_be_bytes(*count)).ok()?;
+        let (words, _) = entries.as_chunks::<4>();
+        let words = words.get(..count)?;
+        Some(words.iter().map(|word| u32::from_be_bytes(*word)).collect())
+    }
+
+    /// `--iframe-interval`、`--time-diff` 与 `--oamd-reuse` 按 ADR-0012 M7-2 写依赖帧：摘要给出候选间隔和实际 I 帧数，
+    /// MP4 只把 I 帧列入同步样本表，码流比逐帧入口短。只给间隔时 dry 写法不变，不报告 dry 码字。静态核心、非正的间隔
+    /// 和重复的选项报错。
+    #[test]
+    fn encodes_dependent_frames() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "right.wav"], 12_000);
+        let scene = "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\n";
+        let plain = encode_scene_with(dir.path(), "plain.txt", scene, &["--dynamic-core"])
+            .expect("逐帧入口");
+        assert!(!plain.contains("I-frame"), "{plain}");
+        let summary = encode_scene_with(
+            dir.path(),
+            "linked.txt",
+            scene,
+            &[
+                "--time-diff",
+                "--iframe-interval",
+                "4",
+                "--dynamic-core",
+                "--oamd-reuse",
+            ],
+        )
+        .expect("依赖帧");
+        // ceil((3392 + 12000) / 2048) = 8 帧，第 0、4 帧请求入口。
+        assert!(summary.contains("wrote 8 frames"), "{summary}");
+        assert!(
+            summary.contains(
+                ", I-frame candidate interval 4 (2 I-frames), time-differential dry rows, OAMD reuse, \
+                 codecs"
+            ) && summary.contains("bytes of dry codewords"),
+            "{summary}"
+        );
+        let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出");
+        assert!(read("linked.ac4").len() < read("plain.ac4").len());
+        assert_eq!(sync_samples(&read("linked.mp4")), Some(vec![1, 5]));
+        assert_eq!(sync_samples(&read("plain.mp4")), None);
+        let summary = encode_scene_with(
+            dir.path(),
+            "interval.txt",
+            scene,
+            &["--dynamic-core", "--iframe-interval", "3"],
+        )
+        .expect("只改入口");
+        assert!(
+            summary.contains(", I-frame candidate interval 3 (3 I-frames), codecs")
+                && !summary.contains("dry codewords"),
+            "{summary}"
+        );
+        assert_eq!(sync_samples(&read("interval.mp4")), Some(vec![1, 4, 7]));
+        let error = encode_scene_with(dir.path(), "static.txt", scene, &["--oamd-reuse"])
+            .expect_err("静态核心不能写依赖帧");
+        assert!(error.contains("dynamic five-point core"), "{error}");
+        for flags in [
+            &["--dynamic-core", "--iframe-interval", "0"][..],
+            &["--dynamic-core", "--iframe-interval", "two"],
+        ] {
+            let error = encode_scene_with(dir.path(), "zero.txt", scene, flags)
+                .expect_err("间隔须为正整数");
+            assert!(error.contains("positive number of frames"), "{error}");
+        }
+        let error = encode_scene_with(
+            dir.path(),
+            "twice.txt",
+            scene,
+            &["--dynamic-core", "--time-diff", "--time-diff"],
+        )
+        .expect_err("选项只能给一次");
+        assert!(error.contains("unexpected option --time-diff"), "{error}");
+        assert!(!dir.path().join("twice.ac4").exists());
     }
 
     #[test]
