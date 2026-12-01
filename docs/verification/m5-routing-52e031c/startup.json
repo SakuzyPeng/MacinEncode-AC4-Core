@@ -1,0 +1,1514 @@
+[
+  {
+    "scene": "anchors-lfe",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 12408,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 12990
+      },
+      "cold_mp4": {
+        "values": 12409,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 10376
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "2e82e395c53170c9a234aa01b4f9d6cce772c4bc14e69b93ada62d4275fe3e23"
+    }
+  },
+  {
+    "scene": "anchors-lfe",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 12408,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 12990
+      },
+      "cold_mp4": {
+        "values": 12409,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 10376
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "333c98891018d1b1028da44dbfff71d5e6f7fc0aea72412d9335d9b4301a5453"
+    }
+  },
+  {
+    "scene": "panned-45-pair-lfe",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4c127fca01790c8bf78ace933f3d09f653faac691b5d270bf70f57155b3d227b"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 8104,
+        "extent": [
+          0,
+          2351
+        ],
+        "peak": 16870
+      },
+      "cold_mp4": {
+        "values": 8103,
+        "extent": [
+          0,
+          2351
+        ],
+        "peak": 16870
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4fbc6112d23b26a7b8a8713843a9461301878c3f77bd0d81598318e1ce084c35"
+    }
+  },
+  {
+    "scene": "panned-45-pair-lfe",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "b16175e9bb7b29888728e1095964dba8c095a586e36394f6e06bbd1605a3568e"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 8106,
+        "extent": [
+          0,
+          2351
+        ],
+        "peak": 16870
+      },
+      "cold_mp4": {
+        "values": 8105,
+        "extent": [
+          0,
+          2351
+        ],
+        "peak": 16870
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "ea9973ee77e372a1591d4593359a43bbe0743a88eb89e57c8903aa0493dd0368"
+    }
+  },
+  {
+    "scene": "event15-lfe",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4e5a0d69664317c3c04ab8c8880817739dadb5c875418570a5b980e020eb374d"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 12924,
+        "extent": [
+          0,
+          2481
+        ],
+        "peak": 13179
+      },
+      "cold_mp4": {
+        "values": 12922,
+        "extent": [
+          0,
+          2481
+        ],
+        "peak": 12583
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "9c6d6307355b5ea4f80cb7892bf7f24cde711dbba20272d6596eb47f5c307221"
+    }
+  },
+  {
+    "scene": "event15-lfe",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "e2e8a152675728e95fb0441e92ee8c6ae51cb536ee97eaf58fc91a4e7055b5d0"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 12924,
+        "extent": [
+          0,
+          2481
+        ],
+        "peak": 13179
+      },
+      "cold_mp4": {
+        "values": 12922,
+        "extent": [
+          0,
+          2481
+        ],
+        "peak": 12583
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "65b54938c822e7158f03a3a2659e086e29732f2177bb4c11daeea49869eeb966"
+    }
+  },
+  {
+    "scene": "anchors-muted",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "b9217079d69e77930660efa0eedcbcf96e9b0bb3f73a62aeb03c0a5f4ca36093"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 10521,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 7218
+      },
+      "cold_mp4": {
+        "values": 10220,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 4302
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "f0718decbc9c00121364d300c33d7970cbfde86f62e482a301396674ae7d81cc"
+    }
+  },
+  {
+    "scene": "anchors-muted",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "b9217079d69e77930660efa0eedcbcf96e9b0bb3f73a62aeb03c0a5f4ca36093"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 10521,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 7218
+      },
+      "cold_mp4": {
+        "values": 10220,
+        "extent": [
+          0,
+          2325
+        ],
+        "peak": 4302
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "8c3732063557035fd3c6c64de38775f6e3359578c847f49d68e180dd683db9ba"
+    }
+  },
+  {
+    "scene": "60Hz",
+    "codec": "simple",
+    "ceiling": 136,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2251,
+        "extent": [
+          0,
+          2152
+        ],
+        "peak": 5066
+      },
+      "cold_mp4": {
+        "values": 2013,
+        "extent": [
+          0,
+          2152
+        ],
+        "peak": 5066
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+    }
+  },
+  {
+    "scene": "60Hz",
+    "codec": "aspx",
+    "ceiling": 136,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2251,
+        "extent": [
+          0,
+          2152
+        ],
+        "peak": 5066
+      },
+      "cold_mp4": {
+        "values": 2013,
+        "extent": [
+          0,
+          2152
+        ],
+        "peak": 5066
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c3a7ec4989049048070b219c71e95f890bb224d04a6a1038dcacdebdcf8306df"
+    }
+  },
+  {
+    "scene": "60Hz",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2227,
+        "extent": [
+          0,
+          2144
+        ],
+        "peak": 5054
+      },
+      "cold_mp4": {
+        "values": 1990,
+        "extent": [
+          0,
+          2144
+        ],
+        "peak": 5054
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+    }
+  },
+  {
+    "scene": "60Hz",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2227,
+        "extent": [
+          0,
+          2144
+        ],
+        "peak": 5054
+      },
+      "cold_mp4": {
+        "values": 1990,
+        "extent": [
+          0,
+          2144
+        ],
+        "peak": 5054
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "603769c93602beee8dc6546a239caaf0ecc1223eab03ac02dcfd1547e9ef7c67"
+    }
+  },
+  {
+    "scene": "100Hz",
+    "codec": "simple",
+    "ceiling": 136,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2538,
+        "extent": [
+          0,
+          2263
+        ],
+        "peak": 16615
+      },
+      "cold_mp4": {
+        "values": 2221,
+        "extent": [
+          0,
+          2263
+        ],
+        "peak": 16615
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+    }
+  },
+  {
+    "scene": "100Hz",
+    "codec": "aspx",
+    "ceiling": 136,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2538,
+        "extent": [
+          0,
+          2263
+        ],
+        "peak": 16615
+      },
+      "cold_mp4": {
+        "values": 2221,
+        "extent": [
+          0,
+          2263
+        ],
+        "peak": 16615
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a4883d9dcdb44c3be11ba5edbaddb4977432bc990a7f4641d8d0816373d9b9d4"
+    }
+  },
+  {
+    "scene": "100Hz",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2534,
+        "extent": [
+          0,
+          2290
+        ],
+        "peak": 16505
+      },
+      "cold_mp4": {
+        "values": 2217,
+        "extent": [
+          0,
+          2290
+        ],
+        "peak": 16505
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+    }
+  },
+  {
+    "scene": "100Hz",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2534,
+        "extent": [
+          0,
+          2290
+        ],
+        "peak": 16505
+      },
+      "cold_mp4": {
+        "values": 2217,
+        "extent": [
+          0,
+          2290
+        ],
+        "peak": 16505
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4fd7fea1b3d7fc3c71099a7e91d9131e2b4046231e9575e0e85479531aedee7d"
+    }
+  },
+  {
+    "scene": "200Hz",
+    "codec": "simple",
+    "ceiling": 136,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2269,
+        "extent": [
+          0,
+          2368
+        ],
+        "peak": 8138
+      },
+      "cold_mp4": {
+        "values": 2026,
+        "extent": [
+          0,
+          2368
+        ],
+        "peak": 8138
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+    }
+  },
+  {
+    "scene": "200Hz",
+    "codec": "aspx",
+    "ceiling": 136,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2269,
+        "extent": [
+          0,
+          2368
+        ],
+        "peak": 8138
+      },
+      "cold_mp4": {
+        "values": 2026,
+        "extent": [
+          0,
+          2368
+        ],
+        "peak": 8138
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "4eb2efcc7d03c7c93ec6ff6a6d3971dc4ebdf8dc086386432336f2f5bf2ced25"
+    }
+  },
+  {
+    "scene": "200Hz",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2267,
+        "extent": [
+          0,
+          2166
+        ],
+        "peak": 8135
+      },
+      "cold_mp4": {
+        "values": 2023,
+        "extent": [
+          0,
+          2166
+        ],
+        "peak": 8135
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+    }
+  },
+  {
+    "scene": "200Hz",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 98304,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2267,
+        "extent": [
+          0,
+          2166
+        ],
+        "peak": 8135
+      },
+      "cold_mp4": {
+        "values": 2023,
+        "extent": [
+          0,
+          2166
+        ],
+        "peak": 8135
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "461715594c11242096d46de8eafeb068eb948971e130070de644db12962a23bf"
+    }
+  },
+  {
+    "scene": "pink20-250",
+    "codec": "simple",
+    "ceiling": 136,
+    "samples": 196608,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2242,
+        "extent": [
+          0,
+          2091
+        ],
+        "peak": 4266
+      },
+      "cold_mp4": {
+        "values": 1973,
+        "extent": [
+          0,
+          2091
+        ],
+        "peak": 4266
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+    }
+  },
+  {
+    "scene": "pink20-250",
+    "codec": "aspx",
+    "ceiling": 136,
+    "samples": 196608,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2242,
+        "extent": [
+          0,
+          2091
+        ],
+        "peak": 4266
+      },
+      "cold_mp4": {
+        "values": 1973,
+        "extent": [
+          0,
+          2091
+        ],
+        "peak": 4266
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a9dffe18718e08c9d7d88d39b484aad83c02cd31614340cecb29629dc5be44d4"
+    }
+  },
+  {
+    "scene": "pink20-250",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 196608,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2267,
+        "extent": [
+          0,
+          2153
+        ],
+        "peak": 4263
+      },
+      "cold_mp4": {
+        "values": 1998,
+        "extent": [
+          0,
+          2153
+        ],
+        "peak": 4263
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+    }
+  },
+  {
+    "scene": "pink20-250",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 196608,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2267,
+        "extent": [
+          0,
+          2153
+        ],
+        "peak": 4263
+      },
+      "cold_mp4": {
+        "values": 1998,
+        "extent": [
+          0,
+          2153
+        ],
+        "peak": 4263
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+    }
+  },
+  {
+    "scene": "300Hz-even",
+    "codec": "simple",
+    "ceiling": 136,
+    "samples": 102400,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2492,
+        "extent": [
+          0,
+          2271
+        ],
+        "peak": 17464
+      },
+      "cold_mp4": {
+        "values": 2180,
+        "extent": [
+          0,
+          2271
+        ],
+        "peak": 17464
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+    }
+  },
+  {
+    "scene": "300Hz-even",
+    "codec": "aspx",
+    "ceiling": 136,
+    "samples": 102400,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2492,
+        "extent": [
+          0,
+          2271
+        ],
+        "peak": 17464
+      },
+      "cold_mp4": {
+        "values": 2180,
+        "extent": [
+          0,
+          2271
+        ],
+        "peak": 17464
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "c5403513b9f14f532950f928463ef600a05549292c7b6d037a2b89b599977af6"
+    }
+  },
+  {
+    "scene": "300Hz-even",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 102400,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2493,
+        "extent": [
+          0,
+          2338
+        ],
+        "peak": 17496
+      },
+      "cold_mp4": {
+        "values": 2181,
+        "extent": [
+          0,
+          2338
+        ],
+        "peak": 17496
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+    }
+  },
+  {
+    "scene": "300Hz-even",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 102400,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 2493,
+        "extent": [
+          0,
+          2338
+        ],
+        "peak": 17496
+      },
+      "cold_mp4": {
+        "values": 2181,
+        "extent": [
+          0,
+          2338
+        ],
+        "peak": 17496
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+    }
+  },
+  {
+    "scene": "gaussian",
+    "codec": "simple",
+    "ceiling": 136,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "81c0af2d2ee758b54170fb20109e4962cb60eae7b0182c803fd563ee2c282446"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "81c0af2d2ee758b54170fb20109e4962cb60eae7b0182c803fd563ee2c282446"
+    }
+  },
+  {
+    "scene": "gaussian",
+    "codec": "aspx",
+    "ceiling": 136,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "81c0af2d2ee758b54170fb20109e4962cb60eae7b0182c803fd563ee2c282446"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "81c0af2d2ee758b54170fb20109e4962cb60eae7b0182c803fd563ee2c282446"
+    }
+  },
+  {
+    "scene": "gaussian",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271"
+    }
+  },
+  {
+    "scene": "gaussian",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "core": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271"
+    },
+    "objects": {
+      "cold_sync": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "cold_mp4": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "one_frame": {
+        "values": 0,
+        "extent": [],
+        "peak": 0
+      },
+      "two_frame_pcm16le_sha256": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271"
+    }
+  }
+]

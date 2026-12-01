@@ -1,0 +1,818 @@
+{
+  "object_manifest_sha256": "730f284a0b6081428e6aede91c595802450a82d02eb409387c8d3a3dd1aa8f0d",
+  "matches_m5_build": true,
+  "preroll": {
+    "tracks": 32,
+    "objects": 110,
+    "silent_samples_tested": 901120,
+    "first_frame_gain_and_position_updates_match": true
+  },
+  "layouts": [
+    {
+      "codec": "simple",
+      "layout": "1.0",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0
+      ],
+      "solo_matches_object": [
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0
+      ]
+    },
+    {
+      "codec": "simple",
+      "layout": "2.0",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "simple",
+      "layout": "5.1",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0,
+        0,
+        102400,
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0,
+        0,
+        48000,
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0,
+        0.0,
+        0.31879064440727234,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "simple",
+      "layout": "7.1",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0,
+        0,
+        102400,
+        0,
+        0,
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0,
+        0,
+        48000,
+        0,
+        0,
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0,
+        0.0,
+        0.31879064440727234,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "simple",
+      "layout": "7.1.4",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0,
+        0,
+        102400,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0,
+        0,
+        48000,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0,
+        0.0,
+        0.31879064440727234,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "aspx",
+      "layout": "1.0",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            47826
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 2.282857894897461e-05
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            47826
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 2.282857894897461e-05
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0
+      ],
+      "solo_matches_object": [
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0
+      ]
+    },
+    {
+      "codec": "aspx",
+      "layout": "2.0",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            47777,
+            47833
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.6450881958007812e-05
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            47777,
+            47833
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.6450881958007812e-05
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "aspx",
+      "layout": "5.1",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            47344,
+            47756,
+            47797,
+            0,
+            46988,
+            47638
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.553446054458618e-05
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            47344,
+            47756,
+            47797,
+            0,
+            46988,
+            47638
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.553446054458618e-05
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0,
+        0,
+        102400,
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0,
+        0,
+        48000,
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0,
+        0.0,
+        0.31879064440727234,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "aspx",
+      "layout": "7.1",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            46671,
+            47509,
+            47797,
+            0,
+            47147,
+            47682,
+            0,
+            0
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.553446054458618e-05
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            46671,
+            47509,
+            47797,
+            0,
+            47147,
+            47682,
+            0,
+            0
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.553446054458618e-05
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0,
+        0,
+        102400,
+        0,
+        0,
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0,
+        0,
+        48000,
+        0,
+        0,
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0,
+        0.0,
+        0.31879064440727234,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "codec": "aspx",
+      "layout": "7.1.4",
+      "cold_vs_one_frame": {
+        "anchors-lfe": {
+          "different_f32_words_per_channel": [
+            0,
+            46671,
+            47509,
+            47797,
+            0,
+            47147,
+            47682,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.553446054458618e-05
+        },
+        "anchors-muted": {
+          "different_f32_words_per_channel": [
+            0,
+            46671,
+            47509,
+            47797,
+            0,
+            47147,
+            47682,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [
+            0,
+            48000
+          ],
+          "peak": 1.553446054458618e-05
+        },
+        "300Hz-even": {
+          "different_f32_words_per_channel": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "extent": [],
+          "peak": 0.0
+        }
+      },
+      "same_preroll_bit_changes_with_tone_and_muted_lfe": true,
+      "solo_object_f32le_sha256": "aa826731d9de56926c7ee9454832589d9e1cbadf6faa0971561dd3007c3067bd",
+      "solo_output_nonzero": [
+        0,
+        0,
+        0,
+        102400,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "solo_matches_object": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "anchors_lfe_delta_nonzero": [
+        0,
+        0,
+        0,
+        48000,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "anchors_lfe_delta_peak": [
+        0.0,
+        0.0,
+        0.0,
+        0.31879064440727234,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ]
+}

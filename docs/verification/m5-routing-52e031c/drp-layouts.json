@@ -1,0 +1,1456 @@
+[
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "f2995cb482b2eb9a81f9db7bba5d5313bf6a23ef48e4c11c457acb63d11134d7"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "3.1",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400
+    ],
+    "anchors_peak": [
+      7996,
+      8546,
+      4230,
+      10426
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81"
+    ],
+    "anchors_pcm16le_sha256": [
+      "e25d6491782391461fe5f8943bfdde4542ea62b92f4bb454c3f5c1e8c00dfc6b",
+      "d5a591054c77d6e153b878e518c80e679eb275a79cfe1ccf229eb971ae97e131",
+      "29f41604f482078a5c679f1fb9b41f2ef6d8740f662116b3450edc83686140f7",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "3.1",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "f2995cb482b2eb9a81f9db7bba5d5313bf6a23ef48e4c11c457acb63d11134d7",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "5.1",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4148,
+      4245,
+      4230,
+      10426,
+      4285,
+      4452
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "671880f644cca9ec366e35010490b4b4d59a322ac749af821f0cbab189ff8088",
+      "ee37d29ceefd84a1cb35165638d8a7f9fbe1e18bc46e9adf03a9a2f96448b5ca",
+      "29f41604f482078a5c679f1fb9b41f2ef6d8740f662116b3450edc83686140f7",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "419a1805474e11cd702da6c4b5f07622011740e60b6d33a690f6223407f54bcc",
+      "c13fe1aa69d28163e11ece1bdde646331c7f44d68dda83ac17578ad88e0d966c"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "5.1",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4144,
+      4240,
+      4225,
+      10426,
+      4280,
+      4447
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "d513ce4f7e694a469447ed0787ff30274d5fcfbbab31cc3667e9316e123a12e0",
+      "50c771f8e002424c973c015ee050346959868100f4e491d84ce1b44cd03911dd",
+      "358e976db015608cfadddb97d0a49ab06f497a9986346270ca4f4915dcae4866",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "fff1dba3aca0f91aa68ed8f7ea4ed9b07484d78500f35a80bba70ca02395f179",
+      "4e74a9cbf77d4e7e87411ad0f011d8e6a76a2064e0c4a0b5b01451c000d1c453"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "7.1",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4148,
+      4245,
+      4230,
+      10426,
+      4285,
+      4452,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "671880f644cca9ec366e35010490b4b4d59a322ac749af821f0cbab189ff8088",
+      "ee37d29ceefd84a1cb35165638d8a7f9fbe1e18bc46e9adf03a9a2f96448b5ca",
+      "29f41604f482078a5c679f1fb9b41f2ef6d8740f662116b3450edc83686140f7",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "419a1805474e11cd702da6c4b5f07622011740e60b6d33a690f6223407f54bcc",
+      "c13fe1aa69d28163e11ece1bdde646331c7f44d68dda83ac17578ad88e0d966c",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "7.1",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4144,
+      4240,
+      4225,
+      10426,
+      4280,
+      4447,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "d513ce4f7e694a469447ed0787ff30274d5fcfbbab31cc3667e9316e123a12e0",
+      "50c771f8e002424c973c015ee050346959868100f4e491d84ce1b44cd03911dd",
+      "358e976db015608cfadddb97d0a49ab06f497a9986346270ca4f4915dcae4866",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "fff1dba3aca0f91aa68ed8f7ea4ed9b07484d78500f35a80bba70ca02395f179",
+      "4e74a9cbf77d4e7e87411ad0f011d8e6a76a2064e0c4a0b5b01451c000d1c453",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "3.1",
+    "mode": "full-5.1",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "f2995cb482b2eb9a81f9db7bba5d5313bf6a23ef48e4c11c457acb63d11134d7",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "3.1",
+    "mode": "full-5.1.2",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "f2995cb482b2eb9a81f9db7bba5d5313bf6a23ef48e4c11c457acb63d11134d7",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "3.1",
+    "mode": "core-objects",
+    "downmix": "lo/ro",
+    "decoder_open_failed": [
+      "300Hz-even-simple",
+      "anchors-lfe-simple",
+      "anchors-muted-simple"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "lt/rt",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "lt/rt",
+    "decoder_open_failed": [
+      "300Hz-even-simple",
+      "anchors-lfe-simple",
+      "anchors-muted-simple"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "plII",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "plII",
+    "decoder_open_failed": [
+      "300Hz-even-simple",
+      "anchors-lfe-simple",
+      "anchors-muted-simple"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "hp",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "hp",
+    "decoder_open_failed": [
+      "300Hz-even-simple",
+      "anchors-lfe-simple",
+      "anchors-muted-simple"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "sp",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "simple",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "sp",
+    "decoder_open_failed": [
+      "300Hz-even-simple",
+      "anchors-lfe-simple",
+      "anchors-muted-simple"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "3c83701eba6904222979eb62df07e255a16b9a17d66bb35b77b55fff4d918e3e"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "3.1",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400
+    ],
+    "anchors_peak": [
+      7996,
+      8546,
+      4230,
+      10426
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81"
+    ],
+    "anchors_pcm16le_sha256": [
+      "e25d6491782391461fe5f8943bfdde4542ea62b92f4bb454c3f5c1e8c00dfc6b",
+      "d5a591054c77d6e153b878e518c80e679eb275a79cfe1ccf229eb971ae97e131",
+      "29f41604f482078a5c679f1fb9b41f2ef6d8740f662116b3450edc83686140f7",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "3.1",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "3c83701eba6904222979eb62df07e255a16b9a17d66bb35b77b55fff4d918e3e",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "5.1",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4148,
+      4245,
+      4230,
+      10426,
+      4285,
+      4452
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "671880f644cca9ec366e35010490b4b4d59a322ac749af821f0cbab189ff8088",
+      "ee37d29ceefd84a1cb35165638d8a7f9fbe1e18bc46e9adf03a9a2f96448b5ca",
+      "29f41604f482078a5c679f1fb9b41f2ef6d8740f662116b3450edc83686140f7",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "419a1805474e11cd702da6c4b5f07622011740e60b6d33a690f6223407f54bcc",
+      "7cb50bf0d1e6711a55eb7617e947991f42437dca5c6a44b0ecf415e5df39e129"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "5.1",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4144,
+      4240,
+      4225,
+      10426,
+      4280,
+      4447
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "d513ce4f7e694a469447ed0787ff30274d5fcfbbab31cc3667e9316e123a12e0",
+      "50c771f8e002424c973c015ee050346959868100f4e491d84ce1b44cd03911dd",
+      "358e976db015608cfadddb97d0a49ab06f497a9986346270ca4f4915dcae4866",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "fff1dba3aca0f91aa68ed8f7ea4ed9b07484d78500f35a80bba70ca02395f179",
+      "4e74a9cbf77d4e7e87411ad0f011d8e6a76a2064e0c4a0b5b01451c000d1c453"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "7.1",
+    "mode": "objects",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4148,
+      4245,
+      4230,
+      10426,
+      4285,
+      4452,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "671880f644cca9ec366e35010490b4b4d59a322ac749af821f0cbab189ff8088",
+      "ee37d29ceefd84a1cb35165638d8a7f9fbe1e18bc46e9adf03a9a2f96448b5ca",
+      "29f41604f482078a5c679f1fb9b41f2ef6d8740f662116b3450edc83686140f7",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "419a1805474e11cd702da6c4b5f07622011740e60b6d33a690f6223407f54bcc",
+      "7cb50bf0d1e6711a55eb7617e947991f42437dca5c6a44b0ecf415e5df39e129",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "7.1",
+    "mode": "core",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      17496,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      102400,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      4144,
+      4240,
+      4225,
+      10426,
+      4280,
+      4447,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      10426,
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      47998,
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "d9fb01810a96b281711dc6a9e94f8d81aaf55426d66827f6b52d2028688e1e81",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "d513ce4f7e694a469447ed0787ff30274d5fcfbbab31cc3667e9316e123a12e0",
+      "50c771f8e002424c973c015ee050346959868100f4e491d84ce1b44cd03911dd",
+      "358e976db015608cfadddb97d0a49ab06f497a9986346270ca4f4915dcae4866",
+      "583e2b5ee50a0df0cfe7b5f4980afe0daf2aad4007513bd87224ae08e264d74a",
+      "fff1dba3aca0f91aa68ed8f7ea4ed9b07484d78500f35a80bba70ca02395f179",
+      "4e74a9cbf77d4e7e87411ad0f011d8e6a76a2064e0c4a0b5b01451c000d1c453",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "3.1",
+    "mode": "full-5.1",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "3c83701eba6904222979eb62df07e255a16b9a17d66bb35b77b55fff4d918e3e",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "3.1",
+    "mode": "full-5.1.2",
+    "downmix": "lo/ro",
+    "solo_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_peak": [
+      10695,
+      10228,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "887f29a9fa54f380fd13dee4869f1ca2a59737d546a1bf4e277ad7b7be22e1d8",
+      "3c83701eba6904222979eb62df07e255a16b9a17d66bb35b77b55fff4d918e3e",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "3.1",
+    "mode": "core-objects",
+    "downmix": "lo/ro",
+    "decoder_open_failed": [
+      "300Hz-even-aspx",
+      "anchors-lfe-aspx",
+      "anchors-muted-aspx"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "lt/rt",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "lt/rt",
+    "decoder_open_failed": [
+      "300Hz-even-aspx",
+      "anchors-lfe-aspx",
+      "anchors-muted-aspx"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "plII",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "plII",
+    "decoder_open_failed": [
+      "300Hz-even-aspx",
+      "anchors-lfe-aspx",
+      "anchors-muted-aspx"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "hp",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "hp",
+    "decoder_open_failed": [
+      "300Hz-even-aspx",
+      "anchors-lfe-aspx",
+      "anchors-muted-aspx"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "objects",
+    "downmix": "sp",
+    "solo_peak": [
+      0,
+      0
+    ],
+    "solo_nonzero": [
+      0,
+      0
+    ],
+    "anchors_peak": [
+      9552,
+      9048
+    ],
+    "anchors_lfe_delta_peak": [
+      0,
+      0
+    ],
+    "anchors_lfe_delta_nonzero": [
+      0,
+      0
+    ],
+    "solo_pcm16le_sha256": [
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f",
+      "8eafc7bd411c1f02b9e972a83d2b0a4164eefc5ef51e6b63ad7acc78be4ad44f"
+    ],
+    "anchors_pcm16le_sha256": [
+      "5fda9356d6644a4b1510e2c2ef87c4b0b460b2e6df685d956781678637967713",
+      "7482d8fa9b4ceaf9bfa6f9512a025bf4d09f0a91f9cdfdee10c9ee2c47c49c3f"
+    ]
+  },
+  {
+    "codec": "aspx",
+    "layout": "2.0",
+    "mode": "core",
+    "downmix": "sp",
+    "decoder_open_failed": [
+      "300Hz-even-aspx",
+      "anchors-lfe-aspx",
+      "anchors-muted-aspx"
+    ]
+  }
+]

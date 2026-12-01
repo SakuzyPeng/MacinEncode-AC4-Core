@@ -1,0 +1,2610 @@
+[
+  {
+    "scene": "anchors-lfe",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 53248,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 12408,
+            "extent": [
+              0,
+              2325
+            ],
+            "peak": 12990
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1746,
+            "extent": [
+              746,
+              1056
+            ],
+            "peak": 3640
+          },
+          "vs_two_frames": {
+            "values": 12409,
+            "extent": [
+              0,
+              2325
+            ],
+            "peak": 10376
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 55296,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          },
+          "vs_two_frames": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 50048,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 57344,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          },
+          "vs_two_frames": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          }
+        }
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452",
+      "objects": "2e82e395c53170c9a234aa01b4f9d6cce772c4bc14e69b93ada62d4275fe3e23"
+    }
+  },
+  {
+    "scene": "anchors-lfe",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 53248,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 12408,
+            "extent": [
+              0,
+              2325
+            ],
+            "peak": 12990
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1746,
+            "extent": [
+              746,
+              1056
+            ],
+            "peak": 3640
+          },
+          "vs_two_frames": {
+            "values": 12409,
+            "extent": [
+              0,
+              2325
+            ],
+            "peak": 10376
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 55296,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          },
+          "vs_two_frames": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 50048,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 57344,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          },
+          "vs_two_frames": {
+            "values": 6327,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 10376
+          }
+        }
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "fe65fc852484a96e566b251532ed9df9f7ec927e3274464c6ab1516171875452",
+      "objects": "333c98891018d1b1028da44dbfff71d5e6f7fc0aea72412d9335d9b4301a5453"
+    }
+  },
+  {
+    "scene": "pink20-250",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 196608,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 200704,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 2267,
+            "extent": [
+              0,
+              2153
+            ],
+            "peak": 4263
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 196608,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 269,
+            "extent": [
+              781,
+              1056
+            ],
+            "peak": 524
+          },
+          "vs_two_frames": {
+            "values": 1998,
+            "extent": [
+              0,
+              2153
+            ],
+            "peak": 4263
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 202752,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 196608,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          },
+          "vs_two_frames": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 198656,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 204800,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 196608,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          },
+          "vs_two_frames": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          }
+        }
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8",
+      "objects": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+    }
+  },
+  {
+    "scene": "pink20-250",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 196608,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 200704,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 2267,
+            "extent": [
+              0,
+              2153
+            ],
+            "peak": 4263
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 196608,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 269,
+            "extent": [
+              781,
+              1056
+            ],
+            "peak": 524
+          },
+          "vs_two_frames": {
+            "values": 1998,
+            "extent": [
+              0,
+              2153
+            ],
+            "peak": 4263
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 202752,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 196608,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          },
+          "vs_two_frames": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 198656,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 204800,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 196608,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          },
+          "vs_two_frames": {
+            "values": 1052,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 4263
+          }
+        }
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8",
+      "objects": "a3cba7200b29718bb4c21b433f0cc685370a64246228d7d5be45433ee0bfd0d8"
+    }
+  },
+  {
+    "scene": "300Hz-even",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 102400,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 106496,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 2493,
+            "extent": [
+              0,
+              2338
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 0,
+            "first_blocks": [
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "L": {
+              "nonzero": 312,
+              "extent": [
+                739,
+                1056
+              ],
+              "peak": 8613
+            },
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "L": {
+              "nonzero": 312,
+              "extent": [
+                739,
+                1056
+              ],
+              "peak": 8613
+            },
+            "LFE": {
+              "nonzero": 2181,
+              "extent": [
+                0,
+                2338
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 102400,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 312,
+            "extent": [
+              739,
+              1056
+            ],
+            "peak": 8613
+          },
+          "vs_two_frames": {
+            "values": 2181,
+            "extent": [
+              0,
+              2338
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 1,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "LFE": {
+              "nonzero": 2181,
+              "extent": [
+                0,
+                2338
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 108544,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 0,
+            "first_blocks": [
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 102400,
+              "extent": [
+                0,
+                102400
+              ],
+              "peak": 17496
+            }
+          },
+          "channel_error_vs_two_frames": {}
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 102400,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "vs_two_frames": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 2,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "LFE": {
+              "nonzero": 1056,
+              "extent": [
+                0,
+                1056
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 104448,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 1,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 102400,
+              "extent": [
+                0,
+                102400
+              ],
+              "peak": 17496
+            }
+          },
+          "channel_error_vs_two_frames": {}
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 110592,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 0,
+            "first_blocks": [
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 102400,
+              "extent": [
+                0,
+                102400
+              ],
+              "peak": 17496
+            }
+          },
+          "channel_error_vs_two_frames": {}
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 102400,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "vs_two_frames": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 2,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "LFE": {
+              "nonzero": 1056,
+              "extent": [
+                0,
+                1056
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      }
+    ],
+    "sync_oar_start": [
+      {
+        "empty_buffers_clipped_before_oar": 0,
+        "first_blocks": [
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          }
+        ]
+      },
+      {
+        "empty_buffers_clipped_before_oar": 0,
+        "first_blocks": [
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          }
+        ]
+      },
+      {
+        "empty_buffers_clipped_before_oar": 0,
+        "first_blocks": [
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          }
+        ]
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d",
+      "objects": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+    }
+  },
+  {
+    "scene": "300Hz-even",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 102400,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 106496,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 2493,
+            "extent": [
+              0,
+              2338
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 0,
+            "first_blocks": [
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "L": {
+              "nonzero": 312,
+              "extent": [
+                739,
+                1056
+              ],
+              "peak": 8613
+            },
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "L": {
+              "nonzero": 312,
+              "extent": [
+                739,
+                1056
+              ],
+              "peak": 8613
+            },
+            "LFE": {
+              "nonzero": 2181,
+              "extent": [
+                0,
+                2338
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 102400,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 312,
+            "extent": [
+              739,
+              1056
+            ],
+            "peak": 8613
+          },
+          "vs_two_frames": {
+            "values": 2181,
+            "extent": [
+              0,
+              2338
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 1,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "LFE": {
+              "nonzero": 2181,
+              "extent": [
+                0,
+                2338
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 108544,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 0,
+            "first_blocks": [
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 102400,
+              "extent": [
+                0,
+                102400
+              ],
+              "peak": 17496
+            }
+          },
+          "channel_error_vs_two_frames": {}
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 102400,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "vs_two_frames": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 2,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "LFE": {
+              "nonzero": 1056,
+              "extent": [
+                0,
+                1056
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 104448,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 1,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 102400,
+              "extent": [
+                0,
+                102400
+              ],
+              "peak": 17496
+            }
+          },
+          "channel_error_vs_two_frames": {}
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 110592,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 0,
+            "first_blocks": [
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 102400,
+              "extent": [
+                0,
+                102400
+              ],
+              "peak": 17496
+            }
+          },
+          "channel_error_vs_two_frames": {}
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 102400,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "vs_two_frames": {
+            "values": 1056,
+            "extent": [
+              0,
+              1056
+            ],
+            "peak": 17496
+          },
+          "oar_start": {
+            "empty_buffers_clipped_before_oar": 2,
+            "first_blocks": [
+              {
+                "samples": 704,
+                "metadata_offsets": []
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              },
+              {
+                "samples": 2048,
+                "metadata_offsets": [
+                  352
+                ]
+              }
+            ]
+          },
+          "channel_stats": {
+            "LFE": {
+              "nonzero": 101344,
+              "extent": [
+                1056,
+                102400
+              ],
+              "peak": 16803
+            }
+          },
+          "channel_error_vs_two_frames": {
+            "LFE": {
+              "nonzero": 1056,
+              "extent": [
+                0,
+                1056
+              ],
+              "peak": 17496
+            }
+          }
+        }
+      }
+    ],
+    "sync_oar_start": [
+      {
+        "empty_buffers_clipped_before_oar": 0,
+        "first_blocks": [
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          }
+        ]
+      },
+      {
+        "empty_buffers_clipped_before_oar": 0,
+        "first_blocks": [
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          }
+        ]
+      },
+      {
+        "empty_buffers_clipped_before_oar": 0,
+        "first_blocks": [
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          },
+          {
+            "samples": 2048,
+            "metadata_offsets": [
+              352
+            ]
+          }
+        ]
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d",
+      "objects": "2bfb8076aa4dcd715d341e2cb304d4c3b129005e5696b2b5ecd3de980b57113d"
+    }
+  },
+  {
+    "scene": "gaussian",
+    "codec": "simple",
+    "ceiling": 160,
+    "samples": 48000,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 53248,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 55296,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 50048,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 57344,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271",
+      "objects": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271"
+    }
+  },
+  {
+    "scene": "gaussian",
+    "codec": "aspx",
+    "ceiling": 160,
+    "samples": 48000,
+    "variants": [
+      {
+        "lead_frames": 0,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 53248,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 0,
+        "edit": "program",
+        "media_time": 3392,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 55296,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "program",
+        "media_time": 5440,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 1,
+        "edit": "with-one-frame",
+        "media_time": 3392,
+        "duration": 50048,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "full-media",
+        "media_time": 0,
+        "duration": 57344,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      },
+      {
+        "lead_frames": 2,
+        "edit": "program",
+        "media_time": 7488,
+        "duration": 48000,
+        "core": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        },
+        "objects": {
+          "vs_sync": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          },
+          "vs_two_frames": {
+            "values": 0,
+            "extent": [],
+            "peak": 0
+          }
+        }
+      }
+    ],
+    "reference_pcm16le_sha256": {
+      "core": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271",
+      "objects": "0fa3ffaac4b88d467da657c0ed4775ea19a71a5395e84fc3a215651837e02271"
+    }
+  }
+]
