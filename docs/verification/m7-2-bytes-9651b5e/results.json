@@ -55,7 +55,8 @@
    "mean_scale_factor_offset": 30.56,
    "dry_bytes_per_frame": 409.2,
    "fill_bytes_per_frame": 23.2,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 124.7
   },
   {
    "scene": "noise15",
@@ -67,7 +68,8 @@
    "mean_scale_factor_offset": 30.78,
    "dry_bytes_per_frame": 408.7,
    "fill_bytes_per_frame": 22.3,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 116.6
   },
   {
    "scene": "noise15",
@@ -79,7 +81,8 @@
    "mean_scale_factor_offset": 30.48,
    "dry_bytes_per_frame": 394.2,
    "fill_bytes_per_frame": 25.3,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 128.1
   },
   {
    "scene": "noise15",
@@ -91,7 +94,8 @@
    "mean_scale_factor_offset": 29.31,
    "dry_bytes_per_frame": 412.4,
    "fill_bytes_per_frame": 40.6,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 186.6
   },
   {
    "scene": "noise15",
@@ -103,7 +107,8 @@
    "mean_scale_factor_offset": 29.06,
    "dry_bytes_per_frame": 398.3,
    "fill_bytes_per_frame": 39.4,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 202.0
   },
   {
    "scene": "noise15",
@@ -115,7 +120,8 @@
    "mean_scale_factor_offset": 24.8,
    "dry_bytes_per_frame": 437.9,
    "fill_bytes_per_frame": 102.2,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 698.7
   },
   {
    "scene": "noise15",
@@ -127,7 +133,8 @@
    "mean_scale_factor_offset": 24.84,
    "dry_bytes_per_frame": 437.5,
    "fill_bytes_per_frame": 100.0,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 691.8
   },
   {
    "scene": "noise15",
@@ -139,7 +146,8 @@
    "mean_scale_factor_offset": 24.79,
    "dry_bytes_per_frame": 423.9,
    "fill_bytes_per_frame": 105.1,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 700.3
   },
   {
    "scene": "noise15",
@@ -151,7 +159,8 @@
    "mean_scale_factor_offset": 24.42,
    "dry_bytes_per_frame": 441.5,
    "fill_bytes_per_frame": 111.6,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 768.2
   },
   {
    "scene": "noise15",
@@ -163,7 +172,8 @@
    "mean_scale_factor_offset": 24.32,
    "dry_bytes_per_frame": 428.3,
    "fill_bytes_per_frame": 106.2,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 786.9
   },
   {
    "scene": "noise15",
@@ -175,7 +185,8 @@
    "mean_scale_factor_offset": 13.68,
    "dry_bytes_per_frame": 515.4,
    "fill_bytes_per_frame": 150.6,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3303.4
   },
   {
    "scene": "noise15",
@@ -187,7 +198,8 @@
    "mean_scale_factor_offset": 13.72,
    "dry_bytes_per_frame": 515.2,
    "fill_bytes_per_frame": 151.2,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3293.5
   },
   {
    "scene": "noise15",
@@ -199,7 +211,8 @@
    "mean_scale_factor_offset": 13.68,
    "dry_bytes_per_frame": 498.6,
    "fill_bytes_per_frame": 157.9,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3303.4
   },
   {
    "scene": "noise15",
@@ -211,7 +224,8 @@
    "mean_scale_factor_offset": 13.36,
    "dry_bytes_per_frame": 516.2,
    "fill_bytes_per_frame": 152.4,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3383.4
   },
   {
    "scene": "noise15",
@@ -223,7 +237,8 @@
    "mean_scale_factor_offset": 13.31,
    "dry_bytes_per_frame": 499.6,
    "fill_bytes_per_frame": 156.4,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3396.0
   },
   {
    "scene": "noise15",
@@ -235,7 +250,8 @@
    "mean_scale_factor_offset": 0.96,
    "dry_bytes_per_frame": 527.6,
    "fill_bytes_per_frame": 350.8,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 6995.0
   },
   {
    "scene": "noise15",
@@ -247,7 +263,8 @@
    "mean_scale_factor_offset": 0.96,
    "dry_bytes_per_frame": 527.6,
    "fill_bytes_per_frame": 341.3,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 6995.0
   },
   {
    "scene": "noise15",
@@ -259,7 +276,8 @@
    "mean_scale_factor_offset": 0.94,
    "dry_bytes_per_frame": 510.1,
    "fill_bytes_per_frame": 351.5,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7002.3
   },
   {
    "scene": "noise15",
@@ -271,7 +289,8 @@
    "mean_scale_factor_offset": 0.71,
    "dry_bytes_per_frame": 527.7,
    "fill_bytes_per_frame": 346.2,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7082.2
   },
   {
    "scene": "noise15",
@@ -283,7 +302,8 @@
    "mean_scale_factor_offset": 0.68,
    "dry_bytes_per_frame": 510.2,
    "fill_bytes_per_frame": 352.7,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7093.1
   },
   {
    "scene": "noise5",
@@ -330,7 +350,8 @@
    "mean_scale_factor_offset": 26.16,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 72.8,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 460.6
   },
   {
    "scene": "noise5",
@@ -342,7 +363,8 @@
    "mean_scale_factor_offset": 26.23,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 77.5,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 451.2
   },
   {
    "scene": "noise5",
@@ -354,7 +376,8 @@
    "mean_scale_factor_offset": 26.23,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 77.4,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 451.2
   },
   {
    "scene": "noise5",
@@ -366,7 +389,8 @@
    "mean_scale_factor_offset": 25.91,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 79.9,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 495.7
   },
   {
    "scene": "noise5",
@@ -378,7 +402,8 @@
    "mean_scale_factor_offset": 25.91,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 79.9,
-   "frame_bytes": 682.7
+   "frame_bytes": 682.7,
+   "core_bytes_per_frame": 495.7
   },
   {
    "scene": "noise5",
@@ -390,7 +415,8 @@
    "mean_scale_factor_offset": 22.69,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 123.0,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 1092.2
   },
   {
    "scene": "noise5",
@@ -402,7 +428,8 @@
    "mean_scale_factor_offset": 22.69,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 118.2,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 1092.2
   },
   {
    "scene": "noise5",
@@ -414,7 +441,8 @@
    "mean_scale_factor_offset": 22.69,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 118.2,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 1092.2
   },
   {
    "scene": "noise5",
@@ -426,7 +454,8 @@
    "mean_scale_factor_offset": 22.47,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 115.9,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 1141.4
   },
   {
    "scene": "noise5",
@@ -438,7 +467,8 @@
    "mean_scale_factor_offset": 22.47,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 115.9,
-   "frame_bytes": 1365.3
+   "frame_bytes": 1365.3,
+   "core_bytes_per_frame": 1141.4
   },
   {
    "scene": "noise5",
@@ -450,7 +480,8 @@
    "mean_scale_factor_offset": 11.63,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 168.0,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3777.7
   },
   {
    "scene": "noise5",
@@ -462,7 +493,8 @@
    "mean_scale_factor_offset": 11.64,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 165.8,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3775.1
   },
   {
    "scene": "noise5",
@@ -474,7 +506,8 @@
    "mean_scale_factor_offset": 11.64,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 165.8,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3775.1
   },
   {
    "scene": "noise5",
@@ -486,7 +519,8 @@
    "mean_scale_factor_offset": 11.48,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 172.0,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3815.9
   },
   {
    "scene": "noise5",
@@ -498,7 +532,8 @@
    "mean_scale_factor_offset": 11.48,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 172.0,
-   "frame_bytes": 4096.0
+   "frame_bytes": 4096.0,
+   "core_bytes_per_frame": 3815.9
   },
   {
    "scene": "noise5",
@@ -510,7 +545,8 @@
    "mean_scale_factor_offset": 0.07,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 586.7,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7263.0
   },
   {
    "scene": "noise5",
@@ -522,7 +558,8 @@
    "mean_scale_factor_offset": 0.07,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 581.9,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7263.0
   },
   {
    "scene": "noise5",
@@ -534,7 +571,8 @@
    "mean_scale_factor_offset": 0.07,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 581.9,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7263.0
   },
   {
    "scene": "noise5",
@@ -546,7 +584,8 @@
    "mean_scale_factor_offset": 0.04,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 617.3,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7274.7
   },
   {
    "scene": "noise5",
@@ -558,7 +597,15 @@
    "mean_scale_factor_offset": 0.04,
    "dry_bytes_per_frame": 75.0,
    "fill_bytes_per_frame": 617.3,
-   "frame_bytes": 8000.0
+   "frame_bytes": 8000.0,
+   "core_bytes_per_frame": 7274.7
   }
- ]
+ ],
+ "core_measurement": {
+  "platform": "macOS arm64",
+  "encoder_commit": "9651b5e",
+  "decoder": "ICLForge 5b4d9cd",
+  "start_field": "b_some_signals_inactive",
+  "end_field_exclusive": "b_dmx_timing"
+ }
 }

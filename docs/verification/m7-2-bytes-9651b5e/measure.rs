@@ -1,7 +1,9 @@
 //! ADR-0012 M7-2 的字节统计：在 M6 码率探针的 noise15、noise5 上，按 ADR-0012 探针的口径比较各跨帧写法的
-//! 平均比例因子偏移、dry 码字和帧尾填充。只调用公开 API；用法见同目录的 README。
+//! 平均比例因子偏移、核心、dry 码字和帧尾填充。核心长度取自 ICLForge 的逐帧字段位置。
+use std::io::{BufWriter, Write};
 use std::num::NonZeroU32;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use macinencode_ac4_core::{
     AjocDownmix, AjocParameterCoding, ConstantBitRate, FrameDependency, GainRamps, M3Config,
@@ -66,8 +68,66 @@ fn scene(path: &Path) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
     (objects, inputs)
 }
 
+/// M6 seek 驱动逐帧交叉检查连续读与从实际入口冷启。两个字段的位置均从 raw 帧首按位计。
+fn core_bits(seek: &Path, frames: &[Vec<u8>], iframes: &[u64]) -> usize {
+    let mut child = Command::new(seek)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("启动 ICLForge seek 驱动");
+    let stdin = child.stdin.take().expect("驱动输入");
+    let trace = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || -> std::io::Result<()> {
+            let mut pipe = BufWriter::new(stdin);
+            for (index, frame) in frames.iter().enumerate() {
+                let entry = iframes.binary_search(&(index as u64)).is_ok();
+                pipe.write_all(&[u8::from(entry)])?;
+                pipe.write_all(&u32::try_from(frame.len()).unwrap().to_le_bytes())?;
+                pipe.write_all(frame)?;
+            }
+            pipe.flush()
+        });
+        let trace = child.wait_with_output().expect("读取字段位置");
+        assert!(
+            trace.status.success(),
+            "ICLForge seek 驱动退出 {}",
+            trace.status
+        );
+        writer.join().unwrap().expect("提交全部帧");
+        String::from_utf8(trace.stdout).expect("字段文本")
+    });
+    let mut start = None;
+    let mut lengths = Vec::with_capacity(frames.len());
+    for line in trace.lines() {
+        let mut fields = line.split_whitespace();
+        match (fields.next(), fields.next(), fields.last()) {
+            (Some("H"), Some(index), _) => {
+                assert_eq!(index.parse::<usize>().unwrap(), lengths.len());
+                assert!(start.is_none());
+            }
+            (Some("F"), Some(bit), Some("b_some_signals_inactive")) => {
+                assert!(start.replace(bit.parse::<usize>().unwrap()).is_none());
+            }
+            (Some("F"), Some(bit), Some("b_dmx_timing")) => {
+                let end = bit.parse::<usize>().unwrap();
+                lengths.push(
+                    end.checked_sub(start.take().expect("核心起点"))
+                        .expect("核心长度"),
+                );
+            }
+            _ => {}
+        }
+    }
+    assert!(start.is_none());
+    assert_eq!(lengths.len(), frames.len());
+    lengths.iter().sum()
+}
+
 fn main() {
-    let inputs_dir = std::env::args().nth(1).expect("INPUTS");
+    let mut args = std::env::args_os().skip(1);
+    let inputs_dir = args.next().expect("INPUTS");
+    let seek = args.next().expect("SEEK_DRIVER");
+    assert!(args.next().is_none(), "usage: measure INPUTS SEEK_DRIVER");
     let configs: [(&str, u32, bool, bool); 5] = [
         ("none", 1, false, false),
         ("n24", 24, false, false),
@@ -75,7 +135,9 @@ fn main() {
         ("n24+reuse", 24, false, true),
         ("n24+td+reuse", 24, true, true),
     ];
-    println!("scene,rate_kbps,config,frames,iframes,mean_offset,dry_bytes,fill_bytes,total_bytes");
+    println!(
+        "scene,rate_kbps,config,frames,iframes,mean_offset,core_bytes,dry_bytes,fill_bytes,total_bytes,error"
+    );
     for name in ["noise15", "noise5"] {
         let (objects, inputs) = scene(&Path::new(&inputs_dir).join(format!("{name}.txt")));
         for kbps in [0_u32, 128, 256, 768, 1500] {
@@ -108,11 +170,15 @@ fn main() {
                 });
                 let (frames, record) = match result {
                     Ok(done) => done,
-                    Err(error) => {
-                        println!("{name},{kbps},{label},error: {error}");
+                    Err(error @ macinencode_ac4_core::Error::SubstreamPayloadTooLarge { .. })
+                        if kbps == 0 =>
+                    {
+                        println!("{name},{kbps},{label},,,,,,,,\"{error}\"");
                         continue;
                     }
+                    Err(error) => panic!("{name} {kbps} {label}: {error}"),
                 };
+                let core = core_bits(Path::new(&seek), &frames, &record.iframes);
                 let n = frames.len() as f64;
                 let total: usize = frames.iter().map(Vec::len).sum();
                 let offsets: f64 = record
@@ -123,10 +189,11 @@ fn main() {
                 let fill: usize = record.constant_rate.iter().map(|f| f.fill_bytes).sum();
                 let dry: usize = record.dry_bits.iter().sum();
                 println!(
-                    "{name},{kbps},{label},{},{},{:.2},{:.1},{:.1},{:.1}",
+                    "{name},{kbps},{label},{},{},{:.2},{:.1},{:.1},{:.1},{:.1},",
                     frames.len(),
                     record.iframes.len(),
                     offsets / n,
+                    core as f64 / 8.0 / n,
                     dry as f64 / 8.0 / n,
                     fill as f64 / n,
                     total as f64 / n
