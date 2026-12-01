@@ -27,7 +27,9 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M6 动态五点核心的恒定码率已通过 ADR-0011 第 6 条验收。** 编码器按实际量化重算 dry，选择能装入帧预算的最小比例因子偏移，再用 `fill_area` 补齐帧长。42 条完整码流和一个截片首帧均通过 DRP 两种模式与 ICLForge 解码，两种封装在 macOS arm64 和 Linux x86_64 上逐字节相同。13 条带 LFE 码流的节目窗口与固定量化逐采样相同。五路粉噪的 1500 kbps 整体 SNR 均高于 768 kbps。128 kbps 的全带 SNR 约为 5 dB。[ADR-0011 验收结果与音质读数](docs/decisions/0011-dynamic-core-constant-bit-rate.md#第-6-条验收)
 
-**M7-1 的显式参数带数、稀疏矩阵和对象缺席已通过实解验收。** 269 条码流的 AC41 和 MP4 在 macOS arm64 与 Linux x86_64 上逐字节相同，11,114 个随机访问入口通过 ICLForge 冷启对照。128 kbps、无 LFE 的 SIMPLE 和 A-SPX 登记 7 带候选。SIMPLE 的 15 个粉噪对象中，最差对象 SNR 从 23 带的 1.251 dB 升到 7 带的 1.440 dB。带 LFE 的 128 kbps 及已测的 256、768 kbps 配置均保留 23 带。`--bands N` 显式选带；`--bands auto` 在恒定码率下按登记档位选带，未登记的配置取 23 带，自动选带尚待实解验收。既有调用缺省 23 带。[M7-1 验收范围与音质结果](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-显式参数验收) · [自动选带实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实现与自查)
+**M7-1 的显式参数带数、稀疏矩阵和对象缺席已通过实解验收。** 269 条码流的 AC41 和 MP4 在 macOS arm64 与 Linux x86_64 上逐字节相同，11,114 个随机访问入口通过 ICLForge 冷启对照。SIMPLE 的 15 个粉噪对象中，128 kbps、无 LFE 时最差对象 SNR 从 23 带的 1.251 dB 升到 7 带的 1.440 dB。[M7-1 显式参数验收与音质](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-显式参数验收)
+
+**CBR 自动选带已通过实解验收。** 显式请求 `--bands auto` 时，128 kbps、无 LFE、上限 160、稠密且全对象存在的 SIMPLE 和 A-SPX 取 7 带，其他配置取 23 带。81 条流的 AC41 和 MP4 在两个平台上均与旧版显式对照逐字节相同，3550 个入口通过 ICLForge 冷启核对。既有调用缺省 23 带。[自动选带验收](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实解验收)
 
 ## 项目目标
 
@@ -163,7 +165,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率，对应 `M3Config::rate = RateControl::Constant(...)`，至多 1500 kbps。每帧补齐到目标码率分配的字节数，摘要给出比例因子偏移的范围、放粗的帧数和填充字节数，`M3Record::constant_rate` 逐帧记录偏移与填充。
 核对 MP4 声明的码率与精度可用 `mediainfo --Details=1 文件.mp4` 查看 `ac4_bitrate_dsi`。[读取工具、起音与声道分配实测](docs/decisions/0011-dynamic-core-constant-bit-rate.md#读取工具起音与声道分配复测)
 场景路径前的选项可按任意顺序给出。按 ADR-0012 M7-1，`M3Config::parameters` 缺省使用 23 带稠密矩阵。`--bands N` 从表 78 选取带数。`--bands auto` 只用于 `--cbr`，对应 `AjocBandSelection::Automatic`：码率、核心配置、比例因子上限和参数写法与 ADR-0012 登记的档位逐项相同时取该档位的带数，其余取 23 带。`--sparse` 在省略零行节省的位数超过 5 个存在标志时使用稀疏矩阵。`--absent` 允许把本帧和上一帧 dry 行都为零的对象写作缺席。显式指定其中任一项时，摘要给出带数、启用的选项和实际 dry 码字总量，包括显式指定 23 带的基线；自动选带时另注明是否取到登记档位。`M3Record::bands` 给出实际写出的带数，`M3Record::dry_bits` 逐帧记录 dry 位数。
-[M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查) · [自动选带实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实现与自查)
+[M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查) · [自动选带验收与复跑](docs/verification/m7-auto-760baa8/README.md)
 
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]

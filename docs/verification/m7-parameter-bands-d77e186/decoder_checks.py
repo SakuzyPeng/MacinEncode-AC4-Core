@@ -73,7 +73,7 @@ def false_entry(frames, seek, k):
     return raw.ljust(len(frames[k]), b"\0")
 
 
-def check_access(frames, original, seek, work):
+def check_access(frames, original, seek, work, *, source="noise5-simple-128-b23"):
     k = 8
     changed = frames.copy()
     changed[k] = false_entry(frames, seek, k)
@@ -87,7 +87,7 @@ def check_access(frames, original, seek, work):
     refused = subprocess.run([FILL.FORGE, packets, work / "cold", "5"], capture_output=True, text=True)
     assert refused.returncode == 5 and refused.stderr.startswith("0 ")
     assert "differential in time from no data point" in refused.stderr
-    return dict(source="noise5-simple-128-b23", frame=k, syntax_frames=len(frames),
+    return dict(source=source, frame=k, syntax_frames=len(frames),
                 continuous_pcm_sha256=continuous, original_cold_frames=cold["frames"],
                 original_cold_pcm_sha256=cold["essence_f32le_sha256"], cold_error=refused.stderr.strip())
 
