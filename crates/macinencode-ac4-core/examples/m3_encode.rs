@@ -58,41 +58,43 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
-    let mut args = args.peekable();
-    let (downmix, aspx) = match args.next_if(|arg| arg == "--dynamic-core" || arg == "--aspx") {
-        Some(flag) => (AjocDownmix::Dynamic, flag == "--aspx"),
-        None => (AjocDownmix::Static, false),
-    };
-    let rate = match args.next_if(|arg| arg == "--cbr") {
-        Some(_) => {
-            let kbps = args
-                .next()
-                .and_then(|text| text.to_str()?.parse::<u32>().ok())
-                .ok_or("--cbr takes the bit rate in kbit/s, at most 1500")?;
-            let bit_rate = kbps
-                .checked_mul(1000)
-                .ok_or("--cbr takes the bit rate in kbit/s, at most 1500")?;
-            RateControl::Constant(ConstantBitRate::new(bit_rate).map_err(|e| e.to_string())?)
+fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
+    let mut downmix = AjocDownmix::Static;
+    let mut aspx = false;
+    let mut rate = RateControl::Fixed;
+    let mut bands = None;
+    let mut parameters = AjocParameterCoding::DENSE;
+    let scene_path = loop {
+        let arg = args.next().ok_or(USAGE)?;
+        match arg.to_str() {
+            Some("--dynamic-core" | "--aspx") if downmix == AjocDownmix::Static => {
+                downmix = AjocDownmix::Dynamic;
+                aspx = arg == "--aspx";
+            }
+            Some("--cbr") if rate == RateControl::Fixed => {
+                let bps = args
+                    .next()
+                    .and_then(|text| text.to_str()?.parse::<u32>().ok()?.checked_mul(1000))
+                    .ok_or("--cbr takes the bit rate in kbit/s, at most 1500")?;
+                rate = RateControl::Constant(ConstantBitRate::new(bps).map_err(|e| e.to_string())?);
+            }
+            Some("--bands") if bands.is_none() => {
+                let count = args
+                    .next()
+                    .and_then(|text| text.to_str()?.parse::<usize>().ok())
+                    .ok_or("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1")?;
+                bands = Some(AjocBands::new(count).map_err(|e| e.to_string())?);
+            }
+            Some("--sparse") if !parameters.sparse => parameters.sparse = true,
+            Some("--absent") if !parameters.absent_objects => parameters.absent_objects = true,
+            Some("--") => break PathBuf::from(args.next().ok_or(USAGE)?),
+            Some(flag) if flag.starts_with("--") => {
+                return Err(format!("unexpected option {flag}\n{USAGE}"));
+            }
+            _ => break PathBuf::from(arg),
         }
-        None => RateControl::Fixed,
     };
-    let bands = match args.next_if(|arg| arg == "--bands") {
-        Some(_) => {
-            let count = args
-                .next()
-                .and_then(|text| text.to_str()?.parse::<usize>().ok())
-                .ok_or("--bands takes one of 23, 15, 12, 9, 7, 5, 3, 1")?;
-            AjocBands::new(count).map_err(|e| e.to_string())?
-        }
-        None => AjocBands::FULL,
-    };
-    let parameters = AjocParameterCoding {
-        bands,
-        sparse: args.next_if(|arg| arg == "--sparse").is_some(),
-        absent_objects: args.next_if(|arg| arg == "--absent").is_some(),
-    };
-    let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
+    parameters.bands = bands.unwrap_or_default();
     let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
     let scale_factor = match args.next() {
         Some(text) => text
@@ -190,20 +192,20 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
             )
         }
     };
-    let parameters = if parameters == AjocParameterCoding::DENSE {
+    let parameters = if bands.is_none() && parameters == AjocParameterCoding::DENSE {
         String::new()
     } else {
-        let dry_bits: usize = record.dry_bits.iter().sum();
+        let dry_bits: u128 = record.dry_bits.iter().map(|&n| n as u128).sum();
         format!(
-            ", dry parameters in {} bands{}{} ({} bytes of dry codewords)",
+            ", dry parameter bands {}{}{} ({} bytes of dry codewords)",
             parameters.bands.count(),
             if parameters.sparse {
-                " with sparse rows"
+                ", sparse rows enabled"
             } else {
                 ""
             },
             if parameters.absent_objects {
-                " and absent objects"
+                ", object omission enabled"
             } else {
                 ""
             },
@@ -425,7 +427,7 @@ mod tests {
             dir.path(),
             "cbr.txt",
             scene,
-            &["--dynamic-core", "--cbr", "768"],
+            &["--cbr", "768", "--dynamic-core"],
         )
         .expect("应能编码");
         assert!(
@@ -472,16 +474,34 @@ mod tests {
         let scene = "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\n";
         let summary = encode_scene_with(dir.path(), "dense.txt", scene, &["--dynamic-core"])
             .expect("应能编码");
-        assert!(!summary.contains("dry parameters"), "{summary}");
+        assert!(!summary.contains("dry parameter"), "{summary}");
+        let summary = encode_scene_with(
+            dir.path(),
+            "full.txt",
+            scene,
+            &["--bands", "23", "--dynamic-core"],
+        )
+        .expect("显式基线");
+        assert!(
+            summary.contains("dry parameter bands 23 (")
+                && summary.contains("bytes of dry codewords"),
+            "{summary}"
+        );
+        for ext in ["ac4", "mp4"] {
+            let read =
+                |stem: &str| std::fs::read(dir.path().join(format!("{stem}.{ext}"))).unwrap();
+            assert_eq!(read("dense"), read("full"));
+        }
         let summary = encode_scene_with(
             dir.path(),
             "bands.txt",
             scene,
-            &["--dynamic-core", "--bands", "7", "--sparse", "--absent"],
+            &["--absent", "--sparse", "--bands", "7", "--dynamic-core"],
         )
         .expect("应能编码");
         assert!(
-            summary.contains("dry parameters in 7 bands with sparse rows and absent objects ("),
+            summary
+                .contains("dry parameter bands 7, sparse rows enabled, object omission enabled ("),
             "{summary}"
         );
         let size = |name: &str| {
@@ -490,6 +510,28 @@ mod tests {
                 .len()
         };
         assert!(size("bands.ac4") < size("dense.ac4"));
+        encode_scene_with(
+            dir.path(),
+            "one.txt",
+            scene,
+            &["--dynamic-core", "--bands", "1"],
+        )
+        .expect("单带基线");
+        let summary = encode_scene_with(
+            dir.path(),
+            "one-sparse.txt",
+            scene,
+            &["--sparse", "--dynamic-core", "--bands", "1"],
+        )
+        .expect("单带不能从稀疏掩码获益");
+        assert!(
+            summary.contains("dry parameter bands 1, sparse rows enabled ("),
+            "{summary}"
+        );
+        assert_eq!(
+            std::fs::read(dir.path().join("one.ac4")).unwrap(),
+            std::fs::read(dir.path().join("one-sparse.ac4")).unwrap()
+        );
         let error = encode_scene_with(dir.path(), "static.txt", scene, &["--bands", "7"])
             .expect_err("静态核心不能改参数写法");
         assert!(error.contains("dynamic five-point core"), "{error}");
