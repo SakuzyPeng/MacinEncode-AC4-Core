@@ -1,0 +1,246 @@
+{
+  "input_window": [
+    6144,
+    8192
+  ],
+  "center_hz": 3981.0717055349724,
+  "reference_band_db": -14.199006,
+  "mdct_lines_inclusive": [
+    303,
+    380
+  ],
+  "swap_fill_bytes": {
+    "3": {
+      "budget": 682,
+      "original": 91,
+      "after_swap": 11
+    },
+    "4": {
+      "budget": 683,
+      "original": 91,
+      "after_swap": 66
+    }
+  },
+  "tracks": {
+    "128-uniform": {
+      "drp_core_energy_error_db": -82.469495,
+      "icl_object_energy_error_db": -89.782276,
+      "drp_core_band_snr_db": 3.3e-05,
+      "overlap_blocks": {
+        "3": {
+          "sf": 180,
+          "nonzero": 0,
+          "max_input_over_zero_threshold": 0.92546
+        },
+        "4": {
+          "sf": 182,
+          "nonzero": 0,
+          "max_input_over_zero_threshold": 0.628327
+        }
+      },
+      "ac41_sha256": "13b2fc232daa5677707317463056b233eba610a60c3a05a25a8a48da0ab636a2",
+      "mp4_sha256": "a68ee4c8d37189ff40566ff4c03d6385842d8c00c87755c664b051d177f6cd0b",
+      "drp_program_sha256": "45f23bcf9bba96724ef2ca3ad544f542bd767c70170a262ed4cbd1328dfb0b5a",
+      "drp_other_channels_sha256": "93d0d6d4ed1cd931f87504ae79c08c17e4c88a68bef68182b67bbcd046203000",
+      "icl_other_objects_sha256": "1128091a581c71eacea647c47cebf6cf5b952b55a30c9229b0453af1ec6ad339"
+    },
+    "128-refined": {
+      "drp_core_energy_error_db": -80.865116,
+      "icl_object_energy_error_db": -89.881697,
+      "drp_core_band_snr_db": -0.000105,
+      "overlap_blocks": {
+        "3": {
+          "sf": 180,
+          "nonzero": 0,
+          "max_input_over_zero_threshold": 0.92546
+        },
+        "4": {
+          "sf": 181,
+          "nonzero": 0,
+          "max_input_over_zero_threshold": 0.747211
+        }
+      },
+      "ac41_sha256": "97e71ce54b7975b17a261bfd8fe7f0fedf97c049da1ba2747e307be7179105f9",
+      "mp4_sha256": "de9b42b26d259a0479271bbca89dbe91546adc3c854ae8b8e229ba7669dda0ee",
+      "drp_program_sha256": "973210fda300001a9f8c27f532e4e4bef60a4157cd5229764219ab4c40bfea55",
+      "drp_other_channels_sha256": "80ec463366a38fecce4427cc417a7d6f1e946b863ba0cffddc12bc367d5d2a4b",
+      "icl_other_objects_sha256": "4a248ffb61258c1df2b9ecfe545ed0ee95b4784df26f0a6d2c479b7894c9978f"
+    },
+    "256-uniform": {
+      "drp_core_energy_error_db": -0.357605,
+      "icl_object_energy_error_db": -0.349178,
+      "drp_core_band_snr_db": 0.669975,
+      "overlap_blocks": {
+        "3": {
+          "sf": 176,
+          "nonzero": 13,
+          "max_input_over_zero_threshold": 1.85092
+        },
+        "4": {
+          "sf": 179,
+          "nonzero": 2,
+          "max_input_over_zero_threshold": 1.056716
+        }
+      },
+      "ac41_sha256": "451847d90439fe74605f02ed64a042d8712f3afdae2db26527e695803b665b42",
+      "mp4_sha256": "4930cf5efb301b9bf9fe90e3287bcd2ceb706baa176e674465f1953d98857fd1",
+      "drp_program_sha256": "b4ec3831c6ed0c32d94106e1240b14405073d492d743308d0f1eaaad39fa529e",
+      "drp_other_channels_sha256": "9bdf7c41bf6aa0fe290de0e202f28ea44968fa83740221db89fda3d5b5efdd6c",
+      "icl_other_objects_sha256": "9033b147423a8c0b38e3fdfb83660c47604083b63aa6a1c4649c851a2a800386"
+    },
+    "256-refined": {
+      "drp_core_energy_error_db": -0.357607,
+      "icl_object_energy_error_db": -0.349178,
+      "drp_core_band_snr_db": 0.669976,
+      "overlap_blocks": {
+        "3": {
+          "sf": 176,
+          "nonzero": 13,
+          "max_input_over_zero_threshold": 1.85092
+        },
+        "4": {
+          "sf": 179,
+          "nonzero": 2,
+          "max_input_over_zero_threshold": 1.056716
+        }
+      },
+      "ac41_sha256": "0534f097cff636d47e2402c6685152264546d459af1b5cc53fb256c262499f6c",
+      "mp4_sha256": "0eb33059284047eb01909957c1db07d8b7f54445db2e702af50cd10c9e7ca708",
+      "drp_program_sha256": "d1fcba0272f2c54f76a4d1191a5125387c1f585391901733c5f5cc81d852afc6",
+      "drp_other_channels_sha256": "1ccfae7d04c516b44b58d6911c0b7d900a31eb2c840178baad3683c548975e1c",
+      "icl_other_objects_sha256": "6b85f2251d4a5a3621a669d29f72f187a5b8875bfbe100a4cc67c51f5969ea7a"
+    },
+    "768-uniform": {
+      "drp_core_energy_error_db": 0.027667,
+      "icl_object_energy_error_db": 0.03608,
+      "drp_core_band_snr_db": 13.950877,
+      "overlap_blocks": {
+        "3": {
+          "sf": 165,
+          "nonzero": 67,
+          "max_input_over_zero_threshold": 12.451454
+        },
+        "4": {
+          "sf": 167,
+          "nonzero": 56,
+          "max_input_over_zero_threshold": 8.453729
+        }
+      },
+      "ac41_sha256": "5a85fe3fbf394cc3956ecd281fc2713adfbec176d45ee08b94053d5eb53afa37",
+      "mp4_sha256": "da96e048151908d62d05e9ddb4fb3c1763b281620f732072df341acc2b600247",
+      "drp_program_sha256": "40e7747e6beafe9b1ee49272c514c3fc9a03d01050dc5de906088b2410feb6f0",
+      "drp_other_channels_sha256": "503359e65df00b7d1aa07e13a3660ce3e62af6c0a2bba219373da272e6a7eb44",
+      "icl_other_objects_sha256": "2bc8fd7301a3c22b8ac6b1beb0a5b1fd0796b5fb412381602eb3158f50b45e40"
+    },
+    "768-refined": {
+      "drp_core_energy_error_db": -0.406713,
+      "icl_object_energy_error_db": -0.398256,
+      "drp_core_band_snr_db": 15.509318,
+      "overlap_blocks": {
+        "3": {
+          "sf": 164,
+          "nonzero": 68,
+          "max_input_over_zero_threshold": 14.807357
+        },
+        "4": {
+          "sf": 166,
+          "nonzero": 61,
+          "max_input_over_zero_threshold": 10.053234
+        }
+      },
+      "ac41_sha256": "13f52770c8ba5bfaa40119851d0ea59fe912afe89167bb68e474c8876226e0c7",
+      "mp4_sha256": "1a424f6e7c0520a92d45fcae359b51ab0a9ac321841cd7f1a5cfc3032bc3f666",
+      "drp_program_sha256": "0d6f77bdc9d7d09f3bd7f54ad12d18ad9d9872de6d88a5ebf814c0a52c9adb4d",
+      "drp_other_channels_sha256": "0dfe137db67b5cfc67232bb2bcab2b1ce4a586ec06d5eb3bae781f32d7199056",
+      "icl_other_objects_sha256": "fd3df33d91665ca8e51996051b388abcdf18758551ff730a0da499e680579e4c"
+    },
+    "1500-uniform": {
+      "drp_core_energy_error_db": 0.140815,
+      "icl_object_energy_error_db": 0.149394,
+      "drp_core_band_snr_db": 24.814013,
+      "overlap_blocks": {
+        "3": {
+          "sf": 154,
+          "nonzero": 75,
+          "max_input_over_zero_threshold": 83.763063
+        },
+        "4": {
+          "sf": 155,
+          "nonzero": 76,
+          "max_input_over_zero_threshold": 67.62983
+        }
+      },
+      "ac41_sha256": "0f0d0bd17f5bd3038d80fe24c6bf3a273c0dbd8bec8053539a338bf598e00d52",
+      "mp4_sha256": "8e70dcf24804d74fdaacbceaafd110446aae518650cbaa460ea514ca6a2dce3c",
+      "drp_program_sha256": "1d82ce047f0cedfe7d825f8a40176a2e916ed9132ec0cf3f6f571cbd9c207088",
+      "drp_other_channels_sha256": "4849a0785acf6c6c797b5e820b6d320d8edf8141140f62da7131faa66e62a0fd",
+      "icl_other_objects_sha256": "0b4cafa11cbadef9a492c00085ee3f6569099d0c37f1221423a517f3b1d6d01e"
+    },
+    "1500-refined": {
+      "drp_core_energy_error_db": 0.140815,
+      "icl_object_energy_error_db": 0.149394,
+      "drp_core_band_snr_db": 24.814013,
+      "overlap_blocks": {
+        "3": {
+          "sf": 154,
+          "nonzero": 75,
+          "max_input_over_zero_threshold": 83.763063
+        },
+        "4": {
+          "sf": 155,
+          "nonzero": 76,
+          "max_input_over_zero_threshold": 67.62983
+        }
+      },
+      "ac41_sha256": "df51595ad7367b5a3dc87dc4c7bafffd013b8840b8882a6563a02c54c0bad4af",
+      "mp4_sha256": "cfde16145a28a1c0a11ed2428976f867aed631ab2e3554e94914a1c1e0f65aad",
+      "drp_program_sha256": "c12083def15b8b2d87147e40a163dd000d7ef872c650e9bd019b972f1eda9d65",
+      "drp_other_channels_sha256": "7b23b53e6e8eb72530539171479c9195376f4492f6fccd2311943d13d86afcbc",
+      "icl_other_objects_sha256": "644648e588b0b77308f54a9a0a6a7eb08080f3d3dd4d204e39b470d45b1efbcf"
+    },
+    "128-auto-7": {
+      "drp_core_energy_error_db": -82.471676,
+      "icl_object_energy_error_db": -89.781874,
+      "drp_core_band_snr_db": 3.2e-05,
+      "overlap_blocks": {
+        "3": {
+          "sf": 180,
+          "nonzero": 0,
+          "max_input_over_zero_threshold": 0.92546
+        },
+        "4": {
+          "sf": 182,
+          "nonzero": 0,
+          "max_input_over_zero_threshold": 0.628327
+        }
+      },
+      "ac41_sha256": "36ec2076d363f6fe8c11c4da9547912ebbee4d42b956e7177d68bb6b8b9d7367",
+      "mp4_sha256": "d600e1765a5497a288c70596bb49671f82ecc31ca1aa1ee84d8239f9ca4eb8b2",
+      "drp_program_sha256": "b9057a2a5ee8c684f4ebb51306c5def61cf48dd917f7bb11ea5779bed3328f75",
+      "drp_other_channels_sha256": "0ec2a598c8f3943d0dd64ff52733e8e6c3083efa36e21e2989621f6b091857f1",
+      "icl_other_objects_sha256": "bc05767f0a45fedbe51a53b13ce83f2f06c282bb784694730d00df859c2a70d7"
+    },
+    "128-ls-from-256": {
+      "drp_core_energy_error_db": -0.357605,
+      "icl_object_energy_error_db": -0.349178,
+      "drp_core_band_snr_db": 0.669976,
+      "overlap_blocks": {
+        "3": {
+          "sf": 176,
+          "nonzero": 13,
+          "max_input_over_zero_threshold": 1.85092
+        },
+        "4": {
+          "sf": 179,
+          "nonzero": 2,
+          "max_input_over_zero_threshold": 1.056716
+        }
+      },
+      "ac41_sha256": "100a2b69082d416d0be6511f4f73c7f3b824cd6d74644a9bdc50b2e749c63988",
+      "mp4_sha256": "42443330cfad8f90185b355ea1ee2a795294b14e706803e0022298f4cac5092a",
+      "drp_program_sha256": "5abae6999afe961f569760c7a89e3dcb0ce069a0126b3f8f0c7bfad3c2165d92",
+      "drp_other_channels_sha256": "93d0d6d4ed1cd931f87504ae79c08c17e4c88a68bef68182b67bbcd046203000",
+      "icl_other_objects_sha256": "1128091a581c71eacea647c47cebf6cf5b952b55a30c9229b0453af1ec6ad339"
+    }
+  }
+}

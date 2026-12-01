@@ -166,6 +166,9 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
 `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率，对应 `M3Config::rate = RateControl::Constant(...)`，至多 1500 kbps。每帧补齐到目标码率分配的字节数，摘要给出比例因子偏移的范围、放粗的帧数和填充字节数，`M3Record::constant_rate` 逐帧记录偏移与填充。
 核对 MP4 声明的码率与精度可用 `mediainfo --Details=1 文件.mp4` 查看 `ac4_bitrate_dsi`。[读取工具、起音与声道分配实测](docs/decisions/0011-dynamic-core-constant-bit-rate.md#读取工具起音与声道分配复测)
+
+128 kbps 五路粉噪的一处 3981 Hz 能量损失已定位到左环绕量化。受控实验只细化两个块的左环绕，在原帧预算内将能量偏差从 −82.47 dB 收至 −0.36 dB。[共享声道与低码率频带复核](docs/decisions/0011-dynamic-core-constant-bit-rate.md#共享声道与低码率频带的复核)
+
 场景路径前的选项可按任意顺序给出。按 ADR-0012 M7-1，`M3Config::parameters` 缺省使用 23 带稠密矩阵。`--bands N` 从表 78 选取带数。`--bands auto` 只用于 `--cbr`，对应 `AjocBandSelection::Automatic`：码率、核心配置、比例因子上限和参数写法与 ADR-0012 登记的档位逐项相同时取该档位的带数，其余取 23 带。`--sparse` 在省略零行节省的位数超过 5 个存在标志时使用稀疏矩阵。`--absent` 允许把本帧和上一帧 dry 行都为零的对象写作缺席。显式指定其中任一项时，摘要给出带数、启用的选项和实际 dry 码字总量，包括显式指定 23 带的基线；自动选带时另注明是否取到登记档位。`M3Record::bands` 给出实际写出的带数，`M3Record::dry_bits` 逐帧记录 dry 位数。
 [M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查) · [自动选带验收与复跑](docs/verification/m7-auto-760baa8/README.md)
 
