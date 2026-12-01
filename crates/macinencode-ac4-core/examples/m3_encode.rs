@@ -614,7 +614,21 @@ mod tests {
             .expect("显式 7 带");
             same(&auto, &explicit);
         }
-        let fallbacks: [(&str, &str, &[&str], &str); 5] = [
+        let fallbacks: [(&str, &str, &[&str], &str); 9] = [
+            (
+                "simple-127",
+                scene,
+                &["--dynamic-core", "--cbr", "127"],
+                "160",
+            ),
+            (
+                "simple-129",
+                scene,
+                &["--dynamic-core", "--cbr", "129"],
+                "160",
+            ),
+            ("aspx-127", scene, &["--aspx", "--cbr", "127"], "160"),
+            ("aspx-129", scene, &["--aspx", "--cbr", "129"], "160"),
             ("rate", scene, &["--dynamic-core", "--cbr", "256"], "160"),
             ("lfe", &with_lfe, &["--aspx", "--cbr", "128"], "160"),
             ("scale", scene, &["--dynamic-core", "--cbr", "128"], "136"),
@@ -644,6 +658,11 @@ mod tests {
             );
             encode(&format!("{name}.txt"), scene, flags, scale).expect("缺省 23 带");
             same(&auto, name);
+            let explicit = format!("{name}-b23");
+            let mut fixed_flags = flags.to_vec();
+            fixed_flags.extend(["--bands", "23"]);
+            encode(&format!("{explicit}.txt"), scene, &fixed_flags, scale).expect("显式 23 带");
+            same(&auto, &explicit);
         }
         let error = encode(
             "fixed.txt",
