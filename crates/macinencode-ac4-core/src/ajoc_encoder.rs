@@ -2291,4 +2291,41 @@ mod tests {
             previous = silent;
         }
     }
+
+    /// 两个对象共享前方两路核心。首帧的弱对象在偏移 0 有非零系数，在预算选中的候选中全零。
+    /// 下一帧的存在位能区分保存的是哪个候选。
+    #[test]
+    fn rejected_candidate_cannot_keep_a_shared_weak_object_present() {
+        let position = RoomPosition {
+            x: -15.0 / 31.0,
+            ..LEFT_FRONT
+        };
+        let objects = [fixed(position, 0.0), fixed(position, 0.0)];
+        let strong = pcm(4096, 42, 0.0);
+        let weak = strong.iter().map(|&v| v * 0.08).collect();
+        let inputs = [weak, strong];
+        let fixed = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            parameters: AjocParameterCoding {
+                bands: AjocBands::new(1).unwrap(),
+                absent_objects: true,
+                ..AjocParameterCoding::DENSE
+            },
+            ..CONFIG
+        };
+        let (unconstrained, _) = encode_with(fixed, &objects, &inputs, 4096);
+        let cbr = M3Config {
+            rate: RateControl::Constant(ConstantBitRate::new(48_000).unwrap()),
+            ..fixed
+        };
+        let (selected, record) = encode_with(cbr, &objects, &inputs, 4096);
+        let (_, original) = read_simple_frame(unconstrained.first().unwrap(), 2);
+        let (_, first) = read_simple_frame(selected.first().unwrap(), 2);
+        let (_, second) = read_simple_frame(selected.get(1).unwrap(), 2);
+        assert!(record.constant_rate.first().unwrap().scale_factor_offset > 0);
+        assert!(!is_silent(original.rows.first().unwrap()));
+        assert_eq!(first.present, [true, true]);
+        assert!(is_silent(first.rows.first().unwrap()));
+        assert_eq!(second.present, [false, true]);
+    }
 }
