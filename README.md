@@ -33,6 +33,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **CBR 自动选带已通过实解验收。** 显式请求 `--bands auto` 时，128 kbps、无 LFE、上限 160、稠密且全对象存在的 SIMPLE 和 A-SPX 取 7 带，其他配置取 23 带。81 条流的 AC41 和 MP4 在两个平台上均与旧版显式对照逐字节相同，3550 个入口通过 ICLForge 冷启核对。既有调用缺省 23 带。[自动选带验收](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实解验收)
 
+**M7-2 已实现入口间隔、时间差分与 OAMD 复用，尚待实解验收。** 三项都由调用方显式开启，缺省输出不变。依赖帧的 `ajoc()` 与测试外原型逐位相同。测试另写独立读端核对：只改写法时核心、dry 与两份 OAMD 不变，从每个入口冷启的内容与连续读相同，非入口冷启缺少前值。noise15 在 128 kbps 下取 N = 24 并开启三项，平均比例因子偏移从 30.56 降到 29.06。[实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查) · [字节统计](docs/verification/m7-2-bytes-9651b5e/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -171,9 +173,11 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 
 场景路径前的选项可按任意顺序给出。按 ADR-0012 M7-1，`M3Config::parameters` 缺省使用 23 带稠密矩阵。`--bands N` 从表 78 选取带数。`--bands auto` 只用于 `--cbr`，对应 `AjocBandSelection::Automatic`：码率、核心配置、比例因子上限和参数写法与 ADR-0012 登记的档位逐项相同时取该档位的带数，其余取 23 带。`--sparse` 在省略零行节省的位数超过 5 个存在标志时使用稀疏矩阵。`--absent` 允许把本帧和上一帧 dry 行都为零的对象写作缺席。显式指定其中任一项时，摘要给出带数、启用的选项和实际 dry 码字总量，包括显式指定 23 带的基线；自动选带时另注明是否取到登记档位。`M3Record::bands` 给出实际写出的带数，`M3Record::dry_bits` 逐帧记录 dry 位数。
 [M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查) · [自动选带验收与复跑](docs/verification/m7-auto-760baa8/README.md)
+按 ADR-0012 M7-2，以下三项对应 `M3Config::dependency`（`FrameDependency`），同样只用于动态核心。`--iframe-interval N` 只在第 0 帧和帧号为 N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延到下一帧。`--time-diff` 让依赖帧写 `ajoc_b_nodt = 0`，上一帧存在的对象逐行取频率差分与时间差分中较短者。`--oamd-reuse` 让两份 OAMD 复用同一对象上一有效块中相同的一组属性，轨迹不变的依赖帧省去全部块。只设间隔会使依赖帧多写复用标志，宜与 `--oamd-reuse` 同用。摘要给出候选间隔和实际 I 帧数，`M3Record::iframes` 列出这些帧，MP4 按此写同步样本表。开启时间差分时摘要另报告 dry 码字总量，含各行的 `diff_type`。
+[M7-2 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
