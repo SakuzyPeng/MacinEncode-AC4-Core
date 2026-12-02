@@ -45,3 +45,22 @@ python3 "$V/absence.py" "$WORK/absence" "$ENC" "$SEEK_DRIVER" "$FORGE_PROBE" "$P
 ```sh
 python3 "$V/dme.py" "$DME_SOURCE_ROOT" "$MACINAC4_INSPECTOR" "$WORK/dme.json"
 ```
+
+## 分段和编辑点
+
+输入为 576,037 个采样，750 Hz 对象在节目采样 47,137 从左前跳到右前，独立 LFE 为 46.875 Hz。SIMPLE 和 A-SPX 分别取 N = 1、24，均启用 dry 时间差分及 OAMD 复用。四条流各有 283 帧。第 24 帧首需要前序 OAMD，两种日程均到第 25 帧才能建立绝对状态。N = 1 有 282 个入口，N = 24 有 13 个。源 MP4 的 `stss`、ffprobe 同步标志、独立读出的音频与全局入口标志逐帧一致。[复跑程序](timing.py)
+
+在该 MP4 的 48,000 Hz 时间基下，原节目采样 `t` 位于媒体采样 `3392 + t`，实际入口帧 `k` 位于 `k × 2048`。帧号从 0 起算。`M3Record::iframe_bounds(t)` 给出前后两侧的实际入口；片首起播仍保留首帧。查找以每一个绝对时间目标为准，多个目标可能指向同一入口，末个入口之后也可能仍有节目采样。MPD 时间与样本时间轴的关系见 [DASH-IF 第 9.1 节](https://dashif.org/Guidelines-TimingModel/#timing-sampletimeline)。
+
+GPAC 26.02 的 `MP4Box -dash 1000 -rap -frag-rap -profile onDemand` 为每条源流生成 12 个 `sidx` 引用。按 MPD 的字节范围读取每个引用，48 组 `tfdt`、`trun` 与源 sync sample 一致，`mdat` 等于对应帧载荷，ICLForge 分别冷启均能解完。N = 24 的第一个内部边界位于节目采样 47,808，第 11 个位于 537,280。N = 1 的第 11 个边界在 524,992。四个索引均覆盖 576,192 个采样，较源节目多 155 个帧尾采样。结果记录分别给出 GPAC 的实际边界、按整秒目标寻找前后入口的结果和源编辑时长。[分段和剪辑结果](timing.json)
+
+剪辑分别从节目采样 45,761、94,912、192,017 取 4,096 点，用原帧重新组轨，只改编辑起点与时长。DRP 核心模式直接播放第一个窗口时给出 4,097 点，四种配置的显式对象模式在三个窗口均与整轨解码后裁剪有差异。ICLForge 用自身实测延迟 3,361 对齐目标窗口，从最近的实际入口依次向前试解，要求 LFE 和全带对象都与连续输出逐位相同。例如在 N = 24 的第 48 帧边界，SIMPLE 可从第 25 帧复现，A-SPX 须从流首复现。每个尝试的起点、窗口相对偏移和两路比较结果均已登记。
+
+复跑使用 M5 的带 LFE 重封装程序，用同一库构建后可改变原节目窗口。
+
+```sh
+rustc --edition 2024 -O docs/verification/m5-routing-52e031c/remux.rs \
+    --extern "macinencode_ac4_core=$TARGET/release/libmacinencode_ac4_core.rlib" \
+    -L "dependency=$TARGET/release/deps" -o "$WORK/remux"
+python3 "$V/timing.py" "$WORK/timing" "$ENC" "$SEEK_DRIVER" "$FORGE_PROBE" "$WORK/remux"
+```

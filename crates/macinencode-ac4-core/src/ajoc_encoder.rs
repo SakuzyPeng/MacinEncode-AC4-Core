@@ -312,6 +312,39 @@ pub struct M3Record {
     pub iframes: Vec<u64>,
 }
 
+/// 一个节目采样在 MP4 媒体时间轴两侧的实际 I 帧，帧号从 0 起。见 [`M3Record::iframe_bounds`]。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IFrameBounds {
+    /// 媒体起点小于或等于目标的最后一个入口。逐采样复现连续解码的波形可能需要更早的预卷。
+    pub at_or_before: u64,
+    /// 媒体起点大于或等于目标的第一个入口。目标超过末个入口时为 `None`。
+    pub at_or_after: Option<u64>,
+}
+
+impl M3Record {
+    /// 按原始输入节目的整数采样查询分段或编辑点两侧的实际入口（ADR-0012「分段和编辑点」）。
+    /// 对于 `0 <= sample < input_samples`，MP4 媒体坐标为 `delay + sample`，第 k 帧从 `k × 2048` 开始。
+    /// 恰好落在入口时两侧为同一帧。空节目、节目末端及之后的坐标返回 `None`。
+    #[must_use]
+    pub fn iframe_bounds(&self, sample: u64) -> Option<IFrameBounds> {
+        if sample >= self.input_samples {
+            return None;
+        }
+        // 两个 u64 的和与帧号乘 2048 的积都能在 u128 中精确表示。
+        let media_sample = u128::from(self.delay).saturating_add(u128::from(sample));
+        let (before, after) = match self.iframes.binary_search_by_key(&media_sample, |&k| {
+            u128::from(k).saturating_mul(u128::from(HOP))
+        }) {
+            Ok(index) => (index, index),
+            Err(next) => (next.checked_sub(1)?, next),
+        };
+        Some(IFrameBounds {
+            at_or_before: *self.iframes.get(before)?,
+            at_or_after: self.iframes.get(after).copied(),
+        })
+    }
+}
+
 /// 一路信号的上一块和当前块，单位为 ASF 时域幅度。
 #[derive(Debug)]
 struct Signal {
@@ -3324,6 +3357,47 @@ mod tests {
                     assert!(std::panic::catch_unwind(|| read_audio_payload(&frame, 5)).is_err());
                 }
             }
+        }
+
+        #[test]
+        fn programme_samples_locate_actual_iframes_across_edits_and_deferrals() {
+            let (objects, inputs) = event5(false);
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                dependency: dependency(2, true, true),
+                ..CONFIG
+            };
+            let (_, mut record) = encode_with(config, &objects, &inputs, 16_384);
+            assert_eq!(record.iframes, [0, 1, 3, 4, 6, 8]);
+            let bounds = |at_or_before, at_or_after| {
+                Some(IFrameBounds {
+                    at_or_before,
+                    at_or_after,
+                })
+            };
+            let skipped = 2 * HOP - record.delay;
+            let third = 3 * HOP - record.delay;
+            assert_eq!(record.iframe_bounds(0), bounds(1, Some(3)));
+            assert_eq!(record.iframe_bounds(skipped), bounds(1, Some(3)));
+            assert_eq!(record.iframe_bounds(third - 1), bounds(1, Some(3)));
+            assert_eq!(record.iframe_bounds(third), bounds(3, Some(3)));
+            assert_eq!(record.iframe_bounds(third + 1), bounds(3, Some(4)));
+            assert_eq!(
+                record.iframe_bounds(record.input_samples - 1),
+                bounds(8, None)
+            );
+            assert_eq!(record.iframe_bounds(record.input_samples), None);
+            assert_eq!(record.iframe_bounds(u64::MAX), None);
+            record.input_samples = 0;
+            assert_eq!(record.iframe_bounds(0), None);
+
+            // 媒体采样可以超过 u64，而对应的帧号仍能表示。
+            let frame = 1_u64 << 53;
+            record.delay = u64::MAX;
+            record.input_samples = 3;
+            record.iframes = vec![0, frame, u64::MAX];
+            assert_eq!(record.iframe_bounds(1), bounds(frame, Some(frame)));
+            assert_eq!(record.iframe_bounds(2), bounds(frame, Some(u64::MAX)));
         }
 
         /// 入口按候选日程请求，上混 OAMD 需要前值时顺延到下一帧，顺延期间的候选合并，之后仍按原帧号（ADR-0012 第 4 条）。

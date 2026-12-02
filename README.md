@@ -176,6 +176,8 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 按 ADR-0012 M7-2，以下三项对应 `M3Config::dependency`（`FrameDependency`），同样只用于动态核心。`--iframe-interval N` 在第 0、1 帧请求起播入口，之后按帧号 N 的整数倍请求入口。上混 OAMD 需要前值时，请求顺延到能独立起播的第一帧。`--time-diff` 让依赖帧写 `ajoc_b_nodt = 0`，上一帧存在的对象逐行取频率差分与时间差分中较短者。`--oamd-reuse` 让两份 OAMD 复用同一对象上一有效块中相同的一组属性，轨迹不变时，每份 OAMD 最多连续五个依赖帧省去全部块。只设间隔会使依赖帧多写复用标志，宜与 `--oamd-reuse` 同用。摘要给出候选间隔和实际 I 帧数，`M3Record::iframes` 列出这些帧，MP4 按此写同步样本表。开启时间差分时摘要另报告 dry 码字总量，含各行的 `diff_type`。
 [M7-2 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查)
 
+分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
+
 ```bash
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
