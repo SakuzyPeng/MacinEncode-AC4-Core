@@ -31,7 +31,7 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M7-1 的显式参数带数、稀疏矩阵和对象缺席已通过实解验收。** 269 条码流的 AC41 和 MP4 在 macOS arm64 与 Linux x86_64 上逐字节相同，11,114 个随机访问入口通过 ICLForge 冷启对照。SIMPLE 的 15 个粉噪对象中，128 kbps、无 LFE 时最差对象 SNR 从 23 带的 1.251 dB 升到 7 带的 1.440 dB。[M7-1 显式参数验收与音质](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-显式参数验收)
 
-**CBR 自动选带已通过实解验收。** 显式请求 `--bands auto` 时，128 kbps、无 LFE、上限 160、稠密且全对象存在的 SIMPLE 和 A-SPX 取 7 带，其他配置取 23 带。81 条流的 AC41 和 MP4 在两个平台上均与旧版显式对照逐字节相同，3550 个入口通过 ICLForge 冷启核对。既有调用缺省 23 带。[自动选带验收](docs/decisions/0012-ajoc-parameter-side-rate.md#自动选带实解验收)
+**CBR 自动选带已登记七个 7 带档位。** 显式请求 `--bands auto` 后，按码率、核心、LFE、比例因子上限和参数写法精确匹配。档位涵盖 128 kbps 的稠密、稀疏和 N = 24 跨帧写法，以及 192 kbps 带 LFE 的稠密 A-SPX。其他组合及缺省调用均取 23 带。[完整档位表与音质测量](docs/decisions/0012-ajoc-parameter-side-rate.md#cbr-自动选带)
 
 **M7-2 的入口间隔、时间差分和 OAMD 复用已通过 ADR-0012 第 7 条的验收。** 272 组正式配置的 AC41、MP4 在 macOS arm64 和 Linux x86_64 上逐字节相同。1,381 个随机访问入口经独立解码核对，其中 1,000 个 CBR 入口的对象 PCM 与保留同一量化核心的绝对参数对照逐样本相同。完整十五对象位置跳变场景取 N = 24 并开启时间差分和 OAMD 复用后，在 128 kbps、23 带下也能写出 SIMPLE、A-SPX 及其带 LFE 的码流。[验收与复跑](docs/verification/m7-2-acceptance-26df4ba/README.md) · [决策与范围](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实解验收)
 

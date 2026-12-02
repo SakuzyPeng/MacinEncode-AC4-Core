@@ -108,28 +108,56 @@ struct AcceptedBands {
     bands: usize,
 }
 
-/// ADR-0012「M7-1 显式参数验收」登记的档位。比较在动态核心上使用比例因子上限 160、稠密矩阵、全对象存在和逐帧入口，
-/// 每种核心与 LFE 配置分别比较。相邻码率、其他上限和参数写法须各自验收后再加入。
-const ACCEPTED_BANDS: [AcceptedBands; 2] = [
+/// ADR-0012 的首个自动选带档位，也是后续逐项比较的参照配置。
+const SIMPLE_128: AcceptedBands = AcceptedBands {
+    bit_rate: 128_000,
+    aspx: false,
+    lfe: false,
+    scale_factor: 160,
+    sparse: false,
+    absent_objects: false,
+    dependency: FrameDependency::NONE,
+    bands: 7,
+};
+
+/// ADR-0012 实解了该日程的 SIMPLE 和 A-SPX。改变间隔或单独关掉一项均需重新比较。
+const LINKED_24: FrameDependency = FrameDependency {
+    iframe_interval: NonZeroU32::new(24).unwrap(),
+    time_differential: true,
+    oamd_reuse: true,
+};
+
+/// ADR-0012「补充验证」逐项登记的配置。各字段（含跨帧写法）均须精确匹配。
+const ACCEPTED_BANDS: [AcceptedBands; 7] = [
+    SIMPLE_128,
     AcceptedBands {
-        bit_rate: 128_000,
-        aspx: false,
-        lfe: false,
-        scale_factor: 160,
-        sparse: false,
-        absent_objects: false,
-        dependency: FrameDependency::NONE,
-        bands: 7,
+        aspx: true,
+        ..SIMPLE_128
     },
     AcceptedBands {
-        bit_rate: 128_000,
+        lfe: true,
+        sparse: true,
+        ..SIMPLE_128
+    },
+    AcceptedBands {
         aspx: true,
-        lfe: false,
-        scale_factor: 160,
-        sparse: false,
-        absent_objects: false,
-        dependency: FrameDependency::NONE,
-        bands: 7,
+        sparse: true,
+        ..SIMPLE_128
+    },
+    AcceptedBands {
+        bit_rate: 192_000,
+        aspx: true,
+        lfe: true,
+        ..SIMPLE_128
+    },
+    AcceptedBands {
+        dependency: LINKED_24,
+        ..SIMPLE_128
+    },
+    AcceptedBands {
+        aspx: true,
+        dependency: LINKED_24,
+        ..SIMPLE_128
     },
 ];
 
@@ -2627,8 +2655,7 @@ mod tests {
         }
     }
 
-    /// 自动选带只认逐项相同的登记档位（ADR-0012 第 2 条）：128 kbps、无 LFE 的 SIMPLE 和 A-SPX 取 7 带。相邻码率、
-    /// LFE、其他比例因子上限、稀疏矩阵或对象缺席任一不同时取 23 带。固定带数照用，固定量化不能自动选带。
+    /// 按 ADR-0012 第 2 条逐项匹配自动档，覆盖相邻码率、配置交叉和跨帧日程边界。
     #[test]
     fn automatic_bands_cover_only_the_accepted_tiers() {
         let seven = AjocBands::new(7).expect("表 78 的带数");
@@ -2661,13 +2688,6 @@ mod tests {
                 },
                 M3Config {
                     parameters: AjocParameterCoding {
-                        sparse: true,
-                        ..tier.parameters
-                    },
-                    ..tier
-                },
-                M3Config {
-                    parameters: AjocParameterCoding {
                         absent_objects: true,
                         ..tier.parameters
                     },
@@ -2676,6 +2696,52 @@ mod tests {
             ];
             for config in other_rates.iter().chain(&other_settings) {
                 assert_eq!(written_bands(config), Ok(AjocBands::FULL), "{config:?}");
+            }
+            let sparse = AjocParameterCoding {
+                sparse: true,
+                ..tier.parameters
+            };
+            for lfe in [false, true] {
+                let config = M3Config {
+                    lfe,
+                    parameters: sparse,
+                    ..tier
+                };
+                let expected = if aspx != lfe { seven } else { AjocBands::FULL };
+                assert_eq!(written_bands(&config), Ok(expected));
+                let config = M3Config {
+                    aspx,
+                    lfe,
+                    ..automatic(192_000)
+                };
+                let expected = if aspx && lfe { seven } else { AjocBands::FULL };
+                assert_eq!(written_bands(&config), Ok(expected));
+                for rate in [191_999, 192_001] {
+                    assert_eq!(
+                        written_bands(&M3Config {
+                            rate: automatic(rate).rate,
+                            ..config
+                        }),
+                        Ok(AjocBands::FULL)
+                    );
+                }
+            }
+            for (interval, time_differential, oamd_reuse, expected) in [
+                (24, true, true, seven),
+                (23, true, true, AjocBands::FULL),
+                (25, true, true, AjocBands::FULL),
+                (24, false, true, AjocBands::FULL),
+                (24, true, false, AjocBands::FULL),
+            ] {
+                let dependency = FrameDependency {
+                    iframe_interval: NonZeroU32::new(interval).unwrap(),
+                    time_differential,
+                    oamd_reuse,
+                };
+                assert_eq!(
+                    written_bands(&M3Config { dependency, ..tier }),
+                    Ok(expected)
+                );
             }
             for count in AJOC_NUM_BANDS {
                 let bands = AjocBands::new(count).expect("表 78 的带数");
@@ -2730,6 +2796,7 @@ mod tests {
                 tier.scale_factor,
                 tier.sparse,
                 tier.absent_objects,
+                tier.dependency,
             )
         };
         for (k, tier) in ACCEPTED_BANDS.iter().enumerate() {
