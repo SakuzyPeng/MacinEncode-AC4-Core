@@ -16,3 +16,13 @@ python3 "$V/bands.py" "$WORK/explicit" "$INPUTS" "$ENC" "$SEEK_DRIVER" "$FORGE_P
 python3 "$V/auto_check.py" "$WORK/automatic" "$WORK/explicit/bands.json" "$INPUTS" \
     "$ENC" "$LINUX_ENCODER" "$SEEK_DRIVER" "$FORGE_PROBE" "$COLD" "$PACK"
 ```
+
+## 对象缺席时的插值
+
+两个对象分别在左前、右前独占一路核心，持续输入 750、2250 Hz 的音调，共 48,000 个采样。用一带细量化的绝对 F0 写入 60 或零点 50。两份 OAMD、核心谱、入口和右对象的矩阵对每次比较都相同。第 10 帧起让左对象缺席，参照流在相同的数据点传左对象的五个零行。第三条对照把恢复非零推迟一帧。三条流各自重新计算长度、同步和 CRC，并用 MP4 样本独立读回全部载荷。[码流构造与实解](absence.py)
+
+前一帧分别保持非零、在起点 0 以长度 1 归零，或在起点 31 才开始长度 64 的归零斜坡。缺席及恢复的（起始时隙，长度，连续缺席帧数）分别取 (0, 1, 1)、(7, 4, 3)、(31, 1, 1)、(0, 32, 1)、(31, 64, 3)。每种核心的 15 条显式零参照产生 15 种不同的左对象波形。相应的缺席流与参照在 DRP 全部六声道以及 ICLForge 两个对象上全程逐采样相同。迟一帧恢复时，DRP 显式混音出现 325–2,580 个差异采样位置，ICLForge 左对象出现 639–2,623 个。[各组首末差异、峰差及 PCM 哈希](absence.json)
+
+```sh
+python3 "$V/absence.py" "$WORK/absence" "$ENC" "$SEEK_DRIVER" "$FORGE_PROBE" "$PACK"
+```
