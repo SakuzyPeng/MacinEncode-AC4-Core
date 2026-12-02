@@ -26,3 +26,22 @@ python3 "$V/auto_check.py" "$WORK/automatic" "$WORK/explicit/bands.json" "$INPUT
 ```sh
 python3 "$V/absence.py" "$WORK/absence" "$ENC" "$SEEK_DRIVER" "$FORGE_PROBE" "$PACK"
 ```
+
+## DME 在其他内容上的参数带数
+
+用 `macinac4 trace` 重新解析 21 条已编码媒体，逐流核对原始文件的 SHA-256、完整帧数、解析失败数和带数直方图。原 13 条重现 2,235 帧、25,817 个带参数对象帧。新增六种输入共八条，19,930 个缺席对象帧单列，带数统计只计实际传送参数的 2,235 个对象帧。[完整读回与计数](dme.json)
+
+| 等级 | 码率（kbps） | DME 模式 | 新增码流 | 有参数对象帧 | 带数 |
+| --- | ---: | --- | ---: | ---: | ---: |
+| L4 | 128 | general | 1 | 189 | 7 |
+| L4 | 256 | general | 1 | 297 | 7 |
+| L3 | 768 | general | 1 | 88 | 12 |
+| L4 | 768 | general | 3 | 475 | 12 |
+| L4 | 768 | 3DoF | 1 | 88 | 12 |
+| L4 | 1500 | general | 1 | 1,098 | 23 |
+
+既有输入保存在外部参考源码的 `vectors` 及 `tmp/drp_pcm_crosscheck`。单对象沿六个位置运动，另五种输入将 12,562.5–18,187.5 Hz 音调单独使用或与 1 kHz 锚点组合。复跑读取原作业、输入配方或溯源清单，逐条核对媒体哈希。输出记录含检查器指纹。[移动单对象的作业记录](https://github.com/SakuzyPeng/MacinDecode-AC4-Core/blob/5b3df51d96bc613fcbe9f5fef12af4482f4b9069/vectors/probe_axes_single_object/provenance.json) · [高频与锚点配方](https://github.com/SakuzyPeng/MacinDecode-AC4-Core/blob/a1410f01ee30e006f938472be9ebbcd341ffb4a3/docs/experiments/aspx_phase_investigation.json) · [三组多音配方](https://github.com/SakuzyPeng/MacinDecode-AC4-Core/blob/ed3b90bc67444a218650a2b49859a45b798d8228/docs/experiments/aspx_remaining_investigation.json)
+
+```sh
+python3 "$V/dme.py" "$DME_SOURCE_ROOT" "$MACINAC4_INSPECTOR" "$WORK/dme.json"
+```
