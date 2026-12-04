@@ -37,6 +37,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M8-1 已实现动态核心的 dry 粗量化，尚待实解验收。** 显式开启后，全部对象改取表 29 的 51 级，缺省仍为细量化。七个粗量化用例的 `ajoc()` 与测试外原型逐位相同。15 个粉噪对象在 128–1500 kbps 下的 dry 减少约三分之一，128 kbps 的平均比例因子偏移降 2.02 级。按单标记模型预测，固定中置的 65 个整数增益中，误差在 ±0.10 dB 以内的档位由 15 个减至 10 个。[ADR-0013（Proposed）](docs/decisions/0013-ajoc-coarse-dry-quantization.md) · [字节统计](docs/verification/m8-1-bytes-ce2a3a5/README.md)
 
+**M8-2 已实现动态核心的每帧两个 dry 数据点，尚待实解验收。** 显式开启后，两点从参数窗的时隙 0 和 16 起各按半窗估计，缺省仍为一个数据点。九个两点用例的 `ajoc()` 与测试外原型逐位相同。15 个粉噪对象的 dry 增至单点的 2.16–2.43 倍，768 kbps 下 23 带细量化的平均比例因子偏移升 2.93 级。128 kbps 下 23 带放不下两个数据点，7 带可编，偏移升 1.78 级。[ADR-0014（Proposed）](docs/decisions/0014-ajoc-two-dry-data-points.md) · [字节统计](docs/verification/m8-2-bytes-a6c311b/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -179,11 +181,13 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 [M7-2 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查)
 按 ADR-0013 M8-1，`--coarse` 让动态核心的 dry 改用粗量化，对应 `AjocParameterCoding::quantization = AjocQuantization::Coarse`。所有对象、所有帧取表 29 的最近级，恰好等距时取较小者。带数、稀疏矩阵、对象缺席和跨帧写法仍可同时选用。已登记的自动选带档位都是细量化，`--bands auto` 与 `--coarse` 同用时因此取 23 带。摘要报告量化方式和 dry 码字总量。
 [M8-1 实现与自查](docs/decisions/0013-ajoc-coarse-dry-quantization.md#m8-1-实现与自查)
+按 ADR-0014 M8-2，`--two-points` 让动态核心的 dry 每帧写两个数据点，对应 `AjocParameterCoding::data_points = AjocDataPoints::Two`。两点分别从参数窗的时隙 0 和 16 起一步切换，各按所在的半窗估计。带数、量化方式、稀疏掩码和缺席标志两点共用：稀疏只省两点都为零的行，缺席要求两点都为零。依赖帧开启时间差分后，第二个数据点对本帧第一个数据点做时间差分；I 帧的第二个数据点只用频率差分。已登记的自动选带档位都是一个数据点，`--bands auto` 与 `--two-points` 同用时取 23 带。帧预算放不下两个数据点时照常报错。摘要报告数据点数和 dry 码字总量。
+[M8-2 实现与自查](docs/decisions/0014-ajoc-two-dry-data-points.md#m8-2-实现与自查)
 
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
@@ -243,7 +247,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/check_m3_levels.py` 用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象和固定增益诊断。
 - `tools/check_m4_aspx.py` 用 ICLForge、Dolby Reference Player 和独立 QMF 核对 M4-2 的目标带能量、包络索引、脉冲位置与随机访问。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
-- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型，含 ADR-0012、ADR-0013 的整段 `ajoc()` 用例。`--dependent-vectors` 和 `--coarse-vectors` 为本地实解导出依赖帧与粗量化的位串。
+- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型，含 ADR-0012、ADR-0013、ADR-0014 的整段 `ajoc()` 用例。`--dependent-vectors`、`--coarse-vectors` 和 `--two-point-vectors` 为本地实解导出依赖帧、粗量化与两个数据点的位串。
 - `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值，`gains` 子命令扫描中置对象的 65 个整数增益。`--coarse` 改用表 29 的粗量化级。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
 - `docs/decisions/`：项目边界与后续架构决策。
 - `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
