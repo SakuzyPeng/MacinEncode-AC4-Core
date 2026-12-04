@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -21,6 +21,9 @@
 //! 都是细量化，所以与 `--bands auto` 合用时取 23 带。
 //! `--two-points` 按 ADR-0014 M8-2 让动态核心的 dry 每帧写两个数据点，分别在参数窗口的第 0 和第 16 个时隙以阶跃生效，
 //! 各自按所在半窗估计；已验收的自动选带档位都是单点，所以与 `--bands auto` 合用时同样取 23 带。
+//! `--decorrelators N` 按 ADR-0015 M8-3 让动态核心写 N 路去相关器（1–3）和各对象的 wet 行：只有共用核心声道的对象
+//! 写非零的 wet，补上 dry 未能恢复的对象间二阶矩；wet 与 dry 共用带数、量化方式、数据点、稀疏掩码、缺席标志和时间
+//! 差分。已验收的自动选带档位都没有去相关器，所以与 `--bands auto` 合用时同样取 23 带。
 //! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
@@ -46,8 +49,8 @@ mod wav;
 use scene_file::{ObjectInputs, parse_scene};
 
 const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
-                     [--sparse] [--absent] [--coarse] [--two-points] [--iframe-interval N] \
-                     [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+                     [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
+                     [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -109,6 +112,14 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             }
             Some("--two-points") if parameters.data_points == AjocDataPoints::One => {
                 parameters.data_points = AjocDataPoints::Two;
+            }
+            // 超过 3 的个数交给编码器报告上限（ADR-0015 第 4 条）。
+            Some("--decorrelators") if parameters.decorrelators == 0 => {
+                parameters.decorrelators = args
+                    .next()
+                    .and_then(|text| text.to_str()?.parse::<u8>().ok())
+                    .filter(|&count| count > 0)
+                    .ok_or("--decorrelators takes 1, 2 or 3")?;
             }
             Some("--iframe-interval") if interval.is_none() => {
                 let frames = args
@@ -230,7 +241,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             )
         }
     };
-    // 时间差分改变 dry 的码长，所以同样报告 dry 码字总量。
+    // 时间差分改变 dry 的码长，所以同样报告 dry 码字总量；写去相关器时另报 wet 码字总量。
     let parameters = if bands.is_none()
         && parameters == AjocParameterCoding::DENSE
         && !dependency.time_differential
@@ -238,6 +249,17 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         String::new()
     } else {
         let dry_bits: u128 = record.dry_bits.iter().map(|&n| n as u128).sum();
+        let codewords = match parameters.decorrelators {
+            0 => format!("{} bytes of dry codewords", dry_bits.div_ceil(8)),
+            _ => {
+                let wet_bits: u128 = record.wet_bits.iter().map(|&n| n as u128).sum();
+                format!(
+                    "{} bytes of dry codewords, {} bytes of wet codewords",
+                    dry_bits.div_ceil(8),
+                    wet_bits.div_ceil(8)
+                )
+            }
+        };
         // 已验收档位只登记少于 23 的带数，所以自动选带写 23 带即没有覆盖本配置的档位。
         let selection = match parameters.bands {
             AjocBandSelection::Fixed(_) => "",
@@ -247,7 +269,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             AjocBandSelection::Automatic => " (automatic, accepted tier)",
         };
         format!(
-            ", dry parameter bands {}{selection}{}{}{}{} ({} bytes of dry codewords)",
+            ", dry parameter bands {}{selection}{}{}{}{}{} ({codewords})",
             record.bands.count(),
             if parameters.sparse {
                 ", sparse rows enabled"
@@ -269,7 +291,11 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             } else {
                 ""
             },
-            dry_bits.div_ceil(8)
+            match parameters.decorrelators {
+                0 => String::new(),
+                1 => ", 1 decorrelator".to_owned(),
+                count => format!(", {count} decorrelators"),
+            }
         )
     };
     let dependency = if interval.is_none() && dependency == FrameDependency::NONE {
@@ -335,6 +361,23 @@ mod tests {
             .flat_map(|i| i16::try_from(i % 300).expect("小值").to_le_bytes())
             .collect();
         for name in names {
+            std::fs::write(dir.join(name), wav_file(1, 1, 48_000, 16, &data)).expect("写入 WAV");
+        }
+    }
+
+    /// 各路取不同种子的线性同余噪声，供需要互不相关的对象使用；`write_wavs` 的各路相同。
+    fn write_noise_wavs(dir: &Path, names: &[&str], samples: u16) {
+        for (seed, name) in (1_u32..).zip(names) {
+            let mut state = seed;
+            let data: Vec<u8> = (0..samples)
+                .flat_map(|_| {
+                    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    i16::try_from(state >> 20)
+                        .expect("高 12 位")
+                        .wrapping_sub(2048)
+                        .to_le_bytes()
+                })
+                .collect();
             std::fs::write(dir.join(name), wav_file(1, 1, 48_000, 16, &data)).expect("写入 WAV");
         }
     }
@@ -793,6 +836,136 @@ mod tests {
         )
         .expect_err("选项只能给一次");
         assert!(error.contains("unexpected option --two-points"), "{error}");
+    }
+
+    /// `--decorrelators N` 按 ADR-0015 M8-3 写 N 路去相关器：两个互不相关的对象同在中置时写非零的 wet，摘要报告去相关器
+    /// 个数和 dry、wet 码字，定码率下同一输入的码流更长。可与带数、稀疏、缺席、粗量化、两个数据点和时间差分合用。与
+    /// `--bands auto` 合用时没有登记档位，取 23 带，与显式 `--bands 23` 逐字节相同。0、非整数、超过 3、静态核心和重复的
+    /// 选项报错。
+    #[test]
+    fn encodes_decorrelators() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_noise_wavs(dir.path(), &["first.wav", "second.wav", "left.wav"], 6000);
+        let scene = "object first.wav\nposition 0 1 0\nobject second.wav\nposition 0 1 0\n\
+                     object left.wav\nposition -1 1 0\n";
+        encode_scene_with(dir.path(), "plain.txt", scene, &["--dynamic-core"])
+            .expect("不写去相关器");
+        let summary = encode_scene_with(
+            dir.path(),
+            "one.txt",
+            scene,
+            &["--dynamic-core", "--decorrelators", "1"],
+        )
+        .expect("一路");
+        assert!(
+            summary.contains("dry parameter bands 23, 1 decorrelator ("),
+            "{summary}"
+        );
+        let wet_bytes = summary
+            .split_once(" bytes of wet codewords)")
+            .and_then(|(head, _)| head.rsplit_once(' '))
+            .and_then(|(_, count)| count.parse::<u64>().ok())
+            .expect("wet 码字字节数");
+        assert!(wet_bytes > 0, "{summary}");
+        let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出");
+        assert!(read("one.ac4").len() > read("plain.ac4").len());
+        let summary = encode_scene_with(
+            dir.path(),
+            "combined.txt",
+            scene,
+            &[
+                "--dynamic-core",
+                "--bands",
+                "7",
+                "--sparse",
+                "--absent",
+                "--coarse",
+                "--two-points",
+                "--decorrelators",
+                "3",
+                "--iframe-interval",
+                "4",
+                "--time-diff",
+            ],
+        )
+        .expect("组合写法");
+        assert!(
+            summary.contains(
+                "dry parameter bands 7, sparse rows enabled, object omission enabled, coarse \
+                 quantization, two data points, 3 decorrelators ("
+            ) && summary.contains("bytes of wet codewords)")
+                && summary.contains("time-differential dry rows"),
+            "{summary}"
+        );
+        for (name, bands) in [("auto.txt", "auto"), ("explicit.txt", "23")] {
+            let summary = encode_scene_with(
+                dir.path(),
+                name,
+                scene,
+                &[
+                    "--dynamic-core",
+                    "--cbr",
+                    "128",
+                    "--decorrelators",
+                    "2",
+                    "--bands",
+                    bands,
+                ],
+            )
+            .expect("恒定码率");
+            assert!(
+                summary.contains("dry parameter bands 23")
+                    && summary.contains(", 2 decorrelators ("),
+                "{summary}"
+            );
+        }
+        for ext in ["ac4", "mp4"] {
+            assert_eq!(
+                read(&format!("auto.{ext}")),
+                read(&format!("explicit.{ext}"))
+            );
+        }
+        for value in ["0", "x", "256", "-1"] {
+            let error = encode_scene_with(
+                dir.path(),
+                "invalid.txt",
+                scene,
+                &["--dynamic-core", "--decorrelators", value],
+            )
+            .expect_err("个数无效");
+            assert!(error.contains("--decorrelators takes 1, 2 or 3"), "{error}");
+        }
+        let error = encode_scene_with(
+            dir.path(),
+            "four.txt",
+            scene,
+            &["--dynamic-core", "--decorrelators", "4"],
+        )
+        .expect_err("编码器至多用三路");
+        assert!(
+            error.contains("4 A-JOC decorrelators are not between 1 and 3"),
+            "{error}"
+        );
+        let error = encode_scene_with(dir.path(), "static.txt", scene, &["--decorrelators", "1"])
+            .expect_err("静态核心不能改参数写法");
+        assert!(error.contains("dynamic five-point core"), "{error}");
+        let error = encode_scene_with(
+            dir.path(),
+            "twice.txt",
+            scene,
+            &[
+                "--dynamic-core",
+                "--decorrelators",
+                "1",
+                "--decorrelators",
+                "2",
+            ],
+        )
+        .expect_err("选项只能给一次");
+        assert!(
+            error.contains("unexpected option --decorrelators"),
+            "{error}"
+        );
     }
 
     /// `--bands auto` 只用于恒定码率。128 kbps、无 LFE、上限 160 的稠密写法取登记的 7 带，与显式 `--bands 7`
