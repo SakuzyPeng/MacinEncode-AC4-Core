@@ -5183,6 +5183,71 @@ mod tests {
             }
         }
 
+        /// 带数约简时，编码器每帧之后留作时间差分前值的 dry 行和带数，都与连续读端按各对象写出的带数还原的前值相同
+        /// （ADR-0016 第 3、4 条）：约简的行按所选带数存放，带外为零点，缺席对象为 `None`。锚点写单带时，前值只有
+        /// 第 0 带取原值，与按流的带数给出的行不同。
+        #[test]
+        fn reduced_previous_rows_follow_the_written_bands() {
+            let (objects, inputs) = event5(true);
+            for parameters in [
+                AjocParameterCoding {
+                    sparse: true,
+                    absent_objects: true,
+                    reduce_bands: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                AjocParameterCoding {
+                    quantization: AjocQuantization::Coarse,
+                    data_points: AjocDataPoints::Two,
+                    reduce_bands: true,
+                    ..AjocParameterCoding::DENSE
+                },
+            ] {
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    aspx: true,
+                    lfe: true,
+                    parameters,
+                    dependency: dependency(3, true, true),
+                    ..CONFIG
+                };
+                let mut encoder = M3Encoder::new(config, &objects).expect("配置合法");
+                let mut chunks: Vec<_> = inputs.iter().map(|input| input.chunks(2048)).collect();
+                let mut state = ReadState::default();
+                let (mut frames, mut reduced) = (0_usize, 0_usize);
+                loop {
+                    let pieces: Vec<&[f32]> =
+                        chunks.iter_mut().filter_map(Iterator::next).collect();
+                    if pieces.is_empty() {
+                        break;
+                    }
+                    for frame in encoder.push(&pieces).expect("应能编码") {
+                        let read = read_frame(&frame, 5, &mut state).expect("连续读");
+                        let codes: Vec<Option<u8>> = encoder
+                            .previous_dry
+                            .iter()
+                            .zip(&encoder.previous_bands)
+                            .map(|(row, bands)| row.as_ref().map(|_| bands.code()))
+                            .collect();
+                        assert_eq!(
+                            (Some(&encoder.previous_dry), Some(&codes)),
+                            (state.dry.as_ref(), state.bands.as_ref()),
+                            "{parameters:?} 第 {frames} 帧"
+                        );
+                        reduced += read
+                            .ajoc
+                            .bands_codes
+                            .iter()
+                            .flatten()
+                            .filter(|&&code| code != AjocBands::FULL.code())
+                            .count();
+                        frames += 1;
+                    }
+                }
+                assert!(frames > 1 && reduced > 0, "{parameters:?}");
+            }
+        }
+
         /// 跨帧写法只用于动态核心；自动选带的登记档位要求逐帧入口，其余跨帧写法回退 23 带。
         #[test]
         fn frame_dependency_needs_the_dynamic_core() {
