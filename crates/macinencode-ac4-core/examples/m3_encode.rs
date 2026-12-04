@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -27,6 +27,9 @@
 //! `--reduce-bands` 按 ADR-0016 M8-4 让动态核心逐对象、逐帧改写较少的带数：对象的各行按表 28 展开到 64 个 QMF 子带后
 //! 不变时，取写出位数最少的带数，解码结果不变；带数与上一帧不同的对象只用频率差分。不能与 `--decorrelators` 同用；
 //! 已验收的自动选带档位都不约简，所以与 `--bands auto` 合用时同样取 23 带。
+//! `--smoothing N` 按 ADR-0017 M8-5 让动态核心的 dry 估计做时间平滑（N 为 1–15）：各参数带的二阶矩按每帧前值权重
+//! N/(N + 1) 递归平均，元数据改变时整体重置，能量相差超过 4 倍的参数带单独重置；码流语法不变。已验收的自动选带档位
+//! 都不平滑，所以与 `--bands auto` 合用时同样取 23 带。
 //! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
@@ -53,7 +56,8 @@ use scene_file::{ObjectInputs, parse_scene};
 
 const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
                      [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] \
-                     [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+                     [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR \
+                     [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -125,6 +129,14 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                     .ok_or("--decorrelators takes 1, 2 or 3")?;
             }
             Some("--reduce-bands") if !parameters.reduce_bands => parameters.reduce_bands = true,
+            // 超过 15 的强度交给编码器报告上限（ADR-0017 第 5 条）。
+            Some("--smoothing") if parameters.smoothing == 0 => {
+                parameters.smoothing = args
+                    .next()
+                    .and_then(|text| text.to_str()?.parse::<u8>().ok())
+                    .filter(|&strength| strength > 0)
+                    .ok_or("--smoothing takes a strength from 1 to 15")?;
+            }
             Some("--iframe-interval") if interval.is_none() => {
                 let frames = args
                     .next()
@@ -273,7 +285,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             AjocBandSelection::Automatic => " (automatic, accepted tier)",
         };
         format!(
-            ", dry parameter bands {}{selection}{}{}{}{}{}{} ({codewords})",
+            ", dry parameter bands {}{selection}{}{}{}{}{}{}{} ({codewords})",
             record.bands.count(),
             if parameters.sparse {
                 ", sparse rows enabled"
@@ -305,6 +317,13 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                 format!(", bands reduced in {reduced} object-frames")
             } else {
                 String::new()
+            },
+            match parameters.smoothing {
+                0 => String::new(),
+                strength => {
+                    let smoothed: usize = record.smoothed_bands.iter().sum();
+                    format!(", dry smoothing {strength} over {smoothed} band-points")
+                }
             }
         )
     };
@@ -1082,6 +1101,146 @@ mod tests {
             error.contains("unexpected option --reduce-bands"),
             "{error}"
         );
+    }
+
+    /// `--smoothing N` 按 ADR-0017 M8-5 平滑 dry 估计：左前与中置之间相邻两点的对象共用这两路，平滑后码流改变，
+    /// 摘要报告平滑强度、沿用前值的带数和 dry 码字。各对象独占锚点的场景按增益取值，平滑后码流不变。可与两个数据点、去相关器、带数约简
+    /// 和跨帧写法合用；与 `--bands auto` 合用时取 23 带，与显式 `--bands 23` 逐字节相同。强度为 0 或超过 15、静态核心
+    /// 和重复的选项报错。
+    #[test]
+    fn encodes_smoothed_moments() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_noise_wavs(dir.path(), &["left.wav", "right.wav", "centre.wav"], 8192);
+        let shared = "object left.wav\nposition -15/31 1 0\nobject centre.wav\nposition -13/31 1 0\n\
+                      object right.wav\nposition 1 1 0\n";
+        encode_scene_with(dir.path(), "plain.txt", shared, &["--dynamic-core"]).expect("不平滑");
+        let summary = encode_scene_with(
+            dir.path(),
+            "smoothed.txt",
+            shared,
+            &["--dynamic-core", "--smoothing", "3"],
+        )
+        .expect("平滑");
+        let smoothed = summary
+            .split_once("dry parameter bands 23, dry smoothing 3 over ")
+            .and_then(|(_, rest)| rest.split_once(" band-points ("))
+            .and_then(|(count, _)| count.parse::<usize>().ok())
+            .expect("摘要报告平滑带数");
+        assert!(smoothed > 0, "{summary}");
+        let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出");
+        assert_ne!(read("smoothed.ac4"), read("plain.ac4"));
+        let anchors = "object left.wav\nposition -1 1 0\nobject centre.wav\nposition 0 1 0\n\
+                       object right.wav\nposition 1 1 0\n";
+        encode_scene_with(dir.path(), "anchors.txt", anchors, &["--dynamic-core"]).expect("锚点");
+        encode_scene_with(
+            dir.path(),
+            "smoothed-anchors.txt",
+            anchors,
+            &["--dynamic-core", "--smoothing", "15"],
+        )
+        .expect("平滑锚点");
+        for ext in ["ac4", "mp4"] {
+            assert_eq!(
+                read(&format!("smoothed-anchors.{ext}")),
+                read(&format!("anchors.{ext}"))
+            );
+        }
+        let summary = encode_scene_with(
+            dir.path(),
+            "combined.txt",
+            shared,
+            &[
+                "--dynamic-core",
+                "--bands",
+                "7",
+                "--two-points",
+                "--decorrelators",
+                "1",
+                "--smoothing",
+                "7",
+                "--iframe-interval",
+                "4",
+                "--time-diff",
+                "--oamd-reuse",
+            ],
+        )
+        .expect("组合写法");
+        assert!(
+            summary.contains(
+                "dry parameter bands 7, two data points, 1 decorrelator, dry smoothing 7 over "
+            ) && summary.contains("time-differential dry rows"),
+            "{summary}"
+        );
+        encode_scene_with(
+            dir.path(),
+            "reduced.txt",
+            shared,
+            &["--dynamic-core", "--reduce-bands", "--smoothing", "1"],
+        )
+        .expect("与带数约简合用");
+        for (name, bands) in [("auto.txt", "auto"), ("explicit.txt", "23")] {
+            let summary = encode_scene_with(
+                dir.path(),
+                name,
+                shared,
+                &[
+                    "--dynamic-core",
+                    "--cbr",
+                    "128",
+                    "--smoothing",
+                    "2",
+                    "--bands",
+                    bands,
+                ],
+            )
+            .expect("恒定码率");
+            assert!(
+                summary.contains("dry parameter bands 23")
+                    && summary.contains(", dry smoothing 2 over "),
+                "{summary}"
+            );
+        }
+        for ext in ["ac4", "mp4"] {
+            assert_eq!(
+                read(&format!("auto.{ext}")),
+                read(&format!("explicit.{ext}"))
+            );
+        }
+        for strength in ["0", "x", "-1"] {
+            let error = encode_scene_with(
+                dir.path(),
+                "zero.txt",
+                shared,
+                &["--dynamic-core", "--smoothing", strength],
+            )
+            .expect_err("强度从 1 起");
+            assert!(
+                error.contains("--smoothing takes a strength from 1 to 15"),
+                "{error}"
+            );
+        }
+        let error = encode_scene_with(
+            dir.path(),
+            "strong.txt",
+            shared,
+            &["--dynamic-core", "--smoothing", "16"],
+        )
+        .expect_err("强度至多 15");
+        assert!(
+            error.contains("dry smoothing strength 16 exceeds the encoder limit 15"),
+            "{error}"
+        );
+        let error = encode_scene_with(dir.path(), "static.txt", shared, &["--smoothing", "1"])
+            .expect_err("静态核心不能平滑");
+        assert!(error.contains("dynamic five-point core"), "{error}");
+        let error = encode_scene_with(
+            dir.path(),
+            "twice.txt",
+            shared,
+            &["--dynamic-core", "--smoothing", "1", "--smoothing", "2"],
+        )
+        .expect_err("选项只能给一次");
+        assert!(error.contains("unexpected option --smoothing"), "{error}");
     }
 
     /// `--bands auto` 只用于恒定码率。128 kbps、无 LFE、上限 160 的稠密写法取登记的 7 带，与显式 `--bands 7`
