@@ -74,8 +74,8 @@ mod test_noise;
 pub use ajoc::AjocQuantization;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 pub use ajoc_encoder::{
-    AjocBandSelection, AjocParameterCoding, ConstantRateFrame, FrameDependency, IFrameBounds,
-    M3Config, M3Encoder, M3GainDeviation, M3Record,
+    AjocBandSelection, AjocDataPoints, AjocParameterCoding, ConstantRateFrame, FrameDependency,
+    IFrameBounds, M3Config, M3Encoder, M3GainDeviation, M3Record,
 };
 #[cfg(feature = "ajoc-tables")]
 pub use aspx::{AspxEnvelope, MAX_ASPX_NOISE_INDEX, MAX_ASPX_SIGNAL_INDEX};
@@ -93,8 +93,8 @@ pub use frame::{
 };
 #[cfg(feature = "ajoc-tables")]
 pub use frame::{
-    AjocBands, AjocDryMatrix, DynamicCore, write_ajoc_frame, write_aspx_ajoc_frame,
-    write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
+    AjocBands, AjocDryMatrix, AjocSecondPoint, DynamicCore, write_ajoc_frame,
+    write_aspx_ajoc_frame, write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
 };
 pub use mdct::LongFrameMdct;
 pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};

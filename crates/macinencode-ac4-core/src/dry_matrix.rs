@@ -106,10 +106,12 @@ pub(crate) enum ExclusiveRoute {
     Panned([bool; CORE_CHANNELS]),
 }
 
-/// 计算每个对象在当前参数窗中可单独恢复的核心声道。位置跳变前的 QMF 历史也参与判定。
+/// 计算每个对象在从 `window_start` 起 `window_len` 个采样的参数窗中可单独恢复的核心声道。位置跳变前的 QMF 历史
+/// 也参与判定。每帧两个数据点时，各数据点按自己的半窗判定（ADR-0014 第 4 条）。
 pub(crate) fn exclusive_channels(
     schedule: &ObjectSchedule,
     window_start: i64,
+    window_len: usize,
     input_samples: u64,
 ) -> Vec<Option<ExclusiveRoute>> {
     // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
@@ -117,9 +119,8 @@ pub(crate) fn exclusive_channels(
     let first = window_start
         .saturating_sub(HISTORY as i64)
         .clamp(0, last_input);
-    let last = window_start
-        .saturating_add((PARAMETER_WINDOW - 1) as i64)
-        .clamp(0, last_input);
+    let span = i64::try_from(window_len.saturating_sub(1)).expect("参数窗不超过一帧");
+    let last = window_start.saturating_add(span).clamp(0, last_input);
     let mut contributors = [0_usize; CORE_CHANNELS];
     let candidates: Vec<_> = schedule
         .window_properties(first, last)
@@ -188,7 +189,7 @@ impl DryMatrixEstimator {
         }
     }
 
-    /// 送入一帧参数窗并求 dry 索引，等于 [`Self::analyze`] 之后接 [`FrameMoments::solve`]。
+    /// 送入一帧参数窗并求 dry 索引，等于整窗的 [`Self::analyze`] 之后接 [`FrameMoments::solve`]。
     ///
     /// # Panics
     ///
@@ -201,27 +202,43 @@ impl DryMatrixEstimator {
         exclusive: &[Option<ExclusiveRoute>],
         noise: &CoreNoise,
     ) -> Vec<DryRow> {
-        self.analyze(downmix, objects)
-            .solve(exclusive, noise, AjocQuantization::Fine)
+        let [moments] = self
+            .analyze(downmix, objects, None)
+            .try_into()
+            .expect("整窗只有一段");
+        moments.solve(exclusive, noise, AjocQuantization::Fine)
     }
 
     /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
-    /// 单位相同。QMF 状态每帧推进一次，返回各参数带的二阶矩。
+    /// 单位相同。QMF 状态每帧推进一次，返回各参数带的二阶矩。`second_slot` 为 `None` 时 32 个时隙合为一段；
+    /// 给出时隙 s 时分为 `[0, s)` 和 `[s, 32)` 两段，依次对应两个数据点（ADR-0014 第 4 条）。二阶矩可加，
+    /// 两段之和等于整窗。
     ///
     /// # Panics
     ///
-    /// `objects` 的个数与构造时不同。调用方按同一对象表构造和送入。
+    /// `objects` 的个数与构造时不同，或 `second_slot` 不在 1–31。调用方按同一对象表构造和送入。
     pub(crate) fn analyze(
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
-    ) -> FrameMoments {
+        second_slot: Option<usize>,
+    ) -> Vec<FrameMoments> {
+        const SLOTS: usize = PARAMETER_WINDOW / QMF_SUBBANDS;
         assert_eq!(objects.len(), self.objects.len(), "对象数与构造时相同");
-        let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
-        let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; objects.len()];
-        let mut ss = vec![[0.0; PARAMETER_BANDS]; objects.len()];
+        assert!(
+            second_slot.is_none_or(|slot| (1..SLOTS).contains(&slot)),
+            "第二段从帧内时隙开始"
+        );
+        let empty = FrameMoments {
+            xx: vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS],
+            sx: vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; objects.len()],
+            ss: vec![[0.0; PARAMETER_BANDS]; objects.len()],
+        };
+        let mut segments = vec![empty; if second_slot.is_some() { 2 } else { 1 }];
         let mut x = [[Complex::ZERO; QMF_SUBBANDS]; CORE_CHANNELS];
-        for slot in 0..PARAMETER_WINDOW / QMF_SUBBANDS {
+        for slot in 0..SLOTS {
+            let segment = usize::from(second_slot.is_some_and(|second| slot >= second));
+            let FrameMoments { xx, sx, ss } = segments.get_mut(segment).expect("至多两段");
             for ((analysis, input), out) in self.downmix.iter_mut().zip(downmix).zip(&mut x) {
                 *out = analysis.slot(slot_samples(input, slot));
             }
@@ -236,7 +253,7 @@ impl DryMatrixEstimator {
                     }
                 }
             }
-            let accumulators = sx.iter_mut().zip(&mut ss);
+            let accumulators = sx.iter_mut().zip(ss.iter_mut());
             for ((analysis, input), (moments, powers)) in
                 self.objects.iter_mut().zip(objects).zip(accumulators)
             {
@@ -252,7 +269,7 @@ impl DryMatrixEstimator {
                 }
             }
         }
-        FrameMoments { xx, sx, ss }
+        segments
     }
 }
 
@@ -545,8 +562,14 @@ mod tests {
             let mut fine_estimator = DryMatrixEstimator::new(3, AjocBands::FULL);
             let mut coarse_estimator = DryMatrixEstimator::new(3, coarse_bands);
             for _ in 0..2 {
-                let fine = fine_estimator.analyze(&downmix, &essences);
-                let merged = coarse_estimator.analyze(&downmix, &essences);
+                let [fine]: [FrameMoments; 1] = fine_estimator
+                    .analyze(&downmix, &essences, None)
+                    .try_into()
+                    .expect("整窗只有一段");
+                let [merged]: [FrameMoments; 1] = coarse_estimator
+                    .analyze(&downmix, &essences, None)
+                    .try_into()
+                    .expect("整窗只有一段");
                 let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
                 let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; 3];
                 let mut ss = vec![[0.0; PARAMETER_BANDS]; 3];
@@ -612,6 +635,119 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 两段的二阶矩之和等于整窗（ADR-0014 第 4 条）。同一输入按整窗和三种分段送入两个估计器，连续两帧各段之和与整窗
+    /// 只差浮点舍入，QMF 状态照常跨帧推进；分段点之前的时隙全部计入第一段。
+    #[test]
+    fn split_moments_add_up_to_the_whole_window() {
+        let essences = [tone(3, 0), tone(17, 0), tone(40, 0)];
+        let gains = [
+            [0.8, 0.2, 0.0, 0.0, 0.0],
+            [0.0, 0.5, 0.5, 0.0, 0.3],
+            [0.1, 0.0, 0.0, 0.7, 0.7],
+        ];
+        let objects: Vec<_> = essences.iter().map(AsRef::as_ref).zip(gains).collect();
+        let downmix = mix(&objects);
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-12);
+        for second in [1, 16, 31] {
+            let mut whole = DryMatrixEstimator::new(3, AjocBands::FULL);
+            let mut split = DryMatrixEstimator::new(3, AjocBands::FULL);
+            for frame in 0..2 {
+                let [full]: [FrameMoments; 1] = whole
+                    .analyze(&downmix, &essences, None)
+                    .try_into()
+                    .expect("整窗只有一段");
+                let [first, later]: [FrameMoments; 2] = split
+                    .analyze(&downmix, &essences, Some(second))
+                    .try_into()
+                    .expect("两段");
+                let label = format!("第 {frame} 帧从时隙 {second} 分段");
+                let sum = |a: &[f64], b: &[f64], c: &[f64]| {
+                    a.iter().zip(b).zip(c).all(|((&a, &b), &c)| close(a, b + c))
+                };
+                let flat_xx =
+                    |m: &FrameMoments| m.xx.iter().flatten().flatten().copied().collect::<Vec<_>>();
+                let flat_sx =
+                    |m: &FrameMoments| m.sx.iter().flatten().flatten().copied().collect::<Vec<_>>();
+                let flat_ss = |m: &FrameMoments| m.ss.iter().flatten().copied().collect::<Vec<_>>();
+                assert!(
+                    sum(&flat_xx(&full), &flat_xx(&first), &flat_xx(&later)),
+                    "{label} 的 R_xx"
+                );
+                assert!(
+                    sum(&flat_sx(&full), &flat_sx(&first), &flat_sx(&later)),
+                    "{label} 的 R_sx"
+                );
+                assert!(
+                    sum(&flat_ss(&full), &flat_ss(&first), &flat_ss(&later)),
+                    "{label} 的 R_ss"
+                );
+                // 每段都有能量，第二段的时隙越少能量越小。
+                let energy = |m: &FrameMoments| flat_ss(m).iter().sum::<f64>();
+                assert!(energy(&first) > 0.0 && energy(&later) > 0.0, "{label}");
+                if frame == 1 {
+                    let ratio = energy(&first) / energy(&later);
+                    let slots = second as f64 / (32 - second) as f64;
+                    assert!(
+                        (ratio / slots - 1.0).abs() < 0.05,
+                        "{label}：{ratio} 与 {slots}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// 参数窗的长度决定路由判定的末个采样（ADR-0014 第 4 条）：对象 0 在采样 6432 从左前跳到左后，两路都只有它。
+    /// 半窗 `[W − 576, W + 1023]` 不含跳变时单独占用左前，含跳变时为占用两路的声像；整窗从同一起点起就含跳变。
+    /// 跳变后满 576 个采样的半窗只看到左后。
+    #[test]
+    fn exclusive_channels_follow_the_window_length() {
+        use crate::scene::{Event, GainRamps, RoomPosition};
+        let mut moving = front_object(-1.0);
+        moving.position.events.push(Event {
+            sample: 6432,
+            duration: 0,
+            target: RoomPosition {
+                x: -1.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        });
+        let schedule =
+            ObjectSchedule::new(&[moving, front_object(1.0)], GainRamps::Reject).expect("跳变合法");
+        let anchor = |channel| {
+            Some(ExclusiveRoute::Anchor {
+                channel,
+                fixed_gain: Some(ObjectGain::UNITY),
+            })
+        };
+        let panned = Some(ExclusiveRoute::Panned([true, false, false, true, false]));
+        let half = PARAMETER_WINDOW / 2;
+        assert_eq!(
+            exclusive_channels(&schedule, 5408, half, 20_000),
+            [anchor(0), anchor(1)]
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 5409, half, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 5408, PARAMETER_WINDOW, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 6432, half, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 7007, half, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 7008, half, 20_000),
+            [anchor(3), anchor(1)]
+        );
     }
 
     fn at(x: u8, y: u8) -> ObjectPosition {
@@ -715,7 +851,7 @@ mod tests {
         let metadata = [front_object(-1.0), front_object(1.0)];
         let schedule =
             ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
-        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW as u64);
+        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW, PARAMETER_WINDOW as u64);
         let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let window = |amplitude: f64, phase: f64| {
             Box::new(core::array::from_fn(|n| {
@@ -760,10 +896,22 @@ mod tests {
                 fixed_gain: Some(ObjectGain::UNITY),
             })
         });
-        assert_eq!(exclusive_channels(&schedule, 4096 + 575, 10000), [None; 2]);
-        assert_eq!(exclusive_channels(&schedule, 4096 + 576, 10000), separate);
-        assert_eq!(exclusive_channels(&schedule, 8192 - 2048, 10000), separate);
-        assert_eq!(exclusive_channels(&schedule, 8192 - 2047, 10000), [None; 2]);
+        assert_eq!(
+            exclusive_channels(&schedule, 4096 + 575, PARAMETER_WINDOW, 10000),
+            [None; 2]
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 4096 + 576, PARAMETER_WINDOW, 10000),
+            separate
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 8192 - 2048, PARAMETER_WINDOW, 10000),
+            separate
+        );
+        assert_eq!(
+            exclusive_channels(&schedule, 8192 - 2047, PARAMETER_WINDOW, 10000),
+            [None; 2]
+        );
     }
 
     #[test]
@@ -782,7 +930,7 @@ mod tests {
         });
         let schedule = ObjectSchedule::new(&[left, right], GainRamps::Reject).unwrap();
         assert_eq!(
-            exclusive_channels(&schedule, -736, 1),
+            exclusive_channels(&schedule, -736, PARAMETER_WINDOW, 1),
             [0, 1].map(|channel| Some(ExclusiveRoute::Anchor {
                 channel,
                 fixed_gain: Some(ObjectGain::UNITY)
@@ -801,7 +949,7 @@ mod tests {
             target: 0.0,
         });
         let schedule = ObjectSchedule::new(&[object], GainRamps::RPlusOneSteps).unwrap();
-        let only = exclusive_channels(&schedule, 0, 1024);
+        let only = exclusive_channels(&schedule, 0, PARAMETER_WINDOW, 1024);
         assert_eq!(
             only,
             [Some(ExclusiveRoute::Anchor {
@@ -918,7 +1066,7 @@ mod tests {
             crate::scene::GainRamps::Reject,
         )
         .unwrap();
-        let routes = exclusive_channels(&schedule, 0, 6144);
+        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW, 6144);
         assert_eq!(
             routes.first(),
             Some(&Some(ExclusiveRoute::Panned([
@@ -948,7 +1096,10 @@ mod tests {
             crate::scene::GainRamps::Reject,
         )
         .unwrap();
-        assert_eq!(exclusive_channels(&overlapping, 0, 6144), [None; 2]);
+        assert_eq!(
+            exclusive_channels(&overlapping, 0, PARAMETER_WINDOW, 6144),
+            [None; 2]
+        );
     }
 
     #[test]

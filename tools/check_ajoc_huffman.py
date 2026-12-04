@@ -23,9 +23,18 @@ frame.rs 粗量化用例的位长和 SHA-256 相同。表 29 第 q 级与表 30 
 相同的矩阵。--coarse-vectors 按 --dependent-vectors 的字段导出粗量化的前帧与本帧位串，另以 fine_ 前缀导出同级的
 细量化写法，供本地实解对照。I 帧用例的前帧取本帧的各行，全部对象存在。
 
+ADR-0014 M8-2 另写每帧两个数据点的 ajoc(5, N)：ajoc_num_dpoints = 2，两个数据点各写 ajoc_start_pos 和
+ajoc_ramp_len_minus1 = 0；各对象的带数、量化方式和稀疏掩码只写一次，两个数据点共用。数据按对象、数据点、核心声道的
+顺序写出（6.2.5.3）。b_dfonly 只用于第 0 个数据点，第二个数据点的每行都写 diff_type：I 帧（ajoc_b_nodt = 1）按
+ADR-0007 第 3 条的保守读法只用频率差分；依赖帧按伪代码 16，以同一帧第一个数据点的同一行为前值取较短者。稀疏矩阵只省略
+两个数据点都为零的行，节省的位数按两个数据点的码字合计。九个用例打印位长和 SHA-256，应与 frame.rs 两数据点用例的
+位长和 SHA-256 相同。--two-point-vectors 按 --dependent-vectors 的字段导出，另给出第二个数据点的起始时隙与各行；
+I 帧用例另以 iframe_time 导出按 6.2.5.3 字面读法、第二个数据点也取较短差分的写法，供本地实解核对 ADR-0007 的分歧。
+
 用法：
 
     python3 tools/check_ajoc_huffman.py [--spec-dir DIR] [--dependent-vectors LOCAL.json] [--coarse-vectors LOCAL.json]
+        [--two-point-vectors LOCAL.json]
 """
 
 from __future__ import annotations
@@ -71,6 +80,7 @@ def main() -> None:
     parser.add_argument("--spec-dir", type=Path, default=root / "spec")
     parser.add_argument("--dependent-vectors", type=Path, help="为本地实解导出依赖帧位串、前置帧及绝对对照")
     parser.add_argument("--coarse-vectors", type=Path, help="为本地实解导出粗量化位串及同级的细量化对照")
+    parser.add_argument("--two-point-vectors", type=Path, help="为本地实解导出两数据点位串、前置帧及绝对对照")
     args = parser.parse_args()
     arrays = parse_arrays(attachment_source(args.spec_dir))
 
@@ -156,12 +166,16 @@ def main() -> None:
         return [(13 * o + 31 * c + 7 * b + 5) % n for b in range(nb)]
 
     def ajoc_bits(rows: list[list[list[int]]], nb: int, sparse: bool, absent: list[bool],
-                  previous: list | None = None, quant: str = "FINE") -> str:
+                  previous: list | None = None, quant: str = "FINE", second: tuple | None = None,
+                  iframe_time: bool = False) -> str:
         # previous 为 None 时 ajoc_b_nodt = 1，只用 b_dfonly 的频率差分。否则是依赖帧（ADR-0012 M7-2）：ajoc_b_nodt = 0，
         # b_dfonly 为假，每个写出的行都带 diff_type（6.2.5.3、6.2.5.5）。previous[o] 是解码端上一帧按伪代码 16 还原的
         # 索引，稀疏矩阵省略的行为中点 (nquant − 1) / 2；上一帧存在的对象逐行取频率差分与时间差分中较短者，等长取频率差分。
         # previous[o] 为 None 表示该对象上一帧缺席，没有可用前值，只写 diff_type = 0 的频率差分。
         # quant 为所有对象共用的量化方式，rows 与 previous 都是该方式下的索引（ADR-0013 M8-1）。
+        # second 为 (起始时隙, 各对象的行) 时写第二个数据点（ADR-0014 M8-2），第一个数据点仍从时隙 0 起。第二个数据点的
+        # 每行都写 diff_type：伪代码 16 在每个数据点之后更新 mtx_dry_q_prev，所以前值是同一帧第一个数据点的同一行。
+        # I 帧只写 diff_type = 0 的频率差分；iframe_time 为真时改按 6.2.5.3 的字面读法也取较短者，只用于实解对照。
         code = band_counts.index(nb)
         middle = (LEVELS[("DRY", quant)] - 1) // 2
 
@@ -172,20 +186,33 @@ def main() -> None:
                 return "0" + frequency_bits("DRY", quant, values)
             return encode("DRY", quant, values, "cheaper", previous[o][c])[1]
 
-        words = [[coded_row(o, c, r) for c, r in enumerate(obj)]
-                 for o, obj in enumerate(rows)]
+        def second_row(o, c, values):
+            if previous is None and not iframe_time:
+                return "0" + frequency_bits("DRY", quant, values)
+            return encode("DRY", quant, values, "cheaper", rows[o][c])[1]
+
+        points = [rows] if second is None else [rows, second[1]]
+        starts = [0] if second is None else [0, second[0]]
+        assert all(len(point) == len(rows) for point in points), "各数据点的对象数相同"
+        assert starts == sorted(set(starts)) and starts[-1] < 32, "起始时隙递增且不超过 31"
+        words = [[[coded_row(o, c, r) for c, r in enumerate(obj)] for o, obj in enumerate(rows)]]
+        if second is not None:
+            words.append([[second_row(o, c, r) for c, r in enumerate(obj)] for o, obj in enumerate(second[1])])
         plan = []
-        for o, obj in enumerate(rows):
-            zeros = [all(v == middle for v in r) for r in obj]
+        for o in range(len(rows)):
+            # 稀疏掩码由各数据点共用：只有每个数据点都为零的行可以省略。
+            zeros = [all(all(v == middle for v in point[o][c]) for point in points) for c in range(5)]
             if absent[o]:
                 assert all(zeros), "缺席对象须全为零行"
                 plan.append("absent")
                 continue
-            saved = sum(len(word) for word, silent in zip(words[o], zeros, strict=True) if silent)
+            saved = sum(len(point[o][c]) for point in words for c in range(5) if zeros[c])
             plan.append([not z for z in zeros] if sparse and saved > 5 else None)
         bits = "000"  # ajoc_num_decorr
         bits += "".join("0" if p == "absent" else "1" for p in plan)  # ajoc_object_present
-        bits += "01" + "00000" + "000000"  # ajoc_num_dpoints、ajoc_start_pos、ajoc_ramp_len_minus1
+        bits += format(len(points), "02b")  # ajoc_num_dpoints
+        for start in starts:
+            bits += format(start, "05b") + "000000"  # ajoc_start_pos、ajoc_ramp_len_minus1
         for p in plan:
             if p == "absent":
                 continue
@@ -197,9 +224,10 @@ def main() -> None:
         for o, p in enumerate(plan):
             if p == "absent":
                 continue
-            for c, word in enumerate(words[o]):
-                if p is None or p[c]:
-                    bits += word
+            for point in words:
+                for c, word in enumerate(point[o]):
+                    if p is None or p[c]:
+                        bits += word
         return bits
 
     def objects(nb: int, count: int, zero_rows: dict[int, list[int]], n: int = 101) -> list[list[list[int]]]:
@@ -331,6 +359,71 @@ def main() -> None:
     print("coarse-as-fine ajoc sha256", hashlib.sha256("".join(as_fine).encode()).hexdigest())
     if args.coarse_vectors:
         args.coarse_vectors.write_text(json.dumps(coarse_vectors), encoding="utf-8")
+
+    # ADR-0014 M8-2 的两个数据点。第二个数据点的行由 near、far 和零行组成：对象 0 的第 1 路只在第二个数据点非零，
+    # 对象 1 的第 3 路只在第二个数据点为零，两者都不能省略。
+    z7 = [zero] * 7
+    second_sparse_7 = [
+        [near(0, 0, 7), near(0, 1, 7), z7, z7, z7],
+        [near(1, 0, 7), near(1, 1, 7), z7, z7, near(1, 4, 7)],
+        [near(2, c, 7) for c in range(5)],
+    ]
+    sparse_previous_7 = [[near(0, 0, 7)] + [z7] * 4,
+                         [near(1, 0, 7), near(1, 1, 7), far(1, 2, 7), z7, near(1, 4, 7)],
+                         None]
+    two_cases = [
+        ("two-23", objects(23, 2, {}), 23, False, [False] * 2, None, "FINE",
+         (16, [[near(o, c, 23) for c in range(5)] for o in range(2)])),
+        ("two-sparse-7", objects(7, 3, {0: [1, 2, 3, 4], 1: [2]}), 7, True, [False] * 3, None, "FINE",
+         (16, second_sparse_7)),
+        ("two-absent-5", objects(5, 3, {1: every}), 5, True, [False, True, False], None, "FINE",
+         (16, [[near(0, c, 5) for c in range(5)], [[zero] * 5] * 5, [far(2, c, 5) for c in range(5)]])),
+        ("two-dt-23", objects(23, 2, {}), 23, False, [False] * 2,
+         [[near(0, c, 23) for c in range(5)], [far(1, c, 23) for c in range(5)]], "FINE",
+         (16, [[near(o, c, 23) for c in range(5)] for o in range(2)])),
+        ("two-dt-sparse-7", objects(7, 3, {0: [1, 2, 3, 4], 1: [2]}), 7, True, [False] * 3,
+         sparse_previous_7, "FINE", (16, second_sparse_7)),
+        ("two-same-dt-7", objects(7, 2, {}), 7, False, [False] * 2, objects(7, 2, {}), "FINE",
+         (16, objects(7, 2, {}))),
+        ("two-coarse-dt-7", objects(7, 2, {}, coarse_n), 7, False, [False] * 2,
+         [[coarse_near(0, c, 7) for c in range(5)], [coarse_far(1, c, 7) for c in range(5)]], "COARSE",
+         (16, [[coarse_near(o, c, 7) for c in range(5)] for o in range(2)])),
+        ("two-dt-1-at-31", objects(1, 2, {}), 1, False, [False] * 2,
+         [[row(0, c, 1) for c in range(5)], [near(1, c, 1) for c in range(5)]], "FINE",
+         (31, [[near(o, c, 1) for c in range(5)] for o in range(2)])),
+        # 单带零行在 I 帧的第一个数据点占 1 位、第二个数据点占 2 位：对象 0 的两个零行共省 6 位，多于 5 个存在标志，
+        # 只算第一个数据点则只省 2 位。
+        ("two-sparse-1", objects(1, 2, {0: [3, 4], 1: [4]}), 1, True, [False] * 2, None, "FINE",
+         (16, objects(1, 2, {0: [3, 4], 1: [4]}))),
+    ]
+    two_points = []
+    two_point_vectors = []
+    for label, rows, nb, sparse, absent, previous, quant, second in two_cases:
+        bits = ajoc_bits(rows, nb, sparse, absent, previous, quant, second)
+        print(f"ajoc {label:15} {len(bits):5}")
+        two_points.append(f"{label}:{bits}\n")
+        # 字段同 --dependent-vectors。前帧是一个数据点的 I 帧，其各行即本帧的前值；上一帧缺席或本帧缺席的对象取全零。
+        middle = (LEVELS[("DRY", quant)] - 1) // 2
+        zero_matrix = [[middle] * nb for _ in range(5)]
+        if previous is None:
+            prior, prior_absent = rows, [False] * len(rows)
+        else:
+            prior = [zero_matrix if p is None or off else p for p, off in zip(previous, absent, strict=True)]
+            prior_absent = [p is None for p in previous]
+        all_present = [False] * len(rows)
+        vector = dict(name=label, bands=nb, quant=quant, start=second[0], rows=rows, second=second[1],
+                      sparse=sparse, absent=absent, prior=prior, prior_absent=prior_absent,
+                      time=previous is not None,
+                      prime=ajoc_bits(prior, nb, False, prior_absent, None, quant),
+                      prime_absolute=ajoc_bits(prior, nb, False, all_present, None, quant),
+                      current=bits,
+                      absolute=ajoc_bits(rows, nb, False, all_present, None, quant, second))
+        if previous is None:
+            vector["iframe_time"] = ajoc_bits(rows, nb, sparse, absent, None, quant, second, iframe_time=True)
+        two_point_vectors.append(vector)
+    print("two-point ajoc sha256", hashlib.sha256("".join(two_points).encode()).hexdigest())
+    if args.two_point_vectors:
+        args.two_point_vectors.write_text(json.dumps(two_point_vectors), encoding="utf-8")
 
 
 if __name__ == "__main__":

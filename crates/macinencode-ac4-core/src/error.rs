@@ -140,28 +140,35 @@ pub enum Error {
         bands: usize,
         reference_bands: usize,
     },
-    /// 第 `object` 个对象第 `channel` 路 dry 行的第 `band` 项在所写的参数带之外，却不是细量化零点 50
-    /// （ADR-0012 第 2 条）。
+    /// 第 `point` 个数据点上第 `object` 个对象第 `channel` 路 dry 行的第 `band` 项在所写的参数带之外，却不是细量化
+    /// 零点 50（ADR-0012 第 2 条）。数据点从 0 起算。
     AjocUnusedBandNotZero {
+        point: usize,
         object: usize,
         channel: usize,
         band: usize,
     },
     /// 给出 `flags` 个对象缺席标志，dry 参数有 `objects` 个对象。
     AjocAbsentFlagsMismatch { objects: usize, flags: usize },
-    /// 第 `object` 个对象标为缺席，所写参数带内的 dry 索引却不全为 50（ADR-0012 第 3 条）。
-    AjocAbsentObjectNotSilent { object: usize },
+    /// 第 `object` 个对象标为缺席，第 `point` 个数据点在所写参数带内的 dry 索引却不全为 50（ADR-0012 第 3 条）。
+    AjocAbsentObjectNotSilent { point: usize, object: usize },
     /// 依赖帧给出 `references` 个对象的 dry 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条）。
     AjocTimeReferenceMismatch { objects: usize, references: usize },
-    /// 粗量化的第 `object` 个对象第 `channel` 路 dry 行在所写的第 `band` 个参数带上是奇数细量化索引 `index`，
-    /// 表 29 没有这一级（ADR-0013 第 2 条）。
+    /// 粗量化的第 `point` 个数据点上，第 `object` 个对象第 `channel` 路 dry 行在所写的第 `band` 个参数带上是奇数
+    /// 细量化索引 `index`，表 29 没有这一级（ADR-0013 第 2 条）。
     AjocIndexNotCoarse {
+        point: usize,
         object: usize,
         channel: usize,
         band: usize,
         index: u8,
     },
-    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，以及 ADR-0013 的粗量化只用于动态核心，编码设置却选了静态核心。
+    /// 第二个数据点给出 `rows` 个对象的 dry 行，第一个数据点有 `objects` 个（ADR-0014 第 2 条）。
+    AjocSecondPointMismatch { objects: usize, rows: usize },
+    /// 第二个数据点的 `ajoc_start_pos` 为 `second`，须大于第一个数据点的 `first` 且不超过 31（ADR-0014 第 2 条）。
+    AjocDataPointStartOutOfRange { first: u8, second: u8 },
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化和 ADR-0014 的第二个数据点只用于动态核心，
+    /// 编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
@@ -493,21 +500,22 @@ impl fmt::Display for Error {
                 "the time-differential reference has {reference_bands} bands, the A-JOC parameters have {bands}"
             ),
             Self::AjocUnusedBandNotZero {
+                point,
                 object,
                 channel,
                 band,
             } => write!(
                 f,
-                "A-JOC object {object}, core channel {channel} has a non-zero dry index in band {band}, \
-                 beyond the parameter bands being written"
+                "A-JOC data point {point}, object {object}, core channel {channel} has a non-zero dry index \
+                 in band {band}, beyond the parameter bands being written"
             ),
             Self::AjocAbsentFlagsMismatch { objects, flags } => write!(
                 f,
                 "{flags} A-JOC absence flags do not match the {objects} objects"
             ),
-            Self::AjocAbsentObjectNotSilent { object } => write!(
+            Self::AjocAbsentObjectNotSilent { point, object } => write!(
                 f,
-                "A-JOC object {object} is marked absent but has non-zero dry parameters"
+                "A-JOC object {object} is marked absent but has non-zero dry parameters at data point {point}"
             ),
             Self::AjocTimeReferenceMismatch {
                 objects,
@@ -517,18 +525,28 @@ impl fmt::Display for Error {
                 "{references} time-differential references were given for {objects} A-JOC objects"
             ),
             Self::AjocIndexNotCoarse {
+                point,
                 object,
                 channel,
                 band,
                 index,
             } => write!(
                 f,
-                "A-JOC object {object}, core channel {channel} has the odd fine dry index {index} in band \
-                 {band}, which coarse quantization cannot represent"
+                "A-JOC data point {point}, object {object}, core channel {channel} has the odd fine dry index \
+                 {index} in band {band}, which coarse quantization cannot represent"
+            ),
+            Self::AjocSecondPointMismatch { objects, rows } => write!(
+                f,
+                "the second A-JOC data point has dry rows for {rows} objects, the first has {objects}"
+            ),
+            Self::AjocDataPointStartOutOfRange { first, second } => write!(
+                f,
+                "the second A-JOC data point starts at time slot {second}, which must be after slot {first} \
+                 and at most 31"
             ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
-                "A-JOC parameter band counts, sparse matrices, absent objects and coarse quantization \
-                 are only supported with the dynamic five-point core",
+                "A-JOC parameter band counts, sparse matrices, absent objects, coarse quantization and a \
+                 second data point are only supported with the dynamic five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",
