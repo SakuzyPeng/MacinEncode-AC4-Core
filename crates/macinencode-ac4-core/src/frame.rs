@@ -10,7 +10,8 @@
 //! 各自写 M1 的 ASF 长帧语法，LFE 写 `sf_info_lfe`。
 //!
 //! ADR-0008 的 M3 也只有两个子流：A-JOC 音频子流的 `audio_data_ajoc` 依次写不含 LFE 的 5.0 核心、只有 dry 子矩阵的
-//! `ajoc`、对话增强配置和 OAMD 的定时与动态数据，OAMD 公共数据在 TOC 中。开启 `ajoc-tables` 时可用。
+//! `ajoc`、对话增强配置和 OAMD 的定时与动态数据，OAMD 公共数据在 TOC 中。开启 `ajoc-tables` 时可用。动态核心可按
+//! ADR-0015 另写去相关器与 wet 子矩阵。
 //! ADR-0009 的 M4-1 改用动态核心：同样的五路核心谱写进 SIMPLE 的 `var_channel_element`，后接五个固定在五点网格的
 //! 核心对象的 OAMD；两份 OAMD 共用音频子流的帧标志。见 [`AjocDownmix`]。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
@@ -22,8 +23,8 @@
 
 #[cfg(feature = "ajoc-tables")]
 use crate::ajoc::{
-    AJOC_NUM_BANDS, AjocDiffCoding, AjocMatrix, AjocQuantization, FINE_DRY_ZERO, coded_dry_index,
-    frequency_bits, write_ajoc_huff_data,
+    AJOC_NUM_BANDS, AjocDiffCoding, AjocMatrix, AjocQuantization, FINE_DRY_ZERO, FINE_WET_ZERO,
+    coded_index, frequency_bits, write_ajoc_huff_data,
 };
 #[cfg(feature = "ajoc-tables")]
 use crate::aspx::{
@@ -89,6 +90,14 @@ const AJOC_MAX_START_SLOT: u8 = 31;
 /// 一个对象一帧的 dry 参数：每路核心声道、每个参数带一个细量化索引 `mtx_dry_q`（0–100）。
 /// 写较少的参数带时只用每行前 `AjocBands::count` 项，其余项为细量化零点 50（ADR-0012 第 2 条）。
 pub type AjocDryRow = [[u8; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+
+/// `ajoc_num_decorr` 是 3 位字段，A-JOC 最多用 7 个去相关器（`TS103190-2:v1.3.1:6.2.5.1`、
+/// `TS103190-2:v1.3.1:5.7.3.5`）。
+pub const AJOC_MAX_DECORRELATORS: usize = 7;
+
+/// 一个对象一帧的 wet 参数：每个去相关器、每个参数带一个细量化索引 `mtx_wet_q`（0–40）。只写前
+/// `ajoc_num_decorr` 行、每行前 `AjocBands::count` 项，其余项为细量化零点 20（ADR-0015 第 2 条）。
+pub type AjocWetRow = [[u8; AJOC_PARAMETER_BANDS]; AJOC_MAX_DECORRELATORS];
 
 /// A-JOC 参数带数 `ajoc_num_bands`，取表 78 的八个值之一（`TS103190-2:v1.3.1:6.3.6.2.3`）。表 28 的对应列把
 /// 64 个 QMF 子带映射到参数带（`TS103190-2:v1.3.1:5.7.3.1`）。一条流的所有对象、所有帧使用同一带数
@@ -167,6 +176,40 @@ pub struct AjocDryMatrix<'a> {
     pub quantization: AjocQuantization,
     /// 第二个数据点。`None` 时每帧只有 `rows` 一个数据点（ADR-0014 第 2 条）。
     pub second: Option<AjocSecondPoint<'a>>,
+    /// 去相关器与 wet 子矩阵。`None` 时写 `ajoc_num_decorr = 0`，只有 dry 子矩阵（ADR-0015 第 2 条）。
+    pub wet: Option<AjocWetMatrix<'a>>,
+}
+
+/// 一帧的去相关器与 wet 子矩阵（ADR-0015 第 2 条）。每个去相关器都写 `ajoc_decorr_enable = 1`；带数、量化方式、
+/// 稀疏掩码和缺席标志与 dry 共用，量化方式按 [`AjocDryMatrix::quantization`]。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+pub struct AjocWetMatrix<'a> {
+    /// `ajoc_num_decorr`，1–7。
+    pub decorrelators: u8,
+    /// 第一个数据点按对象顺序的 wet 行，以细量化索引表示。粗量化时所写各项须为偶数。
+    pub rows: &'a [AjocWetRow],
+    /// 第二个数据点的 wet 行，须与 [`AjocDryMatrix::second`] 同时给出。
+    pub second: Option<&'a [AjocWetRow]>,
+}
+
+/// 依赖帧的时间差分前值（ADR-0012 第 4 条，ADR-0015 第 3 条）：逐对象为解码端上一帧最后一个数据点还原的索引，以细量化
+/// 索引表示，`None` 表示该对象上一帧缺席，只用频率差分。`wet` 为 `None` 时 wet 行只用频率差分。带数与量化方式整条流
+/// 不变，前值与本帧同带布局、同一量化方式（ADR-0012 第 2 条，ADR-0013 第 2 条）。
+#[cfg(feature = "ajoc-tables")]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AjocPrevious<'a> {
+    pub(crate) dry: &'a [Option<AjocDryRow>],
+    pub(crate) wet: Option<&'a [Option<AjocWetRow>]>,
+}
+
+/// 实际写出的 dry 与 wet 码字位数，含依赖帧各行的 `diff_type`，不含 `ajoc_ctrl_info` 和 `ajoc_b_nodt` 等控制字段
+/// （ADR-0012 第 6 条的记录口径，ADR-0015 第 5 条）。
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct AjocParameterBits {
+    pub(crate) dry: usize,
+    pub(crate) wet: usize,
 }
 
 /// 一帧的第二个数据点（ADR-0014 第 2 条）：从时隙 `start` 起一步切换为 `rows`。参数带数、量化方式、稀疏掩码和
@@ -192,6 +235,7 @@ impl<'a> AjocDryMatrix<'a> {
             absent: None,
             quantization: AjocQuantization::Fine,
             second: None,
+            wet: None,
         }
     }
 
@@ -200,10 +244,26 @@ impl<'a> AjocDryMatrix<'a> {
         core::iter::once(self.rows).chain(self.second.map(|second| second.rows))
     }
 
+    /// `ajoc_num_decorr`：没有 wet 子矩阵时为 0。
+    fn decorrelators(&self) -> usize {
+        self.wet.map_or(0, |wet| usize::from(wet.decorrelators))
+    }
+
+    /// 第 `point` 个数据点的 wet 行；没有 wet 子矩阵时为 `None`。`plan` 已核对两个数据点同时给出。
+    fn wet_point(&self, point: usize) -> Option<&'a [AjocWetRow]> {
+        let wet = self.wet?;
+        if point == 0 {
+            Some(wet.rows)
+        } else {
+            wet.second
+        }
+    }
+
     /// 逐对象的写法。先核对缺席标志和第二个数据点的个数、所写参数带之外的项、粗量化可表示的索引和缺席对象的参数，
-    /// 再按码长决定是否用稀疏矩阵。一行在所写参数带内全为 50 时是零行，几个零行的码长相同。稀疏掩码由两个数据点
-    /// 共用，所以只有每个数据点都是零行的那一路才能省略（ADR-0014 第 2 条）。
-    fn plan(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<Vec<ObjectCoding>> {
+    /// 再按码长决定是否用稀疏矩阵。一行在所写参数带内全为零点（dry 为 50，wet 为 20）时是零行，同一矩阵的几个零行
+    /// 码长相同。稀疏掩码由两个数据点共用，所以只有每个数据点都是零行的那一路才能省略（ADR-0014 第 2 条）。
+    /// wet 行同样核对，并与 dry 行一起计入稀疏矩阵的节省（ADR-0015 第 2 条）。
+    fn plan(&self, previous: Option<AjocPrevious<'_>>) -> Result<Vec<ObjectCoding>> {
         let objects = self.rows.len();
         if let Some(second) = self.second
             && second.rows.len() != objects
@@ -213,6 +273,29 @@ impl<'a> AjocDryMatrix<'a> {
                 rows: second.rows.len(),
             });
         }
+        if let Some(wet) = self.wet {
+            if !(1..=AJOC_MAX_DECORRELATORS).contains(&usize::from(wet.decorrelators)) {
+                return Err(Error::UnsupportedDecorrelatorCount {
+                    decorrelators: wet.decorrelators,
+                    max: AJOC_MAX_DECORRELATORS,
+                });
+            }
+            if wet.second.is_some() != self.second.is_some() {
+                return Err(Error::AjocWetPointMismatch {
+                    dry_points: if self.second.is_some() { 2 } else { 1 },
+                    wet_points: if wet.second.is_some() { 2 } else { 1 },
+                });
+            }
+            for (point, rows) in core::iter::once(wet.rows).chain(wet.second).enumerate() {
+                if rows.len() != objects {
+                    return Err(Error::AjocWetRowsMismatch {
+                        point,
+                        objects,
+                        rows: rows.len(),
+                    });
+                }
+            }
+        }
         if let Some(flags) = self.absent
             && flags.len() != objects
         {
@@ -221,32 +304,38 @@ impl<'a> AjocDryMatrix<'a> {
                 flags: flags.len(),
             });
         }
-        if let Some(previous) = previous
-            && previous.len() != objects
-        {
-            return Err(Error::AjocTimeReferenceMismatch {
-                objects,
-                references: previous.len(),
-            });
+        if let Some(previous) = previous {
+            for references in
+                core::iter::once(previous.dry.len()).chain(previous.wet.map(<[_]>::len))
+            {
+                if references != objects {
+                    return Err(Error::AjocTimeReferenceMismatch {
+                        objects,
+                        references,
+                    });
+                }
+            }
         }
         let bands = self.bands.count();
+        let decorrelators = self.decorrelators();
         // 零行的码值是中点 (nquant − 1) / 2：细量化 50，粗量化 25。两种量化的 F0 中点、DF(0) 和 DT(0) 都只占一位，
         // 零行用时间差分也无法更短。第一个数据点在 ajoc_b_nodt = 0 时须逐行写 diff_type，前帧缺席的对象同样如此；
         // b_dfonly 只用于第 0 个数据点，第二个数据点总写 diff_type（TS103190-2:v1.3.1:6.2.5.3）。
         let diff_type_bits = usize::from(previous.is_some());
-        let zero_code = coded_dry_index(FINE_DRY_ZERO, self.quantization).expect("中点 50 为偶数");
-        let zero_row = [zero_code; AJOC_PARAMETER_BANDS];
-        let zero_row_frequency_bits = frequency_bits(
-            AjocMatrix::Dry,
-            self.quantization,
-            zero_row.get(..bands).expect("带数不超过 23"),
-        )?;
-        let zero_row_bits = zero_row_frequency_bits
-            .saturating_add(diff_type_bits)
-            .saturating_add(
-                self.second
-                    .map_or(0, |_| zero_row_frequency_bits.saturating_add(1)),
-            );
+        let zero_row_bits = |matrix: AjocMatrix, zero: u8| -> Result<usize> {
+            let zero_code = coded_index(zero, self.quantization).expect("零点 50、20 为偶数");
+            let zero_row = [zero_code; AJOC_PARAMETER_BANDS];
+            let frequency = frequency_bits(
+                matrix,
+                self.quantization,
+                zero_row.get(..bands).expect("带数不超过 23"),
+            )?;
+            Ok(frequency
+                .saturating_add(diff_type_bits)
+                .saturating_add(self.second.map_or(0, |_| frequency.saturating_add(1))))
+        };
+        let dry_zero_row_bits = zero_row_bits(AjocMatrix::Dry, FINE_DRY_ZERO)?;
+        let wet_zero_row_bits = zero_row_bits(AjocMatrix::Wet, FINE_WET_ZERO)?;
         let mut coding = Vec::with_capacity(objects);
         for object in 0..objects {
             let mut zero = [true; AJOC_CORE_CHANNELS];
@@ -267,7 +356,7 @@ impl<'a> AjocDryMatrix<'a> {
                     if let Some((band, &index)) = written
                         .iter()
                         .enumerate()
-                        .find(|&(_, &q)| coded_dry_index(q, self.quantization).is_none())
+                        .find(|&(_, &q)| coded_index(q, self.quantization).is_none())
                     {
                         return Err(Error::AjocIndexNotCoarse {
                             point,
@@ -283,6 +372,47 @@ impl<'a> AjocDryMatrix<'a> {
                     }
                 }
             }
+            let mut wet_zero = [true; AJOC_MAX_DECORRELATORS];
+            for point in 0..self.second.map_or(1, |_| 2) {
+                let Some(rows) = self.wet_point(point) else {
+                    break;
+                };
+                let row = rows.get(object).expect("plan 已核对 wet 行的对象数");
+                for (decorrelator, (values, zero)) in row.iter().zip(&mut wet_zero).enumerate() {
+                    let used = if decorrelator < decorrelators {
+                        bands
+                    } else {
+                        0
+                    };
+                    let (written, unused) = values.split_at_checked(used).expect("带数不超过 23");
+                    if let Some(band) = unused.iter().position(|&q| q != FINE_WET_ZERO) {
+                        return Err(Error::AjocUnusedWetNotZero {
+                            point,
+                            object,
+                            decorrelator,
+                            band: used.saturating_add(band),
+                        });
+                    }
+                    if let Some((band, &index)) = written
+                        .iter()
+                        .enumerate()
+                        .find(|&(_, &q)| coded_index(q, self.quantization).is_none())
+                    {
+                        return Err(Error::AjocWetIndexNotCoarse {
+                            point,
+                            object,
+                            decorrelator,
+                            band,
+                            index,
+                        });
+                    }
+                    if !written.iter().all(|&q| q == FINE_WET_ZERO) {
+                        *zero = false;
+                        active_point =
+                            Some(active_point.map_or(point, |first: usize| first.min(point)));
+                    }
+                }
+            }
             let absent = self
                 .absent
                 .and_then(|flags| flags.get(object))
@@ -294,95 +424,146 @@ impl<'a> AjocDryMatrix<'a> {
                 coding.push(ObjectCoding::Absent);
                 continue;
             }
-            // 每个零行在各数据点共省 zero_row_bits 位，稀疏矩阵另写每路一个 ajoc_mix_mtx_dry_present。
-            let saved = zero
-                .iter()
-                .filter(|&&zero| zero)
-                .count()
-                .saturating_mul(zero_row_bits);
-            let sparse = self.sparse && saved > AJOC_CORE_CHANNELS;
-            coding.push(ObjectCoding::Present(
-                sparse.then(|| zero.map(|zero| !zero)),
-            ));
+            // 每个零行在各数据点共省一行的零行码长，稀疏矩阵另写每路一个 ajoc_mix_mtx_dry_present 和每个去相关器一个
+            // ajoc_mix_mtx_wet_present（各去相关器都已启用）。
+            let zero_rows = |zero: &[bool]| zero.iter().filter(|&&zero| zero).count();
+            let wet_zero = wet_zero.get(..decorrelators).expect("至多 7 个去相关器");
+            let saved = zero_rows(&zero)
+                .saturating_mul(dry_zero_row_bits)
+                .saturating_add(zero_rows(wet_zero).saturating_mul(wet_zero_row_bits));
+            let sparse = self.sparse && saved > AJOC_CORE_CHANNELS.saturating_add(decorrelators);
+            coding.push(ObjectCoding::Present(sparse.then(|| AjocMask {
+                dry: zero.map(|zero| !zero),
+                wet: core::array::from_fn(|decorrelator| {
+                    wet_zero.get(decorrelator).is_some_and(|&zero| !zero)
+                }),
+            })));
         }
         Ok(coding)
     }
 
-    /// 实际写出的全部 dry 码字的位数，不含 `ajoc_ctrl_info` 和 `ajoc_b_nodt` 等控制字段，含依赖帧各行的
-    /// `diff_type`（ADR-0012 第 6 条的记录口径）。`previous` 同 [`FrameLinks::previous_dry`]，I 帧取 `None`。
+    /// 实际写出的 dry 与 wet 码字的位数（[`AjocParameterBits`]）。`previous` 同 [`FrameLinks::previous`]，I 帧取 `None`。
     ///
     /// # Errors
     ///
-    /// 同 [`write_dynamic_ajoc_frame`] 中与 dry 参数有关的错误，以及前值对象数不符时的
+    /// 同 [`write_dynamic_ajoc_frame`] 中与 A-JOC 参数有关的错误，以及前值对象数不符时的
     /// [`Error::AjocTimeReferenceMismatch`]。
     #[cfg(feature = "spec-tables")]
-    pub(crate) fn dry_bits(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<usize> {
-        let mut bits = 0_usize;
+    pub(crate) fn parameter_bits(
+        &self,
+        previous: Option<AjocPrevious<'_>>,
+    ) -> Result<AjocParameterBits> {
+        let mut bits = AjocParameterBits::default();
         let plan = self.plan(previous)?;
-        self.for_each_row(&plan, previous, |values, coding| {
-            let row =
-                crate::ajoc::huff_data_bits(AjocMatrix::Dry, self.quantization, values, coding)?;
-            bits = bits.saturating_add(row);
+        self.for_each_row(&plan, previous, |matrix, values, coding| {
+            let row = crate::ajoc::huff_data_bits(matrix, self.quantization, values, coding)?;
+            let total = match matrix {
+                AjocMatrix::Dry => &mut bits.dry,
+                AjocMatrix::Wet => &mut bits.wet,
+            };
+            *total = total.saturating_add(row);
             Ok(())
         })?;
         Ok(bits)
     }
 
-    /// 按 `ajoc_data()` 的顺序遍历写出的各行，即逐对象先写第一个数据点的各路、再写第二个数据点的各路，给出所写带内
-    /// 的码值 `mtx_dry_q` 和差分方式（ADR-0012 第 3、4 条，ADR-0014 第 3 条）。
+    /// 只给出 dry 前值时的 dry 码字位数，供测试按 ADR-0012 第 6 条的口径核对。
+    #[cfg(all(test, feature = "spec-tables"))]
+    pub(crate) fn dry_bits(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<usize> {
+        self.parameter_bits(previous.map(|dry| AjocPrevious { dry, wet: None }))
+            .map(|bits| bits.dry)
+    }
+
+    /// 按 `ajoc_data()` 的顺序遍历写出的各行：逐对象、逐数据点先写各路 dry，再写各去相关器的 wet，给出所属矩阵、
+    /// 所写带内的码值 `mtx_dry_q` 或 `mtx_wet_q` 和差分方式（ADR-0012 第 3、4 条，ADR-0014 第 3 条，ADR-0015 第 3 条）。
     ///
     /// 第一个数据点没有前值时为 `b_dfonly` 的隐式频率差分；给出前值时各行写 `diff_type`，对象上一帧存在则与前值比较
-    /// 码长，否则只用频率差分。前值与本帧的量化方式相同（[`FrameLinks::previous_dry`]），按同一方式换算码值；
-    /// 粗量化下前值有奇数索引时无法换算，该行只用频率差分（ADR-0013 第 2 条）。
+    /// 码长，否则只用频率差分。前值与本帧的量化方式相同（[`FrameLinks::previous`]），按同一方式换算码值；
+    /// 粗量化下前值有奇数索引时无法换算，该行只用频率差分（ADR-0013 第 2 条）。没有 wet 前值时 wet 行只用频率差分。
     ///
     /// 第二个数据点总写 `diff_type`。`ajoc_b_nodt = 1` 时按 ADR-0007 第 3 条的保守读法只用频率差分；依赖帧写
     /// `ajoc_b_nodt = 0` 时，与同一帧第一个数据点的同一行比较码长（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
     fn for_each_row(
         &self,
         plan: &[ObjectCoding],
-        previous: Option<&[Option<AjocDryRow>]>,
-        mut visit: impl FnMut(&[u8], AjocDiffCoding<'_>) -> Result<()>,
+        previous: Option<AjocPrevious<'_>>,
+        mut visit: impl FnMut(AjocMatrix, &[u8], AjocDiffCoding<'_>) -> Result<()>,
     ) -> Result<()> {
         let bands = self.bands.count();
+        let decorrelators = self.decorrelators();
         // plan 已核对所写各项能用本帧的量化方式表示。
         let coded = |values: &[u8]| -> Option<[u8; AJOC_PARAMETER_BANDS]> {
             let mut codes = [0; AJOC_PARAMETER_BANDS];
             for (code, &index) in codes.iter_mut().zip(values.get(..bands)?) {
-                *code = coded_dry_index(index, self.quantization)?;
+                *code = coded_index(index, self.quantization)?;
             }
             Some(codes)
         };
+        // 一行的差分方式：第 0 个数据点以上一帧为前值，其后的数据点以本帧第一个数据点为前值。
+        let choose = |point: usize,
+                      dependent: bool,
+                      earlier: Option<[u8; AJOC_PARAMETER_BANDS]>,
+                      visit: &mut dyn FnMut(AjocDiffCoding<'_>) -> Result<()>|
+         -> Result<()> {
+            match (point, dependent, &earlier) {
+                (0, false, _) => visit(AjocDiffCoding::ImplicitFrequency),
+                (_, false, _) | (_, true, None) => visit(AjocDiffCoding::Frequency),
+                (_, true, Some(earlier)) => visit(AjocDiffCoding::Cheaper {
+                    reference: earlier.get(..bands).expect("带数不超过 23"),
+                    reference_quantization: self.quantization,
+                }),
+            }
+        };
+        let dependent = previous.is_some();
         for (object, coding) in plan.iter().enumerate() {
             let ObjectCoding::Present(mask) = *coding else {
                 continue;
             };
-            let reference = previous.map(|previous| previous.get(object).and_then(Option::as_ref));
             let first = self.rows.get(object).expect("plan 已核对对象数");
+            let first_wet = self.wet_point(0).and_then(|rows| rows.get(object));
             for (point, rows) in self.points().enumerate() {
                 let row = rows.get(object).expect("plan 已核对各数据点的对象数");
                 for (channel, values) in row.iter().enumerate() {
-                    if !transmitted(mask, channel) {
+                    if !mask
+                        .is_none_or(|mask| mask.dry.get(channel).is_some_and(|&present| present))
+                    {
                         continue;
                     }
                     let codes = coded(values).expect("plan 已核对所写带的码值");
                     let values = codes.get(..bands).expect("带数不超过 23");
                     let earlier = if point == 0 {
-                        reference
-                            .flatten()
+                        previous
+                            .and_then(|previous| previous.dry.get(object)?.as_ref())
                             .and_then(|earlier| coded(earlier.get(channel).expect("五路")))
                     } else {
                         // 依赖帧的第二个数据点以本帧第一个数据点为前值，它总能用本帧的量化方式表示。
-                        reference.and(coded(first.get(channel).expect("五路")))
+                        coded(first.get(channel).expect("五路"))
                     };
-                    let coding = match (point, reference, &earlier) {
-                        (0, None, _) => AjocDiffCoding::ImplicitFrequency,
-                        (_, None, _) | (_, Some(_), None) => AjocDiffCoding::Frequency,
-                        (_, Some(_), Some(earlier)) => AjocDiffCoding::Cheaper {
-                            reference: earlier.get(..bands).expect("带数不超过 23"),
-                            reference_quantization: self.quantization,
-                        },
+                    choose(point, dependent, earlier, &mut |coding| {
+                        visit(AjocMatrix::Dry, values, coding)
+                    })?;
+                }
+                let Some(row) = self.wet_point(point).and_then(|rows| rows.get(object)) else {
+                    continue;
+                };
+                for (decorrelator, values) in row.iter().enumerate().take(decorrelators) {
+                    if !mask.is_none_or(|mask| {
+                        mask.wet.get(decorrelator).is_some_and(|&present| present)
+                    }) {
+                        continue;
+                    }
+                    let codes = coded(values).expect("plan 已核对所写带的码值");
+                    let values = codes.get(..bands).expect("带数不超过 23");
+                    let earlier = if point == 0 {
+                        previous
+                            .and_then(|previous| previous.wet?.get(object)?.as_ref())
+                            .and_then(|earlier| coded(earlier.get(decorrelator).expect("七行")))
+                    } else {
+                        first_wet.and_then(|first| coded(first.get(decorrelator).expect("七行")))
                     };
-                    visit(values, coding)?;
+                    choose(point, dependent, earlier, &mut |coding| {
+                        visit(AjocMatrix::Wet, values, coding)
+                    })?;
                 }
             }
         }
@@ -396,11 +577,9 @@ impl<'a> AjocDryMatrix<'a> {
 pub(crate) struct FrameLinks<'a> {
     /// 请求随机访问入口：两份 OAMD 都能从帧首独立建立状态时写 I 帧，否则写依赖帧。不请求时总写依赖帧。
     pub(crate) entry: bool,
-    /// 依赖帧的 dry 时间差分前值：逐对象为解码端上一帧还原的索引，以细量化索引表示，`None` 表示该对象上一帧缺席，
-    /// 只用频率差分。给出时依赖帧写 `ajoc_b_nodt = 0`；I 帧不用（`TS103190-2:v1.3.1:6.3.6.3.1`、
-    /// `TS103190-2:v1.3.1:5.7.3.2`）。带数与量化方式整条流不变，前值与本帧同带布局、同一量化方式
-    /// （ADR-0012 第 2 条，ADR-0013 第 2 条）。
-    pub(crate) previous_dry: Option<&'a [Option<AjocDryRow>]>,
+    /// 依赖帧的时间差分前值（[`AjocPrevious`]）。给出时依赖帧写 `ajoc_b_nodt = 0`；I 帧不用
+    /// （`TS103190-2:v1.3.1:6.3.6.3.1`、`TS103190-2:v1.3.1:5.7.3.2`）。
+    pub(crate) previous: Option<AjocPrevious<'a>>,
     /// 动态核心 OAMD 的写法。静态核心没有这一份 OAMD。
     pub(crate) core_oamd: OamdCoding<'a>,
     /// 上混 OAMD 的写法。
@@ -413,7 +592,7 @@ impl FrameLinks<'_> {
     /// 两份 OAMD 写出全部块且不复用。
     pub(crate) const NONE: Self = Self {
         entry: true,
-        previous_dry: None,
+        previous: None,
         core_oamd: OamdCoding::Explicit,
         upmix_oamd: OamdCoding::Explicit,
     };
@@ -432,14 +611,17 @@ pub(crate) fn writes_iframe(entry: bool, oamd: &OamdFrame) -> bool {
 enum ObjectCoding {
     /// `ajoc_object_present = 0`，不写参数。
     Absent,
-    /// 对象存在。`Some` 时写 `ajoc_sparse_select = 1`，掩码依次是各路的 `ajoc_mix_mtx_dry_present`。
-    Present(Option<[bool; AJOC_CORE_CHANNELS]>),
+    /// 对象存在。`Some` 时写 `ajoc_sparse_select = 1` 和掩码，只写掩码为真的行；`None` 时写稠密矩阵的全部各行。
+    Present(Option<AjocMask>),
 }
 
-/// 第 `channel` 路的 dry 行是否写出：稠密矩阵写全部各行，稀疏矩阵只写掩码为真的行。
+/// 稀疏矩阵的掩码：各路的 `ajoc_mix_mtx_dry_present` 和各去相关器的 `ajoc_mix_mtx_wet_present`。
+/// `wet` 只有前 `ajoc_num_decorr` 项有意义。
 #[cfg(feature = "ajoc-tables")]
-fn transmitted(mask: Option<[bool; AJOC_CORE_CHANNELS]>, channel: usize) -> bool {
-    mask.is_none_or(|mask| mask.get(channel).is_some_and(|&present| present))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct AjocMask {
+    dry: [bool; AJOC_CORE_CHANNELS],
+    wet: [bool; AJOC_MAX_DECORRELATORS],
 }
 
 /// A-JOC 核心的组织方式，即 `ac4_substream_info_ajoc` 的 `b_static_dmx`（`TS103190-2:v1.3.1:6.2.1.9`）。
@@ -516,7 +698,7 @@ enum AudioElement<'a> {
     FiveOne(&'a [LongFrameSpectrum; FIVE_ONE_CHANNELS]),
     /// ADR-0008 的 `audio_data_ajoc`。
     #[cfg(feature = "ajoc-tables")]
-    Ajoc(AjocContent<'a>),
+    Ajoc(&'a AjocContent<'a>),
 }
 
 /// `audio_data_ajoc` 的内容（ADR-0008 第 3 条、ADR-0009 第 2 条）。
@@ -1068,7 +1250,7 @@ fn write_ajoc_frame_with(
     }
     let links = if independent {
         FrameLinks {
-            previous_dry: None,
+            previous: None,
             ..links
         }
     } else {
@@ -1091,7 +1273,7 @@ fn write_ajoc_frame_with(
         links,
     };
     let substreams = [
-        audio_substream(AudioElement::Ajoc(content), limit_bytes)?,
+        audio_substream(AudioElement::Ajoc(&content), limit_bytes)?,
         presentation_substream(layout, limit_bytes)?,
     ];
     if let Some(bytes) = oversized_substream_payload(&substreams) {
@@ -1581,7 +1763,7 @@ fn audio_substream(element: AudioElement<'_>, limit_bytes: usize) -> Result<Vec<
         AudioElement::FiveOne(spectra) => write_five_x_channel_element(&mut audio, spectra)?,
         #[cfg(feature = "ajoc-tables")]
         AudioElement::Ajoc(content) => {
-            write_audio_data_ajoc(&mut audio, content, 0, ObjectTrim::Disabled)?
+            write_audio_data_ajoc(&mut audio, *content, 0, ObjectTrim::Disabled)?
         }
     }
     audio.byte_align();
@@ -1619,19 +1801,21 @@ fn write_five_x_channel_element(
     write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])
 }
 
-/// `ajoc(5, N)`（`TS103190-2:v1.3.1:6.2.5.1`–`TS103190-2:v1.3.1:6.2.5.5`）：没有去相关器，第一个数据点从
-/// `start_slot` 起一步切换，`dry` 给出第二个数据点时它从自己的起始时隙起一步切换（ADR-0014 第 2 条）。参数带数、
-/// 稀疏矩阵、对象缺席和量化方式按 `dry` 的写法（ADR-0012 第 2、3 条，ADR-0013 第 2 条）。
+/// `ajoc(5, N)`（`TS103190-2:v1.3.1:6.2.5.1`–`TS103190-2:v1.3.1:6.2.5.5`）：第一个数据点从 `start_slot` 起一步
+/// 切换，`dry` 给出第二个数据点时它从自己的起始时隙起一步切换（ADR-0014 第 2 条）。参数带数、稀疏矩阵、对象缺席和
+/// 量化方式按 `dry` 的写法（ADR-0012 第 2、3 条，ADR-0013 第 2 条）。给出 wet 子矩阵时写 `ajoc_num_decorr` 个去相关器，
+/// 都写 `ajoc_decorr_enable = 1`，否则写 `ajoc_num_decorr = 0`（ADR-0015 第 2 条）。
 /// 没有 `previous` 时写 `ajoc_b_nodt = 1`，第一个数据点只用频率差分（`b_dfonly`）。依赖帧给出前值时写
 /// `ajoc_b_nodt = 0`，各行写 `diff_type`，上一帧存在的对象逐行取频率差分与时间差分中较短者（ADR-0012 第 4 条）。
 /// 第二个数据点的差分方式见 [`AjocDryMatrix`] 的说明。
-/// 缺席对象不写配置和参数；稀疏矩阵的对象逐路写 `ajoc_mix_mtx_dry_present`，只传掩码为真的行。
+/// 缺席对象不写配置和参数；稀疏矩阵的对象逐路写 `ajoc_mix_mtx_dry_present`、逐个去相关器写
+/// `ajoc_mix_mtx_wet_present`，只传掩码为真的行。
 #[cfg(feature = "ajoc-tables")]
 fn write_ajoc(
     w: &mut BitWriter,
     dry: AjocDryMatrix<'_>,
     start_slot: u8,
-    previous: Option<&[Option<AjocDryRow>]>,
+    previous: Option<AjocPrevious<'_>>,
 ) -> Result<()> {
     if let Some(second) = dry.second
         && !(start_slot < second.start && second.start <= AJOC_MAX_START_SLOT)
@@ -1642,8 +1826,12 @@ fn write_ajoc(
         });
     }
     let coding = dry.plan(previous)?;
-    // ajoc_ctrl_info(5, 0, N)（6.2.5.2）。
-    w.write_bits(0, 3)?; // ajoc_num_decorr
+    let decorrelators = dry.decorrelators();
+    w.write_bits(u64::try_from(decorrelators).expect("至多 7"), 3)?; // ajoc_num_decorr
+    // ajoc_ctrl_info(5, ajoc_num_decorr, N)（6.2.5.2）。
+    for _ in 0..decorrelators {
+        w.write_bool(true)?; // ajoc_decorr_enable
+    }
     for object in &coding {
         w.write_bool(*object != ObjectCoding::Absent)?; // ajoc_object_present
     }
@@ -1661,14 +1849,19 @@ fn write_ajoc(
         w.write_bits(u64::from(dry.bands.code()), 3)?; // ajoc_num_bands_code
         w.write_bool(dry.quantization.quant_select())?; // ajoc_quant_select
         w.write_bool(mask.is_some())?; // ajoc_sparse_select
-        for &present in mask.iter().flatten() {
-            w.write_bool(present)?; // ajoc_mix_mtx_dry_present
+        if let Some(mask) = mask {
+            for &present in &mask.dry {
+                w.write_bool(present)?; // ajoc_mix_mtx_dry_present
+            }
+            for &present in mask.wet.iter().take(decorrelators) {
+                w.write_bool(present)?; // ajoc_mix_mtx_wet_present：各去相关器都已启用
+            }
         }
     }
     // ajoc_data(5, N)（6.2.5.3）。
     w.write_bool(previous.is_none())?; // ajoc_b_nodt
-    dry.for_each_row(&coding, previous, |values, coding| {
-        write_ajoc_huff_data(w, AjocMatrix::Dry, dry.quantization, values, coding).map(|_| ())
+    dry.for_each_row(&coding, previous, |matrix, values, coding| {
+        write_ajoc_huff_data(w, matrix, dry.quantization, values, coding).map(|_| ())
     })
 }
 
@@ -1706,7 +1899,7 @@ fn write_audio_data_ajoc(
         w.write_bits(0, 3)?; // 5_X_codec_mode = SIMPLE
         write_five_fullband_channels(w, [left, right, centre, left_surround, right_surround])?;
     }
-    write_ajoc(w, content.dry, start_slot, content.links.previous_dry)?;
+    write_ajoc(w, content.dry, start_slot, content.links.previous)?;
     // ajoc_dmx_de_data(5, N)（6.2.3.5）：没有对话对象，不写对话下混系数。
     w.write_bool(true)?; // b_dmx_de_cfg
     w.write_bool(false)?; // b_keep_dmx_de_coeffs
@@ -2543,7 +2736,10 @@ pub(crate) mod tests {
             }
             let previous = [Some(*rows.first().expect("对象 0"))];
             let with_previous = FrameLinks {
-                previous_dry: Some(&previous),
+                previous: Some(AjocPrevious {
+                    dry: &previous,
+                    wet: None,
+                }),
                 ..FrameLinks::NONE
             };
             assert_eq!(write(second, with_previous), Ok(iframe));
@@ -2600,7 +2796,10 @@ pub(crate) mod tests {
             );
             // 一个对象五个零行：每行多一位 diff_type，DT(0) 与 F0(50)、DF(0) 一样各 1 位，等长取频率差分。
             let time = FrameLinks {
-                previous_dry: Some(&previous_dry),
+                previous: Some(AjocPrevious {
+                    dry: &previous_dry,
+                    wet: None,
+                }),
                 ..FrameLinks::NONE
             };
             assert_eq!(audio_bits(false, time) - explicit, 5);
@@ -2690,7 +2889,7 @@ pub(crate) mod tests {
                 independent: true,
                 lfe: false,
             };
-            let base = audio_substream(AudioElement::Ajoc(content), 1024)
+            let base = audio_substream(AudioElement::Ajoc(&content), 1024)
                 .expect("放得下")
                 .len()
                 + presentation_substream(layout, 64).expect("放得下").len();
@@ -2877,10 +3076,12 @@ pub(crate) mod tests {
         use crate::ajoc::{
             AJOC_HCB_DRY_COARSE_DF, AJOC_HCB_DRY_COARSE_DT, AJOC_HCB_DRY_COARSE_F0,
             AJOC_HCB_DRY_FINE_DF, AJOC_HCB_DRY_FINE_DT, AJOC_HCB_DRY_FINE_F0,
+            AJOC_HCB_WET_COARSE_DF, AJOC_HCB_WET_COARSE_DT, AJOC_HCB_WET_COARSE_F0,
+            AJOC_HCB_WET_FINE_DF, AJOC_HCB_WET_FINE_DT, AJOC_HCB_WET_FINE_F0,
         };
         use crate::asf::tests::{Reader, read_codeword};
 
-        /// 从 `ajoc(5, N)` 读出的写法与还原后的 dry 索引。
+        /// 从 `ajoc(5, N)` 读出的写法与还原后的 dry、wet 索引。
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub(crate) struct ReadAjoc {
             /// 按伪代码 16 还原的各行，以细量化索引表示：粗量化的第 q 级记为 2q（ADR-0013 第 2 条）。稀疏矩阵省略的行、
@@ -2902,6 +3103,17 @@ pub(crate) mod tests {
             pub(crate) time_rows: usize,
             /// 第二个数据点，`ajoc_num_dpoints = 1` 时为 `None`（ADR-0014 第 2 条）。
             pub(crate) second: Option<ReadSecondPoint>,
+            /// 各去相关器的 `ajoc_decorr_enable`，个数为 `ajoc_num_decorr`。
+            pub(crate) decorrelators: Vec<bool>,
+            /// 第一个数据点按伪代码 16 还原的 wet 行，以细量化索引表示：粗量化的第 q 级记为 2q。稀疏矩阵省略的行、
+            /// 缺席对象和所写去相关器与带数之外的项都记为中点 20。
+            pub(crate) wet_rows: Vec<AjocWetRow>,
+            /// 稀疏矩阵对象的 `ajoc_mix_mtx_wet_present`；未启用和超出 `ajoc_num_decorr` 的去相关器记为假。
+            pub(crate) wet_masks: Vec<Option<[bool; AJOC_MAX_DECORRELATORS]>>,
+            /// 全部 wet 码字的位数，含各行的 `diff_type`。
+            pub(crate) wet_bits: usize,
+            /// 按时间差分还原的 wet 行数，含第二个数据点。
+            pub(crate) wet_time_rows: usize,
         }
 
         /// 第二个数据点的起始时隙和还原的各行。
@@ -2911,49 +3123,200 @@ pub(crate) mod tests {
             pub(crate) start: u8,
             /// 同 [`ReadAjoc::rows`]。
             pub(crate) rows: Vec<AjocDryRow>,
-            /// 按时间差分、即对第一个数据点还原的行数。
+            /// 按时间差分、即对第一个数据点还原的 dry 行数。
             pub(crate) time_rows: usize,
+            /// 同 [`ReadAjoc::wet_rows`]。
+            pub(crate) wet_rows: Vec<AjocWetRow>,
         }
 
         impl ReadAjoc {
-            /// 最后一个数据点的各行，即伪代码 16 留给下一帧的 `mtx_dry_q_prev`。
+            /// 最后一个数据点的各 dry 行，即伪代码 16 留给下一帧的 `mtx_dry_q_prev`。
             pub(crate) fn last_rows(&self) -> &[AjocDryRow] {
                 self.second
                     .as_ref()
                     .map_or(&self.rows, |second| &second.rows)
             }
+
+            /// 最后一个数据点的各 wet 行，即伪代码 16 留给下一帧的 `mtx_wet_q_prev`。
+            pub(crate) fn last_wet_rows(&self) -> &[AjocWetRow] {
+                self.second
+                    .as_ref()
+                    .map_or(&self.wet_rows, |second| &second.wet_rows)
+            }
         }
 
-        /// 读依赖帧的 `ajoc()` 时，第 `object` 个对象第 `channel` 路的行用了时间差分，读端却没有该对象的前值。
+        /// 读依赖帧的 `ajoc()` 时，第 `object` 个对象 `matrix` 子矩阵的第 `row` 行（dry 为核心声道，wet 为去相关器）
+        /// 用了时间差分，读端却没有该对象的前值。
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub(crate) struct MissingPrevious {
             pub(crate) object: usize,
-            pub(crate) channel: usize,
+            pub(crate) matrix: AjocMatrix,
+            pub(crate) row: usize,
+        }
+
+        /// 读端此前还原的各对象索引，即上一帧最后一个数据点，以细量化索引表示；`None` 项表示该对象没有前值。
+        #[derive(Debug, Clone, Copy)]
+        pub(crate) struct ReadPrevious<'a> {
+            pub(crate) dry: &'a [Option<AjocDryRow>],
+            /// `None` 表示读端没有 wet 前值。
+            pub(crate) wet: Option<&'a [Option<AjocWetRow>]>,
+        }
+
+        /// 一种矩阵与量化方式的 F0、DF、DT 码本，等级数 nquant、DT 的 cb_off、码值换成细量化索引的倍数和细量化零点
+        /// （`get_ajoc_hcb()`，`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16、`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）。
+        struct RowBooks {
+            f0: &'static [(u8, u32)],
+            df: &'static [(u8, u32)],
+            dt: &'static [(u8, u32)],
+            levels: usize,
+            offset: usize,
+            scale: usize,
+            zero: u8,
+        }
+
+        fn row_books(matrix: AjocMatrix, quantization: AjocQuantization) -> RowBooks {
+            let books = |f0: &crate::ajoc::AjocCodebook,
+                         df: &crate::ajoc::AjocCodebook,
+                         dt: &crate::ajoc::AjocCodebook,
+                         levels: usize,
+                         scale: usize,
+                         zero: u8| RowBooks {
+                f0: f0.codes,
+                df: df.codes,
+                dt: dt.codes,
+                levels,
+                offset: levels.checked_sub(1).expect("nquant 不为零"),
+                scale,
+                zero,
+            };
+            match (matrix, quantization) {
+                (AjocMatrix::Dry, AjocQuantization::Coarse) => books(
+                    &AJOC_HCB_DRY_COARSE_F0,
+                    &AJOC_HCB_DRY_COARSE_DF,
+                    &AJOC_HCB_DRY_COARSE_DT,
+                    51,
+                    2,
+                    50,
+                ),
+                (AjocMatrix::Dry, AjocQuantization::Fine) => books(
+                    &AJOC_HCB_DRY_FINE_F0,
+                    &AJOC_HCB_DRY_FINE_DF,
+                    &AJOC_HCB_DRY_FINE_DT,
+                    101,
+                    1,
+                    50,
+                ),
+                (AjocMatrix::Wet, AjocQuantization::Coarse) => books(
+                    &AJOC_HCB_WET_COARSE_F0,
+                    &AJOC_HCB_WET_COARSE_DF,
+                    &AJOC_HCB_WET_COARSE_DT,
+                    21,
+                    2,
+                    20,
+                ),
+                (AjocMatrix::Wet, AjocQuantization::Fine) => books(
+                    &AJOC_HCB_WET_FINE_F0,
+                    &AJOC_HCB_WET_FINE_DF,
+                    &AJOC_HCB_WET_FINE_DT,
+                    41,
+                    1,
+                    20,
+                ),
+            }
+        }
+
+        /// 读一行 `ajoc_huff_data`（`TS103190-2:v1.3.1:6.2.5.5`），按伪代码 16 还原所写的 `bands` 项为细量化索引，
+        /// 其余项为零点。返回还原的行和是否用了时间差分。`earlier` 是时间差分的前值，以细量化索引表示；用到时间
+        /// 差分却没有前值时返回 `None`。`b_dfonly` 时不读 `diff_type`；`ajoc_b_nodt = 1` 时断言不出现时间差分。
+        fn read_row(
+            reader: &mut Reader<'_>,
+            books: &RowBooks,
+            bands: usize,
+            b_dfonly: bool,
+            no_time_differential: bool,
+            earlier: Option<&[u8; AJOC_PARAMETER_BANDS]>,
+        ) -> Option<([u8; AJOC_PARAMETER_BANDS], bool)> {
+            let fine = |q: usize| {
+                assert!(q < books.levels, "还原的码值小于 nquant");
+                q.checked_mul(books.scale)
+                    .and_then(|q| u8::try_from(q).ok())
+                    .expect("细量化索引不超过 100")
+            };
+            let mut values = [books.zero; AJOC_PARAMETER_BANDS];
+            if !b_dfonly && reader.bits(1) == 1 {
+                assert!(
+                    !no_time_differential,
+                    "ajoc_b_nodt = 1 时不用时间差分（ADR-0007 第 3 条）"
+                );
+                // 时间差分：DT 码字序号减 cb_off，加到前值的码值上，不取模（伪代码 16）。
+                let earlier = earlier?;
+                for (value, &before) in values.iter_mut().zip(earlier).take(bands) {
+                    let before = usize::from(before);
+                    assert!(before.is_multiple_of(books.scale), "前值是本量化方式的级");
+                    let index = read_codeword(reader, books.dt);
+                    let q = before
+                        .checked_div(books.scale)
+                        .and_then(|q| q.checked_add(index))
+                        .and_then(|q| q.checked_sub(books.offset))
+                        .expect("还原的码值不小于 0");
+                    *value = fine(q);
+                }
+                return Some((values, true));
+            }
+            // 首带用 F0，其后各带的 DF 差分按 nquant 取模（伪代码 16）。
+            let mut bands_left = values.iter_mut().take(bands);
+            let mut q = read_codeword(reader, books.f0);
+            *bands_left.next().expect("至少一个参数带") = fine(q);
+            for value in bands_left {
+                let delta = read_codeword(reader, books.df);
+                q = q
+                    .checked_add(delta)
+                    .and_then(|q| q.checked_rem(books.levels))
+                    .expect("两项均小于 nquant");
+                *value = fine(q);
+            }
+            Some((values, false))
         }
 
         /// 按 `TS103190-2:v1.3.1:6.2.5.2`、`TS103190-2:v1.3.1:6.2.5.3` 的语法独立读 `ajoc(5, objects)`。只接受本子集
-        /// 的取值：没有去相关器、`ajoc_b_nodt = 1`，第一个数据点从时隙 0 起，可有第二个数据点，均一步切换；dry 可为
-        /// 粗量化或细量化。
+        /// 的取值：`ajoc_b_nodt = 1`，第一个数据点从时隙 0 起，可有第二个数据点，均一步切换；可有去相关器与 wet 行，
+        /// 量化可为粗量化或细量化。
         pub(crate) fn read_ajoc(reader: &mut Reader<'_>, objects: usize) -> ReadAjoc {
-            let read = read_linked_ajoc(reader, objects, None).expect("b_dfonly 不需要前值");
+            let read = read_ajoc_parameters(reader, objects, None).expect("b_dfonly 不需要前值");
             assert!(read.no_time_differential, "ajoc_b_nodt");
             read
         }
 
-        /// 同 [`read_ajoc`]，也接受依赖帧的 `ajoc_b_nodt = 0`：各行先读 `diff_type`，时间差分按伪代码 16 加到前值上，
-        /// 不取模（`TS103190-2:v1.3.1:5.7.3.2`）。`previous` 是读端此前还原的各对象索引，即上一帧最后一个数据点，
-        /// `None` 表示没有前值，例如从非入口帧冷启。用到缺少的前值时返回 [`MissingPrevious`]。前值以细量化索引表示；
-        /// 伪代码 16 的 `mtx_dry_q_prev` 是上一帧的码值，本读端只核对整条流同一量化方式的情形，粗量化时取前值的一半。
-        ///
-        /// 第二个数据点总读 `diff_type`（`b_dfonly` 只用于第 0 个数据点），时间差分的前值是同一帧第一个数据点的同一行
-        /// （伪代码 16 在每个数据点之后更新 `mtx_dry_q_prev`）。`ajoc_b_nodt = 1` 时按 ADR-0007 第 3 条的保守读法
-        /// 断言不出现时间差分。
+        /// 同 [`read_ajoc_parameters`]，只给出 dry 前值：wet 行用到时间差分时返回 [`MissingPrevious`]。
         pub(crate) fn read_linked_ajoc(
             reader: &mut Reader<'_>,
             objects: usize,
             previous: Option<&[Option<AjocDryRow>]>,
         ) -> core::result::Result<ReadAjoc, MissingPrevious> {
-            assert_eq!(reader.bits(3), 0, "ajoc_num_decorr");
+            read_ajoc_parameters(
+                reader,
+                objects,
+                previous.map(|dry| ReadPrevious { dry, wet: None }),
+            )
+        }
+
+        /// 同 [`read_ajoc`]，也接受依赖帧的 `ajoc_b_nodt = 0`：各行先读 `diff_type`，时间差分按伪代码 16 加到前值上，
+        /// 不取模（`TS103190-2:v1.3.1:5.7.3.2`）。`previous` 是读端此前还原的各对象索引，`None` 表示没有前值，例如从
+        /// 非入口帧冷启。用到缺少的前值时返回 [`MissingPrevious`]。伪代码 16 的前值是上一帧的码值，本读端只核对整条流
+        /// 同一量化方式的情形，粗量化时取前值的一半。
+        ///
+        /// 第二个数据点总读 `diff_type`（`b_dfonly` 只用于第 0 个数据点），时间差分的前值是同一帧第一个数据点的同一行
+        /// （伪代码 16 在每个数据点之后更新 `mtx_dry_q_prev` 与 `mtx_wet_q_prev`）。`ajoc_b_nodt = 1` 时按
+        /// ADR-0007 第 3 条的保守读法断言不出现时间差分。
+        pub(crate) fn read_ajoc_parameters(
+            reader: &mut Reader<'_>,
+            objects: usize,
+            previous: Option<ReadPrevious<'_>>,
+        ) -> core::result::Result<ReadAjoc, MissingPrevious> {
+            let decorrelator_count = usize::try_from(reader.bits(3)).expect("3 位"); // ajoc_num_decorr
+            let decorrelators: Vec<bool> = (0..decorrelator_count)
+                .map(|_| reader.bits(1) == 1)
+                .collect();
             let present: Vec<bool> = (0..objects).map(|_| reader.bits(1) == 1).collect();
             // ajoc_data_point_info()（6.2.5.4）：一或两个数据点，第一个从时隙 0 起，均一步切换。
             let points = usize::try_from(reader.bits(2)).expect("2 位");
@@ -2970,15 +3333,17 @@ pub(crate) mod tests {
             let mut bands_codes = vec![None; objects];
             let mut quantizations = vec![None; objects];
             let mut masks = vec![None; objects];
-            for (((code, quantization), mask), _) in bands_codes
+            let mut wet_masks = vec![None; objects];
+            for ((((code, quantization), mask), wet_mask), _) in bands_codes
                 .iter_mut()
                 .zip(&mut quantizations)
                 .zip(&mut masks)
+                .zip(&mut wet_masks)
                 .zip(&present)
                 .filter(|(_, present)| **present)
             {
                 *code = Some(u8::try_from(reader.bits(3)).expect("3 位"));
-                // ajoc_quant_select（表 79）
+                // ajoc_quant_select（表 79），dry 与 wet 共用。
                 *quantization = Some(if reader.bits(1) == 1 {
                     AjocQuantization::Coarse
                 } else {
@@ -2986,18 +3351,29 @@ pub(crate) mod tests {
                 });
                 if reader.bits(1) == 1 {
                     *mask = Some(core::array::from_fn(|_| reader.bits(1) == 1));
+                    // 未启用的去相关器不写 ajoc_mix_mtx_wet_present，记为 0。
+                    let mut present = [false; AJOC_MAX_DECORRELATORS];
+                    for (present, &enabled) in present.iter_mut().zip(&decorrelators) {
+                        *present = enabled && reader.bits(1) == 1;
+                    }
+                    *wet_mask = Some(present);
                 }
             }
             let no_time_differential = reader.bits(1) == 1; // ajoc_b_nodt
-            let start = reader.tell();
             // 各数据点逐对象的行。
             let mut rows =
                 vec![vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; objects]; points];
+            let mut wet_rows =
+                vec![vec![[[20; AJOC_PARAMETER_BANDS]; AJOC_MAX_DECORRELATORS]; objects]; points];
             let mut time_rows = vec![0_usize; points];
-            for (object, ((code, quantization), mask)) in bands_codes
+            let mut wet_time_rows = 0_usize;
+            let mut dry_bits = 0_usize;
+            let mut wet_bits = 0_usize;
+            for (object, (((code, quantization), mask), wet_mask)) in bands_codes
                 .iter()
                 .zip(&quantizations)
                 .zip(&masks)
+                .zip(&wet_masks)
                 .enumerate()
             {
                 let (Some(code), Some(quantization)) = (code, quantization) else {
@@ -3006,99 +3382,107 @@ pub(crate) mod tests {
                 let bands = *[23, 15, 12, 9, 7, 5, 3, 1]
                     .get(usize::from(*code))
                     .expect("表 78 的码值");
-                // get_ajoc_hcb() 的 F0、DF、DT 码本，等级数 nquant 与 DT 的 cb_off（伪代码 16、27）。码值换成细量化
-                // 索引时乘以 scale。
-                let (f0, df, dt, levels, offset, scale) = match quantization {
-                    AjocQuantization::Coarse => (
-                        AJOC_HCB_DRY_COARSE_F0.codes,
-                        AJOC_HCB_DRY_COARSE_DF.codes,
-                        AJOC_HCB_DRY_COARSE_DT.codes,
-                        51_usize,
-                        50_usize,
-                        2_usize,
-                    ),
-                    AjocQuantization::Fine => (
-                        AJOC_HCB_DRY_FINE_F0.codes,
-                        AJOC_HCB_DRY_FINE_DF.codes,
-                        AJOC_HCB_DRY_FINE_DT.codes,
-                        101,
-                        100,
-                        1,
-                    ),
-                };
-                let fine = |q: usize| {
-                    q.checked_mul(scale)
-                        .and_then(|q| u8::try_from(q).ok())
-                        .filter(|&q| q <= 100)
-                        .expect("码值小于 nquant")
-                };
+                let dry_books = row_books(AjocMatrix::Dry, *quantization);
+                let wet_books = row_books(AjocMatrix::Wet, *quantization);
                 for point in 0..points {
-                    let (earlier_points, current) = rows.split_at_mut(point);
-                    let row = current
-                        .first_mut()
-                        .and_then(|rows| rows.get_mut(object))
-                        .expect("数据点和对象");
-                    for (channel, values) in row.iter_mut().enumerate() {
+                    // b_dfonly = (dp == 0 && ajoc_b_nodt)：否则各行先读 diff_type（6.2.5.5）。
+                    let b_dfonly = point == 0 && no_time_differential;
+                    for channel in 0..AJOC_CORE_CHANNELS {
                         if mask.is_some_and(|mask| !mask.get(channel).expect("五路")) {
                             continue;
                         }
-                        // b_dfonly = (dp == 0 && ajoc_b_nodt)：否则先读 diff_type（6.2.5.5）。
-                        let b_dfonly = point == 0 && no_time_differential;
-                        if !b_dfonly && reader.bits(1) == 1 {
-                            assert!(
-                                !no_time_differential,
-                                "ajoc_b_nodt = 1 时不用时间差分（ADR-0007 第 3 条）"
-                            );
-                            // 时间差分：DT 码字序号减 cb_off，加到前值的码值上（伪代码 16）。第 0 个数据点的前值
-                            // 来自上一帧，其后的数据点以本帧前一个数据点为前值。
-                            let earlier = match earlier_points.last() {
-                                None => previous
-                                    .and_then(|previous| previous.get(object)?.as_ref())
-                                    .ok_or(MissingPrevious { object, channel })?,
-                                Some(earlier) => earlier.get(object).expect("同一对象"),
-                            };
-                            let earlier = earlier.get(channel).expect("五路");
-                            for (value, &before) in values.iter_mut().zip(earlier).take(bands) {
-                                let before = usize::from(before);
-                                assert!(before.is_multiple_of(scale), "前值是本量化方式的级");
-                                let index = read_codeword(reader, dt);
-                                let q = before
-                                    .checked_div(scale)
-                                    .and_then(|q| q.checked_add(index))
-                                    .and_then(|q| q.checked_sub(offset))
-                                    .expect("还原的码值不小于 0");
-                                assert!(q < levels, "还原的码值小于 nquant");
-                                *value = fine(q);
-                            }
+                        // 第 0 个数据点的前值来自上一帧，其后的数据点以本帧第一个数据点为前值。
+                        let earlier = if point == 0 {
+                            previous
+                                .and_then(|previous| previous.dry.get(object)?.as_ref())
+                                .map(|row| *row.get(channel).expect("五路"))
+                        } else {
+                            rows.first()
+                                .and_then(|rows| rows.get(object))
+                                .map(|row| *row.get(channel).expect("五路"))
+                        };
+                        let before = reader.tell();
+                        let (values, time) = read_row(
+                            reader,
+                            &dry_books,
+                            bands,
+                            b_dfonly,
+                            no_time_differential,
+                            earlier.as_ref(),
+                        )
+                        .ok_or(MissingPrevious {
+                            object,
+                            matrix: AjocMatrix::Dry,
+                            row: channel,
+                        })?;
+                        dry_bits = dry_bits
+                            .checked_add(reader.tell().checked_sub(before).expect("位置递增"))
+                            .expect("不溢出");
+                        *rows
+                            .get_mut(point)
+                            .and_then(|rows| rows.get_mut(object))
+                            .and_then(|row| row.get_mut(channel))
+                            .expect("数据点、对象和核心声道") = values;
+                        if time {
                             let count = time_rows.get_mut(point).expect("数据点");
                             *count = count.checked_add(1).expect("不溢出");
+                        }
+                    }
+                    // 稠密矩阵写全部 ajoc_num_decorr 行，不看 ajoc_decorr_enable（6.2.5.3）。
+                    for decorrelator in 0..decorrelator_count {
+                        if wet_mask.is_some_and(|mask| !mask.get(decorrelator).expect("至多七个"))
+                        {
                             continue;
                         }
-                        // 首带用 F0，其后各带的 DF 差分按 nquant 取模（伪代码 16）。
-                        let mut bands_left = values.iter_mut().take(bands);
-                        let mut q = read_codeword(reader, f0);
-                        *bands_left.next().expect("至少一个参数带") = fine(q);
-                        for value in bands_left {
-                            let delta = read_codeword(reader, df);
-                            q = q
-                                .checked_add(delta)
-                                .and_then(|q| q.checked_rem(levels))
-                                .expect("两项均小于 nquant");
-                            *value = fine(q);
+                        let earlier = if point == 0 {
+                            previous
+                                .and_then(|previous| previous.wet?.get(object)?.as_ref())
+                                .map(|row| *row.get(decorrelator).expect("至多七个"))
+                        } else {
+                            wet_rows
+                                .first()
+                                .and_then(|rows| rows.get(object))
+                                .map(|row| *row.get(decorrelator).expect("至多七个"))
+                        };
+                        let before = reader.tell();
+                        let (values, time) = read_row(
+                            reader,
+                            &wet_books,
+                            bands,
+                            b_dfonly,
+                            no_time_differential,
+                            earlier.as_ref(),
+                        )
+                        .ok_or(MissingPrevious {
+                            object,
+                            matrix: AjocMatrix::Wet,
+                            row: decorrelator,
+                        })?;
+                        wet_bits = wet_bits
+                            .checked_add(reader.tell().checked_sub(before).expect("位置递增"))
+                            .expect("不溢出");
+                        *wet_rows
+                            .get_mut(point)
+                            .and_then(|rows| rows.get_mut(object))
+                            .and_then(|row| row.get_mut(decorrelator))
+                            .expect("数据点、对象和去相关器") = values;
+                        if time {
+                            wet_time_rows = wet_time_rows.checked_add(1).expect("不溢出");
                         }
                     }
                 }
             }
-            let dry_bits = reader.tell().checked_sub(start).expect("位置递增");
-            let mut points = starts.into_iter().zip(rows).zip(time_rows);
-            let ((_, rows), first_time_rows) = points.next().expect("至少一个数据点");
-            let second = points
-                .next()
-                .map(|((start, rows), time_rows)| ReadSecondPoint {
-                    start,
-                    rows,
-                    time_rows,
-                });
+            let mut points = starts.into_iter().zip(rows).zip(time_rows).zip(wet_rows);
+            let (((_, rows), first_time_rows), wet_rows) = points.next().expect("至少一个数据点");
+            let second =
+                points
+                    .next()
+                    .map(|(((start, rows), time_rows), wet_rows)| ReadSecondPoint {
+                        start,
+                        rows,
+                        time_rows,
+                        wet_rows,
+                    });
             Ok(ReadAjoc {
                 rows,
                 present,
@@ -3111,7 +3495,17 @@ pub(crate) mod tests {
                     .checked_add(second.as_ref().map_or(0, |second| second.time_rows))
                     .expect("不溢出"),
                 second,
+                decorrelators,
+                wet_rows,
+                wet_masks,
+                wet_bits,
+                wet_time_rows,
             })
+        }
+
+        /// 只有 dry 前值的时间差分参照。
+        fn dry_previous(dry: &[Option<AjocDryRow>]) -> AjocPrevious<'_> {
+            AjocPrevious { dry, wet: None }
         }
 
         /// 与 tools/check_ajoc_huffman.py 相同的构造：对象 o、核心列 c、参数带 b 取 (13o + 31c + 7b + 5) mod 101。
@@ -3279,6 +3673,7 @@ pub(crate) mod tests {
                     absent: Some(&absent),
                     quantization: AjocQuantization::Fine,
                     second: None,
+                    wet: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_ajoc(&mut w, matrix, 0, None).expect("可写");
@@ -3363,6 +3758,7 @@ pub(crate) mod tests {
                     absent,
                     quantization: AjocQuantization::Fine,
                     second: None,
+                    wet: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 assert_eq!(write_ajoc(&mut w, matrix, 0, None), Err(expected));
@@ -3418,6 +3814,7 @@ pub(crate) mod tests {
                 absent: None,
                 quantization: AjocQuantization::Fine,
                 second: None,
+                wet: None,
             };
             let mut w = BitWriter::new(1024).expect("上限合法");
             let mismatch = Error::AjocTimeReferenceMismatch {
@@ -3425,7 +3822,7 @@ pub(crate) mod tests {
                 references: 1,
             };
             assert_eq!(
-                write_ajoc(&mut w, matrix, 0, Some(&previous)),
+                write_ajoc(&mut w, matrix, 0, Some(dry_previous(&previous))),
                 Err(mismatch)
             );
             assert_eq!(w.bit_len(), 0);
@@ -3576,9 +3973,10 @@ pub(crate) mod tests {
                     absent: Some(&absent),
                     quantization: AjocQuantization::Fine,
                     second: None,
+                    wet: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_ajoc(&mut w, matrix, 0, Some(&previous)).expect("可写");
+                write_ajoc(&mut w, matrix, 0, Some(dry_previous(&previous))).expect("可写");
                 let bits = w.bit_string();
                 assert_eq!(bits.len(), bit_len, "{label}");
                 hasher.update(format!("{label}:{bits}\n"));
@@ -3716,7 +4114,7 @@ pub(crate) mod tests {
                 previous: Option<&[Option<AjocDryRow>]>,
             ) -> (String, ReadAjoc) {
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_ajoc(&mut w, matrix, 0, previous).expect("可写");
+                write_ajoc(&mut w, matrix, 0, previous.map(dry_previous)).expect("可写");
                 let bits = w.bit_string();
                 w.byte_align();
                 let read = read_linked_ajoc(
@@ -3741,6 +4139,7 @@ pub(crate) mod tests {
                     absent: Some(&absent),
                     quantization: AjocQuantization::Coarse,
                     second: None,
+                    wet: None,
                 };
                 let (bits, read) = write(matrix, previous);
                 assert_eq!(bits.len(), bit_len, "{label}");
@@ -3815,6 +4214,7 @@ pub(crate) mod tests {
                 absent: None,
                 quantization: AjocQuantization::Coarse,
                 second: None,
+                wet: None,
             };
             let error = Error::AjocIndexNotCoarse {
                 point: 0,
@@ -3869,10 +4269,11 @@ pub(crate) mod tests {
                 absent: None,
                 quantization: AjocQuantization::Coarse,
                 second: None,
+                wet: None,
             };
             let read = |previous: &[Option<AjocDryRow>]| {
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_ajoc(&mut w, matrix, 0, Some(previous)).expect("可写");
+                write_ajoc(&mut w, matrix, 0, Some(dry_previous(previous))).expect("可写");
                 w.byte_align();
                 let bytes = w.finish().expect("已对齐");
                 read_linked_ajoc(&mut Reader::new(&bytes), rows.len(), Some(previous))
@@ -4070,9 +4471,10 @@ pub(crate) mod tests {
                         start: case.start,
                         rows: &case.second,
                     }),
+                    wet: None,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
-                write_ajoc(&mut w, matrix, 0, previous).expect("可写");
+                write_ajoc(&mut w, matrix, 0, previous.map(dry_previous)).expect("可写");
                 let bits = w.bit_string();
                 assert_eq!(bits.len(), bit_len, "{label}");
                 hasher.update(format!("{label}:{bits}\n"));
@@ -4129,6 +4531,717 @@ pub(crate) mod tests {
                 }
             }
             assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
+        }
+
+        /// wet 行原型的一个用例（ADR-0015 M8-3）。`wet` 依次为各数据点的 wet 行，`wet_previous` 为依赖帧解码端的
+        /// wet 前值，`None` 表示没有 wet 前值。
+        struct WetCase {
+            label: &'static str,
+            two: TwoPointCase,
+            decorrelators: u8,
+            wet: Vec<Vec<AjocWetRow>>,
+            wet_previous: Option<Vec<Option<AjocWetRow>>>,
+        }
+
+        /// wet 量化方式的等级数 nquant 与码值换成细量化索引的倍数：表 31 第 q 级即表 32 第 2q 级。
+        fn wet_levels_and_scale(quantization: AjocQuantization) -> (usize, usize) {
+            match quantization {
+                AjocQuantization::Coarse => (21, 2),
+                AjocQuantization::Fine => (41, 1),
+            }
+        }
+
+        /// 与 tools/check_ajoc_huffman.py 相同的 wet 行：对象 o、去相关器 d、参数带 b 取 (11o + 17d + 3b + 2) mod nquant，
+        /// 以细量化索引表示。`zero_rows` 列出的行、`decorrelators` 之外的行和所写带数之外的项取 20。
+        fn wet_formula_rows(
+            quantization: AjocQuantization,
+            objects: usize,
+            bands: usize,
+            decorrelators: usize,
+            zero_rows: &[(usize, &[usize])],
+        ) -> Vec<AjocWetRow> {
+            let (levels, scale) = wet_levels_and_scale(quantization);
+            (0..objects)
+                .map(|o| {
+                    core::array::from_fn(|d| {
+                        let zero = d >= decorrelators
+                            || zero_rows
+                                .iter()
+                                .any(|&(object, rows)| object == o && rows.contains(&d));
+                        core::array::from_fn(|b| {
+                            if zero || b >= bands {
+                                return FINE_WET_ZERO;
+                            }
+                            [(11, o), (17, d), (3, b)]
+                                .into_iter()
+                                .try_fold(2_usize, |sum, (k, v)| sum.checked_add(v.checked_mul(k)?))
+                                .and_then(|sum| sum.checked_rem(levels))
+                                .and_then(|code| code.checked_mul(scale))
+                                .and_then(|index| u8::try_from(index).ok())
+                                .expect("不超过 40")
+                        })
+                    })
+                })
+                .collect()
+        }
+
+        /// 对象 o 的 wet 行在码值上偏移：near 逐带偏 −1、0、+1，far 偏 (nquant − 1) / 2，都对 nquant 取模。
+        fn wet_shifted_row(
+            quantization: AjocQuantization,
+            o: usize,
+            bands: usize,
+            decorrelators: usize,
+            far: bool,
+        ) -> AjocWetRow {
+            let (levels, scale) = wet_levels_and_scale(quantization);
+            let rows = wet_formula_rows(
+                quantization,
+                o.checked_add(1).expect("小值"),
+                bands,
+                decorrelators,
+                &[],
+            );
+            let mut row = *rows.last().expect("对象 o");
+            let top = levels.checked_sub(1).expect("nquant 不为 0");
+            for (d, values) in row.iter_mut().enumerate().take(decorrelators) {
+                for (b, value) in values.iter_mut().take(bands).enumerate() {
+                    let shift = if far {
+                        top / 2
+                    } else {
+                        // (v + (o + d + b) mod 3 − 1) mod nquant
+                        o.checked_add(d)
+                            .and_then(|sum| sum.checked_add(b))
+                            .map(|sum| sum % 3)
+                            .and_then(|step| step.checked_add(top))
+                            .expect("小值")
+                    };
+                    *value = usize::from(*value)
+                        .checked_div(scale)
+                        .and_then(|code| code.checked_add(shift))
+                        .and_then(|code| code.checked_rem(levels))
+                        .and_then(|code| code.checked_mul(scale))
+                        .and_then(|index| u8::try_from(index).ok())
+                        .expect("不超过 40");
+                }
+            }
+            row
+        }
+
+        /// 把 `row` 的 `decorrelators` 各行换成零点 20。
+        fn with_zero_decorrelators(mut row: AjocWetRow, decorrelators: &[usize]) -> AjocWetRow {
+            for &decorrelator in decorrelators {
+                *row.get_mut(decorrelator).expect("至多七行") =
+                    [FINE_WET_ZERO; AJOC_PARAMETER_BANDS];
+            }
+            row
+        }
+
+        /// `tools/check_ajoc_huffman.py` 的十四个 wet 用例。dry 行与前值沿用两数据点用例的构造。
+        fn wet_cases() -> Vec<WetCase> {
+            let fine = AjocQuantization::Fine;
+            let coarse = AjocQuantization::Coarse;
+            let all: &[usize] = &[0, 1, 2, 3, 4];
+            let near = |o: usize, bands: usize| shifted_row(o, bands, false);
+            let far = |o: usize, bands: usize| shifted_row(o, bands, true);
+            let wet_near = |q, o, bands, k| wet_shifted_row(q, o, bands, k, false);
+            let wet_far = |q, o, bands, k| wet_shifted_row(q, o, bands, k, true);
+            let sparse_rows = || formula_rows(3, 7, &[(0, &[1, 2, 3, 4]), (1, &[2])]);
+            let sparse_wet = || wet_formula_rows(fine, 3, 7, 3, &[(0, &[1, 2]), (1, &[0])]);
+            let mut previous_object_1 = with_zero_channels(near(1, 7), &[3]);
+            *previous_object_1.get_mut(2).expect("第 2 路") = *far(1, 7).get(2).expect("第 2 路");
+            let sparse_previous = vec![
+                Some(with_zero_channels(near(0, 7), &[1, 2, 3, 4])),
+                Some(previous_object_1),
+                None,
+            ];
+            let mut wet_previous_object_1 = wet_near(fine, 1, 7, 3);
+            *wet_previous_object_1.first_mut().expect("第 0 行") =
+                *wet_far(fine, 1, 7, 3).first().expect("第 0 行");
+            let sparse_wet_previous = vec![
+                Some(with_zero_decorrelators(wet_near(fine, 0, 7, 3), &[1, 2])),
+                Some(wet_previous_object_1),
+                None,
+            ];
+            let second_sparse = vec![
+                with_zero_channels(near(0, 7), &[2, 3, 4]),
+                with_zero_channels(near(1, 7), &[2, 3]),
+                near(2, 7),
+            ];
+            let mut second_wet_object_1 = with_zero_decorrelators(wet_near(fine, 1, 7, 3), &[0]);
+            *second_wet_object_1.get_mut(2).expect("第 2 行") =
+                *wet_far(fine, 1, 7, 3).get(2).expect("第 2 行");
+            let second_sparse_wet = vec![
+                with_zero_decorrelators(wet_near(fine, 0, 7, 3), &[2]),
+                second_wet_object_1,
+                wet_near(fine, 2, 7, 3),
+            ];
+            let coarse_shifted = |o: usize, far: bool| quantized_shifted_row(coarse, o, 7, far);
+            // 对象 0 只有一路 dry 零行，两行 wet 零行使节省多于 5 + 3 个存在标志；对象 1 的两路 dry 零行不够。
+            let sparse_3 = vec![
+                with_zero_channels(*formula_rows(1, 3, &[]).first().expect("对象 0"), &[4]),
+                with_zero_channels(*formula_rows(2, 3, &[]).last().expect("对象 1"), &[3, 4]),
+            ];
+            let case = |label, rows: Vec<AjocDryRow>, bands, decorrelators: u8, wet| WetCase {
+                label,
+                two: TwoPointCase {
+                    label,
+                    absent: vec![false; rows.len()],
+                    rows,
+                    start: 0,
+                    second: Vec::new(),
+                    bands,
+                    sparse: false,
+                    quantization: fine,
+                    previous: None,
+                },
+                decorrelators,
+                wet: vec![wet],
+                wet_previous: None,
+            };
+            let with = |case: WetCase, change: &dyn Fn(&mut WetCase)| {
+                let mut case = case;
+                change(&mut case);
+                case
+            };
+            vec![
+                case(
+                    "wet-1-23",
+                    formula_rows(2, 23, &[]),
+                    23,
+                    1,
+                    wet_formula_rows(fine, 2, 23, 1, &[]),
+                ),
+                case(
+                    "wet-3-7",
+                    formula_rows(3, 7, &[]),
+                    7,
+                    3,
+                    wet_formula_rows(fine, 3, 7, 3, &[]),
+                ),
+                case(
+                    "wet-7-5",
+                    formula_rows(2, 5, &[]),
+                    5,
+                    7,
+                    wet_formula_rows(fine, 2, 5, 7, &[]),
+                ),
+                case(
+                    "wet-zero-1-15",
+                    formula_rows(2, 15, &[]),
+                    15,
+                    1,
+                    wet_formula_rows(fine, 2, 15, 1, &[(0, &[0]), (1, &[0])]),
+                ),
+                with(
+                    case(
+                        "wet-sparse-23",
+                        formula_rows(3, 23, &[(0, &[1, 2, 3, 4]), (1, &[2])]),
+                        23,
+                        3,
+                        wet_formula_rows(fine, 3, 23, 3, &[(0, &[1, 2]), (1, &[0])]),
+                    ),
+                    &|case| case.two.sparse = true,
+                ),
+                with(
+                    case(
+                        "wet-sparse-3",
+                        sparse_3.clone(),
+                        3,
+                        3,
+                        wet_formula_rows(fine, 2, 3, 3, &[(0, &[0, 2])]),
+                    ),
+                    &|case| case.two.sparse = true,
+                ),
+                with(
+                    case(
+                        "wet-absent-5",
+                        formula_rows(3, 5, &[(1, all)]),
+                        5,
+                        2,
+                        wet_formula_rows(fine, 3, 5, 2, &[(1, &[0, 1])]),
+                    ),
+                    &|case| {
+                        case.two.sparse = true;
+                        case.two.absent = vec![false, true, false];
+                    },
+                ),
+                with(
+                    case(
+                        "wet-coarse-7",
+                        quantized_rows(coarse, 2, 7, &[]),
+                        7,
+                        3,
+                        wet_formula_rows(coarse, 2, 7, 3, &[]),
+                    ),
+                    &|case| case.two.quantization = coarse,
+                ),
+                with(
+                    case(
+                        "wet-dt-23",
+                        formula_rows(2, 23, &[]),
+                        23,
+                        2,
+                        wet_formula_rows(fine, 2, 23, 2, &[]),
+                    ),
+                    &|case| {
+                        case.two.previous = Some(vec![Some(near(0, 23)), Some(far(1, 23))]);
+                        case.wet_previous = Some(vec![
+                            Some(wet_near(fine, 0, 23, 2)),
+                            Some(wet_far(fine, 1, 23, 2)),
+                        ]);
+                    },
+                ),
+                with(
+                    case("wet-dt-sparse-7", sparse_rows(), 7, 3, sparse_wet()),
+                    &|case| {
+                        case.two.sparse = true;
+                        case.two.previous = Some(sparse_previous.clone());
+                        case.wet_previous = Some(sparse_wet_previous.clone());
+                    },
+                ),
+                with(
+                    case(
+                        "wet-dt-nowet-7",
+                        formula_rows(2, 7, &[]),
+                        7,
+                        2,
+                        wet_formula_rows(fine, 2, 7, 2, &[]),
+                    ),
+                    &|case| case.two.previous = Some(vec![Some(near(0, 7)), Some(far(1, 7))]),
+                ),
+                with(
+                    case(
+                        "wet-two-23",
+                        formula_rows(2, 23, &[]),
+                        23,
+                        2,
+                        wet_formula_rows(fine, 2, 23, 2, &[]),
+                    ),
+                    &|case| {
+                        case.two.start = 16;
+                        case.two.second = vec![near(0, 23), near(1, 23)];
+                        case.wet
+                            .push(vec![wet_near(fine, 0, 23, 2), wet_near(fine, 1, 23, 2)]);
+                    },
+                ),
+                with(
+                    case("wet-two-dt-sparse-7", sparse_rows(), 7, 3, sparse_wet()),
+                    &|case| {
+                        case.two.sparse = true;
+                        case.two.previous = Some(sparse_previous.clone());
+                        case.two.start = 16;
+                        case.two.second = second_sparse.clone();
+                        case.wet.push(second_sparse_wet.clone());
+                        case.wet_previous = Some(sparse_wet_previous.clone());
+                    },
+                ),
+                with(
+                    case(
+                        "wet-two-coarse-dt-7",
+                        quantized_rows(coarse, 2, 7, &[]),
+                        7,
+                        3,
+                        wet_formula_rows(coarse, 2, 7, 3, &[]),
+                    ),
+                    &|case| {
+                        case.two.quantization = coarse;
+                        case.two.previous = Some(vec![
+                            Some(coarse_shifted(0, false)),
+                            Some(coarse_shifted(1, true)),
+                        ]);
+                        case.two.start = 16;
+                        case.two.second = vec![coarse_shifted(0, false), coarse_shifted(1, false)];
+                        case.wet
+                            .push(vec![wet_near(coarse, 0, 7, 3), wet_near(coarse, 1, 7, 3)]);
+                        case.wet_previous = Some(vec![
+                            Some(wet_near(coarse, 0, 7, 3)),
+                            Some(wet_far(coarse, 1, 7, 3)),
+                        ]);
+                    },
+                ),
+            ]
+        }
+
+        /// 十四个 wet 用例的 `ajoc()` 与测试外原型 `tools/check_ajoc_huffman.py` 逐位相同（ADR-0015 第 2、3、7 条）：
+        /// `ajoc_num_decorr` 与各去相关器的启用标志在对象存在标志之前，稀疏矩阵的对象在 dry 掩码后写 wet 掩码，每个
+        /// 数据点先写 dry 再写 wet。独立读回后各数据点的 dry、wet 行与输入相同，dry、wet 位数与位数统计一致；第一个
+        /// 数据点不用时间差分时，不给上一帧前值也能完整读回。
+        #[test]
+        fn wet_ajoc_syntax_matches_the_independent_prototype() {
+            const BITS: [(&str, usize); 14] = [
+                ("wet-1-23", 2178),
+                ("wet-3-7", 1329),
+                ("wet-7-5", 932),
+                ("wet-zero-1-15", 1323),
+                ("wet-sparse-23", 2675),
+                ("wet-sparse-3", 342),
+                ("wet-absent-5", 609),
+                ("wet-coarse-7", 989),
+                ("wet-dt-23", 1626),
+                ("wet-dt-sparse-7", 668),
+                ("wet-dt-nowet-7", 591),
+                ("wet-two-23", 4778),
+                ("wet-two-dt-sparse-7", 1130),
+                ("wet-two-coarse-dt-7", 912),
+            ];
+            const SHA256: &str = "e46437deffb90f14308e6c4426a662a611995e52a52e45d55548d72bcb22a07a";
+
+            let mut hasher = Sha256::new();
+            for (case, (expected, bit_len)) in wet_cases().into_iter().zip(BITS) {
+                let label = case.label;
+                assert_eq!(label, expected);
+                let two = &case.two;
+                let decorrelators = usize::from(case.decorrelators);
+                let wet_rows = case.wet.first().expect("第一个数据点");
+                let wet_second = case.wet.get(1);
+                let previous = two.previous.as_deref().map(|dry| AjocPrevious {
+                    dry,
+                    wet: case.wet_previous.as_deref(),
+                });
+                let matrix = AjocDryMatrix {
+                    rows: &two.rows,
+                    bands: AjocBands::new(two.bands).expect("表 78 的带数"),
+                    sparse: two.sparse,
+                    absent: Some(&two.absent),
+                    quantization: two.quantization,
+                    second: (!two.second.is_empty()).then_some(AjocSecondPoint {
+                        start: two.start,
+                        rows: &two.second,
+                    }),
+                    wet: Some(AjocWetMatrix {
+                        decorrelators: case.decorrelators,
+                        rows: wet_rows,
+                        second: wet_second.map(Vec::as_slice),
+                    }),
+                };
+                let mut w = BitWriter::new(2048).expect("上限合法");
+                write_ajoc(&mut w, matrix, 0, previous).expect("可写");
+                let bits = w.bit_string();
+                assert_eq!(bits.len(), bit_len, "{label}");
+                hasher.update(format!("{label}:{bits}\n"));
+                w.byte_align();
+                let bytes = w.finish().expect("已对齐");
+                let objects = two.rows.len();
+                let read_previous = previous.map(|previous| ReadPrevious {
+                    dry: previous.dry,
+                    wet: previous.wet,
+                });
+                let read = read_ajoc_parameters(&mut Reader::new(&bytes), objects, read_previous)
+                    .expect("前值齐全");
+                assert_eq!(read.no_time_differential, previous.is_none(), "{label}");
+                assert_eq!(read.decorrelators, vec![true; decorrelators], "{label}");
+                assert_eq!(
+                    (&read.rows, &read.wet_rows),
+                    (&two.rows, wet_rows),
+                    "{label}"
+                );
+                match (&read.second, wet_second) {
+                    (None, None) => assert!(two.second.is_empty(), "{label}"),
+                    (Some(second), Some(wet)) => {
+                        assert_eq!(
+                            (second.start, &second.rows, &second.wet_rows),
+                            (two.start, &two.second, wet),
+                            "{label}"
+                        );
+                    }
+                    _ => panic!("{label}: 数据点个数不符"),
+                }
+                assert_eq!(
+                    read.last_wet_rows(),
+                    case.wet.last().expect("至少一个数据点").as_slice(),
+                    "{label}"
+                );
+                let present: Vec<_> = two.absent.iter().map(|absent| !absent).collect();
+                assert_eq!(read.present, present, "{label}");
+                assert_eq!(
+                    matrix.parameter_bits(previous).expect("可计"),
+                    AjocParameterBits {
+                        dry: read.dry_bits,
+                        wet: read.wet_bits,
+                    },
+                    "{label}"
+                );
+                // 固定字段：3 位去相关器个数、K 个启用标志、每对象一个存在标志、2 位数据点个数，每个数据点 11 位起始时隙
+                // 与斜坡长度，1 位 ajoc_b_nodt；每个存在对象 5 位配置，稀疏对象另有 5 + K 位掩码。
+                let points = case.wet.len();
+                let present_objects = present.iter().filter(|&&present| present).count();
+                let sparse_objects = read.masks.iter().flatten().count();
+                assert_eq!(
+                    read.wet_masks.iter().flatten().count(),
+                    sparse_objects,
+                    "{label}"
+                );
+                let control_bits = [
+                    3,
+                    decorrelators,
+                    objects,
+                    2,
+                    points.saturating_mul(11),
+                    1,
+                    present_objects.saturating_mul(5),
+                    sparse_objects.saturating_mul(decorrelators.saturating_add(5)),
+                ]
+                .into_iter()
+                .fold(0_usize, usize::saturating_add);
+                assert_eq!(
+                    bits.len()
+                        .checked_sub(read.dry_bits)
+                        .and_then(|bits| bits.checked_sub(read.wet_bits)),
+                    Some(control_bits),
+                    "{label}"
+                );
+                match label {
+                    "wet-sparse-3" => {
+                        let wet_mask = [false, true, false, false, false, false, false];
+                        assert_eq!(
+                            (&read.masks, &read.wet_masks),
+                            (
+                                &vec![Some([true, true, true, true, false]), None],
+                                &vec![Some(wet_mask), None]
+                            ),
+                            "wet 零行计入稀疏矩阵的节省，存在标志按 5 + K 计"
+                        );
+                    }
+                    "wet-dt-nowet-7" => {
+                        assert!(read.time_rows > 0, "dry 行可对上一帧取时间差分");
+                        assert_eq!(read.wet_time_rows, 0, "没有 wet 前值时只用频率差分");
+                    }
+                    _ => {}
+                }
+                let cold = read_ajoc_parameters(&mut Reader::new(&bytes), objects, None);
+                let first_time_rows = read
+                    .time_rows
+                    .saturating_add(read.wet_time_rows)
+                    .saturating_sub(read.second.as_ref().map_or(0, |second| second.time_rows));
+                if previous.is_some() && first_time_rows > 0 {
+                    assert!(cold.is_err(), "{label}");
+                } else if previous.is_none() {
+                    assert_eq!(cold, Ok(read.clone()), "{label}");
+                }
+            }
+            assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
+        }
+
+        /// wet 子矩阵在写入前核对：去相关器个数在 1–7 之间，wet 与 dry 的数据点个数和对象数相同，所写去相关器与带数之外
+        /// 的项为零点 20，粗量化只用偶数索引，缺席对象的 wet 行全为零点，wet 前值的对象数与 dry 相同。任何错误都不写出
+        /// 一位，位数统计报同样的错误（ADR-0015 第 2、3 条）。
+        #[test]
+        fn wet_rows_are_checked_before_anything_is_written() {
+            fn check(
+                matrix: AjocDryMatrix<'_>,
+                previous: Option<AjocPrevious<'_>>,
+                expected: &Error,
+            ) {
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                assert_eq!(
+                    write_ajoc(&mut w, matrix, 0, previous).as_ref(),
+                    Err(expected)
+                );
+                assert_eq!(w.bit_len(), 0);
+                assert_eq!(matrix.parameter_bits(previous).as_ref(), Err(expected));
+            }
+            fn set(
+                rows: &mut [AjocWetRow],
+                object: usize,
+                decorrelator: usize,
+                band: usize,
+                value: u8,
+            ) {
+                *rows
+                    .get_mut(object)
+                    .and_then(|row| row.get_mut(decorrelator))
+                    .and_then(|values| values.get_mut(band))
+                    .expect("对象、去相关器和参数带") = value;
+            }
+            let fine = AjocQuantization::Fine;
+            let rows = formula_rows(2, 7, &[]);
+            let second_rows = vec![shifted_row(0, 7, false), shifted_row(1, 7, false)];
+            let wet = wet_formula_rows(fine, 2, 7, 2, &[]);
+            let second_wet = vec![
+                wet_shifted_row(fine, 0, 7, 2, false),
+                wet_shifted_row(fine, 1, 7, 2, false),
+            ];
+            let wet_matrix = |decorrelators: u8, rows, second| AjocWetMatrix {
+                decorrelators,
+                rows,
+                second,
+            };
+            let matrix = |wet| AjocDryMatrix {
+                bands: AjocBands::new(7).expect("表 78 的带数"),
+                wet: Some(wet),
+                ..AjocDryMatrix::dense(&rows)
+            };
+            let two_points = |wet| AjocDryMatrix {
+                second: Some(AjocSecondPoint {
+                    start: 16,
+                    rows: &second_rows,
+                }),
+                ..matrix(wet)
+            };
+            let valid = matrix(wet_matrix(2, &wet, None));
+            let mut w = BitWriter::new(1024).expect("上限合法");
+            write_ajoc(&mut w, valid, 0, None).expect("合法");
+            write_ajoc(
+                &mut w,
+                two_points(wet_matrix(2, &wet, Some(&second_wet))),
+                0,
+                None,
+            )
+            .expect("合法");
+            // 去相关器个数。
+            for decorrelators in [0, 8, 255] {
+                let expected = Error::UnsupportedDecorrelatorCount {
+                    decorrelators,
+                    max: AJOC_MAX_DECORRELATORS,
+                };
+                check(
+                    matrix(wet_matrix(decorrelators, &wet, None)),
+                    None,
+                    &expected,
+                );
+            }
+            // 数据点与对象数。
+            let short = wet.get(..1).expect("一个对象");
+            check(
+                matrix(wet_matrix(2, short, None)),
+                None,
+                &Error::AjocWetRowsMismatch {
+                    point: 0,
+                    objects: 2,
+                    rows: 1,
+                },
+            );
+            check(
+                two_points(wet_matrix(2, &wet, None)),
+                None,
+                &Error::AjocWetPointMismatch {
+                    dry_points: 2,
+                    wet_points: 1,
+                },
+            );
+            check(
+                matrix(wet_matrix(2, &wet, Some(&second_wet))),
+                None,
+                &Error::AjocWetPointMismatch {
+                    dry_points: 1,
+                    wet_points: 2,
+                },
+            );
+            check(
+                two_points(wet_matrix(2, &wet, Some(short))),
+                None,
+                &Error::AjocWetRowsMismatch {
+                    point: 1,
+                    objects: 2,
+                    rows: 1,
+                },
+            );
+            // 所写去相关器与参数带之外的项。
+            let mut beyond_rows = wet.clone();
+            set(&mut beyond_rows, 1, 2, 0, 21);
+            check(
+                matrix(wet_matrix(2, &beyond_rows, None)),
+                None,
+                &Error::AjocUnusedWetNotZero {
+                    point: 0,
+                    object: 1,
+                    decorrelator: 2,
+                    band: 0,
+                },
+            );
+            let mut beyond_bands = second_wet.clone();
+            set(&mut beyond_bands, 0, 1, 7, 19);
+            check(
+                two_points(wet_matrix(2, &wet, Some(&beyond_bands))),
+                None,
+                &Error::AjocUnusedWetNotZero {
+                    point: 1,
+                    object: 0,
+                    decorrelator: 1,
+                    band: 7,
+                },
+            );
+            // 粗量化的奇数索引。
+            let coarse = AjocQuantization::Coarse;
+            let coarse_rows = quantized_rows(coarse, 2, 7, &[]);
+            let mut odd = wet_formula_rows(coarse, 2, 7, 2, &[]);
+            set(&mut odd, 1, 1, 3, 13);
+            let coarse_matrix = |wet| AjocDryMatrix {
+                rows: &coarse_rows,
+                quantization: coarse,
+                ..matrix(wet)
+            };
+            check(
+                coarse_matrix(wet_matrix(2, &odd, None)),
+                None,
+                &Error::AjocWetIndexNotCoarse {
+                    point: 0,
+                    object: 1,
+                    decorrelator: 1,
+                    band: 3,
+                    index: 13,
+                },
+            );
+            // 缺席对象的 wet 行，包括只在第二个数据点非零的情形。
+            let silent = formula_rows(2, 7, &[(1, &[0, 1, 2, 3, 4])]);
+            let silent_wet = wet_formula_rows(fine, 2, 7, 2, &[(1, &[0, 1])]);
+            let absent = [false, true];
+            fn absent_matrix<'a>(
+                rows: &'a [AjocDryRow],
+                absent: &'a [bool],
+                wet: &'a [AjocWetRow],
+                second: Option<&'a [AjocWetRow]>,
+            ) -> AjocDryMatrix<'a> {
+                AjocDryMatrix {
+                    bands: AjocBands::new(7).expect("表 78 的带数"),
+                    sparse: true,
+                    absent: Some(absent),
+                    second: second.map(|_| AjocSecondPoint { start: 16, rows }),
+                    wet: Some(AjocWetMatrix {
+                        decorrelators: 2,
+                        rows: wet,
+                        second,
+                    }),
+                    ..AjocDryMatrix::dense(rows)
+                }
+            }
+            write_ajoc(
+                &mut w,
+                absent_matrix(&silent, &absent, &silent_wet, Some(&silent_wet)),
+                0,
+                None,
+            )
+            .expect("缺席对象全为零行");
+            check(
+                absent_matrix(&silent, &absent, &wet, None),
+                None,
+                &Error::AjocAbsentObjectNotSilent {
+                    point: 0,
+                    object: 1,
+                },
+            );
+            check(
+                absent_matrix(&silent, &absent, &silent_wet, Some(&wet)),
+                None,
+                &Error::AjocAbsentObjectNotSilent {
+                    point: 1,
+                    object: 1,
+                },
+            );
+            // wet 前值的对象数。
+            let previous = [Some(*rows.first().expect("对象 0")), None];
+            let wet_previous = [None];
+            check(
+                valid,
+                Some(AjocPrevious {
+                    dry: &previous,
+                    wet: Some(&wet_previous),
+                }),
+                &Error::AjocTimeReferenceMismatch {
+                    objects: 2,
+                    references: 1,
+                },
+            );
         }
 
         /// 两个数据点的写法与一个数据点只差第二个数据点：控制字段多 11 位，`ajoc_num_dpoints` 改为 2，第一个数据点的

@@ -6,7 +6,7 @@
 //! 48 kHz 单声道 PCM 编成 M1 码流，由 `object_encoder` 模块把 1 或 2 个对象编成 M2 码流，由 `five_one_encoder`
 //! 模块把六路 PCM 编成声道式 5.1 码流。两项码表 feature 同时开启时，`ajoc_encoder` 模块把 1–15 个对象编成
 //! ADR-0008 的受限 A-JOC 码流：静态 5.0 核心加只有 dry 子矩阵的上混参数；同一编码器也能按 ADR-0009 的 M4-1
-//! 把核心写成五点动态下混。
+//! 把核心写成五点动态下混，动态核心另可按 ADR-0015 的 M8-3 加写去相关器与 wet 子矩阵。
 //! 码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
 //! 实测的 3392 个采样延迟、正弦电平和静音结果。公共 API 不作稳定性承诺。
 //!
@@ -64,6 +64,8 @@ pub mod scene;
 pub mod syncframe;
 #[cfg(feature = "spec-tables")]
 mod tables;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+mod wet_matrix;
 
 /// 测试用的确定性粉噪，与例程 `m1_signals` 共用同一实现。
 #[cfg(all(test, feature = "spec-tables", feature = "ajoc-tables"))]
@@ -87,13 +89,14 @@ pub use error::{Error, MetadataIssue, Power, Result};
 #[cfg(feature = "spec-tables")]
 pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
 pub use frame::{
-    AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, AjocDownmix, AjocDryRow, DYNAMIC_CORE_POSITIONS,
-    FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB, LongFrameSpectrum, MAX_AJOC_OBJECTS, SAMPLE_RATE,
-    SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
+    AJOC_CORE_CHANNELS, AJOC_MAX_DECORRELATORS, AJOC_PARAMETER_BANDS, AjocDownmix, AjocDryRow,
+    AjocWetRow, DYNAMIC_CORE_POSITIONS, FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB,
+    LongFrameSpectrum, MAX_AJOC_OBJECTS, SAMPLE_RATE, SequenceCounter, write_five_one_frame,
+    write_object_frame, write_raw_frame,
 };
 #[cfg(feature = "ajoc-tables")]
 pub use frame::{
-    AjocBands, AjocDryMatrix, AjocSecondPoint, DynamicCore, write_ajoc_frame,
+    AjocBands, AjocDryMatrix, AjocSecondPoint, AjocWetMatrix, DynamicCore, write_ajoc_frame,
     write_aspx_ajoc_frame, write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
 };
 pub use mdct::LongFrameMdct;

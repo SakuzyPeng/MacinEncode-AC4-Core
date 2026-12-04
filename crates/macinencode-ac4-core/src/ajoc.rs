@@ -10,16 +10,16 @@
 //! 码本与参数带数映射由 `tools/gen_spec_tables.py --tables ajoc` 从本地 Part 2 规范文件生成。构建读取环境变量
 //! `MACINENCODE_SPEC_TABLES` 所指目录下的 `ajoc_tables.rs`，其中按 `get_ajoc_hcb()` 的命名
 //! （`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）定义 12 本码本，以及只在测试中编入的 `SOURCES`。
-//! 同一文件还有 QMF 子带到参数带的映射（表 28）、细量化 dry 值（表 30），以及 M3 静态下混所用
-//! TS 103 448 表 A.3 的 5.0 声像目标。
+//! 同一文件还有 QMF 子带到参数带的映射（表 28）、细量化 dry 与 wet 值（表 30、32），去相关器的子带区域与系数
+//! （TS 103 190-1 表 198–201），以及 M3 静态下混所用 TS 103 448 表 A.3 的 5.0 声像目标。
 //!
 //! M3 的写帧器缺省用细量化 dry：I 帧只用频率差分（ADR-0008 第 3 条），动态核心的依赖帧可按 ADR-0012 第 4 条对上一帧做
-//! 时间差分。动态核心可按 ADR-0013 M8-1 改用粗量化 dry。wet 矩阵目前只由测试和受控码流调用。
+//! 时间差分。动态核心可按 ADR-0013 M8-1 改用粗量化，按 ADR-0015 M8-3 加入去相关器与 wet 矩阵。
 #![cfg_attr(
-    not(test),
+    not(feature = "spec-tables"),
     expect(
         dead_code,
-        reason = "wet 矩阵只由测试和受控码流调用（ADR-0007、ADR-0008 第 3 条）"
+        reason = "只开 ajoc-tables 时不编入估计器与编码器：反量化、取级、子带映射和下混声像只由它们和测试使用，去相关器系数只由 wet 估计器使用"
     )
 )]
 
@@ -100,11 +100,19 @@ pub(crate) enum AjocDiffCoding<'a> {
 /// 细量化 dry 系数 0 的索引 `(nquant − 1) / 2`（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16、表 30）。
 pub(crate) const FINE_DRY_ZERO: u8 = 50;
 
+/// 细量化 wet 系数 0 的索引 `(nquant − 1) / 2`（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16、表 32）。
+pub(crate) const FINE_WET_ZERO: u8 = 20;
+
 /// 取表 30 中离 `value` 最近的细量化 dry 索引。超出两端的值取端点，恰好等距时取较小的索引（ADR-0008 第 6 条）。
-/// 调用方须保证 `value` 是有限值。
+/// 调用方须保证 `value` 是有限值。编码器经 [`nearest_dry_index`] 取级，此函数供不开 `spec-tables` 的测试核对取级规则。
+#[cfg(test)]
 pub(crate) fn nearest_fine_dry_index(value: f64) -> u8 {
-    debug_assert!(value.is_finite(), "dry 系数应为有限值");
-    let levels = AJOC_DRY_FINE_LEVELS.as_slice();
+    nearest_fine_index(&AJOC_DRY_FINE_LEVELS, value)
+}
+
+/// 在递增的细量化反量化值中取离 `value` 最近者的索引。超出两端的值取端点，恰好等距时取较小的索引。
+fn nearest_fine_index(levels: &[f64], value: f64) -> u8 {
+    debug_assert!(value.is_finite(), "系数应为有限值");
     let above = levels.partition_point(|&level| level < value);
     let index = match (
         above.checked_sub(1).and_then(|i| levels.get(i)),
@@ -114,7 +122,7 @@ pub(crate) fn nearest_fine_dry_index(value: f64) -> u8 {
         (Some(_), _) => above.saturating_sub(1),
         (None, _) => 0,
     };
-    u8::try_from(index).expect("表 30 只有 101 个等级")
+    u8::try_from(index).expect("表 30、32 不超过 101 个等级")
 }
 
 /// 按量化方式取离 `value` 最近的 dry 级，以细量化索引表示（ADR-0013 第 2 条）。细量化同
@@ -122,15 +130,32 @@ pub(crate) fn nearest_fine_dry_index(value: f64) -> u8 {
 /// 调用方须保证 `value` 是有限值。
 #[cfg(feature = "spec-tables")]
 pub(crate) fn nearest_dry_index(value: f64, quantization: AjocQuantization) -> u8 {
-    let fine = nearest_fine_dry_index(value);
+    nearest_index(&AJOC_DRY_FINE_LEVELS, value, quantization)
+}
+
+/// 按量化方式取离 `value` 最近的 wet 级，以细量化索引表示（ADR-0015 第 2 条）。规则同 [`nearest_dry_index`]，
+/// 细量化取表 32 的 41 级，粗量化只取其中的偶数索引，即表 31 的 21 级。调用方须保证 `value` 是有限值。
+#[cfg(feature = "spec-tables")]
+pub(crate) fn nearest_wet_index(value: f64, quantization: AjocQuantization) -> u8 {
+    nearest_index(&AJOC_WET_FINE_LEVELS, value, quantization)
+}
+
+/// [`nearest_dry_index`] 与 [`nearest_wet_index`] 共用的取级。
+#[cfg(feature = "spec-tables")]
+fn nearest_index(levels: &[f64], value: f64, quantization: AjocQuantization) -> u8 {
+    let fine = nearest_fine_index(levels, value);
     if quantization == AjocQuantization::Fine || fine.is_multiple_of(2) {
         // 细量化最近级为偶数时，相邻两个偶数级都至少远 1.5 个细量化步长，它也是最近的粗量化级。
         return fine;
     }
-    // 奇数级两侧都是偶数级，表 30 的两端 0 和 100 都是偶数，所以两侧都在表内。
+    // 奇数级两侧都是偶数级。表 30、32 的两端 0 与 100、0 与 40 都是偶数，所以两侧都在表内。
     let lower = fine.checked_sub(1).expect("奇数索引不小于 1");
-    let upper = fine.checked_add(1).expect("奇数索引小于 100");
-    let level = |index: u8| fine_dry_value(index).expect("0–100 的细量化索引");
+    let upper = fine.checked_add(1).expect("奇数索引小于末端");
+    let level = |index: u8| {
+        *levels
+            .get(usize::from(index))
+            .expect("末端之内的细量化索引")
+    };
     if level(upper) - value < value - level(lower) {
         upper
     } else {
@@ -143,9 +168,15 @@ pub(crate) fn fine_dry_value(index: u8) -> Option<f64> {
     AJOC_DRY_FINE_LEVELS.get(usize::from(index)).copied()
 }
 
-/// 以细量化索引表示的 dry 级在 `quantization` 下写出的码值 `mtx_dry_q`：细量化即索引本身，粗量化取一半。
-/// 粗量化遇到奇数索引时返回 `None`（ADR-0013 第 2 条）。
-pub(crate) fn coded_dry_index(index: u8, quantization: AjocQuantization) -> Option<u8> {
+/// 细量化 wet 索引的反量化值（表 32）。索引超出 0–40 时返回 `None`。
+pub(crate) fn fine_wet_value(index: u8) -> Option<f64> {
+    AJOC_WET_FINE_LEVELS.get(usize::from(index)).copied()
+}
+
+/// 以细量化索引表示的 dry 或 wet 级在 `quantization` 下写出的码值 `mtx_dry_q` 或 `mtx_wet_q`：细量化即索引本身，
+/// 粗量化取一半。粗量化遇到奇数索引时返回 `None`（ADR-0013 第 2 条）。表 29 第 q 级与表 30 第 2q 级、表 31 第 q 级
+/// 与表 32 第 2q 级的反量化值都相同。
+pub(crate) fn coded_index(index: u8, quantization: AjocQuantization) -> Option<u8> {
     match quantization {
         AjocQuantization::Fine => Some(index),
         AjocQuantization::Coarse => index.is_multiple_of(2).then_some(index / 2),
@@ -433,14 +464,14 @@ mod tests {
         for (q, &level) in (0_u8..).zip(&AJOC_DRY_COARSE_LEVELS) {
             let fine = q.checked_mul(2).expect("不超过 100");
             assert_eq!(fine_dry_value(fine), Some(level));
-            assert_eq!(coded_dry_index(fine, coarse), Some(q));
-            assert_eq!(coded_dry_index(fine, AjocQuantization::Fine), Some(fine));
+            assert_eq!(coded_index(fine, coarse), Some(q));
+            assert_eq!(coded_index(fine, AjocQuantization::Fine), Some(fine));
             if let Some(odd) = fine.checked_add(1).filter(|&odd| odd <= 100) {
-                assert_eq!(coded_dry_index(odd, coarse), None);
-                assert_eq!(coded_dry_index(odd, AjocQuantization::Fine), Some(odd));
+                assert_eq!(coded_index(odd, coarse), None);
+                assert_eq!(coded_index(odd, AjocQuantization::Fine), Some(odd));
             }
         }
-        assert_eq!(coded_dry_index(FINE_DRY_ZERO, coarse), Some(25));
+        assert_eq!(coded_index(FINE_DRY_ZERO, coarse), Some(25));
         assert!(AjocQuantization::Coarse.quant_select());
         assert!(!AjocQuantization::Fine.quant_select());
     }
@@ -506,6 +537,75 @@ mod tests {
         for (q, &level) in (-50_i32..=50).zip(&levels) {
             assert_eq!(level, f64::from(q) * 205.0 / 2048.0);
         }
+    }
+
+    /// 表 32 与表 30 同步长：(q − 20) × 205/2048，两端为 ±2.001953125。表 31 的第 q 级与表 32 的第 2q 级相同，
+    /// wet 行因此也统一用细量化索引表示（ADR-0015 第 2 条）。
+    #[test]
+    fn wet_levels_share_the_dry_step_and_coarse_takes_the_even_ones() {
+        assert_eq!(
+            AJOC_WET_FINE_LEVELS.len(),
+            usize::from(ajoc_levels(AjocMatrix::Wet, AjocQuantization::Fine))
+        );
+        assert_eq!(fine_wet_value(FINE_WET_ZERO), Some(0.0));
+        for (q, &level) in (-20_i32..=20).zip(&AJOC_WET_FINE_LEVELS) {
+            assert_eq!(level, f64::from(q) * 205.0 / 2048.0);
+        }
+        assert_eq!(fine_wet_value(41), None);
+        let coarse = AjocQuantization::Coarse;
+        assert_eq!(
+            AJOC_WET_COARSE_LEVELS.len(),
+            usize::from(ajoc_levels(AjocMatrix::Wet, coarse))
+        );
+        for (q, &level) in (0_u8..).zip(&AJOC_WET_COARSE_LEVELS) {
+            let fine = q.checked_mul(2).expect("不超过 40");
+            assert_eq!(fine_wet_value(fine), Some(level));
+            assert_eq!(coded_index(fine, coarse), Some(q));
+        }
+        assert_eq!(coded_index(FINE_WET_ZERO, coarse), Some(10));
+    }
+
+    /// wet 取级与逐级扫描表 31、32 的结果相同：最近级，恰好等距取较小的索引，两端之外取端点。
+    #[cfg(feature = "spec-tables")]
+    #[test]
+    fn wet_rounding_picks_the_nearest_table_31_or_32_level() {
+        let scan = |value: f64, levels: &[f64], scale: u8| {
+            let mut best = 0_u8;
+            let mut least = f64::INFINITY;
+            for (q, &level) in (0_u8..).zip(levels) {
+                let distance = (level - value).abs();
+                if distance < least {
+                    least = distance;
+                    best = q;
+                }
+            }
+            best.checked_mul(scale).expect("不超过 40")
+        };
+        let mut values: Vec<f64> = AJOC_WET_FINE_LEVELS.to_vec();
+        values.extend(AJOC_WET_FINE_LEVELS.windows(2).flat_map(|pair| {
+            let &[lower, upper] = pair else {
+                unreachable!("windows(2) 每次给出两项");
+            };
+            let middle = (lower + upper) / 2.0;
+            [middle, middle - 1e-9, middle + 1e-9]
+        }));
+        values.extend([-9.0, -2.1, 2.1, 9.0, 0.03, -0.17, 1.234_567]);
+        values.extend((0..90).map(|i| f64::from(i) * 0.0511 - 2.3));
+        for value in values {
+            assert_eq!(
+                nearest_wet_index(value, AjocQuantization::Fine),
+                scan(value, &AJOC_WET_FINE_LEVELS, 1),
+                "{value}"
+            );
+            assert_eq!(
+                nearest_wet_index(value, AjocQuantization::Coarse),
+                scan(value, &AJOC_WET_COARSE_LEVELS, 2),
+                "{value}"
+            );
+        }
+        assert_eq!(nearest_wet_index(1.0, AjocQuantization::Fine), 30);
+        assert_eq!(nearest_wet_index(-10.0, AjocQuantization::Coarse), 0);
+        assert_eq!(nearest_wet_index(10.0, AjocQuantization::Coarse), 40);
     }
 
     /// 表 A.3 的 5.0 目标都在 Z = 0 的平面上，静态下混的 Z 增益因此恒为 1（`TS103448:v1.1.1:5.2.2.3` 伪代码 4）。

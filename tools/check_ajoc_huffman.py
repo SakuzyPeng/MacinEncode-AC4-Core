@@ -31,10 +31,18 @@ ADR-0007 第 3 条的保守读法只用频率差分；依赖帧按伪代码 16�
 位长和 SHA-256 相同。--two-point-vectors 按 --dependent-vectors 的字段导出，另给出第二个数据点的起始时隙与各行；
 I 帧用例另以 iframe_time 导出按 6.2.5.3 字面读法、第二个数据点也取较短差分的写法，供本地实解核对 ADR-0007 的分歧。
 
+ADR-0015 M8-3 另写带去相关器的 ajoc(5, N)：ajoc_num_decorr 为 K，K 个 ajoc_decorr_enable 都写 1（6.2.5.2）。稀疏矩阵的
+对象在 5 个 ajoc_mix_mtx_dry_present 之后写 K 个 ajoc_mix_mtx_wet_present；省略零行节省的位数按 dry 与 wet 的零行合计，
+多于 5 + K 个存在标志时才用。数据按对象、数据点排列，每个数据点先写 5 路 dry，再写 K 行 wet（6.2.5.3）；wet 与 dry 共用
+带数和 ajoc_quant_select，码本取 WET，细量化 41 级、中点 20，粗量化 21 级、中点 10。差分规则与 dry 相同：wet 的时间差分
+前值是解码端上一帧最后一个数据点的 mtx_wet_q_prev，第二个数据点以同一帧第一个数据点为前值（伪代码 16）。依赖帧没有
+wet 前值时 wet 行只写 diff_type = 0 的频率差分。十四个用例打印位长和 SHA-256，应与 frame.rs wet 用例的位长和 SHA-256
+相同。--wet-vectors 按 --two-point-vectors 的字段导出，另给出去相关器个数、各数据点的 wet 行与 wet 前值。
+
 用法：
 
     python3 tools/check_ajoc_huffman.py [--spec-dir DIR] [--dependent-vectors LOCAL.json] [--coarse-vectors LOCAL.json]
-        [--two-point-vectors LOCAL.json]
+        [--two-point-vectors LOCAL.json] [--wet-vectors LOCAL.json]
 """
 
 from __future__ import annotations
@@ -81,6 +89,7 @@ def main() -> None:
     parser.add_argument("--dependent-vectors", type=Path, help="为本地实解导出依赖帧位串、前置帧及绝对对照")
     parser.add_argument("--coarse-vectors", type=Path, help="为本地实解导出粗量化位串及同级的细量化对照")
     parser.add_argument("--two-point-vectors", type=Path, help="为本地实解导出两数据点位串、前置帧及绝对对照")
+    parser.add_argument("--wet-vectors", type=Path, help="为本地实解导出带 wet 行的位串、前置帧及绝对对照")
     args = parser.parse_args()
     arrays = parse_arrays(attachment_source(args.spec_dir))
 
@@ -158,7 +167,7 @@ def main() -> None:
             sys.exit(f"{kind}: fine-to-coarse differential mismatch")
         print(f"{kind} fine-to-coarse: {near[1]}, out-of-range delta uses frequency")
 
-    # ajoc(5, N)：ajoc_ctrl_info() 与 ajoc_data()，没有去相关器，一个数据点从时隙 0 一步切换。缺省为细量化 dry。
+    # ajoc(5, N)：ajoc_ctrl_info() 与 ajoc_data()，一个数据点从时隙 0 一步切换。缺省没有去相关器、用细量化 dry。
     band_counts = [23, 15, 12, 9, 7, 5, 3, 1]  # 表 78，下标即 ajoc_num_bands_code
     zero = 50  # 细量化 dry 的中点 (nquant − 1) / 2，伪代码 16
 
@@ -167,7 +176,7 @@ def main() -> None:
 
     def ajoc_bits(rows: list[list[list[int]]], nb: int, sparse: bool, absent: list[bool],
                   previous: list | None = None, quant: str = "FINE", second: tuple | None = None,
-                  iframe_time: bool = False) -> str:
+                  iframe_time: bool = False, wet: list | None = None, wet_previous: list | None = None) -> str:
         # previous 为 None 时 ajoc_b_nodt = 1，只用 b_dfonly 的频率差分。否则是依赖帧（ADR-0012 M7-2）：ajoc_b_nodt = 0，
         # b_dfonly 为假，每个写出的行都带 diff_type（6.2.5.3、6.2.5.5）。previous[o] 是解码端上一帧按伪代码 16 还原的
         # 索引，稀疏矩阵省略的行为中点 (nquant − 1) / 2；上一帧存在的对象逐行取频率差分与时间差分中较短者，等长取频率差分。
@@ -176,39 +185,61 @@ def main() -> None:
         # second 为 (起始时隙, 各对象的行) 时写第二个数据点（ADR-0014 M8-2），第一个数据点仍从时隙 0 起。第二个数据点的
         # 每行都写 diff_type：伪代码 16 在每个数据点之后更新 mtx_dry_q_prev，所以前值是同一帧第一个数据点的同一行。
         # I 帧只写 diff_type = 0 的频率差分；iframe_time 为真时改按 6.2.5.3 的字面读法也取较短者，只用于实解对照。
+        # wet 为 None 时 ajoc_num_decorr = 0。否则 wet[dp][o] 是第 dp 个数据点第 o 个对象的 K 行 wet 索引（ADR-0015 M8-3），
+        # 数据点个数与 dry 相同。wet_previous[o] 是解码端上一帧还原的 K 行 wet 索引，None 表示该对象没有前值；依赖帧的
+        # wet_previous 为 None 时全部 wet 行都没有前值。
         code = band_counts.index(nb)
         middle = (LEVELS[("DRY", quant)] - 1) // 2
-
-        def coded_row(o, c, values):
-            if previous is None:
-                return frequency_bits("DRY", quant, values)
-            if previous[o] is None:
-                return "0" + frequency_bits("DRY", quant, values)
-            return encode("DRY", quant, values, "cheaper", previous[o][c])[1]
-
-        def second_row(o, c, values):
-            if previous is None and not iframe_time:
-                return "0" + frequency_bits("DRY", quant, values)
-            return encode("DRY", quant, values, "cheaper", rows[o][c])[1]
-
+        wet_middle = (LEVELS[("WET", quant)] - 1) // 2
         points = [rows] if second is None else [rows, second[1]]
         starts = [0] if second is None else [0, second[0]]
+        wet_points = [] if wet is None else wet
+        decorr = 0 if wet is None else len(wet[0][0])
         assert all(len(point) == len(rows) for point in points), "各数据点的对象数相同"
         assert starts == sorted(set(starts)) and starts[-1] < 32, "起始时隙递增且不超过 31"
-        words = [[[coded_row(o, c, r) for c, r in enumerate(obj)] for o, obj in enumerate(rows)]]
-        if second is not None:
-            words.append([[second_row(o, c, r) for c, r in enumerate(obj)] for o, obj in enumerate(second[1])])
+        assert wet is None or (len(wet) == len(points) and 1 <= decorr <= 7), "wet 与 dry 同数据点，至多 7 个去相关器"
+        assert all(len(point) == len(rows) and all(len(o) == decorr for o in point) for point in wet_points)
+
+        def coded(kind: str, values: list[int], dp: int, earlier: list[int] | None, first: list[int]) -> str:
+            if dp == 0:
+                if previous is None:
+                    return frequency_bits(kind, quant, values)
+                if earlier is None:
+                    return "0" + frequency_bits(kind, quant, values)
+                return encode(kind, quant, values, "cheaper", earlier)[1]
+            if previous is None and not iframe_time:
+                return "0" + frequency_bits(kind, quant, values)
+            return encode(kind, quant, values, "cheaper", first)[1]
+
+        # words[dp][o] = (5 路 dry 的码字, K 行 wet 的码字)。
+        words = []
+        for dp, point in enumerate(points):
+            point_words = []
+            for o, obj in enumerate(point):
+                dry_earlier = None if previous is None or previous[o] is None else previous[o]
+                wet_earlier = None if wet_previous is None or wet_previous[o] is None else wet_previous[o]
+                dry_words = [coded("DRY", r, dp, dry_earlier and dry_earlier[c], rows[o][c])
+                             for c, r in enumerate(obj)]
+                wet_words = [coded("WET", r, dp, wet_earlier and wet_earlier[d], wet_points[0][o][d])
+                             for d, r in enumerate(wet_points[dp][o])] if wet is not None else []
+                point_words.append((dry_words, wet_words))
+            words.append(point_words)
         plan = []
         for o in range(len(rows)):
             # 稀疏掩码由各数据点共用：只有每个数据点都为零的行可以省略。
             zeros = [all(all(v == middle for v in point[o][c]) for point in points) for c in range(5)]
+            wet_zeros = [all(all(v == wet_middle for v in point[o][d]) for point in wet_points)
+                         for d in range(decorr)]
             if absent[o]:
-                assert all(zeros), "缺席对象须全为零行"
+                assert all(zeros) and all(wet_zeros), "缺席对象须全为零行"
                 plan.append("absent")
                 continue
-            saved = sum(len(point[o][c]) for point in words for c in range(5) if zeros[c])
-            plan.append([not z for z in zeros] if sparse and saved > 5 else None)
-        bits = "000"  # ajoc_num_decorr
+            saved = sum(len(point[o][0][c]) for point in words for c in range(5) if zeros[c])
+            saved += sum(len(point[o][1][d]) for point in words for d in range(decorr) if wet_zeros[d])
+            plan.append(([not z for z in zeros], [not z for z in wet_zeros]) if sparse and saved > 5 + decorr
+                        else None)
+        bits = format(decorr, "03b")  # ajoc_num_decorr
+        bits += "1" * decorr  # ajoc_decorr_enable
         bits += "".join("0" if p == "absent" else "1" for p in plan)  # ajoc_object_present
         bits += format(len(points), "02b")  # ajoc_num_dpoints
         for start in starts:
@@ -219,15 +250,16 @@ def main() -> None:
             quant_select = "1" if quant == "COARSE" else "0"
             bits += format(code, "03b") + quant_select + ("1" if p else "0")  # 带数码、ajoc_quant_select、ajoc_sparse_select
             if p:
-                bits += "".join("1" if present else "0" for present in p)  # ajoc_mix_mtx_dry_present
+                bits += "".join("1" if present else "0" for present in p[0])  # ajoc_mix_mtx_dry_present
+                bits += "".join("1" if present else "0" for present in p[1])  # ajoc_mix_mtx_wet_present
         bits += "1" if previous is None else "0"  # ajoc_b_nodt
         for o, p in enumerate(plan):
             if p == "absent":
                 continue
             for point in words:
-                for c, word in enumerate(point[o]):
-                    if p is None or p[c]:
-                        bits += word
+                dry_words, wet_words = point[o]
+                bits += "".join(w for c, w in enumerate(dry_words) if p is None or p[0][c])
+                bits += "".join(w for d, w in enumerate(wet_words) if p is None or p[1][d])
         return bits
 
     def objects(nb: int, count: int, zero_rows: dict[int, list[int]], n: int = 101) -> list[list[list[int]]]:
@@ -424,6 +456,110 @@ def main() -> None:
     print("two-point ajoc sha256", hashlib.sha256("".join(two_points).encode()).hexdigest())
     if args.two_point_vectors:
         args.two_point_vectors.write_text(json.dumps(two_point_vectors), encoding="utf-8")
+
+    # ADR-0015 M8-3 的 wet 行：对象 o、去相关器 d、参数带 b 取 (11o + 17d + 3b + 2) mod nquant。wet_near 逐带偏 −1、0、+1，
+    # wet_far 偏 nquant 的一半；wet_zero 为全零行。dry 行沿用上面的公式。
+    def wet_row(o: int, d: int, nb: int, n: int = 41) -> list[int]:
+        return [(11 * o + 17 * d + 3 * b + 2) % n for b in range(nb)]
+
+    def wet_rows(nb: int, count: int, decorr: int, zero_rows: dict[int, list[int]], n: int = 41) -> list:
+        middle = (n - 1) // 2
+        return [[[middle] * nb if d in zero_rows.get(o, []) else wet_row(o, d, nb, n) for d in range(decorr)]
+                for o in range(count)]
+
+    def wet_near(o: int, d: int, nb: int, n: int = 41) -> list[int]:
+        return [(v + (o + d + b) % 3 - 1) % n for b, v in enumerate(wet_row(o, d, nb, n))]
+
+    def wet_far(o: int, d: int, nb: int, n: int = 41) -> list[int]:
+        return [(v + (n - 1) // 2) % n for v in wet_row(o, d, nb, n)]
+
+    def wet_zero_rows(nb: int, decorr: int, n: int = 41) -> list[list[int]]:
+        return [[(n - 1) // 2] * nb for _ in range(decorr)]
+
+    wet_n = LEVELS[("WET", "COARSE")]
+    z3 = [zero] * 3
+    # wet-sparse-3：对象 0 只有一路 dry 零行（省 3 位），两行 wet 零行另省 6 位，合计 9 位多于 5 + 3 个存在标志；
+    # 对象 1 的两路 dry 零行只省 6 位，仍写稠密矩阵。
+    sparse_3_rows = [[row(0, c, 3) for c in range(4)] + [z3], [row(1, c, 3) for c in range(3)] + [z3, z3]]
+    wet_cases = [
+        # 标签、dry 行、带数、稀疏、缺席、dry 前值、量化、第二个数据点、各数据点的 wet 行、wet 前值
+        ("wet-1-23", objects(23, 2, {}), 23, False, [False] * 2, None, "FINE", None,
+         [wet_rows(23, 2, 1, {})], None),
+        ("wet-3-7", objects(7, 3, {}), 7, False, [False] * 3, None, "FINE", None,
+         [wet_rows(7, 3, 3, {})], None),
+        ("wet-7-5", objects(5, 2, {}), 5, False, [False] * 2, None, "FINE", None,
+         [wet_rows(5, 2, 7, {})], None),
+        ("wet-zero-1-15", objects(15, 2, {}), 15, False, [False] * 2, None, "FINE", None,
+         [wet_rows(15, 2, 1, {0: [0], 1: [0]})], None),
+        ("wet-sparse-23", objects(23, 3, {0: [1, 2, 3, 4], 1: [2]}), 23, True, [False] * 3, None, "FINE", None,
+         [wet_rows(23, 3, 3, {0: [1, 2], 1: [0]})], None),
+        ("wet-sparse-3", sparse_3_rows, 3, True, [False] * 2, None, "FINE", None,
+         [wet_rows(3, 2, 3, {0: [0, 2]})], None),
+        ("wet-absent-5", objects(5, 3, {1: every}), 5, True, [False, True, False], None, "FINE", None,
+         [wet_rows(5, 3, 2, {1: [0, 1]})], None),
+        ("wet-coarse-7", objects(7, 2, {}, coarse_n), 7, False, [False] * 2, None, "COARSE", None,
+         [wet_rows(7, 2, 3, {}, wet_n)], None),
+        ("wet-dt-23", objects(23, 2, {}), 23, False, [False] * 2,
+         [[near(0, c, 23) for c in range(5)], [far(1, c, 23) for c in range(5)]], "FINE", None,
+         [wet_rows(23, 2, 2, {})],
+         [[wet_near(0, d, 23) for d in range(2)], [wet_far(1, d, 23) for d in range(2)]]),
+        ("wet-dt-sparse-7", objects(7, 3, {0: [1, 2, 3, 4], 1: [2]}), 7, True, [False] * 3,
+         sparse_previous_7, "FINE", None, [wet_rows(7, 3, 3, {0: [1, 2], 1: [0]})],
+         [[wet_near(0, 0, 7)] + wet_zero_rows(7, 2), [wet_far(1, 0, 7), wet_near(1, 1, 7), wet_near(1, 2, 7)],
+          None]),
+        ("wet-dt-nowet-7", objects(7, 2, {}), 7, False, [False] * 2,
+         [[near(0, c, 7) for c in range(5)], [far(1, c, 7) for c in range(5)]], "FINE", None,
+         [wet_rows(7, 2, 2, {})], None),
+        ("wet-two-23", objects(23, 2, {}), 23, False, [False] * 2, None, "FINE",
+         (16, [[near(o, c, 23) for c in range(5)] for o in range(2)]),
+         [wet_rows(23, 2, 2, {}), [[wet_near(o, d, 23) for d in range(2)] for o in range(2)]], None),
+        ("wet-two-dt-sparse-7", objects(7, 3, {0: [1, 2, 3, 4], 1: [2]}), 7, True, [False] * 3,
+         sparse_previous_7, "FINE", (16, second_sparse_7),
+         [wet_rows(7, 3, 3, {0: [1, 2], 1: [0]}),
+          [[wet_near(0, 0, 7), wet_near(0, 1, 7), wet_zero_rows(7, 1)[0]],
+           [wet_zero_rows(7, 1)[0], wet_near(1, 1, 7), wet_far(1, 2, 7)],
+           [wet_near(2, d, 7) for d in range(3)]]],
+         [[wet_near(0, 0, 7)] + wet_zero_rows(7, 2), [wet_far(1, 0, 7), wet_near(1, 1, 7), wet_near(1, 2, 7)],
+          None]),
+        ("wet-two-coarse-dt-7", objects(7, 2, {}, coarse_n), 7, False, [False] * 2,
+         [[coarse_near(0, c, 7) for c in range(5)], [coarse_far(1, c, 7) for c in range(5)]], "COARSE",
+         (16, [[coarse_near(o, c, 7) for c in range(5)] for o in range(2)]),
+         [wet_rows(7, 2, 3, {}, wet_n), [[wet_near(o, d, 7, wet_n) for d in range(3)] for o in range(2)]],
+         [[wet_near(0, d, 7, wet_n) for d in range(3)], [wet_far(1, d, 7, wet_n) for d in range(3)]]),
+    ]
+    wet_lines = []
+    wet_vectors = []
+    for label, rows, nb, sparse, absent, previous, quant, second, wet, wet_previous in wet_cases:
+        bits = ajoc_bits(rows, nb, sparse, absent, previous, quant, second, wet=wet, wet_previous=wet_previous)
+        print(f"ajoc {label:19} {len(bits):5}")
+        wet_lines.append(f"{label}:{bits}\n")
+        # 字段同 --two-point-vectors，另有 decorrelators、wet（各数据点的 wet 行）与 wet_prior。前帧是一个数据点的
+        # I 帧，其各行即本帧的前值；上一帧缺席或本帧缺席的对象取全零，没有 wet 前值的对象 wet 行也取全零。
+        decorr = len(wet[0][0])
+        middle = (LEVELS[("DRY", quant)] - 1) // 2
+        wet_middle = (LEVELS[("WET", quant)] - 1) // 2
+        zero_matrix = [[middle] * nb for _ in range(5)]
+        zero_wet = [[wet_middle] * nb for _ in range(decorr)]
+        if previous is None:
+            prior, prior_absent, wet_prior = rows, [False] * len(rows), wet[0]
+        else:
+            prior = [zero_matrix if p is None or off else p for p, off in zip(previous, absent, strict=True)]
+            prior_absent = [p is None for p in previous]
+            wet_prior = [zero_wet if wet_previous is None or wet_previous[o] is None or off else wet_previous[o]
+                         for o, off in enumerate(absent)]
+        all_present = [False] * len(rows)
+        vector = dict(name=label, bands=nb, quant=quant, decorrelators=decorr, rows=rows, wet=wet,
+                      start=None if second is None else second[0], second=None if second is None else second[1],
+                      sparse=sparse, absent=absent, prior=prior, wet_prior=wet_prior, prior_absent=prior_absent,
+                      time=previous is not None,
+                      prime=ajoc_bits(prior, nb, False, prior_absent, None, quant, wet=[wet_prior]),
+                      prime_absolute=ajoc_bits(prior, nb, False, all_present, None, quant, wet=[wet_prior]),
+                      current=bits,
+                      absolute=ajoc_bits(rows, nb, False, all_present, None, quant, second, wet=wet))
+        wet_vectors.append(vector)
+    print("wet ajoc sha256", hashlib.sha256("".join(wet_lines).encode()).hexdigest())
+    if args.wet_vectors:
+        args.wet_vectors.write_text(json.dumps(wet_vectors), encoding="utf-8")
 
 
 if __name__ == "__main__":

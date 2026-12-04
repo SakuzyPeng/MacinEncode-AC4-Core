@@ -16,6 +16,8 @@
 //! 每帧两个数据点时（ADR-0014 第 4 条），以调用方给出的时隙为界把 32 个时隙分成两段，各段分别累加二阶矩、按该段
 //! 新送入的采样判定路由并求解；核心量化误差仍按整帧估计。
 //!
+//! 写去相关器时（ADR-0015 第 4 条），估计器另累加对象之间的二阶矩 `Σ Re(s sᴴ)`，供 `wet_matrix` 估计 wet 矩阵。
+//!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
 use crate::ajoc::{
@@ -177,6 +179,8 @@ pub(crate) struct DryMatrixEstimator {
     objects: Vec<QmfAnalysis>,
     /// 各 QMF 子带所属的参数带。
     bands: [u8; QMF_SUBBANDS],
+    /// 是否累加对象之间的二阶矩（[`Self::with_object_covariance`]）。
+    covariance: bool,
 }
 
 impl DryMatrixEstimator {
@@ -189,7 +193,14 @@ impl DryMatrixEstimator {
             downmix: vec![QmfAnalysis::new(); CORE_CHANNELS],
             objects: vec![QmfAnalysis::new(); objects],
             bands: bands.subband_bands(),
+            covariance: false,
         }
+    }
+
+    /// 另累加对象之间的二阶矩，供 wet 矩阵估计使用（ADR-0015 第 4 条）。dry 所用的二阶矩不变。
+    pub(crate) fn with_object_covariance(mut self) -> Self {
+        self.covariance = true;
+        self
     }
 
     /// 送入一帧参数窗并求 dry 索引，等于整窗的 [`Self::analyze`] 之后接 [`FrameMoments::solve`]。
@@ -215,7 +226,7 @@ impl DryMatrixEstimator {
     /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
     /// 单位相同。QMF 状态每帧推进一次，返回各参数带的二阶矩。`second_slot` 为 `None` 时 32 个时隙合为一段；
     /// 给出时隙 s 时分为 `[0, s)` 和 `[s, 32)` 两段，依次对应两个数据点（ADR-0014 第 4 条）。二阶矩可加，
-    /// 两段之和等于整窗。
+    /// 两段之和等于整窗。开启对象协方差时另累加对象之间的二阶矩。
     ///
     /// # Panics
     ///
@@ -232,16 +243,27 @@ impl DryMatrixEstimator {
             second_slot.is_none_or(|slot| (1..SLOTS).contains(&slot)),
             "第二段从帧内时隙开始"
         );
+        let count = objects.len();
+        let pairs = count.checked_mul(count).expect("对象数很小");
         let empty = FrameMoments {
             xx: vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS],
-            sx: vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; objects.len()],
-            ss: vec![[0.0; PARAMETER_BANDS]; objects.len()],
+            sx: vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; count],
+            ss: vec![[0.0; PARAMETER_BANDS]; count],
+            covariance: self
+                .covariance
+                .then(|| vec![vec![0.0; pairs]; PARAMETER_BANDS]),
         };
         let mut segments = vec![empty; if second_slot.is_some() { 2 } else { 1 }];
         let mut x = [[Complex::ZERO; QMF_SUBBANDS]; CORE_CHANNELS];
+        let mut essences = Vec::with_capacity(count);
         for slot in 0..SLOTS {
             let segment = usize::from(second_slot.is_some_and(|second| slot >= second));
-            let FrameMoments { xx, sx, ss } = segments.get_mut(segment).expect("至多两段");
+            let FrameMoments {
+                xx,
+                sx,
+                ss,
+                covariance,
+            } = segments.get_mut(segment).expect("至多两段");
             for ((analysis, input), out) in self.downmix.iter_mut().zip(downmix).zip(&mut x) {
                 *out = analysis.slot(slot_samples(input, slot));
             }
@@ -257,6 +279,7 @@ impl DryMatrixEstimator {
                 }
             }
             let accumulators = sx.iter_mut().zip(ss.iter_mut());
+            essences.clear();
             for ((analysis, input), (moments, powers)) in
                 self.objects.iter_mut().zip(objects).zip(accumulators)
             {
@@ -270,9 +293,59 @@ impl DryMatrixEstimator {
                     *powers.get_mut(usize::from(band)).expect("参数带小于 23") +=
                         real_product(value, value);
                 }
+                essences.push(s);
+            }
+            if let Some(covariance) = covariance {
+                accumulate_object_covariance(covariance, &essences, &self.bands);
+            }
+        }
+        for covariance in segments
+            .iter_mut()
+            .filter_map(|segment| segment.covariance.as_mut())
+        {
+            for matrix in covariance {
+                mirror_upper_triangle(matrix, count);
             }
         }
         segments
+    }
+}
+
+/// 把一个时隙各对象 QMF 输出的 `Re(s_i s_jᴴ)` 加到所属参数带的上三角（含对角）。
+fn accumulate_object_covariance(
+    covariance: &mut [Vec<f64>],
+    essences: &[[Complex; QMF_SUBBANDS]],
+    bands: &[u8; QMF_SUBBANDS],
+) {
+    let count = essences.len();
+    for (i, left) in essences.iter().enumerate() {
+        for (j, right) in essences.iter().enumerate().skip(i) {
+            let index = i
+                .checked_mul(count)
+                .and_then(|row| row.checked_add(j))
+                .expect("对象数很小");
+            for ((&band, &a), &b) in bands.iter().zip(left).zip(right) {
+                *covariance
+                    .get_mut(usize::from(band))
+                    .and_then(|matrix| matrix.get_mut(index))
+                    .expect("参数带与对象对") += real_product(a, b);
+            }
+        }
+    }
+}
+
+/// 把按行存放的 `count` 阶方阵的上三角复制到下三角。
+fn mirror_upper_triangle(matrix: &mut [f64], count: usize) {
+    for i in 0..count {
+        for j in 0..i {
+            let index = |row: usize, column: usize| {
+                row.checked_mul(count)
+                    .and_then(|start| start.checked_add(column))
+                    .expect("对象数很小")
+            };
+            let upper = *matrix.get(index(j, i)).expect("方阵");
+            *matrix.get_mut(index(i, j)).expect("方阵") = upper;
+        }
     }
 }
 
@@ -282,6 +355,8 @@ pub(crate) struct FrameMoments {
     xx: Vec<Matrix>,
     sx: Vec<Vec<Vector>>,
     ss: Vec<[f64; PARAMETER_BANDS]>,
+    /// 开启对象协方差时，各参数带对象之间的二阶矩，按行存放的对称方阵。
+    covariance: Option<Vec<Vec<f64>>>,
 }
 
 impl FrameMoments {
@@ -297,29 +372,13 @@ impl FrameMoments {
         noise: &CoreNoise,
         quantization: AjocQuantization,
     ) -> Vec<DryRow> {
-        let Self { xx, sx, ss } = self;
+        let Self { xx, sx, ss, .. } = self;
         assert_eq!(exclusive.len(), ss.len(), "每个对象对应一路路由说明");
         let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; ss.len()];
         for (band, moments) in xx.iter().enumerate() {
-            let trace: f64 = moments
-                .iter()
-                .enumerate()
-                .map(|(i, row)| *row.get(i).expect("方阵"))
-                .sum();
-            if trace == 0.0 {
+            let Some((trace, shared)) = self.normalized_downmix(band, noise) else {
                 continue;
-            }
-            let mut shared = moments.map(|row| row.map(|value| value / trace));
-            let rms: Vector = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
-            if rms.iter().filter(|&&value| value > 0.0).count() > 1 {
-                // 按 QMF 各列的实际能量换算 ASF 误差。只有一个有能量的声道时沿用原有标量估计。
-                let covariance = noise.get(band).expect("参数带");
-                for ((row, ratios), left) in shared.iter_mut().zip(covariance).zip(rms) {
-                    for ((value, ratio), right) in row.iter_mut().zip(ratios).zip(rms) {
-                        *value += ratio * (left * right);
-                    }
-                }
-            }
+            };
             for (((row, cross), powers), &route) in rows.iter_mut().zip(sx).zip(ss).zip(exclusive) {
                 let object_power = *powers.get(band).expect("参数带");
                 if object_power == 0.0 {
@@ -362,6 +421,48 @@ impl FrameMoments {
             }
         }
         rows
+    }
+
+    /// 第 `band` 个参数带下混二阶矩的迹 `T` 与按迹归一化的 `A = (R_xx + N) / T`，与 [`Self::solve`] 所用相同：
+    /// 只有一个声道有能量时不加核心量化误差 `N`。下混在该带没有能量时返回 `None`。
+    pub(crate) fn normalized_downmix(
+        &self,
+        band: usize,
+        noise: &CoreNoise,
+    ) -> Option<(f64, Matrix)> {
+        let moments = self.xx.get(band).expect("参数带");
+        let trace: f64 = moments
+            .iter()
+            .enumerate()
+            .map(|(i, row)| *row.get(i).expect("方阵"))
+            .sum();
+        if trace == 0.0 {
+            return None;
+        }
+        let mut shared = moments.map(|row| row.map(|value| value / trace));
+        let rms: Vector = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
+        if rms.iter().filter(|&&value| value > 0.0).count() > 1 {
+            // 按 QMF 各列的实际能量换算 ASF 误差。只有一个有能量的声道时沿用原有标量估计。
+            let covariance = noise.get(band).expect("参数带");
+            for ((row, ratios), left) in shared.iter_mut().zip(covariance).zip(rms) {
+                for ((value, ratio), right) in row.iter_mut().zip(ratios).zip(rms) {
+                    *value += ratio * (left * right);
+                }
+            }
+        }
+        Some((trace, shared))
+    }
+
+    /// 第 `band` 个参数带对象之间的二阶矩，按行存放的对象数阶对称方阵；估计器未开启对象协方差时为 `None`。
+    pub(crate) fn object_covariance(&self, band: usize) -> Option<&[f64]> {
+        self.covariance
+            .as_ref()
+            .map(|covariance| covariance.get(band).expect("参数带").as_slice())
+    }
+
+    /// 对象数。
+    pub(crate) fn objects(&self) -> usize {
+        self.ss.len()
     }
 }
 

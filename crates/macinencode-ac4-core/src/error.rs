@@ -150,9 +150,11 @@ pub enum Error {
     },
     /// 给出 `flags` 个对象缺席标志，dry 参数有 `objects` 个对象。
     AjocAbsentFlagsMismatch { objects: usize, flags: usize },
-    /// 第 `object` 个对象标为缺席，第 `point` 个数据点在所写参数带内的 dry 索引却不全为 50（ADR-0012 第 3 条）。
+    /// 第 `object` 个对象标为缺席，第 `point` 个数据点在所写参数带内的 dry 索引却不全为 50，或 wet 索引不全为 20
+    /// （ADR-0012 第 3 条，ADR-0015 第 2 条）。
     AjocAbsentObjectNotSilent { point: usize, object: usize },
-    /// 依赖帧给出 `references` 个对象的 dry 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条）。
+    /// 依赖帧给出 `references` 个对象的 dry 或 wet 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条，
+    /// ADR-0015 第 3 条）。
     AjocTimeReferenceMismatch { objects: usize, references: usize },
     /// 粗量化的第 `point` 个数据点上，第 `object` 个对象第 `channel` 路 dry 行在所写的第 `band` 个参数带上是奇数
     /// 细量化索引 `index`，表 29 没有这一级（ADR-0013 第 2 条）。
@@ -167,8 +169,40 @@ pub enum Error {
     AjocSecondPointMismatch { objects: usize, rows: usize },
     /// 第二个数据点的 `ajoc_start_pos` 为 `second`，须大于第一个数据点的 `first` 且不超过 31（ADR-0014 第 2 条）。
     AjocDataPointStartOutOfRange { first: u8, second: u8 },
-    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化和 ADR-0014 的第二个数据点只用于动态核心，
-    /// 编码设置却选了静态核心。
+    /// `decorrelators` 个去相关器不在 1 到 `max` 之间（`ajoc_num_decorr` 为 3 位，`TS103190-2:v1.3.1:6.2.5.1`；
+    /// 编码器的上限见 ADR-0015 第 4 条）。
+    UnsupportedDecorrelatorCount { decorrelators: u8, max: usize },
+    /// 第 `point` 个数据点给出 `rows` 个对象的 wet 行，dry 参数有 `objects` 个对象（ADR-0015 第 2 条）。
+    AjocWetRowsMismatch {
+        point: usize,
+        objects: usize,
+        rows: usize,
+    },
+    /// wet 子矩阵有 `wet_points` 个数据点，dry 有 `dry_points` 个；两者同写一组 `ajoc_data_point_info`
+    /// （`TS103190-2:v1.3.1:6.2.5.3`，ADR-0015 第 2 条）。
+    AjocWetPointMismatch {
+        dry_points: usize,
+        wet_points: usize,
+    },
+    /// 第 `point` 个数据点上第 `object` 个对象第 `decorrelator` 行 wet 参数的第 `band` 项不在所写的去相关器或参数带
+    /// 之内，却不是细量化零点 20（ADR-0015 第 2 条）。
+    AjocUnusedWetNotZero {
+        point: usize,
+        object: usize,
+        decorrelator: usize,
+        band: usize,
+    },
+    /// 粗量化的第 `point` 个数据点上，第 `object` 个对象第 `decorrelator` 行 wet 参数在所写的第 `band` 个参数带上是
+    /// 奇数细量化索引 `index`，表 31 没有这一级（ADR-0015 第 2 条）。
+    AjocWetIndexNotCoarse {
+        point: usize,
+        object: usize,
+        decorrelator: usize,
+        band: usize,
+        index: u8,
+    },
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化、ADR-0014 的第二个数据点和 ADR-0015 的去相关器
+    /// 只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
@@ -515,7 +549,8 @@ impl fmt::Display for Error {
             ),
             Self::AjocAbsentObjectNotSilent { point, object } => write!(
                 f,
-                "A-JOC object {object} is marked absent but has non-zero dry parameters at data point {point}"
+                "A-JOC object {object} is marked absent but has non-zero dry or wet parameters at data point \
+                 {point}"
             ),
             Self::AjocTimeReferenceMismatch {
                 objects,
@@ -544,9 +579,49 @@ impl fmt::Display for Error {
                 "the second A-JOC data point starts at time slot {second}, which must be after slot {first} \
                  and at most 31"
             ),
+            Self::UnsupportedDecorrelatorCount { decorrelators, max } => write!(
+                f,
+                "{decorrelators} A-JOC decorrelators are not between 1 and {max}"
+            ),
+            Self::AjocWetRowsMismatch {
+                point,
+                objects,
+                rows,
+            } => write!(
+                f,
+                "A-JOC data point {point} has wet rows for {rows} objects, the dry parameters have {objects}"
+            ),
+            Self::AjocWetPointMismatch {
+                dry_points,
+                wet_points,
+            } => write!(
+                f,
+                "the A-JOC wet matrix has {wet_points} data points, the dry matrix has {dry_points}"
+            ),
+            Self::AjocUnusedWetNotZero {
+                point,
+                object,
+                decorrelator,
+                band,
+            } => write!(
+                f,
+                "A-JOC data point {point}, object {object}, decorrelator {decorrelator} has a non-zero wet \
+                 index in band {band}, beyond the decorrelators and parameter bands being written"
+            ),
+            Self::AjocWetIndexNotCoarse {
+                point,
+                object,
+                decorrelator,
+                band,
+                index,
+            } => write!(
+                f,
+                "A-JOC data point {point}, object {object}, decorrelator {decorrelator} has the odd fine wet \
+                 index {index} in band {band}, which coarse quantization cannot represent"
+            ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
-                "A-JOC parameter band counts, sparse matrices, absent objects, coarse quantization and a \
-                 second data point are only supported with the dynamic five-point core",
+                "A-JOC parameter band counts, sparse matrices, absent objects, coarse quantization, a \
+                 second data point and decorrelators are only supported with the dynamic five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",

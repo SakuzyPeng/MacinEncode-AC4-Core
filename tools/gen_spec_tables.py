@@ -11,7 +11,8 @@
 - QMF 窗 QWIN：来自附件 C 文件（表 D.3），用于局部细化回放和 QMF 延迟验证；
 - 选用 A-JOC 时，Part 2 附件提供 12 本 Huffman 码本的码长与码字，PDF 表 A.1–A.12 提供
   codebook_length 与 cb_off，表 78 提供参数带数映射，表 28 提供 QMF 子带到参数带的映射，
-  表 29、30 提供粗、细量化 dry 值；M3 的静态下混另从 TS 103 448 表 A.3 读取 5.0 的声像目标，共同生成 ajoc_tables.rs。
+  表 29、30 提供粗、细量化 dry 值，表 31、32 提供粗、细量化 wet 值；去相关器沿用 Part 1 表 198 的子带区域和
+  表 199–201 的系数（ADR-0015）；M3 的静态下混另从 TS 103 448 表 A.3 读取 5.0 的声像目标，共同生成 ajoc_tables.rs。
 - A-SPX 只用于 A-JOC 的动态核心，所以选用 A-JOC 时另从 Part 1 附件读取 M4-2 所用两本 F0 码本的码长与码字，
   PDF 表 A.16、A.28 提供 codebook_length，生成 aspx_tables.rs（ADR-0009 第 3 条）。
 
@@ -58,6 +59,7 @@ PART2_C_FILE = "ts_103190_tables_part2.c"
 PAGE_PART2_TABLE_28 = 82
 PAGES_PART2_TABLE_29 = (83, 84)
 PAGES_PART2_TABLE_30 = (84, 85, 86)
+PAGES_PART2_TABLES_31_32 = (86, 87)
 PAGE_PART2_TABLE_78 = 175
 PAGES_PART2_ANNEX_A11 = (209, 210)
 
@@ -86,6 +88,19 @@ QMF_SUBBANDS = 64
 FINE_DRY_STEP = Fraction(205, 2048)
 # 表 29 的两端同为 ±5,0048828，51 级的步长是细量化的两倍。5.7.3.3 称 dry 值按均匀量化反量化。
 COARSE_DRY_STEP = 2 * FINE_DRY_STEP
+# 表 31、32 的两端为 ±2,001953125，即 ±10 × 410/2048 与 ±20 × 205/2048：wet 的粗、细量化步长与 dry 相同。
+LEVEL_TABLES = {
+    ("DRY", "COARSE"): (29, "Table 29: Coarse dequantization of A-JOC dry values", "Table 30:", COARSE_DRY_STEP),
+    ("DRY", "FINE"): (30, "Table 30: Fine dequantization of A-JOC dry values", "Table 31:", FINE_DRY_STEP),
+    ("WET", "COARSE"): (31, "Table 31: Coarse dequantization of A-JOC wet values", "Table 32:", COARSE_DRY_STEP),
+    ("WET", "FINE"): (32, "Table 32: Fine dequantization of the wet values", "5.7.3.4 ", FINE_DRY_STEP),
+}
+
+# A-JOC 的去相关器与 A-CPL 相同（`TS103190-2:v1.3.1:5.7.3.5`）：Part 1 表 198 的三个子带区域，
+# 表 199–201 依次给出各区域 D0、D1、D2 的系数 a[i]（`TS103190-1:v1.4.1:5.7.7.4`）。
+PAGES_PART1_TABLES_198_201 = (235, 236)
+DECORRELATORS = ("D0", "D1", "D2")
+DECORRELATOR_MAX_LENGTH = 7
 
 
 def fail(message: str) -> None:
@@ -459,22 +474,19 @@ def parse_ajoc_band_mapping(text: str, band_counts: list[int]) -> list[list[int]
     return columns
 
 
-def parse_ajoc_dry_levels(text: str, quant: str) -> list[float]:
-    """Part 2 表 29（粗量化）或表 30（细量化）：dry 索引的反量化值。
+def parse_ajoc_levels(text: str, kind: str, quant: str) -> list[float]:
+    """Part 2 表 29–32：dry 或 wet 索引在粗、细量化下的反量化值。
 
     5.7.3.3 称其为均匀量化。印刷值的末位精度不一，逐项核对它们都在末位的半个单位内等于
-    (q − (nquant − 1) / 2) × 步长，输出该精确值。细量化与 tools/check_ajoc_dry_quantization.py 的等级相同。
+    (q − (nquant − 1) / 2) × 步长，输出该精确值。细量化 dry 与 tools/check_ajoc_dry_quantization.py 的等级相同。
     """
-    table, title, end_title, step = {
-        "COARSE": (29, "Table 29: Coarse dequantization of A-JOC dry values", "Table 30:", COARSE_DRY_STEP),
-        "FINE": (30, "Table 30: Fine dequantization of A-JOC dry values", "Table 31:", FINE_DRY_STEP),
-    }[quant]
+    table, title, end_title, step = LEVEL_TABLES[(kind, quant)]
     start = text.find(title)
     end = text.find(end_title, start)
     if start < 0 or end < 0:
         fail(f"cannot locate table {table} in Part 2")
     rows = re.findall(r"^(\d+) (-?\d+(?:,\d+)?)\s*$", text[start:end], re.M)
-    levels = AJOC_LEVELS[("DRY", quant)]
+    levels = AJOC_LEVELS[(kind, quant)]
     if [int(index) for index, _ in rows] != list(range(levels)):
         fail(f"Part 2 table {table} should list indices 0 to {levels - 1} in order")
     exact = [(index - levels // 2) * step for index in range(levels)]
@@ -484,6 +496,47 @@ def parse_ajoc_dry_levels(text: str, quant: str) -> list[float]:
         if abs(Fraction(printed.replace(",", ".")) - value) > rounding:
             fail(f"Part 2 table {table} index {index} value {printed} is not ({index} - {levels // 2}) x {step}")
     return [float(value) for value in exact]
+
+
+def parse_decorrelators(text: str) -> tuple[list[tuple[int, int, int]], list[list[list[float]]]]:
+    """Part 1 表 198–201：去相关器各子带区域的首个子带、延迟、滤波器长度，以及 D0、D1、D2 的系数 a[i]。
+
+    三个区域须依次覆盖 64 个 QMF 子带；每张系数表的行号为 0 到该区域的滤波器长度，a[0] 均为 1。
+    系数按印刷的四位小数取值，输出时在滤波器长度之后补 0。
+    """
+    start = text.find("Table 198: Division of QMF subbands")
+    end = text.find("Table 199:", start)
+    if start < 0 or end < 0:
+        fail("cannot locate table 198 in Part 1")
+    regions = re.findall(r"^k(\d) (\d+)-(\d+) (\d+) (\d+)\s*$", text[start:end], re.M)
+    if [int(name) for name, *_ in regions] != [0, 1, 2]:
+        fail(f"Part 1 table 198 lists regions {regions}, expected k0, k1 and k2")
+    bounds = [(int(first), int(last), int(delay), int(length)) for _, first, last, delay, length in regions]
+    if bounds[0][0] != 0 or bounds[-1][1] != QMF_SUBBANDS - 1 or any(
+        later[0] != earlier[1] + 1 for earlier, later in zip(bounds, bounds[1:])
+    ):
+        fail(f"Part 1 table 198 regions {bounds} do not cover {QMF_SUBBANDS} subbands in order")
+    if max(length for *_, length in bounds) > DECORRELATOR_MAX_LENGTH:
+        fail(f"Part 1 table 198 filter lengths exceed {DECORRELATOR_MAX_LENGTH}")
+    coefficients = []
+    titles = [f"Table {199 + region}: Coefficients a[i] for region k{region}" for region in range(3)]
+    for region, (title, end_title) in enumerate(zip(titles, [*titles[1:], "5.7.7.4.3 Transient ducker"])):
+        start = text.find(title)
+        end = text.find(end_title, start)
+        if start < 0 or end < 0:
+            fail(f"cannot locate table {199 + region} in Part 1")
+        body = text[start:end]
+        if not re.search(r"^i %s\s*$" % " ".join(DECORRELATORS), body, re.M):
+            fail(f"Part 1 table {199 + region} should list {', '.join(DECORRELATORS)} in order")
+        rows = re.findall(r"^(\d) (-?\d,\d{4}) (-?\d,\d{4}) (-?\d,\d{4})\s*$", body, re.M)
+        length = bounds[region][3]
+        if [int(index) for index, *_ in rows] != list(range(length + 1)):
+            fail(f"Part 1 table {199 + region} should list a[0] to a[{length}]")
+        columns = [[float(Fraction(row[1 + d].replace(",", "."))) for row in rows] for d in range(len(DECORRELATORS))]
+        if any(column[0] != 1.0 for column in columns):
+            fail(f"Part 1 table {199 + region} should start every filter with a[0] = 1")
+        coefficients.append([column + [0.0] * (DECORRELATOR_MAX_LENGTH + 1 - len(column)) for column in columns])
+    return [(first, delay, length) for first, _, delay, length in bounds], coefficients
 
 
 def parse_panner_targets_5_0(text: str) -> list[tuple[float, float, float]]:
@@ -507,7 +560,11 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
     pdf = verified_bytes(spec_dir, documents, PART2_PDF)
     attachment = verified_bytes(spec_dir, documents, PART2_ATTACHMENT)
     renderer = verified_bytes(spec_dir, documents, OAR_PDF)
-    sources = [(document_id, documents[document_id]["sha256"]) for document_id in (PART2_PDF, PART2_ATTACHMENT, OAR_PDF)]
+    part1 = verified_bytes(spec_dir, documents, PART1_PDF)
+    sources = [
+        (document_id, documents[document_id]["sha256"])
+        for document_id in (PART2_PDF, PART2_ATTACHMENT, OAR_PDF, PART1_PDF)
+    ]
 
     # get_ajoc_hcb() 按 AJOC_HCB_<data_type>_<quant_mode>_<hcb_type> 取码本（`TS103190-2:v1.3.1:6.3.6.5.2` 伪代码 27）。
     keys = [(kind, quant, hcb) for kind, quant in AJOC_LEVELS for hcb in AJOC_HCB_TYPES]
@@ -520,8 +577,11 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
     fine_pages, (band_page, *annex_pages) = rest[: len(PAGES_PART2_TABLE_30)], rest[len(PAGES_PART2_TABLE_30) :]
     band_counts = parse_ajoc_band_counts(band_page)
     band_mapping = parse_ajoc_band_mapping(mapping_page, band_counts)
-    fine_dry = parse_ajoc_dry_levels("\n".join(fine_pages), "FINE")
-    coarse_dry = parse_ajoc_dry_levels("\n".join(page_texts(pdf, PAGES_PART2_TABLE_29)), "COARSE")
+    fine_dry = parse_ajoc_levels("\n".join(fine_pages), "DRY", "FINE")
+    coarse_dry = parse_ajoc_levels("\n".join(page_texts(pdf, PAGES_PART2_TABLE_29)), "DRY", "COARSE")
+    wet_pages = "\n".join(page_texts(pdf, PAGES_PART2_TABLES_31_32))
+    wet = [parse_ajoc_levels(wet_pages, "WET", quant) for quant in ("FINE", "COARSE")]
+    decorrelators = parse_decorrelators("\n".join(page_texts(part1, PAGES_PART1_TABLES_198_201)))
     targets = parse_panner_targets_5_0(page_texts(renderer, (PAGE_OAR_TABLE_A3,))[0])
     annex = "\n".join(annex_pages)
     if "A-JOC Huffman codebook tables" not in annex:
@@ -544,10 +604,13 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
             fail(f"{name}: {len(lengths)} entries and cb_off {offset} do not fit {levels} quantization levels")
         check_prefix_code(name, lengths, codes)
         codebooks.append((name, tables[name], offset, lengths, codes))
-    return render_ajoc(sources, codebooks, band_counts, band_mapping, fine_dry, coarse_dry, targets), sources
+    levels = (fine_dry, coarse_dry, *wet)
+    return render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrelators, targets), sources
 
 
-def render_ajoc(sources, codebooks, band_counts, band_mapping, fine_dry, coarse_dry, targets) -> str:
+def render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrelators, targets) -> str:
+    fine_dry, coarse_dry, fine_wet, coarse_wet = levels
+    regions, coefficients = decorrelators
     lines = [
         "// @generated by tools/gen_spec_tables.py. Do not edit and do not commit (AGENTS.md, ADR-0003 item 10).",
     ]
@@ -586,6 +649,36 @@ def render_ajoc(sources, codebooks, band_counts, band_mapping, fine_dry, coarse_
         f"pub(crate) const AJOC_DRY_COARSE_LEVELS: [f64; {len(coarse_dry)}] = [",
     ]
     lines += [f"    {value!r}," for value in coarse_dry]
+    lines += [
+        "];",
+        "",
+        "/// 细量化 wet 索引 0–40 的反量化值 `mtx_wet_dq`（`TS103190-2:v1.3.1:5.7.3.3` 表 32）。",
+        f"/// 取 (q − 20) × {FINE_DRY_STEP.numerator}/{FINE_DRY_STEP.denominator} 的精确值，印刷值逐项在其末位的半个单位之内。",
+        f"pub(crate) const AJOC_WET_FINE_LEVELS: [f64; {len(fine_wet)}] = [",
+    ]
+    lines += [f"    {value!r}," for value in fine_wet]
+    lines += [
+        "];",
+        "",
+        "/// 粗量化 wet 索引 0–20 的反量化值（`TS103190-2:v1.3.1:5.7.3.3` 表 31），供测试核对粗量化取级（ADR-0015）。",
+        f"/// 取 (q − 10) × {COARSE_DRY_STEP.numerator}/{COARSE_DRY_STEP.denominator} 的精确值，印刷值逐项在其末位的半个单位之内。",
+        "#[cfg(test)]",
+        f"pub(crate) const AJOC_WET_COARSE_LEVELS: [f64; {len(coarse_wet)}] = [",
+    ]
+    lines += [f"    {value!r}," for value in coarse_wet]
+    lines += [
+        "];",
+        "",
+        "/// 去相关器三个子带区域的首个 QMF 子带、延迟（QMF 时隙）与滤波器长度（`TS103190-1:v1.4.1:5.7.7.4.1` 表 198）。",
+        f"pub(crate) const DECORRELATOR_REGIONS: [(u8, u8, u8); {len(regions)}] = {regions};".replace("[(", "[(").replace(")]", ")]"),
+        "",
+        "/// 按区域排列的 D0、D1、D2 系数 a[0]–a[滤波器长度]，其后补 0（`TS103190-1:v1.4.1:5.7.7.4.2` 表 199–201）。",
+        f"pub(crate) const DECORRELATOR_COEFFICIENTS: [[[f64; {DECORRELATOR_MAX_LENGTH + 1}]; {len(DECORRELATORS)}]; {len(coefficients)}] = [",
+    ]
+    for region in coefficients:
+        lines.append("    [")
+        lines += [f"        [{', '.join(repr(value) for value in column)}]," for column in region]
+        lines.append("    ],")
     lines += [
         "];",
         "",
