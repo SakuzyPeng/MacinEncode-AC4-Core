@@ -20,7 +20,8 @@ ADR-0012 M7-2 另把五组 dry 索引按给定前值写成依赖帧的 ajoc(5, N
 ADR-0013 M8-1 另用粗量化 dry 写 ajoc(5, N)：ajoc_quant_select = 1，索引取 51 级，中点为 25，码本取 DRY_COARSE。
 七个用例含 I 帧和依赖帧，打印位长和 SHA-256；同一组级按细量化索引 2q 写出的位串另打印位长和 SHA-256。两组都应与
 frame.rs 粗量化用例的位长和 SHA-256 相同。表 29 第 q 级与表 30 第 2q 级的反量化值相同，两种写法在解码端应得到
-相同的矩阵；--coarse-vectors 导出两种位串，供本地实解对照。
+相同的矩阵。--coarse-vectors 按 --dependent-vectors 的字段导出粗量化的前帧与本帧位串，另以 fine_ 前缀导出同级的
+细量化写法，供本地实解对照。I 帧用例的前帧取本帧的各行，全部对象存在。
 
 用法：
 
@@ -290,22 +291,42 @@ def main() -> None:
            coarse_near(1, 4, 7)],
           None]),
     ]
+    def doubled(matrices):
+        return [None if m is None else [[2 * v for v in r] for r in m] for m in matrices]
+
     coarse = []
     as_fine = []
     coarse_vectors = []
     for label, rows, nb, sparse, absent, previous in coarse_cases:
         bits = ajoc_bits(rows, nb, sparse, absent, previous, "COARSE")
         # 同一组级的细量化写法：索引 2q，前值同样换算，稀疏与缺席的判断不变。
-        doubled = [[[2 * v for v in r] for r in obj] for obj in rows]
-        fine_previous = None if previous is None else [
-            None if p is None else [[2 * v for v in r] for r in p] for p in previous]
-        fine = ajoc_bits(doubled, nb, sparse, absent, fine_previous, "FINE")
+        fine_previous = None if previous is None else doubled(previous)
+        fine = ajoc_bits(doubled(rows), nb, sparse, absent, fine_previous, "FINE")
         print(f"ajoc {label:18} {len(bits):5} as fine {len(fine):5}")
         coarse.append(f"{label}:{bits}\n")
         as_fine.append(f"{label}:{fine}\n")
-        coarse_vectors.append(dict(
-            name=label, bands=nb, sparse=sparse, absent=absent, rows=rows, fine_rows=doubled,
-            previous=previous, fine_previous=fine_previous, current=bits, fine=fine))
+        # 字段同 --dependent-vectors。前帧中上一帧缺席或本帧缺席的对象取全零，满足 ADR-0012 的静音条件。
+        zero_matrix = [[coarse_zero] * nb for _ in range(5)]
+        if previous is None:
+            prior, prior_absent = rows, [False] * len(rows)
+        else:
+            prior = [zero_matrix if p is None or off else p for p, off in zip(previous, absent, strict=True)]
+            prior_absent = [p is None for p in previous]
+        all_present = [False] * len(rows)
+        vector = dict(name=label, bands=nb, sparse=sparse, absent=absent, prior_absent=prior_absent,
+                      time=previous is not None)
+        for prefix, quant, scale in (("", "COARSE", lambda m: m), ("fine_", "FINE", doubled)):
+            vector |= {
+                f"{prefix}rows": scale(rows),
+                f"{prefix}prior": scale(prior),
+                f"{prefix}prime": ajoc_bits(scale(prior), nb, False, prior_absent, None, quant),
+                f"{prefix}prime_absolute": ajoc_bits(scale(prior), nb, False, all_present, None, quant),
+                f"{prefix}current": ajoc_bits(scale(rows), nb, sparse, absent,
+                                              None if previous is None else scale(previous), quant),
+                f"{prefix}absolute": ajoc_bits(scale(rows), nb, False, all_present, None, quant),
+            }
+        assert (vector["current"], vector["fine_current"]) == (bits, fine)
+        coarse_vectors.append(vector)
     print("coarse ajoc sha256", hashlib.sha256("".join(coarse).encode()).hexdigest())
     print("coarse-as-fine ajoc sha256", hashlib.sha256("".join(as_fine).encode()).hexdigest())
     if args.coarse_vectors:
