@@ -1,0 +1,41 @@
+scene,rate_kbps,dependency,quantization,frames,iframes,mean_offset,raised_frames,core_bytes,dry_bytes,fill_bytes,total_bytes,gain_deviations,error
+noise15,0,none,fine,,,,,,,,,,"substreams total 8440 bytes, exceeding the compatibility limit of 8192 bytes"
+noise15,0,none,coarse,,,,,,,,,,"substreams total 8237 bytes, exceeding the compatibility limit of 8192 bytes"
+noise15,0,n24+td+reuse,fine,,,,,,,,,,"substreams total 8440 bytes, exceeding the compatibility limit of 8192 bytes"
+noise15,0,n24+td+reuse,coarse,,,,,,,,,,"substreams total 8237 bytes, exceeding the compatibility limit of 8192 bytes"
+noise15,128,none,fine,98,98,30.56,97,,409.2,23.2,682.7,0,
+noise15,128,none,coarse,98,98,28.54,97,,280.0,41.4,682.7,0,
+noise15,128,n24+td+reuse,fine,98,6,29.17,97,,397.9,40.3,682.7,0,
+noise15,128,n24+td+reuse,coarse,98,6,27.68,97,,276.6,50.2,682.7,0,
+noise15,256,none,fine,98,98,24.80,97,,437.9,102.2,1365.3,0,
+noise15,256,none,coarse,98,98,24.10,97,,297.2,114.3,1365.3,0,
+noise15,256,n24+td+reuse,fine,98,6,24.34,97,,428.2,104.2,1365.3,0,
+noise15,256,n24+td+reuse,coarse,98,6,23.73,97,,293.3,122.3,1365.3,0,
+noise15,768,none,fine,98,98,13.68,97,,515.4,150.6,4096.0,0,
+noise15,768,none,coarse,98,98,13.07,97,,349.6,165.7,4096.0,0,
+noise15,768,n24+td+reuse,fine,98,6,13.35,97,,499.5,160.6,4096.0,0,
+noise15,768,n24+td+reuse,coarse,98,6,12.74,97,,341.0,169.6,4096.0,0,
+noise15,1500,none,fine,98,98,0.96,57,,527.6,350.8,8000.0,0,
+noise15,1500,none,coarse,98,98,0.57,36,,355.4,383.6,8000.0,0,
+noise15,1500,n24+td+reuse,fine,98,6,0.70,46,,510.1,353.9,8000.0,0,
+noise15,1500,n24+td+reuse,coarse,98,6,0.45,29,,345.8,425.8,8000.0,0,
+noise5,0,none,fine,,,,,,,,,,"substreams total 8322 bytes, exceeding the compatibility limit of 8192 bytes"
+noise5,0,none,coarse,,,,,,,,,,"substreams total 8321 bytes, exceeding the compatibility limit of 8192 bytes"
+noise5,0,n24+td+reuse,fine,,,,,,,,,,"substreams total 8278 bytes, exceeding the compatibility limit of 8192 bytes"
+noise5,0,n24+td+reuse,coarse,,,,,,,,,,"substreams total 8278 bytes, exceeding the compatibility limit of 8192 bytes"
+noise5,128,none,fine,98,98,26.16,97,,75.0,72.8,682.7,0,
+noise5,128,none,coarse,98,98,26.14,97,,73.7,71.3,682.7,0,
+noise5,128,n24+td+reuse,fine,98,6,25.94,97,,75.0,80.6,682.7,0,
+noise5,128,n24+td+reuse,coarse,98,6,25.93,97,,74.9,79.4,682.7,0,
+noise5,256,none,fine,98,98,22.69,97,,75.0,123.0,1365.3,0,
+noise5,256,none,coarse,98,98,22.67,97,,73.7,119.6,1365.3,0,
+noise5,256,n24+td+reuse,fine,98,6,22.48,97,,75.0,115.1,1365.3,0,
+noise5,256,n24+td+reuse,coarse,98,6,22.48,97,,74.9,115.2,1365.3,0,
+noise5,768,none,fine,98,98,11.63,97,,75.0,168.0,4096.0,0,
+noise5,768,none,coarse,98,98,11.62,97,,73.7,166.6,4096.0,0,
+noise5,768,n24+td+reuse,fine,98,6,11.49,97,,75.0,171.5,4096.0,0,
+noise5,768,n24+td+reuse,coarse,98,6,11.49,97,,74.9,171.5,4096.0,0,
+noise5,1500,none,fine,98,98,0.07,7,,75.0,586.7,8000.0,0,
+noise5,1500,none,coarse,98,98,0.07,7,,73.7,587.9,8000.0,0,
+noise5,1500,n24+td+reuse,fine,98,6,0.04,4,,75.0,614.1,8000.0,0,
+noise5,1500,n24+td+reuse,coarse,98,6,0.04,4,,74.9,614.2,8000.0,0,
