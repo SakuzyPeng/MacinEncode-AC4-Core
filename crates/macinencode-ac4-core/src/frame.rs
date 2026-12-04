@@ -143,12 +143,42 @@ impl AjocBands {
     }
 
     /// 表 28 的对应列：各 QMF 子带所属的参数带。
-    #[cfg(feature = "spec-tables")]
     pub(crate) fn subband_bands(self) -> [u8; 64] {
         *crate::ajoc::AJOC_SUBBAND_BANDS
             .get(usize::from(self.code))
             .expect("码值来自表 78")
     }
+
+    /// 表 78 中不多于本带数的各带数，从本带数起依次减少（ADR-0016 第 2 条）。
+    fn not_more(self) -> impl Iterator<Item = Self> {
+        (self.code..)
+            .take_while(|&code| usize::from(code) < AJOC_NUM_BANDS.len())
+            .map(|code| Self { code })
+    }
+}
+
+/// 把按 `from` 带给出的一行改写成 `to` 带（ADR-0016 第 2 条）。两种带数按表 28 展开到 64 个 QMF 子带后逐子带相同时，
+/// 给出 `to` 带的各项，其余项为 `zero`；否则为 `None`（`TS103190-2:v1.3.1:5.7.3.1`）。
+#[cfg(feature = "ajoc-tables")]
+pub(crate) fn regroup_bands(
+    values: &[u8; AJOC_PARAMETER_BANDS],
+    from: AjocBands,
+    to: AjocBands,
+    zero: u8,
+) -> Option<[u8; AJOC_PARAMETER_BANDS]> {
+    let mut regrouped = [None; AJOC_PARAMETER_BANDS];
+    for (&source, &target) in from.subband_bands().iter().zip(&to.subband_bands()) {
+        let value = *values.get(usize::from(source))?;
+        if *regrouped.get_mut(usize::from(target))?.get_or_insert(value) != value {
+            return None;
+        }
+    }
+    let mut row = [zero; AJOC_PARAMETER_BANDS];
+    // 表 28 的每个参数带至少含一个子带，所以 `to` 带内各项都已取值。
+    for (value, regrouped) in row.iter_mut().zip(regrouped).take(to.count()) {
+        *value = regrouped?;
+    }
+    Some(row)
 }
 
 #[cfg(feature = "ajoc-tables")]
@@ -159,7 +189,8 @@ impl Default for AjocBands {
 }
 
 /// 一帧上混对象的 dry 参数及其写法（ADR-0008 第 3 条，ADR-0012 第 2、3 条，ADR-0013 第 2 条，ADR-0014 第 2 条）。
-/// `wet` 另给出去相关器与 wet 子矩阵，与 dry 共用带数、写法和数据点（ADR-0015 第 2 条）。
+/// `wet` 另给出去相关器与 wet 子矩阵，与 dry 共用带数、写法和数据点（ADR-0015 第 2 条）。`reduce_bands` 逐对象改写
+/// 较少的带数，不改变解码结果（ADR-0016 第 2 条）。
 #[cfg(feature = "ajoc-tables")]
 #[derive(Debug, Clone, Copy)]
 pub struct AjocDryMatrix<'a> {
@@ -179,6 +210,10 @@ pub struct AjocDryMatrix<'a> {
     pub second: Option<AjocSecondPoint<'a>>,
     /// 去相关器与 wet 子矩阵。`None` 时写 `ajoc_num_decorr = 0`，只有 dry 子矩阵（ADR-0015 第 2 条）。
     pub wet: Option<AjocWetMatrix<'a>>,
+    /// 逐对象、逐帧的无损带数约简（ADR-0016 第 2 条）。开启时 `rows` 仍按 `bands` 给出；写帧器为每个存在的对象，在
+    /// 表 78 不多于 `bands` 的带数中，取能逐子带不变地表示其各数据点各行、写出位数最少者，位数相同时取较少的带数，
+    /// 并写出相应的 `ajoc_num_bands_code`。不能与 `wet` 同用。
+    pub reduce_bands: bool,
 }
 
 /// 一帧的去相关器与 wet 子矩阵（ADR-0015 第 2 条）。每个去相关器都写 `ajoc_decorr_enable = 1`；带数、量化方式、
@@ -195,13 +230,16 @@ pub struct AjocWetMatrix<'a> {
 }
 
 /// 依赖帧的时间差分前值（ADR-0012 第 4 条，ADR-0015 第 3 条）：逐对象为解码端上一帧最后一个数据点还原的索引，以细量化
-/// 索引表示，`None` 表示该对象上一帧缺席，只用频率差分。`wet` 为 `None` 时 wet 行只用频率差分。带数与量化方式整条流
-/// 不变，前值与本帧同带布局、同一量化方式（ADR-0012 第 2 条，ADR-0013 第 2 条）。
+/// 索引表示，`None` 表示该对象上一帧缺席，只用频率差分。`wet` 为 `None` 时 wet 行只用频率差分。量化方式整条流不变，
+/// 前值与本帧同一量化方式（ADR-0013 第 2 条）。
 #[cfg(feature = "ajoc-tables")]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AjocPrevious<'a> {
     pub(crate) dry: &'a [Option<AjocDryRow>],
     pub(crate) wet: Option<&'a [Option<AjocWetRow>]>,
+    /// 上一帧各对象写出的带数，前值的行按此带数给出，带外为零点（ADR-0016 第 3、4 条）。`None` 表示都是本帧的
+    /// [`AjocDryMatrix::bands`]。对象本帧的带数与上一帧不同时只用频率差分。
+    pub(crate) bands: Option<&'a [AjocBands]>,
 }
 
 /// 实际写出的 dry 与 wet 码字位数，含依赖帧各行的 `diff_type`，不含 `ajoc_ctrl_info` 和 `ajoc_b_nodt` 等控制字段
@@ -226,7 +264,7 @@ pub struct AjocSecondPoint<'a> {
 
 #[cfg(feature = "ajoc-tables")]
 impl<'a> AjocDryMatrix<'a> {
-    /// ADR-0008 的写法：23 个参数带、稠密矩阵、细量化，全部对象存在，每帧一个数据点。
+    /// ADR-0008 的写法：23 个参数带、稠密矩阵、细量化，全部对象存在，每帧一个数据点，不约简带数。
     #[must_use]
     pub const fn dense(rows: &'a [AjocDryRow]) -> Self {
         Self {
@@ -237,6 +275,7 @@ impl<'a> AjocDryMatrix<'a> {
             quantization: AjocQuantization::Fine,
             second: None,
             wet: None,
+            reduce_bands: false,
         }
     }
 
@@ -275,6 +314,9 @@ impl<'a> AjocDryMatrix<'a> {
             });
         }
         if let Some(wet) = self.wet {
+            if self.reduce_bands {
+                return Err(Error::AjocBandReductionWithDecorrelators);
+            }
             if !(1..=AJOC_MAX_DECORRELATORS).contains(&usize::from(wet.decorrelators)) {
                 return Err(Error::UnsupportedDecorrelatorCount {
                     decorrelators: wet.decorrelators,
@@ -306,8 +348,9 @@ impl<'a> AjocDryMatrix<'a> {
             });
         }
         if let Some(previous) = previous {
-            for references in
-                core::iter::once(previous.dry.len()).chain(previous.wet.map(<[_]>::len))
+            for references in core::iter::once(previous.dry.len())
+                .chain(previous.wet.map(<[_]>::len))
+                .chain(previous.bands.map(<[_]>::len))
             {
                 if references != objects {
                     return Err(Error::AjocTimeReferenceMismatch {
@@ -323,7 +366,7 @@ impl<'a> AjocDryMatrix<'a> {
         // 零行用时间差分也无法更短。第一个数据点在 ajoc_b_nodt = 0 时须逐行写 diff_type，前帧缺席的对象同样如此；
         // b_dfonly 只用于第 0 个数据点，第二个数据点总写 diff_type（TS103190-2:v1.3.1:6.2.5.3）。
         let diff_type_bits = usize::from(previous.is_some());
-        let zero_row_bits = |matrix: AjocMatrix, zero: u8| -> Result<usize> {
+        let zero_row_bits = |matrix: AjocMatrix, zero: u8, bands: usize| -> Result<usize> {
             let zero_code = coded_index(zero, self.quantization).expect("零点 50、20 为偶数");
             let zero_row = [zero_code; AJOC_PARAMETER_BANDS];
             let frequency = frequency_bits(
@@ -335,8 +378,24 @@ impl<'a> AjocDryMatrix<'a> {
                 .saturating_add(diff_type_bits)
                 .saturating_add(self.second.map_or(0, |_| frequency.saturating_add(1))))
         };
-        let dry_zero_row_bits = zero_row_bits(AjocMatrix::Dry, FINE_DRY_ZERO)?;
-        let wet_zero_row_bits = zero_row_bits(AjocMatrix::Wet, FINE_WET_ZERO)?;
+        // 候选带数及其 dry、wet 零行的码长。不约简时只有流的带数（ADR-0016 第 2 条）。
+        let candidates = self
+            .bands
+            .not_more()
+            .take(if self.reduce_bands {
+                AJOC_NUM_BANDS.len()
+            } else {
+                1
+            })
+            .map(|candidate| {
+                let count = candidate.count();
+                Ok((
+                    candidate,
+                    zero_row_bits(AjocMatrix::Dry, FINE_DRY_ZERO, count)?,
+                    zero_row_bits(AjocMatrix::Wet, FINE_WET_ZERO, count)?,
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
         let mut coding = Vec::with_capacity(objects);
         for object in 0..objects {
             let mut zero = [true; AJOC_CORE_CHANNELS];
@@ -426,19 +485,65 @@ impl<'a> AjocDryMatrix<'a> {
                 continue;
             }
             // 每个零行在各数据点共省一行的零行码长，稀疏矩阵另写每路一个 ajoc_mix_mtx_dry_present 和每个去相关器一个
-            // ajoc_mix_mtx_wet_present（各去相关器都已启用）。
+            // ajoc_mix_mtx_wet_present（各去相关器都已启用）。零行在任何带数下都是零行，码长随带数而变。
             let zero_rows = |zero: &[bool]| zero.iter().filter(|&&zero| zero).count();
             let wet_zero = wet_zero.get(..decorrelators).expect("至多 7 个去相关器");
-            let saved = zero_rows(&zero)
-                .saturating_mul(dry_zero_row_bits)
-                .saturating_add(zero_rows(wet_zero).saturating_mul(wet_zero_row_bits));
-            let sparse = self.sparse && saved > AJOC_CORE_CHANNELS.saturating_add(decorrelators);
-            coding.push(ObjectCoding::Present(sparse.then(|| AjocMask {
-                dry: zero.map(|zero| !zero),
-                wet: core::array::from_fn(|decorrelator| {
-                    wet_zero.get(decorrelator).is_some_and(|&zero| !zero)
-                }),
-            })));
+            let mask_bits = AJOC_CORE_CHANNELS.saturating_add(decorrelators);
+            let mask = |dry_zero_row_bits: usize, wet_zero_row_bits: usize| {
+                let saved = zero_rows(&zero)
+                    .saturating_mul(dry_zero_row_bits)
+                    .saturating_add(zero_rows(wet_zero).saturating_mul(wet_zero_row_bits));
+                (self.sparse && saved > mask_bits).then(|| AjocMask {
+                    dry: zero.map(|zero| !zero),
+                    wet: core::array::from_fn(|decorrelator| {
+                        wet_zero.get(decorrelator).is_some_and(|&zero| !zero)
+                    }),
+                })
+            };
+            // 只有一个可表示的带数时直接取用；否则逐个计位，取最少者。候选按带数递减排列，位数相同时取后者，
+            // 即较少的带数（ADR-0016 第 2 条）。
+            let mut representable = candidates
+                .iter()
+                .filter(|&&(candidate, ..)| self.represents(object, candidate))
+                .peekable();
+            let &(first, dry_bits, wet_bits) = representable.next().expect("流的带数总能表示");
+            let mut chosen = ObjectCoding::Present {
+                bands: first,
+                mask: mask(dry_bits, wet_bits),
+            };
+            if representable.peek().is_some() {
+                let mut least = usize::MAX;
+                for &(candidate, dry_bits, wet_bits) in
+                    core::iter::once(&(first, dry_bits, wet_bits)).chain(representable)
+                {
+                    let candidate_mask = mask(dry_bits, wet_bits);
+                    let mut bits = candidate_mask.map_or(0, |_| mask_bits);
+                    self.for_each_object_row(
+                        object,
+                        candidate,
+                        candidate_mask,
+                        previous,
+                        |matrix, values, coding| {
+                            let row = crate::ajoc::huff_data_bits(
+                                matrix,
+                                self.quantization,
+                                values,
+                                coding,
+                            )?;
+                            bits = bits.saturating_add(row);
+                            Ok(())
+                        },
+                    )?;
+                    if bits <= least {
+                        least = bits;
+                        chosen = ObjectCoding::Present {
+                            bands: candidate,
+                            mask: candidate_mask,
+                        };
+                    }
+                }
+            }
+            coding.push(chosen);
         }
         Ok(coding)
     }
@@ -468,19 +573,45 @@ impl<'a> AjocDryMatrix<'a> {
         Ok(bits)
     }
 
+    /// 各对象写出的带数，缺席对象为 `None`（ADR-0016 第 4 条）。`previous` 同 [`Self::parameter_bits`]。编码器据此把
+    /// 下一帧的前值换成解码端的带布局。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::parameter_bits`]。
+    #[cfg(feature = "spec-tables")]
+    pub(crate) fn object_bands(
+        &self,
+        previous: Option<AjocPrevious<'_>>,
+    ) -> Result<Vec<Option<AjocBands>>> {
+        Ok(self
+            .plan(previous)?
+            .into_iter()
+            .map(|coding| match coding {
+                ObjectCoding::Absent => None,
+                ObjectCoding::Present { bands, .. } => Some(bands),
+            })
+            .collect())
+    }
+
     /// 只给出 dry 前值时的 dry 码字位数，供测试按 ADR-0012 第 6 条的口径核对。
     #[cfg(all(test, feature = "spec-tables"))]
     pub(crate) fn dry_bits(&self, previous: Option<&[Option<AjocDryRow>]>) -> Result<usize> {
-        self.parameter_bits(previous.map(|dry| AjocPrevious { dry, wet: None }))
-            .map(|bits| bits.dry)
+        self.parameter_bits(previous.map(|dry| AjocPrevious {
+            dry,
+            wet: None,
+            bands: None,
+        }))
+        .map(|bits| bits.dry)
     }
 
     /// 按 `ajoc_data()` 的顺序遍历写出的各行：逐对象、逐数据点先写各路 dry，再写各去相关器的 wet，给出所属矩阵、
     /// 所写带内的码值 `mtx_dry_q` 或 `mtx_wet_q` 和差分方式（ADR-0012 第 3、4 条，ADR-0014 第 3 条，ADR-0015 第 3 条）。
     ///
-    /// 第一个数据点没有前值时为 `b_dfonly` 的隐式频率差分；给出前值时各行写 `diff_type`，对象上一帧存在则与前值比较
-    /// 码长，否则只用频率差分。前值与本帧的量化方式相同（[`FrameLinks::previous`]），按同一方式换算码值；
-    /// 粗量化下前值有奇数索引时无法换算，该行只用频率差分（ADR-0013 第 2 条）。没有 wet 前值时 wet 行只用频率差分。
+    /// 第一个数据点没有前值时为 `b_dfonly` 的隐式频率差分；给出前值时各行写 `diff_type`，对象上一帧存在、且以本帧的
+    /// 带数写出时与前值比较码长，否则只用频率差分（ADR-0016 第 3 条）。前值与本帧的量化方式相同
+    /// （[`FrameLinks::previous`]），按同一方式换算码值；粗量化下前值有奇数索引时无法换算，该行只用频率差分
+    /// （ADR-0013 第 2 条）。没有 wet 前值时 wet 行只用频率差分。
     ///
     /// 第二个数据点总写 `diff_type`。`ajoc_b_nodt = 1` 时按 ADR-0007 第 3 条的保守读法只用频率差分；依赖帧写
     /// `ajoc_b_nodt = 0` 时，与同一帧第一个数据点的同一行比较码长（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
@@ -490,15 +621,41 @@ impl<'a> AjocDryMatrix<'a> {
         previous: Option<AjocPrevious<'_>>,
         mut visit: impl FnMut(AjocMatrix, &[u8], AjocDiffCoding<'_>) -> Result<()>,
     ) -> Result<()> {
-        let bands = self.bands.count();
+        for (object, coding) in plan.iter().enumerate() {
+            if let ObjectCoding::Present { bands, mask } = *coding {
+                self.for_each_object_row(object, bands, mask, previous, &mut visit)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// [`Self::for_each_row`] 中一个存在对象的各行。`bands` 是该对象写出的带数，各行按表 28 从流的带数改写过来
+    /// （ADR-0016 第 2 条）；`mask` 为 `Some` 时只给出掩码为真的行。plan 选带数时也按此计位，与写出的位串一致。
+    fn for_each_object_row(
+        &self,
+        object: usize,
+        bands: AjocBands,
+        mask: Option<AjocMask>,
+        previous: Option<AjocPrevious<'_>>,
+        mut visit: impl FnMut(AjocMatrix, &[u8], AjocDiffCoding<'_>) -> Result<()>,
+    ) -> Result<()> {
+        let count = bands.count();
         let decorrelators = self.decorrelators();
-        // plan 已核对所写各项能用本帧的量化方式表示。
-        let coded = |values: &[u8]| -> Option<[u8; AJOC_PARAMETER_BANDS]> {
+        // plan 已核对所写各项能用本帧的量化方式表示，各行也能改写成 bands 带。
+        let coded = |values: &[u8; AJOC_PARAMETER_BANDS]| -> Option<[u8; AJOC_PARAMETER_BANDS]> {
             let mut codes = [0; AJOC_PARAMETER_BANDS];
-            for (code, &index) in codes.iter_mut().zip(values.get(..bands)?) {
+            for (code, &index) in codes.iter_mut().zip(values.get(..count)?) {
                 *code = coded_index(index, self.quantization)?;
             }
             Some(codes)
+        };
+        // 本帧的行按流的带数给出，带数未约简时原样使用。
+        let regrouped = |values: &[u8; AJOC_PARAMETER_BANDS], zero: u8| {
+            if bands == self.bands {
+                coded(values)
+            } else {
+                coded(&regroup_bands(values, self.bands, bands, zero)?)
+            }
         };
         // 一行的差分方式：第 0 个数据点以上一帧为前值，其后的数据点以本帧第一个数据点为前值。
         let choose = |point: usize,
@@ -510,65 +667,85 @@ impl<'a> AjocDryMatrix<'a> {
                 (0, false, _) => visit(AjocDiffCoding::ImplicitFrequency),
                 (_, false, _) | (_, true, None) => visit(AjocDiffCoding::Frequency),
                 (_, true, Some(earlier)) => visit(AjocDiffCoding::Cheaper {
-                    reference: earlier.get(..bands).expect("带数不超过 23"),
+                    reference: earlier.get(..count).expect("带数不超过 23"),
                     reference_quantization: self.quantization,
                 }),
             }
         };
         let dependent = previous.is_some();
-        for (object, coding) in plan.iter().enumerate() {
-            let ObjectCoding::Present(mask) = *coding else {
+        // 前值按上一帧写出的带数给出，只有与本帧带数相同时才能做时间差分（伪代码 16 按参数带序号相加）。
+        let previous = previous.filter(|previous| {
+            previous.bands.map_or(self.bands, |all| {
+                *all.get(object).expect("plan 已核对前值的对象数")
+            }) == bands
+        });
+        let first = self.rows.get(object).expect("plan 已核对对象数");
+        let first_wet = self.wet_point(0).and_then(|rows| rows.get(object));
+        for (point, rows) in self.points().enumerate() {
+            let row = rows.get(object).expect("plan 已核对各数据点的对象数");
+            for (channel, values) in row.iter().enumerate() {
+                if !mask.is_none_or(|mask| mask.dry.get(channel).is_some_and(|&present| present)) {
+                    continue;
+                }
+                let codes = regrouped(values, FINE_DRY_ZERO).expect("plan 已核对所写带的码值");
+                let values = codes.get(..count).expect("带数不超过 23");
+                let earlier = if point == 0 {
+                    previous
+                        .and_then(|previous| previous.dry.get(object)?.as_ref())
+                        .and_then(|earlier| coded(earlier.get(channel).expect("五路")))
+                } else {
+                    // 依赖帧的第二个数据点以本帧第一个数据点为前值，它总能用本帧的量化方式和带数表示。
+                    regrouped(first.get(channel).expect("五路"), FINE_DRY_ZERO)
+                };
+                choose(point, dependent, earlier, &mut |coding| {
+                    visit(AjocMatrix::Dry, values, coding)
+                })?;
+            }
+            let Some(row) = self.wet_point(point).and_then(|rows| rows.get(object)) else {
                 continue;
             };
-            let first = self.rows.get(object).expect("plan 已核对对象数");
-            let first_wet = self.wet_point(0).and_then(|rows| rows.get(object));
-            for (point, rows) in self.points().enumerate() {
-                let row = rows.get(object).expect("plan 已核对各数据点的对象数");
-                for (channel, values) in row.iter().enumerate() {
-                    if !mask
-                        .is_none_or(|mask| mask.dry.get(channel).is_some_and(|&present| present))
-                    {
-                        continue;
-                    }
-                    let codes = coded(values).expect("plan 已核对所写带的码值");
-                    let values = codes.get(..bands).expect("带数不超过 23");
-                    let earlier = if point == 0 {
-                        previous
-                            .and_then(|previous| previous.dry.get(object)?.as_ref())
-                            .and_then(|earlier| coded(earlier.get(channel).expect("五路")))
-                    } else {
-                        // 依赖帧的第二个数据点以本帧第一个数据点为前值，它总能用本帧的量化方式表示。
-                        coded(first.get(channel).expect("五路"))
-                    };
-                    choose(point, dependent, earlier, &mut |coding| {
-                        visit(AjocMatrix::Dry, values, coding)
-                    })?;
-                }
-                let Some(row) = self.wet_point(point).and_then(|rows| rows.get(object)) else {
+            for (decorrelator, values) in row.iter().enumerate().take(decorrelators) {
+                if !mask
+                    .is_none_or(|mask| mask.wet.get(decorrelator).is_some_and(|&present| present))
+                {
                     continue;
-                };
-                for (decorrelator, values) in row.iter().enumerate().take(decorrelators) {
-                    if !mask.is_none_or(|mask| {
-                        mask.wet.get(decorrelator).is_some_and(|&present| present)
-                    }) {
-                        continue;
-                    }
-                    let codes = coded(values).expect("plan 已核对所写带的码值");
-                    let values = codes.get(..bands).expect("带数不超过 23");
-                    let earlier = if point == 0 {
-                        previous
-                            .and_then(|previous| previous.wet?.get(object)?.as_ref())
-                            .and_then(|earlier| coded(earlier.get(decorrelator).expect("七行")))
-                    } else {
-                        first_wet.and_then(|first| coded(first.get(decorrelator).expect("七行")))
-                    };
-                    choose(point, dependent, earlier, &mut |coding| {
-                        visit(AjocMatrix::Wet, values, coding)
-                    })?;
                 }
+                let codes = regrouped(values, FINE_WET_ZERO).expect("plan 已核对所写带的码值");
+                let values = codes.get(..count).expect("带数不超过 23");
+                let earlier = if point == 0 {
+                    previous
+                        .and_then(|previous| previous.wet?.get(object)?.as_ref())
+                        .and_then(|earlier| coded(earlier.get(decorrelator).expect("七行")))
+                } else {
+                    first_wet.and_then(|first| {
+                        regrouped(first.get(decorrelator).expect("七行"), FINE_WET_ZERO)
+                    })
+                };
+                choose(point, dependent, earlier, &mut |coding| {
+                    visit(AjocMatrix::Wet, values, coding)
+                })?;
             }
         }
         Ok(())
+    }
+
+    /// 第 `object` 个对象各数据点的 dry 与 wet 行能否改写成 `bands` 带（ADR-0016 第 2 条）。
+    fn represents(&self, object: usize, bands: AjocBands) -> bool {
+        if bands == self.bands {
+            return true;
+        }
+        let fits = |values: &[u8; AJOC_PARAMETER_BANDS], zero: u8| {
+            regroup_bands(values, self.bands, bands, zero).is_some()
+        };
+        let dry = self.points().all(|rows| {
+            rows.get(object)
+                .is_some_and(|row| row.iter().all(|values| fits(values, FINE_DRY_ZERO)))
+        });
+        let wet = (0..2).map_while(|point| self.wet_point(point)).all(|rows| {
+            rows.get(object)
+                .is_some_and(|row| row.iter().all(|values| fits(values, FINE_WET_ZERO)))
+        });
+        dry && wet
     }
 }
 
@@ -612,8 +789,12 @@ pub(crate) fn writes_iframe(entry: bool, oamd: &OamdFrame) -> bool {
 enum ObjectCoding {
     /// `ajoc_object_present = 0`，不写参数。
     Absent,
-    /// 对象存在。`Some` 时写 `ajoc_sparse_select = 1` 和掩码，只写掩码为真的行；`None` 时写稠密矩阵的全部各行。
-    Present(Option<AjocMask>),
+    /// 对象存在，以 `bands` 带写出（ADR-0016 第 2 条）。`mask` 为 `Some` 时写 `ajoc_sparse_select = 1` 和掩码，只写掩码
+    /// 为真的行；`None` 时写稠密矩阵的全部各行。
+    Present {
+        bands: AjocBands,
+        mask: Option<AjocMask>,
+    },
 }
 
 /// 稀疏矩阵的掩码：各路的 `ajoc_mix_mtx_dry_present` 和各去相关器的 `ajoc_mix_mtx_wet_present`。
@@ -1047,9 +1228,9 @@ pub struct DynamicCore<'a> {
 /// （`TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.4.4`，ADR-0010 第 2 条）。A-JOC 参数只含全带对象，
 /// `dac4` 与无 LFE 时相同。
 ///
-/// `dry` 的参数带数、稀疏矩阵、对象缺席、量化方式、第二个数据点以及去相关器与 wet 子矩阵见 [`AjocDryMatrix`]
-/// （ADR-0012 第 2、3 条，ADR-0013 第 2 条，ADR-0014 第 2 条，ADR-0015 第 2 条）。第一个数据点从时隙 0 起生效。
-/// 这些写法都不跨帧，帧是否独立仍只由 OAMD 决定。
+/// `dry` 的参数带数、稀疏矩阵、对象缺席、量化方式、第二个数据点、去相关器与 wet 子矩阵以及带数约简见
+/// [`AjocDryMatrix`]（ADR-0012 第 2、3 条，ADR-0013 第 2 条，ADR-0014 第 2 条，ADR-0015 第 2 条，ADR-0016 第 2 条）。
+/// 第一个数据点从时隙 0 起生效。这些写法都不跨帧，帧是否独立仍只由 OAMD 决定。
 ///
 /// # Errors
 ///
@@ -1065,6 +1246,7 @@ pub struct DynamicCore<'a> {
 /// - 任一数据点在所写去相关器或参数带之外的 wet 索引不是 20：[`Error::AjocUnusedWetNotZero`]。
 /// - 粗量化时任一数据点所写的 wet 索引有奇数：[`Error::AjocWetIndexNotCoarse`]。
 /// - 缺席对象在任一数据点的 dry 索引不全为 50 或 wet 索引不全为 20：[`Error::AjocAbsentObjectNotSilent`]。
+/// - 带数约简与去相关器同用：[`Error::AjocBandReductionWithDecorrelators`]。
 /// - 其余同 [`write_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
 pub fn write_dynamic_ajoc_frame(
@@ -1851,10 +2033,10 @@ fn write_ajoc(
         w.write_bits(0, 6)?; // ajoc_ramp_len_minus1
     }
     for object in &coding {
-        let ObjectCoding::Present(mask) = object else {
+        let ObjectCoding::Present { bands, mask } = object else {
             continue;
         };
-        w.write_bits(u64::from(dry.bands.code()), 3)?; // ajoc_num_bands_code
+        w.write_bits(u64::from(bands.code()), 3)?; // ajoc_num_bands_code
         w.write_bool(dry.quantization.quant_select())?; // ajoc_quant_select
         w.write_bool(mask.is_some())?; // ajoc_sparse_select
         if let Some(mask) = mask {
@@ -2747,6 +2929,7 @@ pub(crate) mod tests {
                 previous: Some(AjocPrevious {
                     dry: &previous,
                     wet: None,
+                    bands: None,
                 }),
                 ..FrameLinks::NONE
             };
@@ -2807,6 +2990,7 @@ pub(crate) mod tests {
                 previous: Some(AjocPrevious {
                     dry: &previous_dry,
                     wet: None,
+                    bands: None,
                 }),
                 ..FrameLinks::NONE
             };
@@ -3168,6 +3352,9 @@ pub(crate) mod tests {
             pub(crate) dry: &'a [Option<AjocDryRow>],
             /// `None` 表示读端没有 wet 前值。
             pub(crate) wet: Option<&'a [Option<AjocWetRow>]>,
+            /// 上一帧各对象的 `ajoc_num_bands_code`（[`ReadAjoc::bands_codes`]），前值的行按此带数给出。`None` 表示与本帧
+            /// 相同。给出时断言带数改变的对象不对上一帧做时间差分（ADR-0016 第 3 条）。
+            pub(crate) bands: Option<&'a [Option<u8>]>,
         }
 
         /// 一种矩阵与量化方式的 F0、DF、DT 码本，等级数 nquant、DT 的 cb_off、码值换成细量化索引的倍数和细量化零点
@@ -3304,7 +3491,11 @@ pub(crate) mod tests {
             read_ajoc_parameters(
                 reader,
                 objects,
-                previous.map(|dry| ReadPrevious { dry, wet: None }),
+                previous.map(|dry| ReadPrevious {
+                    dry,
+                    wet: None,
+                    bands: None,
+                }),
             )
         }
 
@@ -3426,6 +3617,9 @@ pub(crate) mod tests {
                         dry_bits = dry_bits
                             .checked_add(reader.tell().checked_sub(before).expect("位置递增"))
                             .expect("不溢出");
+                        if time && point == 0 {
+                            assert_same_bands(previous, object, *code);
+                        }
                         *rows
                             .get_mut(point)
                             .and_then(|rows| rows.get_mut(object))
@@ -3469,6 +3663,9 @@ pub(crate) mod tests {
                         wet_bits = wet_bits
                             .checked_add(reader.tell().checked_sub(before).expect("位置递增"))
                             .expect("不溢出");
+                        if time && point == 0 {
+                            assert_same_bands(previous, object, *code);
+                        }
                         *wet_rows
                             .get_mut(point)
                             .and_then(|rows| rows.get_mut(object))
@@ -3511,9 +3708,24 @@ pub(crate) mod tests {
             })
         }
 
+        /// 第 0 个数据点对上一帧做了时间差分：给出上一帧的带数时，须与本帧该对象的带数相同（ADR-0016 第 3 条）。
+        fn assert_same_bands(previous: Option<ReadPrevious<'_>>, object: usize, code: u8) {
+            if let Some(codes) = previous.and_then(|previous| previous.bands) {
+                assert_eq!(
+                    codes.get(object),
+                    Some(&Some(code)),
+                    "对象 {object} 的带数与上一帧不同，不能对上一帧做时间差分"
+                );
+            }
+        }
+
         /// 只有 dry 前值的时间差分参照。
         fn dry_previous(dry: &[Option<AjocDryRow>]) -> AjocPrevious<'_> {
-            AjocPrevious { dry, wet: None }
+            AjocPrevious {
+                dry,
+                wet: None,
+                bands: None,
+            }
         }
 
         /// 与 tools/check_ajoc_huffman.py 相同的构造：对象 o、核心列 c、参数带 b 取 (13o + 31c + 7b + 5) mod 101。
@@ -3682,6 +3894,7 @@ pub(crate) mod tests {
                     quantization: AjocQuantization::Fine,
                     second: None,
                     wet: None,
+                    reduce_bands: false,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_ajoc(&mut w, matrix, 0, None).expect("可写");
@@ -3767,6 +3980,7 @@ pub(crate) mod tests {
                     quantization: AjocQuantization::Fine,
                     second: None,
                     wet: None,
+                    reduce_bands: false,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 assert_eq!(write_ajoc(&mut w, matrix, 0, None), Err(expected));
@@ -3823,6 +4037,7 @@ pub(crate) mod tests {
                 quantization: AjocQuantization::Fine,
                 second: None,
                 wet: None,
+                reduce_bands: false,
             };
             let mut w = BitWriter::new(1024).expect("上限合法");
             let mismatch = Error::AjocTimeReferenceMismatch {
@@ -3982,6 +4197,7 @@ pub(crate) mod tests {
                     quantization: AjocQuantization::Fine,
                     second: None,
                     wet: None,
+                    reduce_bands: false,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_ajoc(&mut w, matrix, 0, Some(dry_previous(&previous))).expect("可写");
@@ -4148,6 +4364,7 @@ pub(crate) mod tests {
                     quantization: AjocQuantization::Coarse,
                     second: None,
                     wet: None,
+                    reduce_bands: false,
                 };
                 let (bits, read) = write(matrix, previous);
                 assert_eq!(bits.len(), bit_len, "{label}");
@@ -4223,6 +4440,7 @@ pub(crate) mod tests {
                 quantization: AjocQuantization::Coarse,
                 second: None,
                 wet: None,
+                reduce_bands: false,
             };
             let error = Error::AjocIndexNotCoarse {
                 point: 0,
@@ -4278,6 +4496,7 @@ pub(crate) mod tests {
                 quantization: AjocQuantization::Coarse,
                 second: None,
                 wet: None,
+                reduce_bands: false,
             };
             let read = |previous: &[Option<AjocDryRow>]| {
                 let mut w = BitWriter::new(1024).expect("上限合法");
@@ -4480,6 +4699,7 @@ pub(crate) mod tests {
                         rows: &case.second,
                     }),
                     wet: None,
+                    reduce_bands: false,
                 };
                 let mut w = BitWriter::new(1024).expect("上限合法");
                 write_ajoc(&mut w, matrix, 0, previous.map(dry_previous)).expect("可写");
@@ -4905,6 +5125,7 @@ pub(crate) mod tests {
                 let previous = two.previous.as_deref().map(|dry| AjocPrevious {
                     dry,
                     wet: case.wet_previous.as_deref(),
+                    bands: None,
                 });
                 let matrix = AjocDryMatrix {
                     rows: &two.rows,
@@ -4921,6 +5142,7 @@ pub(crate) mod tests {
                         rows: wet_rows,
                         second: wet_second.map(Vec::as_slice),
                     }),
+                    reduce_bands: false,
                 };
                 let mut w = BitWriter::new(2048).expect("上限合法");
                 write_ajoc(&mut w, matrix, 0, previous).expect("可写");
@@ -4933,6 +5155,7 @@ pub(crate) mod tests {
                 let read_previous = previous.map(|previous| ReadPrevious {
                     dry: previous.dry,
                     wet: previous.wet,
+                    bands: None,
                 });
                 let read = read_ajoc_parameters(&mut Reader::new(&bytes), objects, read_previous)
                     .expect("前值齐全");
@@ -5244,12 +5467,541 @@ pub(crate) mod tests {
                 Some(AjocPrevious {
                     dry: &previous,
                     wet: Some(&wet_previous),
+                    bands: None,
                 }),
                 &Error::AjocTimeReferenceMismatch {
                     objects: 2,
                     references: 1,
                 },
             );
+        }
+
+        /// 按表 28 把 `bands` 带的一行展开到 64 个 QMF 子带（`TS103190-2:v1.3.1:5.7.3.1`）。
+        fn expand(values: &[u8; AJOC_PARAMETER_BANDS], bands: AjocBands) -> [u8; 64] {
+            bands
+                .subband_bands()
+                .map(|band| *values.get(usize::from(band)).expect("表 28 的参数带"))
+        }
+
+        /// 与原型的 `widen` 相同：由 `from` 带的一行构造 `to` 带的一行，`to` 带的每个参数带取其首个子带所在 `from` 带
+        /// 的值，带外为 `zero`。`to` 带细分 `from` 带时两者展开相同。
+        fn widen(
+            values: &[u8; AJOC_PARAMETER_BANDS],
+            from: usize,
+            to: usize,
+            zero: u8,
+        ) -> [u8; AJOC_PARAMETER_BANDS] {
+            let source = AjocBands::new(from).expect("表 78 的带数").subband_bands();
+            let target = AjocBands::new(to).expect("表 78 的带数").subband_bands();
+            core::array::from_fn(|band| {
+                target
+                    .iter()
+                    .position(|&first| usize::from(first) == band)
+                    .map_or(zero, |subband| {
+                        let source_band = source.get(subband).expect("64 个子带");
+                        *values.get(usize::from(*source_band)).expect("参数带")
+                    })
+            })
+        }
+
+        /// 原型 `row(o, c, k)` 的五路：按 `quantization` 取码值，以细量化索引表示，`k` 带之外为 50。
+        fn object_rows(quantization: AjocQuantization, o: usize, k: usize) -> AjocDryRow {
+            *quantized_rows(quantization, o.checked_add(1).expect("小值"), k, &[])
+                .last()
+                .expect("对象 o")
+        }
+
+        /// 原型的 `widened`：对象 o 的 `k` 带公式行按 [`widen`] 写成 `bands` 带。
+        fn widened(quantization: AjocQuantization, o: usize, k: usize, bands: usize) -> AjocDryRow {
+            object_rows(quantization, o, k).map(|values| widen(&values, k, bands, FINE_DRY_ZERO))
+        }
+
+        /// 原型的 `anchor`：第 0 路前 `bands` 项为细量化索引 `index`，其余四路为零行。
+        fn anchor(index: u8, bands: usize) -> AjocDryRow {
+            let mut row = [[FINE_DRY_ZERO; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+            for value in row.first_mut().expect("第 0 路").iter_mut().take(bands) {
+                *value = index;
+            }
+            row
+        }
+
+        /// 前几项依次为 `values`、其余为 50 的一路。
+        fn channel(values: &[u8]) -> [u8; AJOC_PARAMETER_BANDS] {
+            core::array::from_fn(|band| values.get(band).copied().unwrap_or(FINE_DRY_ZERO))
+        }
+
+        /// 任意两种带数之间的改写与逐子带比较一致：展开相同时给出 `to` 带的行、带外为零点，否则为 `None`
+        /// （ADR-0016 第 2 条）。行取自各带数的公式行和常数行再改写成 `from` 带，覆盖可表示与不可表示两种情形。
+        #[test]
+        fn regrouping_agrees_with_the_subband_expansion() {
+            let counts = [23, 15, 12, 9, 7, 5, 3, 1];
+            let mut outcomes = [0_usize; 2];
+            for from in counts {
+                let from_bands = AjocBands::new(from).expect("表 78 的带数");
+                for source in counts {
+                    let sources = object_rows(AjocQuantization::Fine, 3, source)
+                        .into_iter()
+                        .chain([channel(&[37; 23])]);
+                    for values in sources {
+                        let row = widen(&values, source, from, FINE_DRY_ZERO);
+                        for to in counts {
+                            let to_bands = AjocBands::new(to).expect("表 78 的带数");
+                            let regrouped = regroup_bands(&row, from_bands, to_bands, 7);
+                            let subbands = expand(&row, from_bands);
+                            // 逐个 to 带收集其各子带的值，只有一个值时才可表示。
+                            let expected = (0..to)
+                                .map(|band| {
+                                    let mut seen = subbands
+                                        .iter()
+                                        .zip(to_bands.subband_bands())
+                                        .filter(|&(_, b)| usize::from(b) == band)
+                                        .map(|(&value, _)| value);
+                                    let first = seen.next().expect("参数带非空");
+                                    seen.all(|value| value == first).then_some(first)
+                                })
+                                .collect::<Option<Vec<u8>>>();
+                            match expected {
+                                Some(expected) => {
+                                    let row = regrouped.expect("展开相同");
+                                    let (written, beyond) = row.split_at(to);
+                                    assert_eq!(written, expected.as_slice(), "{from}→{to}");
+                                    assert!(beyond.iter().all(|&value| value == 7), "{from}→{to}");
+                                    assert_eq!(expand(&row, to_bands), subbands, "{from}→{to}");
+                                    outcomes[0] = outcomes[0].saturating_add(1);
+                                }
+                                None => {
+                                    assert_eq!(regrouped, None, "{from}→{to}");
+                                    outcomes[1] = outcomes[1].saturating_add(1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(outcomes.iter().all(|&count| count > 0), "{outcomes:?}");
+            // 7 带与 3、5 带互不嵌套的两个例子。
+            let seven = AjocBands::new(7).expect("表 78 的带数");
+            let [three, five] = [3, 5].map(|count| AjocBands::new(count).expect("表 78 的带数"));
+            let first = channel(&[30, 30, 30, 30, 30, 80, 80]);
+            let second = channel(&[10, 60, 60, 60, 60, 60, 90]);
+            assert_eq!(
+                regroup_bands(&first, seven, three, 50),
+                Some(channel(&[30, 30, 80]))
+            );
+            assert_eq!(regroup_bands(&first, seven, five, 50), None);
+            assert_eq!(
+                regroup_bands(&second, seven, five, 50),
+                Some(channel(&[10, 60, 60, 60, 90]))
+            );
+            assert_eq!(regroup_bands(&second, seven, three, 50), None);
+        }
+
+        /// 带数约简原型的一个用例（ADR-0016 M8-4）。各数据点的行按流的带数 `bands` 给出；`previous` 为解码端前值及
+        /// 上一帧各对象写出的带数，前值的行按各自的带数给出，`None` 为 I 帧。
+        struct ReducedCase {
+            label: &'static str,
+            bands: usize,
+            rows: Vec<AjocDryRow>,
+            second: Option<Vec<AjocDryRow>>,
+            sparse: bool,
+            absent: Vec<bool>,
+            quantization: AjocQuantization,
+            previous: Option<(Vec<Option<AjocDryRow>>, Vec<usize>)>,
+        }
+
+        /// `tools/check_ajoc_huffman.py` 的九个带数约简用例：固定增益的锚点、由 7 带或 3 带写成的 23 带行、逐带变化
+        /// 的行和零行，7 带与 3、5 带不嵌套的行，缺席、粗量化、两个数据点和依赖帧。
+        fn reduced_cases() -> Vec<ReducedCase> {
+            let fine = AjocQuantization::Fine;
+            let coarse = AjocQuantization::Coarse;
+            let silent = [[FINE_DRY_ZERO; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+            let zero = [FINE_DRY_ZERO; AJOC_PARAMETER_BANDS];
+            let near = |o: usize, k: usize| quantized_shifted_row(fine, o, k, false);
+            let case =
+                |label, bands, rows: Vec<AjocDryRow>, sparse, absent: Vec<bool>| ReducedCase {
+                    label,
+                    bands,
+                    rows,
+                    second: None,
+                    sparse,
+                    absent,
+                    quantization: fine,
+                    previous: None,
+                };
+            let mixed = vec![
+                anchor(70, 23),
+                widened(fine, 1, 7, 23),
+                object_rows(fine, 2, 23),
+                silent,
+                widened(fine, 4, 3, 23),
+            ];
+            let first_point = vec![
+                anchor(70, 23),
+                widened(fine, 1, 7, 23),
+                widened(fine, 2, 3, 23),
+            ];
+            vec![
+                case("reduce-mixed-23", 23, mixed.clone(), false, vec![false; 5]),
+                case("reduce-sparse-23", 23, mixed, true, vec![false; 5]),
+                case(
+                    "reduce-nonnested-7",
+                    7,
+                    vec![
+                        [
+                            channel(&[30, 30, 30, 30, 30, 80, 80]),
+                            zero,
+                            zero,
+                            zero,
+                            zero,
+                        ],
+                        [
+                            channel(&[10, 60, 60, 60, 60, 60, 90]),
+                            channel(&[45; 7]),
+                            zero,
+                            zero,
+                            zero,
+                        ],
+                        object_rows(fine, 2, 7),
+                    ],
+                    true,
+                    vec![false; 3],
+                ),
+                case(
+                    "reduce-absent-5",
+                    5,
+                    vec![
+                        [channel(&[20; 5]), channel(&[64; 5]), zero, zero, zero],
+                        silent,
+                        object_rows(fine, 2, 5),
+                    ],
+                    true,
+                    vec![false, true, false],
+                ),
+                case(
+                    "reduce-3",
+                    3,
+                    vec![anchor(40, 3), object_rows(fine, 1, 3)],
+                    false,
+                    vec![false; 2],
+                ),
+                ReducedCase {
+                    previous: Some((
+                        vec![
+                            Some(anchor(68, 1)),
+                            Some(widened(fine, 1, 7, 23)),
+                            Some(near(2, 7)),
+                            None,
+                            Some(anchor(70, 3)),
+                            Some(anchor(70, 3)),
+                            Some(silent),
+                        ],
+                        vec![1, 23, 7, 23, 3, 3, 3],
+                    )),
+                    ..case(
+                        "reduce-dt-23",
+                        23,
+                        vec![
+                            anchor(70, 23),
+                            widened(fine, 1, 7, 23),
+                            widened(fine, 2, 7, 23),
+                            widened(fine, 3, 3, 23),
+                            anchor(74, 23),
+                            anchor(72, 23),
+                            silent,
+                        ],
+                        true,
+                        vec![false; 7],
+                    )
+                },
+                ReducedCase {
+                    quantization: coarse,
+                    ..case(
+                        "reduce-coarse-23",
+                        23,
+                        vec![
+                            anchor(70, 23),
+                            widened(coarse, 1, 7, 23),
+                            object_rows(coarse, 2, 23),
+                        ],
+                        true,
+                        vec![false; 3],
+                    )
+                },
+                ReducedCase {
+                    second: Some(vec![anchor(72, 23), near(1, 23), widened(fine, 2, 7, 23)]),
+                    ..case(
+                        "reduce-two-23",
+                        23,
+                        first_point.clone(),
+                        false,
+                        vec![false; 3],
+                    )
+                },
+                ReducedCase {
+                    second: Some(vec![
+                        anchor(72, 23),
+                        near(1, 7).map(|values| widen(&values, 7, 23, FINE_DRY_ZERO)),
+                        widened(fine, 2, 7, 23),
+                    ]),
+                    previous: Some((
+                        vec![
+                            Some(anchor(68, 1)),
+                            Some(object_rows(fine, 1, 7)),
+                            Some(widened(fine, 2, 3, 12)),
+                        ],
+                        vec![1, 7, 12],
+                    )),
+                    ..case("reduce-two-dt-23", 23, first_point, true, vec![false; 3])
+                },
+            ]
+        }
+
+        /// 九个带数约简用例的 `ajoc()` 与测试外原型 `tools/check_ajoc_huffman.py` 逐位相同（ADR-0016 第 2、3、7 条）：
+        /// 各对象写出原型所选的 `ajoc_num_bands_code`，位数统计和所报的带数与读回一致。按上一帧的带数独立读回后，各行
+        /// 展开到 64 个 QMF 子带与输入相同；读端断言带数改变的对象不对上一帧做时间差分。
+        #[test]
+        fn reduced_ajoc_syntax_matches_the_independent_prototype() {
+            const BITS: [(&str, usize, &[usize]); 9] = [
+                ("reduce-mixed-23", 1453, &[1, 7, 23, 1, 3]),
+                ("reduce-sparse-23", 1453, &[1, 7, 23, 1, 3]),
+                ("reduce-nonnested-7", 447, &[3, 5, 7]),
+                ("reduce-absent-5", 280, &[1, 5, 5]),
+                ("reduce-3", 188, &[1, 3]),
+                ("reduce-dt-23", 495, &[1, 23, 7, 3, 1, 3, 1]),
+                ("reduce-coarse-23", 1570, &[1, 7, 23]),
+                ("reduce-two-23", 1895, &[1, 23, 12]),
+                ("reduce-two-dt-23", 609, &[1, 7, 12]),
+            ];
+            const SHA256: &str = "e7834cc1bff95e8a574ee59c548995ec6b106dd395c83be81a5a8b1327d8c1f5";
+
+            let mut hasher = Sha256::new();
+            for (case, (expected, bit_len, expected_bands)) in reduced_cases().into_iter().zip(BITS)
+            {
+                let label = case.label;
+                assert_eq!(label, expected);
+                let bands = AjocBands::new(case.bands).expect("表 78 的带数");
+                let new_bands = |count: usize| AjocBands::new(count).expect("表 78 的带数");
+                let previous_bands: Option<Vec<AjocBands>> = case
+                    .previous
+                    .as_ref()
+                    .map(|(_, counts)| counts.iter().copied().map(new_bands).collect());
+                let previous = case.previous.as_ref().map(|(rows, _)| AjocPrevious {
+                    dry: rows,
+                    wet: None,
+                    bands: previous_bands.as_deref(),
+                });
+                let matrix = AjocDryMatrix {
+                    rows: &case.rows,
+                    bands,
+                    sparse: case.sparse,
+                    absent: Some(&case.absent),
+                    quantization: case.quantization,
+                    second: case
+                        .second
+                        .as_deref()
+                        .map(|rows| AjocSecondPoint { start: 16, rows }),
+                    wet: None,
+                    reduce_bands: true,
+                };
+                let mut w = BitWriter::new(1024).expect("上限合法");
+                write_ajoc(&mut w, matrix, 0, previous).expect("可写");
+                let bits = w.bit_string();
+                assert_eq!(bits.len(), bit_len, "{label}");
+                hasher.update(format!("{label}:{bits}\n"));
+                w.byte_align();
+                let bytes = w.finish().expect("已对齐");
+                let objects = case.rows.len();
+                let written: Vec<Option<AjocBands>> = expected_bands
+                    .iter()
+                    .zip(&case.absent)
+                    .map(|(&count, &absent)| (!absent).then(|| new_bands(count)))
+                    .collect();
+                let codes: Option<Vec<Option<u8>>> = previous_bands
+                    .as_ref()
+                    .map(|all| all.iter().map(|bands| Some(bands.code())).collect());
+                let read_previous = previous.map(|previous| ReadPrevious {
+                    dry: previous.dry,
+                    wet: None,
+                    bands: codes.as_deref(),
+                });
+                let read = read_ajoc_parameters(&mut Reader::new(&bytes), objects, read_previous)
+                    .expect("前值齐全");
+                assert_eq!(
+                    read.bands_codes,
+                    written
+                        .iter()
+                        .map(|bands| bands.map(AjocBands::code))
+                        .collect::<Vec<_>>(),
+                    "{label}"
+                );
+                assert_eq!(
+                    matrix.object_bands(previous).expect("可计"),
+                    written,
+                    "{label}"
+                );
+                // 展开到 64 个子带后，两个数据点的各行都与输入相同。
+                let points = core::iter::once((&read.rows, &case.rows)).chain(
+                    read.second
+                        .as_ref()
+                        .map(|second| &second.rows)
+                        .zip(case.second.as_ref()),
+                );
+                for (read_rows, rows) in points {
+                    for ((read_row, row), written) in read_rows.iter().zip(rows).zip(&written) {
+                        for (read_values, values) in read_row.iter().zip(row) {
+                            assert_eq!(
+                                expand(read_values, written.unwrap_or(bands)),
+                                expand(values, bands),
+                                "{label}"
+                            );
+                        }
+                    }
+                }
+                assert_eq!(
+                    matrix.parameter_bits(previous).expect("可计").dry,
+                    read.dry_bits,
+                    "{label}"
+                );
+                // 6 位固定字段、每个数据点 11 位、每对象一个存在标志，每个存在对象 5 位配置，稀疏对象另有 5 位掩码。
+                let points = if case.second.is_some() { 2 } else { 1 };
+                let present = written.iter().flatten().count();
+                let sparse = read.masks.iter().flatten().count();
+                let control_bits = [
+                    6,
+                    points * 11,
+                    objects,
+                    present.saturating_add(sparse).saturating_mul(5),
+                ]
+                .into_iter()
+                .fold(0_usize, usize::saturating_add);
+                assert_eq!(
+                    bits.len().checked_sub(read.dry_bits),
+                    Some(control_bits),
+                    "{label}"
+                );
+                match label {
+                    // 零行对象写单带稠密矩阵和写多带稀疏矩阵都是 5 位，取较少的带数；锚点的单带零行只省 4 位。
+                    "reduce-sparse-23" => assert_eq!(read.masks, [None; 5], "{label}"),
+                    // 依赖帧的单带零行连同 diff_type 占 2 位，四行合计多于掩码的 5 位。对象 4 改写单带，只用频率差分；
+                    // 对象 5 仍写 3 带，对上一帧做时间差分。
+                    "reduce-dt-23" => {
+                        let anchor_mask = Some([true, false, false, false, false]);
+                        assert_eq!(
+                            read.masks,
+                            [
+                                anchor_mask,
+                                None,
+                                None,
+                                None,
+                                anchor_mask,
+                                anchor_mask,
+                                Some([false; 5])
+                            ],
+                            "{label}"
+                        );
+                        assert!(read.time_rows > 0, "{label}");
+                    }
+                    _ => {}
+                }
+                // 第一个数据点不对上一帧做时间差分时，不给前值也能完整读回。
+                let cold = read_ajoc_parameters(&mut Reader::new(&bytes), objects, None);
+                let first_time_rows = read
+                    .time_rows
+                    .saturating_sub(read.second.as_ref().map_or(0, |second| second.time_rows));
+                if first_time_rows > 0 {
+                    assert!(cold.is_err(), "{label}");
+                } else {
+                    assert_eq!(cold, Ok(read.clone()), "{label}");
+                }
+            }
+            assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
+        }
+
+        /// 带数约简在写入前核对：与去相关器同用时报错，前值的带数与对象数不符时报错，任何错误都不写出一位；不能改写的
+        /// 行保持流的带数，上一帧带数不同的对象不对其做时间差分（ADR-0016 第 2、3 条）。
+        #[test]
+        fn band_reduction_is_checked_before_anything_is_written() {
+            let varying = object_rows(AjocQuantization::Fine, 1, 23);
+            let rows = vec![anchor(70, 23), varying];
+            let reduced = AjocDryMatrix {
+                reduce_bands: true,
+                ..AjocDryMatrix::dense(&rows)
+            };
+            let wet = vec![[[FINE_WET_ZERO; AJOC_PARAMETER_BANDS]; AJOC_MAX_DECORRELATORS]; 2];
+            let with_wet = AjocDryMatrix {
+                wet: Some(AjocWetMatrix {
+                    decorrelators: 1,
+                    rows: &wet,
+                    second: None,
+                }),
+                ..reduced
+            };
+            let previous = [Some(anchor(70, 1)), Some(varying)];
+            let one_band = [AjocBands::new(1).expect("表 78 的带数")];
+            let short = AjocPrevious {
+                dry: &previous,
+                wet: None,
+                bands: Some(&one_band),
+            };
+            for (matrix, previous, expected) in [
+                (with_wet, None, Error::AjocBandReductionWithDecorrelators),
+                (
+                    reduced,
+                    Some(short),
+                    Error::AjocTimeReferenceMismatch {
+                        objects: 2,
+                        references: 1,
+                    },
+                ),
+            ] {
+                let mut w = BitWriter::new(64).expect("上限合法");
+                assert_eq!(write_ajoc(&mut w, matrix, 0, previous), Err(expected));
+                assert_eq!(w.bit_len(), 0);
+                assert_eq!(matrix.parameter_bits(previous), Err(expected));
+            }
+            // 对象 0 本帧写单带、上一帧写 23 带：前值的第 0 带等于本帧的值，也只用频率差分。对象 1 两帧都是 23 带，
+            // 前值与本帧相同，各行做时间差分。
+            let full = [AjocBands::FULL; 2];
+            let previous = [Some(anchor(70, 23)), Some(varying)];
+            let linked = AjocPrevious {
+                dry: &previous,
+                wet: None,
+                bands: Some(&full),
+            };
+            let mut w = BitWriter::new(256).expect("上限合法");
+            write_ajoc(&mut w, reduced, 0, Some(linked)).expect("可写");
+            w.byte_align();
+            let bytes = w.finish().expect("已对齐");
+            let codes = [Some(0), Some(0)];
+            let read = read_ajoc_parameters(
+                &mut Reader::new(&bytes),
+                2,
+                Some(ReadPrevious {
+                    dry: &previous,
+                    wet: None,
+                    bands: Some(&codes),
+                }),
+            )
+            .expect("前值齐全");
+            assert_eq!(read.bands_codes, [Some(7), Some(0)]);
+            assert_eq!(read.time_rows, AJOC_CORE_CHANNELS);
+            // 不约简时，对象 0 的第 0 路也对上一帧做时间差分；零行两种差分等长，仍取频率差分。
+            let mut w = BitWriter::new(256).expect("上限合法");
+            write_ajoc(&mut w, AjocDryMatrix::dense(&rows), 0, Some(linked)).expect("可写");
+            w.byte_align();
+            let bytes = w.finish().expect("已对齐");
+            let read = read_ajoc_parameters(
+                &mut Reader::new(&bytes),
+                2,
+                Some(ReadPrevious {
+                    dry: &previous,
+                    wet: None,
+                    bands: Some(&codes),
+                }),
+            )
+            .expect("前值齐全");
+            assert_eq!(read.bands_codes, [Some(0), Some(0)]);
+            assert_eq!(read.time_rows, AJOC_CORE_CHANNELS + 1);
         }
 
         /// 两个数据点的写法与一个数据点只差第二个数据点：控制字段多 11 位，`ajoc_num_dpoints` 改为 2，第一个数据点的

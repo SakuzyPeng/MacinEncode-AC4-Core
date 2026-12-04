@@ -249,12 +249,12 @@ pub(crate) fn write_ajoc_huff_data(
     Ok(diff_type)
 }
 
-/// [`write_ajoc_huff_data`] 会写出的位数，含写出时的 `diff_type`。编码记录据此计 dry 位数（ADR-0012 第 6 条）。
+/// [`write_ajoc_huff_data`] 会写出的位数，含写出时的 `diff_type`。编码记录据此计 dry 位数（ADR-0012 第 6 条），
+/// 写帧器据此比较各候选带数（ADR-0016 第 2 条）。
 ///
 /// # Errors
 ///
 /// 同 [`write_ajoc_huff_data`] 的前三种错误。
-#[cfg(feature = "spec-tables")]
 pub(crate) fn huff_data_bits(
     matrix: AjocMatrix,
     quantization: AjocQuantization,

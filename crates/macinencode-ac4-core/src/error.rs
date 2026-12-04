@@ -201,8 +201,11 @@ pub enum Error {
         band: usize,
         index: u8,
     },
-    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化、ADR-0014 的第二个数据点和 ADR-0015 的去相关器
-    /// 只用于动态核心，编码设置却选了静态核心。
+    /// 带数约简与去相关器同用（ADR-0016 第 1 条）。伪代码 18 按参数带序号跨对象累加去相关器的输入矩阵，各对象带数
+    /// 不同时没有定义。
+    AjocBandReductionWithDecorrelators,
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化、ADR-0014 的第二个数据点、ADR-0015 的去相关器和
+    /// ADR-0016 的带数约简只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
@@ -619,9 +622,13 @@ impl fmt::Display for Error {
                 "A-JOC data point {point}, object {object}, decorrelator {decorrelator} has the odd fine wet \
                  index {index} in band {band}, which coarse quantization cannot represent"
             ),
+            Self::AjocBandReductionWithDecorrelators => f.write_str(
+                "A-JOC parameter band reduction cannot be combined with decorrelators",
+            ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
                 "A-JOC parameter band counts, sparse matrices, absent objects, coarse quantization, a \
-                 second data point and decorrelators are only supported with the dynamic five-point core",
+                 second data point, decorrelators and band reduction are only supported with the dynamic \
+                 five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",
