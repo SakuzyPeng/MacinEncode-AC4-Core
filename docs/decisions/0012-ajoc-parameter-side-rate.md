@@ -121,7 +121,7 @@ macOS arm64 与 Linux x86_64 上的 24 组记录和 48 份封装逐字节相同�
    - **字节统计。** 按本决定探针的口径复测，记录各档 dry、核心和填充的变化。
 8. **之后的工作（本决定不展开）。**
    - 粗量化、每帧多个数据点、去相关器与 wet 矩阵。dry 粗量化见 [ADR-0013](0013-ajoc-coarse-dry-quantization.md)（Proposed），每帧两个 dry 数据点见 [ADR-0014](0014-ajoc-two-dry-data-points.md)（Proposed），去相关器与 wet 子矩阵见 [ADR-0015](0015-ajoc-decorrelators-and-wet-matrix.md)（Proposed）。
-   - 逐对象不同的带数，以及逐帧切换带数。
+   - 逐对象不同的带数，以及逐帧切换带数。不改变解码结果的逐对象、逐帧带数约简见 [ADR-0016](0016-ajoc-per-object-band-reduction.md)（Proposed），有损选带和逐帧切换流的带数仍留待之后。
    - dry 估计的时间平滑，它会改变参数本身，属于音质问题。
    - L4 的 20 个对象及相应的 `md_compat`（ADR-0009 未决问题）。
    - 帧尾填充的再利用，见 ADR-0011 的逐声道余量细化。

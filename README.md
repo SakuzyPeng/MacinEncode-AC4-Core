@@ -41,6 +41,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M8-3 已实现动态核心的 1–3 路去相关器与 wet 子矩阵，尚待实解验收。** 显式开启后，与其他对象共用核心声道的对象按 dry 未能恢复的对象间二阶矩写 wet，缺省仍不写去相关器。十四个 wet 用例的 `ajoc()` 与测试外原型逐位相同。15 个粉噪对象每路去相关器的 wet 是同配置 dry 的 0.39–0.58 倍，256 kbps 下 23 带细量化写三路时平均比例因子偏移升 5.61 级。128 kbps 下 23 带细量化放不下任何去相关器，7 带可编三路，偏移升 1.98 级。[ADR-0015（Proposed）](docs/decisions/0015-ajoc-decorrelators-and-wet-matrix.md) · [字节统计](docs/verification/m8-3-bytes-929f7fc/README.md)
 
+**M8-4 已实现动态核心的逐对象、逐帧无损带数约简，尚待实解验收。** 显式开启后，对象的各行按表 28 展开到 64 个 QMF 子带不变时，改写写出位数最少的较少带数，缺省不约简。九个约简用例的 `ajoc()` 与测试外原型逐位相同。五个粉噪对象各占一个锚点时都写单带。逐帧入口、一个数据点时，23 带细量化稠密矩阵的 dry 从每帧 75.0 降到 6.2 字节；各配置的平均比例因子偏移最多降 0.93 级。15 个粉噪对象的各行逐带变化，细量化只在全为零行的末帧约简。[ADR-0016（Proposed）](docs/decisions/0016-ajoc-per-object-band-reduction.md) · [字节统计](docs/verification/m8-4-bytes-2a9f23e/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -187,11 +189,13 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 [M8-2 实现与自查](docs/decisions/0014-ajoc-two-dry-data-points.md#m8-2-实现与自查)
 按 ADR-0015 M8-3，`--decorrelators N` 让动态核心写 N 路去相关器（1–3）和各对象的 wet 行，对应 `AjocParameterCoding::decorrelators`。只有与其他对象共用核心声道的对象写非零的 wet：编码器对 dry 未能恢复的对象间二阶矩做特征分解，每路去相关器补上一个分量；独占声道的对象 wet 为零。wet 与 dry 共用带数、量化方式、数据点、稀疏掩码、缺席标志和时间差分：稀疏矩阵也省略 wet 零行，缺席还要求 wet 全为零。已登记的自动选带档位都没有去相关器，`--bands auto` 与 `--decorrelators` 同用时取 23 带。帧预算放不下时照常报错。摘要报告去相关器个数和 dry、wet 码字总量，`M3Record::wet_bits` 逐帧记录 wet 位数。
 [M8-3 实现与自查](docs/decisions/0015-ajoc-decorrelators-and-wet-matrix.md#m8-3-实现与自查)
+按 ADR-0016 M8-4，`--reduce-bands` 让动态核心逐对象、逐帧改写较少的带数，对应 `AjocParameterCoding::reduce_bands`。对象的各行按表 28 展开到 64 个 QMF 子带后不变时，在表 78 不多于流的带数中取写出位数最少者，位数相同时取较少的带数，解码结果不变。是否写稀疏矩阵按所选带数的零行码长重算；两个数据点共用一个带数。带数与上一帧不同的对象在依赖帧只用频率差分。不能与 `--decorrelators` 同用。已登记的自动选带档位都不约简，`--bands auto` 与 `--reduce-bands` 同用时取 23 带。摘要报告约简的对象帧数和 dry 码字总量，`M3Record::reduced_objects` 逐帧记录以少于流的带数写出的对象数。
+[M8-4 实现与自查](docs/decisions/0016-ajoc-per-object-band-reduction.md#m8-4-实现与自查)
 
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
@@ -251,7 +255,7 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/check_m3_levels.py` 用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象和固定增益诊断。
 - `tools/check_m4_aspx.py` 用 ICLForge、Dolby Reference Player 和独立 QMF 核对 M4-2 的目标带能量、包络索引、脉冲位置与随机访问。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
-- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型，含 ADR-0012 至 ADR-0015 的整段 `ajoc()` 用例。`--dependent-vectors`、`--coarse-vectors`、`--two-point-vectors` 和 `--wet-vectors` 为本地实解导出依赖帧、粗量化、两个数据点与 wet 行的位串。
+- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型，含 ADR-0012 至 ADR-0016 的整段 `ajoc()` 用例。`--dependent-vectors`、`--coarse-vectors`、`--two-point-vectors`、`--wet-vectors` 和 `--reduced-vectors` 为本地实解导出依赖帧、粗量化、两个数据点、wet 行与逐对象带数的位串。
 - `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值，`gains` 子命令扫描中置对象的 65 个整数增益。`--coarse` 改用表 29 的粗量化级。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
 - `docs/decisions/`：项目边界与后续架构决策。
 - `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
