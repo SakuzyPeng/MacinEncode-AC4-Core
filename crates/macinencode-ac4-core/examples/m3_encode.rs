@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
@@ -19,6 +19,8 @@
 //! 对象写作缺席。`--bands auto` 只用于 `--cbr`，按 ADR-0012 第 2 条取已验收档位的带数，其余取 23 带。
 //! `--coarse` 按 ADR-0013 M8-1 让动态核心的 dry 改用粗量化，所有对象、所有帧取表 29 的最近级；已验收的自动选带档位
 //! 都是细量化，所以与 `--bands auto` 合用时取 23 带。
+//! `--two-points` 按 ADR-0014 M8-2 让动态核心的 dry 每帧写两个数据点，分别在参数窗口的第 0 和第 16 个时隙以阶跃生效，
+//! 各自按所在半窗估计；已验收的自动选带档位都是单点，所以与 `--bands auto` 合用时同样取 23 带。
 //! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
@@ -29,9 +31,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocBandSelection, AjocBands, AjocDownmix, AjocParameterCoding, AjocQuantization,
-    ConstantBitRate, EditWindow, Error, FrameDependency, M3Config, M3Encoder, RateControl,
-    write_ajoc_mp4, write_sync_frame,
+    AjocBandSelection, AjocBands, AjocDataPoints, AjocDownmix, AjocParameterCoding,
+    AjocQuantization, ConstantBitRate, EditWindow, Error, FrameDependency, M3Config, M3Encoder,
+    RateControl, write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -44,8 +46,8 @@ mod wav;
 use scene_file::{ObjectInputs, parse_scene};
 
 const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
-                     [--sparse] [--absent] [--coarse] [--iframe-interval N] [--time-diff] \
-                     [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+                     [--sparse] [--absent] [--coarse] [--two-points] [--iframe-interval N] \
+                     [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -104,6 +106,9 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             Some("--absent") if !parameters.absent_objects => parameters.absent_objects = true,
             Some("--coarse") if parameters.quantization == AjocQuantization::Fine => {
                 parameters.quantization = AjocQuantization::Coarse;
+            }
+            Some("--two-points") if parameters.data_points == AjocDataPoints::One => {
+                parameters.data_points = AjocDataPoints::Two;
             }
             Some("--iframe-interval") if interval.is_none() => {
                 let frames = args
@@ -242,7 +247,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             AjocBandSelection::Automatic => " (automatic, accepted tier)",
         };
         format!(
-            ", dry parameter bands {}{selection}{}{}{} ({} bytes of dry codewords)",
+            ", dry parameter bands {}{selection}{}{}{}{} ({} bytes of dry codewords)",
             record.bands.count(),
             if parameters.sparse {
                 ", sparse rows enabled"
@@ -256,6 +261,11 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             },
             if parameters.quantization == AjocQuantization::Coarse {
                 ", coarse quantization"
+            } else {
+                ""
+            },
+            if parameters.data_points == AjocDataPoints::Two {
+                ", two data points"
             } else {
                 ""
             },
@@ -686,6 +696,103 @@ mod tests {
         )
         .expect_err("选项只能给一次");
         assert!(error.contains("unexpected option --coarse"), "{error}");
+    }
+
+    /// `--two-points` 按 ADR-0014 M8-2 每帧写两个 dry 数据点：摘要报告数据点数和 dry 码字。定码率下核心不变，同一输入的
+    /// 码流更长；可与稀疏、粗量化和时间差分合用。与 `--bands auto` 合用时没有登记档位，取 23 带，与显式
+    /// `--bands 23 --two-points` 逐字节相同。静态核心和重复的选项报错。
+    #[test]
+    fn encodes_two_data_points() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        write_wavs(dir.path(), &["left.wav", "right.wav"], 6000);
+        let scene = "object left.wav\nposition -1 1 0\nobject right.wav\nposition 1 1 0\n";
+        encode_scene_with(dir.path(), "one.txt", scene, &["--dynamic-core"]).expect("单点");
+        let summary = encode_scene_with(
+            dir.path(),
+            "two.txt",
+            scene,
+            &["--dynamic-core", "--two-points"],
+        )
+        .expect("两点");
+        assert!(
+            summary.contains("dry parameter bands 23, two data points (")
+                && summary.contains("bytes of dry codewords"),
+            "{summary}"
+        );
+        let read = |name: &str| std::fs::read(dir.path().join(name)).expect("输出");
+        assert!(read("two.ac4").len() > read("one.ac4").len());
+        let summary = encode_scene_with(
+            dir.path(),
+            "combined.txt",
+            scene,
+            &[
+                "--dynamic-core",
+                "--bands",
+                "7",
+                "--sparse",
+                "--coarse",
+                "--two-points",
+                "--iframe-interval",
+                "4",
+                "--time-diff",
+            ],
+        )
+        .expect("组合写法");
+        assert!(
+            summary.contains(
+                "dry parameter bands 7, sparse rows enabled, coarse quantization, two data points ("
+            ) && summary.contains("time-differential dry rows"),
+            "{summary}"
+        );
+        encode_scene_with(
+            dir.path(),
+            "auto.txt",
+            scene,
+            &[
+                "--dynamic-core",
+                "--cbr",
+                "128",
+                "--two-points",
+                "--bands",
+                "auto",
+            ],
+        )
+        .expect("自动选带");
+        let summary = encode_scene_with(
+            dir.path(),
+            "explicit.txt",
+            scene,
+            &[
+                "--dynamic-core",
+                "--cbr",
+                "128",
+                "--two-points",
+                "--bands",
+                "23",
+            ],
+        )
+        .expect("显式 23 带");
+        assert!(
+            summary.contains("dry parameter bands 23, two data points ("),
+            "{summary}"
+        );
+        for ext in ["ac4", "mp4"] {
+            assert_eq!(
+                read(&format!("auto.{ext}")),
+                read(&format!("explicit.{ext}"))
+            );
+        }
+        let error = encode_scene_with(dir.path(), "static.txt", scene, &["--two-points"])
+            .expect_err("静态核心不能改参数写法");
+        assert!(error.contains("dynamic five-point core"), "{error}");
+        let error = encode_scene_with(
+            dir.path(),
+            "twice.txt",
+            scene,
+            &["--dynamic-core", "--two-points", "--two-points"],
+        )
+        .expect_err("选项只能给一次");
+        assert!(error.contains("unexpected option --two-points"), "{error}");
     }
 
     /// `--bands auto` 只用于恒定码率。128 kbps、无 LFE、上限 160 的稠密写法取登记的 7 带，与显式 `--bands 7`
