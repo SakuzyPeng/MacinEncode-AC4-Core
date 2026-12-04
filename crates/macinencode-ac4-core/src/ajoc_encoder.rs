@@ -45,8 +45,8 @@ use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
-    CoreNoise, DryMatrixEstimator, ExclusiveRoute, FrameMoments, PARAMETER_WINDOW,
-    exclusive_channels, relative_core_noise,
+    CoreNoise, DryMatrixEstimator, ExclusiveRoute, FrameMoments, MomentSmoother, PARAMETER_WINDOW,
+    exclusive_channels, metadata_steady, relative_core_noise,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
@@ -60,6 +60,7 @@ use crate::frame::{
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::oamd::{OamdCoding, OamdFrame, OamdHistory};
+use crate::qmf::HISTORY;
 use crate::rate::{ConstantBitRate, RateControl};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
 use crate::wet_matrix::{ENCODER_DECORRELATORS, WetModel};
@@ -75,6 +76,9 @@ const SECOND_POINT_SLOT: u8 = 16;
 
 /// 一个 QMF 时隙的采样数。
 const SLOT_SAMPLES: usize = 64;
+
+/// [`AjocParameterCoding::smoothing`] 的上限（ADR-0017 第 5 条）。
+const MAX_DRY_SMOOTHING: u8 = 15;
 
 /// 每帧的输入采样数。
 const HOP: u64 = 2048;
@@ -120,6 +124,7 @@ struct AcceptedBands {
     data_points: AjocDataPoints,
     decorrelators: u8,
     reduce_bands: bool,
+    smoothing: u8,
     dependency: FrameDependency,
     bands: usize,
 }
@@ -136,6 +141,7 @@ const SIMPLE_128: AcceptedBands = AcceptedBands {
     data_points: AjocDataPoints::One,
     decorrelators: 0,
     reduce_bands: false,
+    smoothing: 0,
     dependency: FrameDependency::NONE,
     bands: 7,
 };
@@ -194,6 +200,7 @@ impl AcceptedBands {
             && self.data_points == config.parameters.data_points
             && self.decorrelators == config.parameters.decorrelators
             && self.reduce_bands == config.parameters.reduce_bands
+            && self.smoothing == config.parameters.smoothing
             && self.dependency == config.dependency
     }
 }
@@ -262,10 +269,16 @@ pub struct AjocParameterCoding {
     /// 不变地表示其各行、写出位数最少的带数，解码结果不变。不能与去相关器同用。已验收的自动选带档位都不约简，所以与
     /// [`AjocBandSelection::Automatic`] 合用时取 23 带。
     pub reduce_bands: bool,
+    /// dry 估计的时间平滑强度 n，0–15（ADR-0017 第 2 条）。0 为不平滑，即 ADR-0016 及以前的估计。n > 0 时各参数带的
+    /// 二阶矩按每帧前值权重 n/(n + 1) 递归平均，方差相当于 2n + 1 帧的平均；元数据改变时整体重置，能量相差超过 4 倍的
+    /// 参数带单独重置。只改变估计，不改变码流语法。写去相关器时 wet 估计所用的对象二阶矩同样平滑。已验收的自动选带
+    /// 档位都不平滑，所以与 [`AjocBandSelection::Automatic`] 合用时取 23 带。
+    pub smoothing: u8,
 }
 
 impl AjocParameterCoding {
-    /// ADR-0008 的写法：23 个参数带、稠密矩阵、细量化，全部对象存在，每帧一个数据点，不写去相关器。
+    /// ADR-0008 的写法：23 个参数带、稠密矩阵、细量化，全部对象存在，每帧一个数据点，不写去相关器，不约简带数，
+    /// 估计不做时间平滑。
     pub const DENSE: Self = Self {
         bands: AjocBandSelection::Fixed(AjocBands::FULL),
         sparse: false,
@@ -274,6 +287,7 @@ impl AjocParameterCoding {
         data_points: AjocDataPoints::One,
         decorrelators: 0,
         reduce_bands: false,
+        smoothing: 0,
     };
 }
 
@@ -363,6 +377,8 @@ pub struct M3Record {
     pub wet_bits: Vec<usize>,
     /// 逐帧以少于 [`Self::bands`] 的带数写出的存在对象数（ADR-0016 第 4 条）；不约简带数时各帧为 0。
     pub reduced_objects: Vec<usize>,
+    /// 逐帧各数据点沿用前值平滑的参数带数之和，只计本段下混有能量的带（ADR-0017 第 5 条）；不平滑时各帧为 0。
+    pub smoothed_bands: Vec<usize>,
     /// 编码设置给出的跨帧依赖写法。
     pub dependency: FrameDependency,
     /// 实际写出的 I 帧的帧号，从 0 起递增。即 TOC `b_iframe_global = 1` 的帧，也是 MP4 的同步样本（ADR-0012 第 4 条）。
@@ -460,6 +476,8 @@ pub struct M3Encoder {
     mdct: LongFrameMdct,
     downmix: StaticDownmix,
     estimator: DryMatrixEstimator,
+    /// 开启时间平滑时的二阶矩平滑器（ADR-0017 第 2 条）。
+    smoother: Option<MomentSmoother>,
     /// 开启 A-SPX 时的包络估计器。
     aspx: Option<AspxEnvelopeEstimator>,
     /// 开启 LFE 时的输入。
@@ -490,6 +508,8 @@ pub struct M3Encoder {
     previous_bands: Vec<AjocBands>,
     /// 逐帧以少于流带数的带数写出的对象数（ADR-0016 第 4 条）。
     reduced_objects: Vec<usize>,
+    /// 逐帧沿用前值平滑的参数带数（ADR-0017 第 5 条）。
+    smoothed_bands: Vec<usize>,
     /// 同 `previous_dry`，wet 行的前值（ADR-0015 第 3 条）。不写去相关器时总为空。
     previous_wet: Vec<Option<AjocWetRow>>,
     /// 核心与上混两份 OAMD 的复用参照，首帧之前为 `None`（ADR-0012 第 5 条）。
@@ -513,6 +533,7 @@ impl M3Encoder {
     /// - 静态核心选用 ADR-0008 以外的 dry 参数写法：[`Error::ParameterCodingNeedsDynamicCore`]。
     /// - 去相关器多于 3 个：[`Error::UnsupportedDecorrelatorCount`]。
     /// - 带数约简与去相关器同用：[`Error::AjocBandReductionWithDecorrelators`]。
+    /// - 时间平滑强度大于 15：[`Error::UnsupportedDrySmoothing`]。
     /// - 静态核心选用 [`FrameDependency::NONE`] 以外的跨帧写法：[`Error::FrameDependencyNeedsDynamicCore`]。
     /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
     /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
@@ -543,6 +564,13 @@ impl M3Encoder {
         if config.parameters.reduce_bands && decorrelators > 0 {
             return Err(Error::AjocBandReductionWithDecorrelators);
         }
+        let smoothing = config.parameters.smoothing;
+        if smoothing > MAX_DRY_SMOOTHING {
+            return Err(Error::UnsupportedDrySmoothing {
+                smoothing,
+                max: MAX_DRY_SMOOTHING,
+            });
+        }
         if config.dependency != FrameDependency::NONE && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::FrameDependencyNeedsDynamicCore);
         }
@@ -563,6 +591,10 @@ impl M3Encoder {
             ObjectSchedule::with_object_limit(objects, config.gain_ramps, MAX_AJOC_OBJECTS)?;
         let wet = (decorrelators > 0).then(|| WetModel::new(usize::from(decorrelators), bands));
         let estimator = DryMatrixEstimator::new(objects.len(), bands);
+        let segments = match config.parameters.data_points {
+            AjocDataPoints::One => 1,
+            AjocDataPoints::Two => 2,
+        };
         Ok(Self {
             config,
             schedule,
@@ -574,6 +606,7 @@ impl M3Encoder {
             } else {
                 estimator
             },
+            smoother: (smoothing > 0).then(|| MomentSmoother::new(smoothing, segments, bands)),
             aspx: config.aspx.then(AspxEnvelopeEstimator::new),
             lfe: config.lfe.then(|| LfeInput {
                 signal: Signal::new(),
@@ -596,6 +629,7 @@ impl M3Encoder {
             previous_dry: Vec::new(),
             previous_bands: Vec::new(),
             reduced_objects: Vec::new(),
+            smoothed_bands: Vec::new(),
             previous_wet: Vec::new(),
             core_history: None,
             upmix_history: None,
@@ -762,6 +796,7 @@ impl M3Encoder {
             dry_bits: self.dry_bits,
             wet_bits: self.wet_bits,
             reduced_objects: self.reduced_objects,
+            smoothed_bands: self.smoothed_bands,
             dependency: self.config.dependency,
             iframes: self.iframes,
         }
@@ -836,7 +871,17 @@ impl M3Encoder {
         };
         let downmix = self.core.each_ref().map(Signal::parameter_window);
         let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
-        let moments = self.estimator.analyze(&downmix, &essences, second_slot);
+        let mut moments = self.estimator.analyze(&downmix, &essences, second_slot);
+        // 平滑只改变求解所用的二阶矩，路由判定和核心误差仍按本帧（ADR-0017 第 2 条）。
+        let smoothed = self.smoother.as_mut().map_or(0, |smoother| {
+            let steady = point_steadiness(
+                &self.schedule,
+                start.saturating_add(PARAMETER_WINDOW_OFFSET),
+                second_slot,
+                self.input_samples,
+            );
+            smoother.smooth(&mut moments, &steady)
+        });
         let oamd = self.schedule.frame(self.frames);
         let limit = self.config.frame_limit_bytes;
         let k = self.frames;
@@ -958,6 +1003,7 @@ impl M3Encoder {
                 .filter(|written| written.is_some_and(|written| written != bands))
                 .count(),
         );
+        self.smoothed_bands.push(smoothed);
         self.previous_dry = dry
             .last()
             .iter()
@@ -1108,6 +1154,43 @@ fn point_routes(
     vec![
         exclusive_channels(schedule, window_start, split, input_samples),
         exclusive_channels(schedule, second_start, later, input_samples),
+    ]
+}
+
+/// 各数据点的二阶矩能否沿用上一段平滑（ADR-0017 第 3 条）：从上一段参数窗的 QMF 历史起点到本段末尾，各对象的位置和
+/// 增益都不变。本帧第一段的上一段是上一帧的最后一段。
+fn point_steadiness(
+    schedule: &ObjectSchedule,
+    window_start: i64,
+    second_slot: Option<usize>,
+    input_samples: u64,
+) -> Vec<bool> {
+    let samples = |count: usize| i64::try_from(count).expect("帧内采样");
+    let window_end = window_start
+        .saturating_add(samples(PARAMETER_WINDOW))
+        .saturating_sub(1);
+    let steady = |previous_start: i64, last: i64| {
+        metadata_steady(
+            schedule,
+            previous_start.saturating_sub(samples(HISTORY)),
+            last,
+            input_samples,
+        )
+    };
+    let Some(slot) = second_slot else {
+        return vec![steady(
+            window_start.saturating_sub(samples(PARAMETER_WINDOW)),
+            window_end,
+        )];
+    };
+    let split =
+        window_start.saturating_add(samples(slot.checked_mul(SLOT_SAMPLES).expect("帧内时隙")));
+    vec![
+        steady(
+            split.saturating_sub(samples(PARAMETER_WINDOW)),
+            split.saturating_sub(1),
+        ),
+        steady(window_start, window_end),
     ]
 }
 
@@ -1431,13 +1514,24 @@ mod tests {
         aspx: bool,
         offset: u8,
     ) -> (Vec<Parts>, Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>) {
-        let (parts, envelopes, _) =
-            expected_frames(objects, inputs, window_offset, aspx, offset, None);
+        let (parts, envelopes, _, _) =
+            expected_frames(objects, inputs, window_offset, aspx, offset, None, 0);
         (parts, envelopes)
     }
 
+    /// [`expected_frames`] 的结果：各帧的 [`Parts`]、A-SPX 包络、第二个数据点的行和平滑带数。
+    type ExpectedFrames = (
+        Vec<Parts>,
+        Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>,
+        Vec<Vec<AjocDryRow>>,
+        Vec<usize>,
+    );
+
     /// 同 [`expected_parts_with`]。`second_slot` 给出时隙 s 时，参数窗按 `[0, s)` 与 `[s, 32)` 分成两段，各段按
     /// 自己的采样区间判定路由、按同一核心误差求解（ADR-0014 第 4 条）：`Parts` 中是第一段的行，第二段的行另行返回。
+    ///
+    /// `smoothing` 大于 0 时，各段二阶矩先送入同强度的平滑器（ADR-0017 第 2 条），逐帧返回其平滑带数。元数据是否平稳
+    /// 由场景的事件直接判定：只接受立即生效的事件，采样 t 的事件落在 `(上一段起点 − 576, 本段末尾]` 内时该段重置。
     fn expected_frames(
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
@@ -1445,11 +1539,41 @@ mod tests {
         aspx: bool,
         offset: u8,
         second_slot: Option<usize>,
-    ) -> (
-        Vec<Parts>,
-        Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>,
-        Vec<Vec<AjocDryRow>>,
-    ) {
+        smoothing: u8,
+    ) -> ExpectedFrames {
+        let events: Vec<i64> = objects
+            .iter()
+            .flat_map(|object| {
+                let positions = object.position.events.iter().map(|event| event.duration);
+                let gains = object.gain_db.events.iter().map(|event| event.duration);
+                assert!(
+                    positions.chain(gains).all(|duration| duration == 0),
+                    "只接受立即生效的事件"
+                );
+                object
+                    .position
+                    .events
+                    .iter()
+                    .map(|event| event.sample)
+                    .chain(object.gain_db.events.iter().map(|event| event.sample))
+            })
+            .map(|sample| i64::try_from(sample).expect("采样"))
+            .collect();
+        let shift = |sample: i64, by: i64| sample.checked_add(by).expect("采样坐标不溢出");
+        // 参数为上一段的起点和本段的末个采样。一个数据点时每段 2048 个采样，两个数据点时前后两半各 1024 个采样。
+        let steady = |previous: i64, last: i64| {
+            !events
+                .iter()
+                .any(|&event| shift(previous, -576) < event && event <= last)
+        };
+        let mut smoother = (smoothing > 0).then(|| {
+            MomentSmoother::new(
+                smoothing,
+                if second_slot.is_some() { 2 } else { 1 },
+                AjocBands::FULL,
+            )
+        });
+        let mut smoothed_bands = Vec::new();
         let length = inputs.first().map_or(0, Vec::len);
         let frames = M1_DELAY
             .saturating_add(u64::try_from(length).expect("长度"))
@@ -1527,22 +1651,42 @@ mod tests {
                 let routes = |start: i64, samples: usize| {
                     exclusive_channels(&schedule, start, samples, length as u64)
                 };
+                let window_end = shift(window_start, 2047);
                 let rows = match second_slot {
-                    None => estimator.frame(
+                    None if smoother.is_none() => estimator.frame(
                         &windows,
                         &essences,
                         &routes(window_start, PARAMETER_WINDOW),
                         &noise,
                     ),
+                    None => {
+                        let mut moments = estimator.analyze(&windows, &essences, None);
+                        let smoother = smoother.as_mut().expect("开启平滑");
+                        smoothed_bands.push(smoother.smooth(
+                            &mut moments,
+                            &[steady(shift(window_start, -2048), window_end)],
+                        ));
+                        let [moments]: [FrameMoments; 1] = moments.try_into().expect("一段");
+                        moments.solve(
+                            &routes(window_start, PARAMETER_WINDOW),
+                            &noise,
+                            AjocQuantization::Fine,
+                        )
+                    }
                     Some(slot) => {
                         let split = slot.checked_mul(64).expect("帧内时隙");
                         let later = window_start
                             .checked_add(i64::try_from(split).expect("帧内"))
                             .expect("不溢出");
-                        let [first, second]: [FrameMoments; 2] = estimator
-                            .analyze(&windows, &essences, Some(slot))
-                            .try_into()
-                            .expect("两段");
+                        let mut moments = estimator.analyze(&windows, &essences, Some(slot));
+                        if let Some(smoother) = &mut smoother {
+                            let steadiness = [
+                                steady(shift(later, -2048), shift(later, -1)),
+                                steady(window_start, window_end),
+                            ];
+                            smoothed_bands.push(smoother.smooth(&mut moments, &steadiness));
+                        }
+                        let [first, second]: [FrameMoments; 2] = moments.try_into().expect("两段");
                         let solve = |moments: &FrameMoments, routes: &[Option<ExclusiveRoute>]| {
                             moments.solve(routes, &noise, AjocQuantization::Fine)
                         };
@@ -1554,7 +1698,7 @@ mod tests {
                 (spectra, rows, schedule.frame(k))
             })
             .collect();
-        (parts, aspx_frames, second_rows)
+        (parts, aspx_frames, second_rows, smoothed_bands)
     }
 
     fn write_parts(parts: &[Parts]) -> Vec<Vec<u8>> {
@@ -1646,6 +1790,7 @@ mod tests {
                 dry_bits,
                 wet_bits: vec![0; 5],
                 reduced_objects: vec![0; 5],
+                smoothed_bands: vec![0; 5],
                 dependency: FrameDependency::NONE,
                 iframes: vec![0, 1, 2, 3, 4],
             }
@@ -2768,6 +2913,15 @@ mod tests {
                 reduce_bands: true,
                 ..AjocParameterCoding::DENSE
             },
+            AjocParameterCoding {
+                smoothing: 1,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                smoothing: 15,
+                data_points: AjocDataPoints::Two,
+                ..AjocParameterCoding::DENSE
+            },
         ] {
             let config = M3Config {
                 parameters: coding,
@@ -2816,6 +2970,32 @@ mod tests {
                 Err(Error::AjocBandReductionWithDecorrelators)
             );
         }
+        // 时间平滑强度至多 15（ADR-0017 第 5 条），可与其他写法同用。
+        for smoothing in [16, 200, u8::MAX] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    smoothing,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            assert_eq!(
+                M3Encoder::new(config, &objects).map(|_| ()),
+                Err(Error::UnsupportedDrySmoothing { smoothing, max: 15 })
+            );
+        }
+        let combined = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            parameters: AjocParameterCoding {
+                smoothing: 15,
+                decorrelators: 3,
+                data_points: AjocDataPoints::Two,
+                ..AjocParameterCoding::DENSE
+            },
+            ..CONFIG
+        };
+        assert!(M3Encoder::new(combined, &objects).is_ok());
     }
 
     /// 稀疏矩阵与对象缺席只改写法：核心与核心 OAMD 逐位相同，独立读回的 dry 索引与稠密写法相同。23 带的零行省
@@ -3135,6 +3315,7 @@ mod tests {
             data_points: AjocDataPoints::One,
             decorrelators: 0,
             reduce_bands: false,
+            smoothing: 0,
         };
         let config = M3Config {
             downmix: AjocDownmix::Dynamic,
@@ -3276,6 +3457,13 @@ mod tests {
                 M3Config {
                     parameters: AjocParameterCoding {
                         reduce_bands: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        smoothing: 1,
                         ..tier.parameters
                     },
                     ..tier
@@ -4587,13 +4775,14 @@ mod tests {
             let (single, _) = encode_with(one, &objects, &inputs, 12_288);
             let (frames, _, committed) = encode_with_dry(two, &objects, &inputs);
             // 两个数据点逐帧等于从完整输入独立排出的分段估计，后一半在第 3 帧按核心误差共享求解。
-            let (parts, _, second_rows) = expected_frames(
+            let (parts, _, second_rows, _) = expected_frames(
                 &objects,
                 &inputs,
                 PARAMETER_WINDOW_OFFSET,
                 false,
                 0,
                 Some(16),
+                0,
             );
             assert_eq!(committed.len(), parts.len());
             for (k, ((dry, (_, first, _)), second)) in
@@ -5179,6 +5368,252 @@ mod tests {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        /// 平滑的元数据区间从上一段参数窗的 QMF 历史起点到本段末尾（ADR-0017 第 3 条），区间内的事件指
+        /// `first < t ≤ last`。一个数据点时第 k 帧的区间为 `[2048k − 3360, 2048k + 1311]`；两个数据点时前一半为
+        /// `[2048k − 2336, 2048k + 287]`，后一半为 `[2048k − 1312, 2048k + 1311]`。对象 0 在采样 t 跳到右前，t 取
+        /// 各区间两端及其外侧一个采样。
+        #[test]
+        fn smoothing_spans_reach_back_to_the_previous_segment_history() {
+            let at = |k: i64, offset: i64| {
+                k.checked_mul(2048)
+                    .and_then(|start| start.checked_add(offset))
+                    .expect("采样坐标很小")
+            };
+            for t in [7904_u64, 7905, 8479, 8480, 8928, 8929, 9503, 9504] {
+                let mut objects = vec![fixed(LEFT_FRONT, 0.0), fixed(RIGHT_REAR, 0.0)];
+                objects
+                    .first_mut()
+                    .expect("两个对象")
+                    .position
+                    .events
+                    .push(Event {
+                        sample: t,
+                        duration: 0,
+                        target: RoomPosition {
+                            x: 1.0,
+                            ..LEFT_FRONT
+                        },
+                    });
+                let schedule = ObjectSchedule::new(&objects, GainRamps::Reject).expect("合法");
+                let event = i64::try_from(t).expect("采样");
+                for k in 3..=6 {
+                    let one = [(at(k, -3360), at(k, 1311))];
+                    let two = [(at(k, -2336), at(k, 287)), (at(k, -1312), at(k, 1311))];
+                    for (second_slot, spans) in [(None, &one[..]), (Some(16), &two[..])] {
+                        let expected: Vec<bool> = spans
+                            .iter()
+                            .map(|&(first, last)| !(first < event && event <= last))
+                            .collect();
+                        assert_eq!(
+                            point_steadiness(&schedule, at(k, -736), second_slot, 20_000),
+                            expected,
+                            "t = {t}，第 {k} 帧，{second_slot:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// 时间平滑后的 dry 逐帧等于独立估计（ADR-0017 第 2、3 条）：从完整输入排出的各段二阶矩按场景事件判定的平稳性
+        /// 送入同强度的平滑器，再按同一核心误差求解。对象 0 在左前与中置之间、对象 1 在中置，两者共用中置；对象 2 在
+        /// 右后，于采样 5000 跳到右前。一个数据点取 n = 3，两个数据点取 n = 7。记录的平滑带数与独立估计相同；整帧没有
+        /// 沿用前值时 dry 与不平滑时相同，有沿用的帧中至少一帧不同。恒定码率下，偏移为 0 和首个提高偏移的帧按该偏移的
+        /// 独立估计核对，平滑状态与试写的候选无关。
+        #[test]
+        fn smoothed_rows_follow_an_independent_estimate() {
+            let mut jumping = fixed(RIGHT_REAR, 0.0);
+            jumping.position.events.push(Event {
+                sample: 5000,
+                duration: 0,
+                target: RoomPosition {
+                    x: 1.0,
+                    ..LEFT_FRONT
+                },
+            });
+            let objects = [
+                fixed(
+                    RoomPosition {
+                        x: -15.0 / 31.0,
+                        ..LEFT_FRONT
+                    },
+                    0.0,
+                ),
+                fixed(
+                    RoomPosition {
+                        x: 0.0,
+                        ..LEFT_FRONT
+                    },
+                    -3.0,
+                ),
+                jumping,
+            ];
+            let length = 12_000;
+            let inputs = [
+                pcm(length, 11, 997.0),
+                pcm(length, 12, 1500.0),
+                pcm(length, 13, 4500.0),
+            ];
+            for (smoothing, data_points, second_slot) in [
+                (3, AjocDataPoints::One, None),
+                (7, AjocDataPoints::Two, Some(16)),
+            ] {
+                let parameters = AjocParameterCoding {
+                    data_points,
+                    smoothing,
+                    ..AjocParameterCoding::DENSE
+                };
+                let fixed_rate = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    parameters,
+                    ..CONFIG
+                };
+                let estimate = |offset: u8| {
+                    expected_frames(
+                        &objects,
+                        &inputs,
+                        PARAMETER_WINDOW_OFFSET,
+                        false,
+                        offset,
+                        second_slot,
+                        smoothing,
+                    )
+                };
+                let rows = |frames: &ExpectedFrames, k: usize| -> Vec<Vec<AjocDryRow>> {
+                    let (parts, _, second_rows, _) = frames;
+                    let (_, first, _) = parts.get(k).expect("帧");
+                    let mut points = vec![first.clone()];
+                    if second_slot.is_some() {
+                        points.push(second_rows.get(k).expect("帧").clone());
+                    }
+                    points
+                };
+                let base = estimate(0);
+                let (_, _, _, counts) = &base;
+                let (_, record, committed) = encode_with_dry(fixed_rate, &objects, &inputs);
+                assert_eq!(&record.smoothed_bands, counts, "n = {smoothing}");
+                let plain = M3Config {
+                    parameters: AjocParameterCoding {
+                        smoothing: 0,
+                        ..parameters
+                    },
+                    ..fixed_rate
+                };
+                let (_, plain_record, plain_dry) = encode_with_dry(plain, &objects, &inputs);
+                assert!(plain_record.smoothed_bands.iter().all(|&count| count == 0));
+                let mut differs = 0;
+                for (k, ((dry, plain), &count)) in committed
+                    .iter()
+                    .zip(&plain_dry)
+                    .zip(&record.smoothed_bands)
+                    .enumerate()
+                {
+                    assert_eq!(dry.points, rows(&base, k), "n = {smoothing}，第 {k} 帧");
+                    if count == 0 {
+                        assert_eq!(dry, plain, "n = {smoothing}，第 {k} 帧");
+                    } else if dry != plain {
+                        differs += 1;
+                    }
+                }
+                assert!(differs > 0, "n = {smoothing}");
+                // 跨跳变的段只用本段（见上一个测试的区间）：一个数据点的第 2–4 帧整帧重置；两个数据点时第 2 帧后一半、
+                // 第 3 帧两段重置，第 4 帧前一半的区间从 5856 起，照常平滑。
+                let reset: &[usize] = if second_slot.is_some() {
+                    &[3]
+                } else {
+                    &[2, 3, 4]
+                };
+                for &k in reset {
+                    assert_eq!(
+                        record.smoothed_bands.get(k),
+                        Some(&0),
+                        "n = {smoothing}，第 {k} 帧"
+                    );
+                }
+                if second_slot.is_some() {
+                    let count = |k: usize| *record.smoothed_bands.get(k).expect("帧");
+                    assert!((1..=23).contains(&count(2)), "第 2 帧只有前一半平滑");
+                    assert!(count(4) > 23, "第 4 帧两段都平滑");
+                }
+                // 768 kbps 下首帧和第 2、3 帧提高偏移，试写多个候选；之后偏移为 0 的帧仍等于固定量化的独立估计。
+                let constant = M3Config {
+                    rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("合法码率")),
+                    ..fixed_rate
+                };
+                let (_, cbr_record, cbr_dry) = encode_with_dry(constant, &objects, &inputs);
+                assert_eq!(&cbr_record.smoothed_bands, counts, "n = {smoothing}");
+                let offsets: Vec<u8> = cbr_record
+                    .constant_rate
+                    .iter()
+                    .map(|frame| frame.scale_factor_offset)
+                    .collect();
+                let raised = *offsets
+                    .iter()
+                    .find(|&&offset| offset > 0)
+                    .expect("有帧提高偏移");
+                let raised_frames = estimate(raised);
+                let mut checked = Vec::new();
+                for (k, (dry, &offset)) in cbr_dry.iter().zip(&offsets).enumerate() {
+                    let reference = match offset {
+                        0 => &base,
+                        offset if offset == raised => &raised_frames,
+                        _ => continue,
+                    };
+                    assert_eq!(dry.points, rows(reference, k), "n = {smoothing}，第 {k} 帧");
+                    checked.push(offset);
+                }
+                assert!(
+                    checked.contains(&0) && checked.contains(&raised),
+                    "{offsets:?}"
+                );
+                assert!(
+                    offsets
+                        .iter()
+                        .skip_while(|&&offset| offset == 0)
+                        .any(|&offset| offset == 0),
+                    "提高偏移之后仍有偏移为 0 的帧：{offsets:?}"
+                );
+            }
+        }
+
+        /// 固定增益的独占锚点按增益取值、不读二阶矩（ADR-0017 第 4 条）。五锚点开启平滑后，固定量化和 256 kbps CBR 的
+        /// 码流与不平滑时逐字节相同，记录中仍有沿用前值的带。
+        #[test]
+        fn smoothing_leaves_fixed_anchors_unchanged() {
+            let (objects, mut inputs) = anchors();
+            for input in &mut inputs {
+                input.truncate(10_240);
+            }
+            for rate in [
+                RateControl::Fixed,
+                RateControl::Constant(ConstantBitRate::new(256_000).expect("合法码率")),
+            ] {
+                for (smoothing, data_points) in
+                    [(1, AjocDataPoints::One), (15, AjocDataPoints::Two)]
+                {
+                    let plain = M3Config {
+                        downmix: AjocDownmix::Dynamic,
+                        rate,
+                        parameters: AjocParameterCoding {
+                            data_points,
+                            ..AjocParameterCoding::DENSE
+                        },
+                        ..CONFIG
+                    };
+                    let smoothed = M3Config {
+                        parameters: AjocParameterCoding {
+                            smoothing,
+                            ..plain.parameters
+                        },
+                        ..plain
+                    };
+                    let (frames, record) = encode_with(smoothed, &objects, &inputs, 4096);
+                    let (plain_frames, _) = encode_with(plain, &objects, &inputs, 4096);
+                    assert_eq!(frames, plain_frames, "n = {smoothing}");
+                    assert!(record.smoothed_bands.iter().any(|&count| count > 0));
                 }
             }
         }

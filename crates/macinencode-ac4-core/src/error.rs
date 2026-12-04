@@ -204,8 +204,10 @@ pub enum Error {
     /// 带数约简与去相关器同用（ADR-0016 第 1 条）。伪代码 18 按参数带序号跨对象累加去相关器的输入矩阵，各对象带数
     /// 不同时没有定义。
     AjocBandReductionWithDecorrelators,
-    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化、ADR-0014 的第二个数据点、ADR-0015 的去相关器和
-    /// ADR-0016 的带数约简只用于动态核心，编码设置却选了静态核心。
+    /// dry 估计的时间平滑强度 `smoothing` 大于编码器的上限 `max`（ADR-0017 第 5 条）。
+    UnsupportedDrySmoothing { smoothing: u8, max: u8 },
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化、ADR-0014 的第二个数据点、ADR-0015 的去相关器、
+    /// ADR-0016 的带数约简和 ADR-0017 的时间平滑只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
@@ -625,10 +627,14 @@ impl fmt::Display for Error {
             Self::AjocBandReductionWithDecorrelators => f.write_str(
                 "A-JOC parameter band reduction cannot be combined with decorrelators",
             ),
+            Self::UnsupportedDrySmoothing { smoothing, max } => write!(
+                f,
+                "A-JOC dry smoothing strength {smoothing} exceeds the encoder limit {max}"
+            ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
                 "A-JOC parameter band counts, sparse matrices, absent objects, coarse quantization, a \
-                 second data point, decorrelators and band reduction are only supported with the dynamic \
-                 five-point core",
+                 second data point, decorrelators, band reduction and dry smoothing are only supported \
+                 with the dynamic five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",
