@@ -158,7 +158,8 @@ impl Default for AjocBands {
     }
 }
 
-/// 一帧上混对象的 dry 参数及其写法（ADR-0008 第 3 条，ADR-0012 第 2、3 条，ADR-0013 第 2 条）。
+/// 一帧上混对象的 dry 参数及其写法（ADR-0008 第 3 条，ADR-0012 第 2、3 条，ADR-0013 第 2 条，ADR-0014 第 2 条）。
+/// `wet` 另给出去相关器与 wet 子矩阵，与 dry 共用带数、写法和数据点（ADR-0015 第 2 条）。
 #[cfg(feature = "ajoc-tables")]
 #[derive(Debug, Clone, Copy)]
 pub struct AjocDryMatrix<'a> {
@@ -1046,8 +1047,9 @@ pub struct DynamicCore<'a> {
 /// （`TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.4.4`，ADR-0010 第 2 条）。A-JOC 参数只含全带对象，
 /// `dac4` 与无 LFE 时相同。
 ///
-/// `dry` 的参数带数、稀疏矩阵、对象缺席、量化方式和第二个数据点见 [`AjocDryMatrix`]（ADR-0012 第 2、3 条，
-/// ADR-0013 第 2 条，ADR-0014 第 2 条）。第一个数据点从时隙 0 起生效。这些写法都不跨帧，帧是否独立仍只由 OAMD 决定。
+/// `dry` 的参数带数、稀疏矩阵、对象缺席、量化方式、第二个数据点以及去相关器与 wet 子矩阵见 [`AjocDryMatrix`]
+/// （ADR-0012 第 2、3 条，ADR-0013 第 2 条，ADR-0014 第 2 条，ADR-0015 第 2 条）。第一个数据点从时隙 0 起生效。
+/// 这些写法都不跨帧，帧是否独立仍只由 OAMD 决定。
 ///
 /// # Errors
 ///
@@ -1057,7 +1059,12 @@ pub struct DynamicCore<'a> {
 /// - 第二个数据点的起始时隙不在 1–31：[`Error::AjocDataPointStartOutOfRange`]。
 /// - 任一数据点所写参数带之外的 dry 索引不是 50：[`Error::AjocUnusedBandNotZero`]。
 /// - 粗量化时任一数据点所写参数带内有奇数索引：[`Error::AjocIndexNotCoarse`]。
-/// - 缺席对象在任一数据点的 dry 索引不全为 50：[`Error::AjocAbsentObjectNotSilent`]。
+/// - 去相关器个数不在 1–7：[`Error::UnsupportedDecorrelatorCount`]。
+/// - wet 与 dry 的数据点个数不同：[`Error::AjocWetPointMismatch`]；任一数据点 wet 行的对象数不同：
+///   [`Error::AjocWetRowsMismatch`]。
+/// - 任一数据点在所写去相关器或参数带之外的 wet 索引不是 20：[`Error::AjocUnusedWetNotZero`]。
+/// - 粗量化时任一数据点所写的 wet 索引有奇数：[`Error::AjocWetIndexNotCoarse`]。
+/// - 缺席对象在任一数据点的 dry 索引不全为 50 或 wet 索引不全为 20：[`Error::AjocAbsentObjectNotSilent`]。
 /// - 其余同 [`write_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
 pub fn write_dynamic_ajoc_frame(
@@ -1077,12 +1084,13 @@ pub fn write_dynamic_ajoc_frame(
     )
 }
 
-/// 同 [`write_dynamic_ajoc_frame`]，入口请求、依赖帧的 dry 时间差分和两份 OAMD 的写法按 `links`（ADR-0012 第 4、5 条）。
+/// 同 [`write_dynamic_ajoc_frame`]，入口请求、依赖帧的 dry 与 wet 时间差分和两份 OAMD 的写法按 `links`
+/// （ADR-0012 第 4、5 条，ADR-0015 第 3 条）。
 ///
 /// # Errors
 ///
 /// - 写作 I 帧时任一份 OAMD 省去全部块：[`Error::OamdFieldOutOfRange`]，字段为 `num_obj_info_blocks`。
-/// - 时间差分前值的对象数与 dry 参数不同：[`Error::AjocTimeReferenceMismatch`]。
+/// - dry 或 wet 时间差分前值的对象数与 dry 参数不同：[`Error::AjocTimeReferenceMismatch`]。
 /// - 复用参照的对象数与 OAMD 不同：[`Error::OamdObjectCountMismatch`]。
 /// - 其余同 [`write_dynamic_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
