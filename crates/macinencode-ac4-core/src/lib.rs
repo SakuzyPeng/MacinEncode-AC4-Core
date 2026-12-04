@@ -70,6 +70,8 @@ mod tables;
 #[path = "../examples/support/noise.rs"]
 mod test_noise;
 
+#[cfg(feature = "ajoc-tables")]
+pub use ajoc::AjocQuantization;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 pub use ajoc_encoder::{
     AjocBandSelection, AjocParameterCoding, ConstantRateFrame, FrameDependency, IFrameBounds,

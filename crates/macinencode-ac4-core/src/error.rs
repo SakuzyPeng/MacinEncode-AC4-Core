@@ -153,7 +153,15 @@ pub enum Error {
     AjocAbsentObjectNotSilent { object: usize },
     /// 依赖帧给出 `references` 个对象的 dry 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条）。
     AjocTimeReferenceMismatch { objects: usize, references: usize },
-    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席只用于动态核心，编码设置却选了静态核心。
+    /// 粗量化的第 `object` 个对象第 `channel` 路 dry 行在所写的第 `band` 个参数带上是奇数细量化索引 `index`，
+    /// 表 29 没有这一级（ADR-0013 第 2 条）。
+    AjocIndexNotCoarse {
+        object: usize,
+        channel: usize,
+        band: usize,
+        index: u8,
+    },
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，以及 ADR-0013 的粗量化只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
@@ -508,9 +516,19 @@ impl fmt::Display for Error {
                 f,
                 "{references} time-differential references were given for {objects} A-JOC objects"
             ),
+            Self::AjocIndexNotCoarse {
+                object,
+                channel,
+                band,
+                index,
+            } => write!(
+                f,
+                "A-JOC object {object}, core channel {channel} has the odd fine dry index {index} in band \
+                 {band}, which coarse quantization cannot represent"
+            ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
-                "A-JOC parameter band counts, sparse matrices and absent objects are only supported \
-                 with the dynamic five-point core",
+                "A-JOC parameter band counts, sparse matrices, absent objects and coarse quantization \
+                 are only supported with the dynamic five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",

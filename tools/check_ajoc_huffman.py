@@ -17,9 +17,14 @@ ADR-0012 M7-2 另把五组 dry 索引按给定前值写成依赖帧的 ajoc(5, N
 上一帧存在的对象逐行取频率差分与时间差分中较短者，上一帧缺席的对象只用频率差分。前值按伪代码 16 取解码端上一帧的
 索引，稀疏矩阵省略的行为中点 50。打印位长和 SHA-256，应与 frame.rs 依赖帧用例的位长和 SHA-256 相同。
 
+ADR-0013 M8-1 另用粗量化 dry 写 ajoc(5, N)：ajoc_quant_select = 1，索引取 51 级，中点为 25，码本取 DRY_COARSE。
+七个用例含 I 帧和依赖帧，打印位长和 SHA-256；同一组级按细量化索引 2q 写出的位串另打印位长和 SHA-256。两组都应与
+frame.rs 粗量化用例的位长和 SHA-256 相同。表 29 第 q 级与表 30 第 2q 级的反量化值相同，两种写法在解码端应得到
+相同的矩阵；--coarse-vectors 导出两种位串，供本地实解对照。
+
 用法：
 
-    python3 tools/check_ajoc_huffman.py [--spec-dir DIR] [--dependent-vectors LOCAL.json]
+    python3 tools/check_ajoc_huffman.py [--spec-dir DIR] [--dependent-vectors LOCAL.json] [--coarse-vectors LOCAL.json]
 """
 
 from __future__ import annotations
@@ -64,6 +69,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--spec-dir", type=Path, default=root / "spec")
     parser.add_argument("--dependent-vectors", type=Path, help="为本地实解导出依赖帧位串、前置帧及绝对对照")
+    parser.add_argument("--coarse-vectors", type=Path, help="为本地实解导出粗量化位串及同级的细量化对照")
     args = parser.parse_args()
     arrays = parse_arrays(attachment_source(args.spec_dir))
 
@@ -141,32 +147,35 @@ def main() -> None:
             sys.exit(f"{kind}: fine-to-coarse differential mismatch")
         print(f"{kind} fine-to-coarse: {near[1]}, out-of-range delta uses frequency")
 
-    # ajoc(5, N)：ajoc_ctrl_info() 与 ajoc_data()，没有去相关器，一个数据点从时隙 0 一步切换，细量化 dry。
+    # ajoc(5, N)：ajoc_ctrl_info() 与 ajoc_data()，没有去相关器，一个数据点从时隙 0 一步切换。缺省为细量化 dry。
     band_counts = [23, 15, 12, 9, 7, 5, 3, 1]  # 表 78，下标即 ajoc_num_bands_code
     zero = 50  # 细量化 dry 的中点 (nquant − 1) / 2，伪代码 16
 
-    def row(o: int, c: int, nb: int) -> list[int]:
-        return [(13 * o + 31 * c + 7 * b + 5) % 101 for b in range(nb)]
+    def row(o: int, c: int, nb: int, n: int = 101) -> list[int]:
+        return [(13 * o + 31 * c + 7 * b + 5) % n for b in range(nb)]
 
     def ajoc_bits(rows: list[list[list[int]]], nb: int, sparse: bool, absent: list[bool],
-                  previous: list | None = None) -> str:
+                  previous: list | None = None, quant: str = "FINE") -> str:
         # previous 为 None 时 ajoc_b_nodt = 1，只用 b_dfonly 的频率差分。否则是依赖帧（ADR-0012 M7-2）：ajoc_b_nodt = 0，
         # b_dfonly 为假，每个写出的行都带 diff_type（6.2.5.3、6.2.5.5）。previous[o] 是解码端上一帧按伪代码 16 还原的
-        # 索引，稀疏矩阵省略的行为中点 50；上一帧存在的对象逐行取频率差分与时间差分中较短者，等长取频率差分。
+        # 索引，稀疏矩阵省略的行为中点 (nquant − 1) / 2；上一帧存在的对象逐行取频率差分与时间差分中较短者，等长取频率差分。
         # previous[o] 为 None 表示该对象上一帧缺席，没有可用前值，只写 diff_type = 0 的频率差分。
+        # quant 为所有对象共用的量化方式，rows 与 previous 都是该方式下的索引（ADR-0013 M8-1）。
         code = band_counts.index(nb)
+        middle = (LEVELS[("DRY", quant)] - 1) // 2
+
         def coded_row(o, c, values):
             if previous is None:
-                return frequency_bits("DRY", "FINE", values)
+                return frequency_bits("DRY", quant, values)
             if previous[o] is None:
-                return "0" + frequency_bits("DRY", "FINE", values)
-            return encode("DRY", "FINE", values, "cheaper", previous[o][c])[1]
+                return "0" + frequency_bits("DRY", quant, values)
+            return encode("DRY", quant, values, "cheaper", previous[o][c])[1]
 
         words = [[coded_row(o, c, r) for c, r in enumerate(obj)]
                  for o, obj in enumerate(rows)]
         plan = []
         for o, obj in enumerate(rows):
-            zeros = [all(v == zero for v in r) for r in obj]
+            zeros = [all(v == middle for v in r) for r in obj]
             if absent[o]:
                 assert all(zeros), "缺席对象须全为零行"
                 plan.append("absent")
@@ -179,7 +188,8 @@ def main() -> None:
         for p in plan:
             if p == "absent":
                 continue
-            bits += format(code, "03b") + "0" + ("1" if p else "0")  # 带数码、细量化、ajoc_sparse_select
+            quant_select = "1" if quant == "COARSE" else "0"
+            bits += format(code, "03b") + quant_select + ("1" if p else "0")  # 带数码、ajoc_quant_select、ajoc_sparse_select
             if p:
                 bits += "".join("1" if present else "0" for present in p)  # ajoc_mix_mtx_dry_present
         bits += "1" if previous is None else "0"  # ajoc_b_nodt
@@ -191,8 +201,9 @@ def main() -> None:
                     bits += word
         return bits
 
-    def objects(nb: int, count: int, zero_rows: dict[int, list[int]]) -> list[list[list[int]]]:
-        return [[[zero] * nb if c in zero_rows.get(o, []) else row(o, c, nb) for c in range(5)]
+    def objects(nb: int, count: int, zero_rows: dict[int, list[int]], n: int = 101) -> list[list[list[int]]]:
+        middle = (n - 1) // 2
+        return [[[middle] * nb if c in zero_rows.get(o, []) else row(o, c, nb, n) for c in range(5)]
                 for o in range(count)]
 
     cases = [(f"bands-{nb}", objects(nb, 2, {}), nb, False, [False, False]) for nb in band_counts]
@@ -253,6 +264,52 @@ def main() -> None:
     print("dependent ajoc sha256", hashlib.sha256("".join(dependent).encode()).hexdigest())
     if args.dependent_vectors:
         args.dependent_vectors.write_text(json.dumps(vectors), encoding="utf-8")
+
+    # ADR-0013 M8-1 的粗量化：索引按 51 级构造，零行为中点 25。依赖帧的前值同为粗量化索引：near 逐带偏 −1、0、+1，
+    # far 偏 25；None 表示上一帧缺席。
+    coarse_n = LEVELS[("DRY", "COARSE")]
+    coarse_zero = (coarse_n - 1) // 2
+
+    def coarse_near(o: int, c: int, nb: int) -> list[int]:
+        return [(v + (o + c + b) % 3 - 1) % coarse_n for b, v in enumerate(row(o, c, nb, coarse_n))]
+
+    def coarse_far(o: int, c: int, nb: int) -> list[int]:
+        return [(v + 25) % coarse_n for v in row(o, c, nb, coarse_n)]
+
+    coarse_cases = [
+        ("coarse-23", objects(23, 2, {}, coarse_n), 23, False, [False] * 2, None),
+        ("coarse-7", objects(7, 2, {}, coarse_n), 7, False, [False] * 2, None),
+        ("coarse-1", objects(1, 2, {}, coarse_n), 1, False, [False] * 2, None),
+        ("coarse-sparse-23", objects(23, 3, {0: [1, 2, 3, 4], 1: [2]}, coarse_n), 23, True, [False] * 3, None),
+        ("coarse-absent-5", objects(5, 3, {1: every}, coarse_n), 5, True, [False, True, False], None),
+        ("coarse-dt-23", objects(23, 2, {}, coarse_n), 23, False, [False] * 2,
+         [[coarse_near(0, c, 23) for c in range(5)], [coarse_far(1, c, 23) for c in range(5)]]),
+        ("coarse-dt-sparse-7", objects(7, 3, {0: [1, 2, 3, 4], 1: [2]}, coarse_n), 7, True, [False] * 3,
+         [[coarse_near(0, 0, 7)] + [[coarse_zero] * 7] * 4,
+          [coarse_near(1, 0, 7), coarse_near(1, 1, 7), coarse_far(1, 2, 7), [coarse_zero] * 7,
+           coarse_near(1, 4, 7)],
+          None]),
+    ]
+    coarse = []
+    as_fine = []
+    coarse_vectors = []
+    for label, rows, nb, sparse, absent, previous in coarse_cases:
+        bits = ajoc_bits(rows, nb, sparse, absent, previous, "COARSE")
+        # 同一组级的细量化写法：索引 2q，前值同样换算，稀疏与缺席的判断不变。
+        doubled = [[[2 * v for v in r] for r in obj] for obj in rows]
+        fine_previous = None if previous is None else [
+            None if p is None else [[2 * v for v in r] for r in p] for p in previous]
+        fine = ajoc_bits(doubled, nb, sparse, absent, fine_previous, "FINE")
+        print(f"ajoc {label:18} {len(bits):5} as fine {len(fine):5}")
+        coarse.append(f"{label}:{bits}\n")
+        as_fine.append(f"{label}:{fine}\n")
+        coarse_vectors.append(dict(
+            name=label, bands=nb, sparse=sparse, absent=absent, rows=rows, fine_rows=doubled,
+            previous=previous, fine_previous=fine_previous, current=bits, fine=fine))
+    print("coarse ajoc sha256", hashlib.sha256("".join(coarse).encode()).hexdigest())
+    print("coarse-as-fine ajoc sha256", hashlib.sha256("".join(as_fine).encode()).hexdigest())
+    if args.coarse_vectors:
+        args.coarse_vectors.write_text(json.dumps(coarse_vectors), encoding="utf-8")
 
 
 if __name__ == "__main__":

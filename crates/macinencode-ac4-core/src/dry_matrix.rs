@@ -14,7 +14,9 @@
 //!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
-use crate::ajoc::{AJOC_NUM_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index};
+use crate::ajoc::{
+    AJOC_NUM_BANDS, AjocQuantization, FINE_DRY_ZERO, fine_dry_value, nearest_dry_index,
+};
 use crate::downmix::{CORE_CHANNELS, pan_5_0};
 use crate::frame::AjocBands;
 use crate::mdct::{Complex, LONG_BLOCK_LINES};
@@ -198,7 +200,8 @@ impl DryMatrixEstimator {
         exclusive: &[Option<ExclusiveRoute>],
         noise: &CoreNoise,
     ) -> Vec<DryRow> {
-        self.analyze(downmix, objects).solve(exclusive, noise)
+        self.analyze(downmix, objects)
+            .solve(exclusive, noise, AjocQuantization::Fine)
     }
 
     /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
@@ -262,7 +265,7 @@ pub(crate) struct FrameMoments {
 
 impl FrameMoments {
     /// 按核心量化误差 `noise` 求每个对象的 dry 索引。只读二阶矩，同一帧可按不同的核心量化重复求解
-    /// （ADR-0011 第 3 条）。
+    /// （ADR-0011 第 3 条）。解取 `quantization` 下的最近级，仍以细量化索引表示（ADR-0013 第 2 条）。
     ///
     /// # Panics
     ///
@@ -271,6 +274,7 @@ impl FrameMoments {
         &self,
         exclusive: &[Option<ExclusiveRoute>],
         noise: &CoreNoise,
+        quantization: AjocQuantization,
     ) -> Vec<DryRow> {
         let Self { xx, sx, ss } = self;
         assert_eq!(exclusive.len(), ss.len(), "每个对象对应一路路由说明");
@@ -313,7 +317,8 @@ impl FrameMoments {
                             || cross.get(channel).expect("核心声道") / power,
                             |gain| 1.0 / gain.linear(),
                         );
-                        let index = nearest_fine_dry_index(reciprocal / (1.0 + REGULARIZATION));
+                        let index =
+                            nearest_dry_index(reciprocal / (1.0 + REGULARIZATION), quantization);
                         *row.get_mut(channel)
                             .and_then(|bands| bands.get_mut(band))
                             .expect("核心声道和参数带") = index;
@@ -321,12 +326,13 @@ impl FrameMoments {
                     continue;
                 }
                 let indices = if let Some(ExclusiveRoute::Panned(used)) = route {
-                    isolated_indices(moments, cross, object_power, &used)
+                    isolated_indices(moments, cross, object_power, &used, quantization)
                 } else {
                     dry_indices(
                         &shared,
                         &cross.map(|value| value / trace),
                         object_power / trace,
+                        quantization,
                     )
                 };
                 for (channel, index) in row.iter_mut().zip(indices) {
@@ -344,6 +350,7 @@ fn isolated_indices(
     cross: &Vector,
     power: f64,
     used: &[bool; CORE_CHANNELS],
+    quantization: AjocQuantization,
 ) -> [u8; CORE_CHANNELS] {
     let trace: f64 = used
         .iter()
@@ -362,12 +369,18 @@ fn isolated_indices(
             *value = if active && other { *value / trace } else { 0.0 };
         }
     }
-    dry_indices(&scaled, &target, power / trace)
+    dry_indices(&scaled, &target, power / trace, quantization)
 }
 
 /// `scaled` 为按迹归一化的核心矩阵，共享多列时包含估计的 ASF 误差。目标和对象能量按同一迹归一化。
 /// `E = T` 需要分析窗及其历史中的每个下混列都是本体的固定实数倍；位置或增益变化时仍比较两组解。
-fn dry_indices(scaled: &Matrix, target: &Vector, power: f64) -> [u8; CORE_CHANNELS] {
+/// 两组解都取 `quantization` 下的最近级，再与零行按模型误差择优。
+fn dry_indices(
+    scaled: &Matrix,
+    target: &Vector,
+    power: f64,
+    quantization: AjocQuantization,
+) -> [u8; CORE_CHANNELS] {
     let zero = [FINE_DRY_ZERO; CORE_CHANNELS];
     // 本体在该带没有能量时 R_sx 也为零。
     if power <= 0.0 {
@@ -376,7 +389,7 @@ fn dry_indices(scaled: &Matrix, target: &Vector, power: f64) -> [u8; CORE_CHANNE
     let coherent = target.iter().map(|value| value * value).sum::<f64>() / power;
     let quantized = |loading: f64| {
         solve_positive_definite(&diagonally_loaded(scaled, loading), target)
-            .map(nearest_fine_dry_index)
+            .map(|value| nearest_dry_index(value, quantization))
     };
     let candidates = [
         quantized(REGULARIZATION),
@@ -823,7 +836,7 @@ mod tests {
 
     fn solved(scaled: &Matrix, target: &Vector, loading: f64) -> [u8; CORE_CHANNELS] {
         solve_positive_definite(&diagonally_loaded(scaled, loading), target)
-            .map(nearest_fine_dry_index)
+            .map(|value| nearest_dry_index(value, AjocQuantization::Fine))
     }
 
     /// 弱对象在 L、C 之间，强对象独占 R，同带且不相关。只按迹缩放时，弱对象的系数随功率比缩小，−46 dB 时量化为零。
@@ -835,7 +848,7 @@ mod tests {
         let [(target, power)] = single.as_slice() else {
             panic!("一个对象")
         };
-        let isolated = dry_indices(&alone, target, *power);
+        let isolated = dry_indices(&alone, target, *power, AjocQuantization::Fine);
         assert_eq!(isolated, [59, 50, 54, 50, 50]);
         for below_db in [20.0, 30.0, 46.0] {
             let weak_power = libm::pow(10.0, -below_db / 10.0);
@@ -844,12 +857,12 @@ mod tests {
                 panic!("两个对象")
             };
             assert_eq!(
-                dry_indices(&scaled, target, *power),
+                dry_indices(&scaled, target, *power, AjocQuantization::Fine),
                 isolated,
                 "低 {below_db} dB"
             );
             assert_eq!(
-                dry_indices(&scaled, loud_target, *loud_power),
+                dry_indices(&scaled, loud_target, *loud_power, AjocQuantization::Fine),
                 [50, 60, 50, 50, 50]
             );
             if below_db == 46.0 {
@@ -877,7 +890,7 @@ mod tests {
             let error = |indices: &[u8; CORE_CHANNELS]| {
                 reconstruction_error(&scaled, target, *power, indices)
             };
-            let chosen = dry_indices(&scaled, target, *power);
+            let chosen = dry_indices(&scaled, target, *power, AjocQuantization::Fine);
             assert!(error(&chosen) <= *power && error(&chosen) < error(&own));
             let expected = if keeps_trace {
                 solved(&scaled, target, REGULARIZATION)

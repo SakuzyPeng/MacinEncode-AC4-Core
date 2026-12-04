@@ -36,7 +36,7 @@
 
 use core::num::NonZeroU32;
 
-use crate::ajoc::{FINE_DRY_ZERO, fine_dry_value};
+use crate::ajoc::{AjocQuantization, FINE_DRY_ZERO, fine_dry_value};
 use crate::asf::{block_scale_factor, encode, quantize_lines, reconstruct_lines};
 use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
@@ -104,6 +104,7 @@ struct AcceptedBands {
     scale_factor: u8,
     sparse: bool,
     absent_objects: bool,
+    quantization: AjocQuantization,
     dependency: FrameDependency,
     bands: usize,
 }
@@ -116,6 +117,7 @@ const SIMPLE_128: AcceptedBands = AcceptedBands {
     scale_factor: 160,
     sparse: false,
     absent_objects: false,
+    quantization: AjocQuantization::Fine,
     dependency: FrameDependency::NONE,
     bands: 7,
 };
@@ -170,6 +172,7 @@ impl AcceptedBands {
             && self.scale_factor == config.scale_factor
             && self.sparse == config.parameters.sparse
             && self.absent_objects == config.parameters.absent_objects
+            && self.quantization == config.parameters.quantization
             && self.dependency == config.dependency
     }
 }
@@ -214,14 +217,17 @@ pub struct AjocParameterCoding {
     pub sparse: bool,
     /// 本帧与上一正式帧的 dry 行全为零的对象写作缺席（ADR-0012 第 3 条）。
     pub absent_objects: bool,
+    /// 所有对象、所有帧共用的 dry 量化方式（ADR-0013 第 2 条）。粗量化时 dry 估计取表 29 的最近级。
+    pub quantization: AjocQuantization,
 }
 
 impl AjocParameterCoding {
-    /// ADR-0008 的写法：23 个参数带、稠密矩阵，全部对象存在。
+    /// ADR-0008 的写法：23 个参数带、稠密矩阵、细量化，全部对象存在。
     pub const DENSE: Self = Self {
         bands: AjocBandSelection::Fixed(AjocBands::FULL),
         sparse: false,
         absent_objects: false,
+        quantization: AjocQuantization::Fine,
     };
 }
 
@@ -733,6 +739,7 @@ impl M3Encoder {
             lines,
             shared: routes.contains(&None),
             bands,
+            quantization: parameters.quantization,
         };
         let downmix = self.core.each_ref().map(Signal::parameter_window);
         let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
@@ -798,7 +805,7 @@ impl M3Encoder {
                     };
                     // 每个候选都按上一正式帧判断缺席（ADR-0012 第 6 条）。
                     let absent = absent_objects(parameters, silent, dry);
-                    let dry = dry_matrix(bands, parameters.sparse, dry, absent.as_deref());
+                    let dry = dry_matrix(bands, parameters, dry, absent.as_deref());
                     if constant {
                         write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd, links)
                     } else {
@@ -837,7 +844,7 @@ impl M3Encoder {
             self.iframes.push(k);
         }
         let absent = absent_objects(parameters, &self.silent, &dry);
-        let matrix = dry_matrix(bands, parameters.sparse, &dry, absent.as_deref());
+        let matrix = dry_matrix(bands, parameters, &dry, absent.as_deref());
         self.dry_bits.push(matrix.dry_bits(links.previous_dry)?);
         let omitted =
             [links.core_oamd, links.upmix_oamd].map(|coding| coding == OamdCoding::Omitted);
@@ -898,6 +905,8 @@ struct CoreLines {
     shared: bool,
     /// 核心误差按与 dry 估计相同的参数带划分（ADR-0012 第 2 条）。
     bands: AjocBands,
+    /// dry 估计取哪种量化的最近级（ADR-0013 第 2 条）。
+    quantization: AjocQuantization,
 }
 
 /// 一个比例因子偏移下的五路核心谱和 dry 参数。
@@ -931,7 +940,7 @@ impl CoreLines {
             });
         Ok(Candidate {
             spectra: spectra.try_into().expect("核心五路"),
-            dry: moments.solve(routes, &noise),
+            dry: moments.solve(routes, &noise, self.quantization),
         })
     }
 
@@ -1023,18 +1032,19 @@ fn oamd_coding<'a>(
     }
 }
 
-/// 按实际带数和稀疏开关组成写帧器所用的 dry 参数。
+/// 按实际带数、稀疏开关和量化方式组成写帧器所用的 dry 参数。
 fn dry_matrix<'a>(
     bands: AjocBands,
-    sparse: bool,
+    parameters: AjocParameterCoding,
     rows: &'a [AjocDryRow],
     absent: Option<&'a [bool]>,
 ) -> AjocDryMatrix<'a> {
     AjocDryMatrix {
         rows,
         bands,
-        sparse,
+        sparse: parameters.sparse,
         absent,
+        quantization: parameters.quantization,
     }
 }
 
@@ -2453,7 +2463,7 @@ mod tests {
         (prefix, read_ajoc(&mut reader, objects))
     }
 
-    /// ADR-0012 的写法只用于动态核心；缺省写法即 ADR-0008。
+    /// ADR-0012 的写法和 ADR-0013 的粗量化只用于动态核心；缺省写法即 ADR-0008。
     #[test]
     fn parameter_coding_needs_the_dynamic_core() {
         let (objects, _) = anchors();
@@ -2469,6 +2479,10 @@ mod tests {
             },
             AjocParameterCoding {
                 absent_objects: true,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                quantization: AjocQuantization::Coarse,
                 ..AjocParameterCoding::DENSE
             },
         ] {
@@ -2601,6 +2615,61 @@ mod tests {
         }
     }
 
+    /// 粗量化只改 dry 的取级（ADR-0013 第 2 条）：固定量化下核心与核心 OAMD 逐位相同。锚点独占一路核心，其系数是
+    /// 增益倒数除以 1 + λ，粗量化取表 29 的最近级：细量化最近级为偶数时相同，为奇数时取相邻的偶数级。读回的
+    /// `ajoc_quant_select` 都为 1，记录的 dry 位数等于读出的位数，且少于细量化。
+    #[test]
+    fn coarse_quantization_rounds_the_anchor_coefficients() {
+        let (mut objects, mut inputs) = anchors();
+        for (object, gain_db) in objects.iter_mut().zip([0.0, 6.0, -1.0, 3.0, -4.0]) {
+            object.gain_db = Timeline::fixed(gain_db);
+        }
+        for input in &mut inputs {
+            input.truncate(6144);
+        }
+        let fine = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            ..CONFIG
+        };
+        let config = M3Config {
+            parameters: AjocParameterCoding {
+                quantization: AjocQuantization::Coarse,
+                ..AjocParameterCoding::DENSE
+            },
+            ..fine
+        };
+        let (fine_frames, fine_record) = encode_with(fine, &objects, &inputs, 6144);
+        let (frames, record) = encode_with(config, &objects, &inputs, 6144);
+        assert_eq!(record.parameters, config.parameters);
+        assert_eq!(frames.len(), fine_frames.len());
+        let mut moved = 0_usize;
+        for (k, (fine_frame, frame)) in fine_frames.iter().zip(&frames).enumerate() {
+            let (fine_core, fine_read) = read_simple_frame(fine_frame, 5);
+            let (core, read) = read_simple_frame(frame, 5);
+            assert_eq!(core, fine_core, "第 {k} 帧的核心与核心 OAMD");
+            assert!(
+                read.quantizations
+                    .iter()
+                    .all(|&q| q == Some(AjocQuantization::Coarse))
+            );
+            for (row, fine_row) in read.rows.iter().zip(&fine_read.rows) {
+                for (&q, &f) in row.iter().flatten().zip(fine_row.iter().flatten()) {
+                    let expected = if f.is_multiple_of(2) {
+                        vec![f]
+                    } else {
+                        vec![f - 1, f + 1]
+                    };
+                    assert!(expected.contains(&q), "第 {k} 帧：细量化 {f}，粗量化 {q}");
+                    moved += usize::from(q != f);
+                }
+            }
+            assert_eq!(read.dry_bits, *record.dry_bits.get(k).expect("逐帧记录"));
+        }
+        assert!(moved > 0);
+        let total = |bits: &[usize]| bits.iter().sum::<usize>();
+        assert!(total(&record.dry_bits) < total(&fine_record.dry_bits));
+    }
+
     /// 恒定码率下，每帧的缺席与否只由本帧与上一正式帧的 dry 行决定，试写候选不改变跨帧状态（ADR-0012 第 6 条）。
     #[test]
     fn constant_rate_judges_absence_from_the_committed_frames() {
@@ -2609,6 +2678,7 @@ mod tests {
             bands: AjocBands::new(7).expect("表 78 的带数").into(),
             sparse: true,
             absent_objects: true,
+            quantization: AjocQuantization::Fine,
         };
         let config = M3Config {
             downmix: AjocDownmix::Dynamic,
@@ -2726,6 +2796,13 @@ mod tests {
                     },
                     ..tier
                 },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        quantization: AjocQuantization::Coarse,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
             ];
             for config in other_rates.iter().chain(&other_settings) {
                 assert_eq!(written_bands(config), Ok(AjocBands::FULL), "{config:?}");
@@ -2829,6 +2906,7 @@ mod tests {
                 tier.scale_factor,
                 tier.sparse,
                 tier.absent_objects,
+                tier.quantization,
                 tier.dependency,
             )
         };
@@ -2841,8 +2919,9 @@ mod tests {
         }
     }
 
-    /// 自动选带与显式写法逐字节相同：登记档位等于显式 7 带，码率、LFE、比例因子上限、稀疏或缺席开关不在档位内时
-    /// 等于显式 23 带。记录给出实际带数，SIMPLE 各帧读回的 `ajoc_num_bands_code` 与之相同（ADR-0012 第 7 条）。
+    /// 自动选带与显式写法逐字节相同：登记档位等于显式 7 带，码率、LFE、比例因子上限、稀疏或缺席开关、粗量化不在
+    /// 档位内时等于显式 23 带。记录给出实际带数，SIMPLE 各帧读回的 `ajoc_num_bands_code` 与之相同（ADR-0012 第 7 条，
+    /// ADR-0013 第 3 条）。
     #[test]
     fn automatic_bands_match_the_explicit_encodings() {
         let (objects, mut inputs) = anchors();
@@ -2879,6 +2958,16 @@ mod tests {
                 M3Config {
                     parameters: AjocParameterCoding {
                         absent_objects: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                AjocBands::FULL,
+            ),
+            (
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        quantization: AjocQuantization::Coarse,
                         ..tier.parameters
                     },
                     ..tier
@@ -3622,6 +3711,120 @@ mod tests {
                             .iter()
                             .any(|frame| frame.scale_factor_offset > 0)
                     );
+                    for (k, frame) in frames.iter().enumerate() {
+                        let k = u64::try_from(k).expect("帧号");
+                        assert_eq!(Ok(frame.len()), rate.frame_bytes(k));
+                    }
+                }
+            }
+        }
+
+        /// 粗量化只改 dry 的取级与码值（ADR-0013 第 2 条）。固定量化下 LFE、核心谱、A-SPX 包络和两份 OAMD 都与细量化
+        /// 相同；dry 各项都是偶数的细量化索引，依赖帧按粗量化码值对上一帧做时间差分。两种码率下，连续读回的索引等于
+        /// 编码器逐帧选定的索引，从每个入口冷启的读端到下一入口前与连续读相同，dry 位数少于细量化；恒定码率的帧长等于
+        /// 预算。
+        #[test]
+        fn coarse_quantization_changes_only_the_dry_levels() {
+            let (objects, inputs) = event5(true);
+            let fixed_rate = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                aspx: true,
+                lfe: true,
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let constant = M3Config {
+                aspx: false,
+                rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
+                ..fixed_rate
+            };
+            let coarse = AjocParameterCoding {
+                quantization: AjocQuantization::Coarse,
+                ..AjocParameterCoding::DENSE
+            };
+            for fine in [fixed_rate, constant] {
+                let config = M3Config {
+                    parameters: coarse,
+                    ..fine
+                };
+                let (fine_frames, fine_record) = encode_with(fine, &objects, &inputs, 16_384);
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, fine_record.iframes);
+                assert_eq!(record.parameters, coarse);
+                let mut fine_state = ReadState::default();
+                let mut state = ReadState::default();
+                let mut continuous = Vec::with_capacity(frames.len());
+                let mut time_rows = 0;
+                for (k, ((fine_frame, frame), rows)) in
+                    fine_frames.iter().zip(&frames).zip(&committed).enumerate()
+                {
+                    let reference = read_frame(fine_frame, 5, &mut fine_state).expect("连续读");
+                    let read = read_frame(frame, 5, &mut state).expect("连续读");
+                    assert_eq!(&read.ajoc.rows, rows, "第 {k} 帧");
+                    assert!(
+                        read.ajoc
+                            .rows
+                            .iter()
+                            .flatten()
+                            .flatten()
+                            .all(|q| q.is_multiple_of(2)),
+                        "第 {k} 帧"
+                    );
+                    assert!(
+                        read.ajoc
+                            .quantizations
+                            .iter()
+                            .all(|&q| q == Some(AjocQuantization::Coarse))
+                    );
+                    assert_eq!(
+                        Some(&read.ajoc.dry_bits),
+                        record.dry_bits.get(k),
+                        "第 {k} 帧"
+                    );
+                    if config.rate == RateControl::Fixed {
+                        assert_eq!(
+                            (
+                                &read.lfe,
+                                &read.core,
+                                &read.aspx,
+                                &read.core_oamd,
+                                &read.upmix_oamd
+                            ),
+                            (
+                                &reference.lfe,
+                                &reference.core,
+                                &reference.aspx,
+                                &reference.core_oamd,
+                                &reference.upmix_oamd
+                            ),
+                            "第 {k} 帧"
+                        );
+                    }
+                    time_rows += read.ajoc.time_rows;
+                    continuous.push(read);
+                }
+                assert!(time_rows > 0);
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let read = read_frame(frames.get(k).expect("帧"), 5, &mut cold)
+                            .expect("从入口可读");
+                        assert_eq!(
+                            Some(&read),
+                            continuous.get(k),
+                            "从第 {entry} 帧起的第 {k} 帧"
+                        );
+                    }
+                }
+                let total = |bits: &[usize]| bits.iter().sum::<usize>();
+                assert!(total(&record.dry_bits) < total(&fine_record.dry_bits));
+                if let RateControl::Constant(rate) = config.rate {
                     for (k, frame) in frames.iter().enumerate() {
                         let k = u64::try_from(k).expect("帧号");
                         assert_eq!(Ok(frame.len()), rate.frame_bytes(k));

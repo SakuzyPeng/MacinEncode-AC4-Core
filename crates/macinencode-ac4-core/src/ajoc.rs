@@ -13,13 +13,13 @@
 //! 同一文件还有 QMF 子带到参数带的映射（表 28）、细量化 dry 值（表 30），以及 M3 静态下混所用
 //! TS 103 448 表 A.3 的 5.0 声像目标。
 //!
-//! M3 的写帧器用细量化 dry：I 帧只用频率差分（ADR-0008 第 3 条），动态核心的依赖帧可按 ADR-0012 第 4 条对上一帧做
-//! 时间差分。粗量化与 wet 矩阵目前只由测试和受控码流调用。
+//! M3 的写帧器缺省用细量化 dry：I 帧只用频率差分（ADR-0008 第 3 条），动态核心的依赖帧可按 ADR-0012 第 4 条对上一帧做
+//! 时间差分。动态核心可按 ADR-0013 M8-1 改用粗量化 dry。wet 矩阵目前只由测试和受控码流调用。
 #![cfg_attr(
     not(test),
     expect(
         dead_code,
-        reason = "粗量化与 wet 矩阵只由测试和受控码流调用（ADR-0007、ADR-0008 第 3 条）"
+        reason = "wet 矩阵只由测试和受控码流调用（ADR-0007、ADR-0008 第 3 条）"
     )
 )]
 
@@ -52,13 +52,24 @@ pub(crate) enum AjocMatrix {
     Wet,
 }
 
-/// 量化方式 `ajoc_quant_select`：1 为粗量化，0 为细量化（`TS103190-2:v1.3.1:6.3.6.2.4` 表 79）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AjocQuantization {
+/// A-JOC 参数的量化方式 `ajoc_quant_select`：1 为粗量化，0 为细量化（`TS103190-2:v1.3.1:6.3.6.2.4` 表 79）。
+/// dry 粗量化 51 级、细量化 101 级，wet 粗量化 21 级、细量化 41 级（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
+/// dry 粗量化第 q 级与细量化第 2q 级的反量化值相同（`TS103190-2:v1.3.1:5.7.3.3` 表 29、30），所以本 crate 的 dry 行
+/// 始终以细量化索引表示，粗量化只取其中的偶数索引（ADR-0013 第 2 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AjocQuantization {
     /// `ajoc_quant_select = 1`。
     Coarse,
     /// `ajoc_quant_select = 0`。
     Fine,
+}
+
+impl AjocQuantization {
+    /// `ajoc_quant_select` 的位值。
+    #[must_use]
+    pub const fn quant_select(self) -> bool {
+        matches!(self, Self::Coarse)
+    }
 }
 
 /// `diff_type`（`TS103190-2:v1.3.1:6.3.6.5.1` 表 81）。
@@ -106,9 +117,39 @@ pub(crate) fn nearest_fine_dry_index(value: f64) -> u8 {
     u8::try_from(index).expect("表 30 只有 101 个等级")
 }
 
+/// 按量化方式取离 `value` 最近的 dry 级，以细量化索引表示（ADR-0013 第 2 条）。细量化同
+/// [`nearest_fine_dry_index`]；粗量化只在偶数索引中取最近者，超出两端的值取端点，恰好等距时取较小的索引。
+/// 调用方须保证 `value` 是有限值。
+#[cfg(feature = "spec-tables")]
+pub(crate) fn nearest_dry_index(value: f64, quantization: AjocQuantization) -> u8 {
+    let fine = nearest_fine_dry_index(value);
+    if quantization == AjocQuantization::Fine || fine.is_multiple_of(2) {
+        // 细量化最近级为偶数时，相邻两个偶数级都至少远 1.5 个细量化步长，它也是最近的粗量化级。
+        return fine;
+    }
+    // 奇数级两侧都是偶数级，表 30 的两端 0 和 100 都是偶数，所以两侧都在表内。
+    let lower = fine.checked_sub(1).expect("奇数索引不小于 1");
+    let upper = fine.checked_add(1).expect("奇数索引小于 100");
+    let level = |index: u8| fine_dry_value(index).expect("0–100 的细量化索引");
+    if level(upper) - value < value - level(lower) {
+        upper
+    } else {
+        lower
+    }
+}
+
 /// 细量化 dry 索引的反量化值（表 30）。索引超出 0–100 时返回 `None`。
 pub(crate) fn fine_dry_value(index: u8) -> Option<f64> {
     AJOC_DRY_FINE_LEVELS.get(usize::from(index)).copied()
+}
+
+/// 以细量化索引表示的 dry 级在 `quantization` 下写出的码值 `mtx_dry_q`：细量化即索引本身，粗量化取一半。
+/// 粗量化遇到奇数索引时返回 `None`（ADR-0013 第 2 条）。
+pub(crate) fn coded_dry_index(index: u8, quantization: AjocQuantization) -> Option<u8> {
+    match quantization {
+        AjocQuantization::Fine => Some(index),
+        AjocQuantization::Coarse => index.is_multiple_of(2).then_some(index / 2),
+    }
 }
 
 /// 量化等级数 `nquant`：dry 粗量化 51、细量化 101，wet 粗量化 21、细量化 41（`TS103190-2:v1.3.1:5.7.3.2` 伪代码 16）。
@@ -378,6 +419,79 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// 表 29 粗量化第 q 级与表 30 细量化第 2q 级的反量化值相同，dry 行因此可统一用细量化索引表示；奇数细量化索引
+    /// 没有对应的粗量化码值（ADR-0013 第 2 条）。生成脚本已按 (q − 25) × 205/1024 核对表 29 的印刷值。
+    #[test]
+    fn coarse_dry_levels_are_the_even_fine_levels() {
+        let coarse = AjocQuantization::Coarse;
+        assert_eq!(
+            AJOC_DRY_COARSE_LEVELS.len(),
+            usize::from(ajoc_levels(AjocMatrix::Dry, coarse))
+        );
+        for (q, &level) in (0_u8..).zip(&AJOC_DRY_COARSE_LEVELS) {
+            let fine = q.checked_mul(2).expect("不超过 100");
+            assert_eq!(fine_dry_value(fine), Some(level));
+            assert_eq!(coded_dry_index(fine, coarse), Some(q));
+            assert_eq!(coded_dry_index(fine, AjocQuantization::Fine), Some(fine));
+            if let Some(odd) = fine.checked_add(1).filter(|&odd| odd <= 100) {
+                assert_eq!(coded_dry_index(odd, coarse), None);
+                assert_eq!(coded_dry_index(odd, AjocQuantization::Fine), Some(odd));
+            }
+        }
+        assert_eq!(coded_dry_index(FINE_DRY_ZERO, coarse), Some(25));
+        assert!(AjocQuantization::Coarse.quant_select());
+        assert!(!AjocQuantization::Fine.quant_select());
+    }
+
+    /// 粗量化取级与逐级扫描表 29 的结果相同：最近级，恰好等距取较小的索引，两端之外取端点。细量化不变。
+    #[cfg(feature = "spec-tables")]
+    #[test]
+    fn coarse_rounding_picks_the_nearest_table_29_level() {
+        let scan = |value: f64| {
+            let mut best = 0_u8;
+            let mut least = f64::INFINITY;
+            for (q, &level) in (0_u8..).zip(&AJOC_DRY_COARSE_LEVELS) {
+                let distance = (level - value).abs();
+                if distance < least {
+                    least = distance;
+                    best = q;
+                }
+            }
+            best.checked_mul(2).expect("不超过 100")
+        };
+        let step = 205.0 / 2048.0;
+        let mut values: Vec<f64> = AJOC_DRY_FINE_LEVELS.to_vec();
+        // 相邻细量化级的中点、偏离中点一点点的值、两端之外的值和一组不规则的值。
+        values.extend(AJOC_DRY_FINE_LEVELS.windows(2).flat_map(|pair| {
+            let &[lower, upper] = pair else {
+                unreachable!("windows(2) 每次给出两项");
+            };
+            let middle = (lower + upper) / 2.0;
+            [middle, middle - 1e-9, middle + 1e-9]
+        }));
+        values.extend([-9.0, -5.1, 5.1, 9.0, 0.03, -0.17, 1.234_567, -3.3]);
+        values.extend((0..200).map(|i| f64::from(i) * 0.0511 - 5.2));
+        for value in values {
+            assert_eq!(
+                nearest_dry_index(value, AjocQuantization::Coarse),
+                scan(value),
+                "{value}"
+            );
+            assert_eq!(
+                nearest_dry_index(value, AjocQuantization::Fine),
+                nearest_fine_dry_index(value),
+                "{value}"
+            );
+        }
+        // 细量化第 51 级恰在粗量化第 25、26 级之间，取较小者即细量化索引 50；稍大一点取 52。
+        let middle = fine_dry_value(51).expect("表 30");
+        assert_eq!(nearest_dry_index(middle, AjocQuantization::Coarse), 50);
+        assert_eq!(
+            nearest_dry_index(middle + step / 4.0, AjocQuantization::Coarse),
+            52
+        );
     }
 
     /// 表 30 是以 0 为中心的均匀量化，生成脚本已核对印刷值并给出精确的 (q − 50) × 205/2048。
