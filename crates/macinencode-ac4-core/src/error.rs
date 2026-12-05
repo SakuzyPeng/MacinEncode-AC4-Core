@@ -212,6 +212,8 @@ pub enum Error {
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
+    /// 统一偏移以外的核心分配只用于恒定码率（ADR-0019 第 4 条），编码设置却选了固定量化。
+    CoreAllocationNeedsConstantRate,
     /// ADR-0012 的入口间隔、时间差分和 OAMD 复用只用于动态核心，编码设置却选了静态核心。
     FrameDependencyNeedsDynamicCore,
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
@@ -654,6 +656,9 @@ impl fmt::Display for Error {
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",
+            ),
+            Self::CoreAllocationNeedsConstantRate => f.write_str(
+                "refining core channels with the frame fill is only supported with a constant bit rate",
             ),
             Self::FrameDependencyNeedsDynamicCore => f.write_str(
                 "I-frame intervals, time-differential A-JOC parameters and OAMD reuse are only \

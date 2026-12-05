@@ -45,8 +45,8 @@ use std::process::ExitCode;
 
 use macinencode_ac4_core::{
     AjocBandSelection, AjocBands, AjocDataPoints, AjocDownmix, AjocParameterCoding,
-    AjocQuantization, ConstantBitRate, EditWindow, Error, FrameDependency, M3Config, M3Encoder,
-    MdCompat, RateControl, write_ajoc_mp4, write_sync_frame,
+    AjocQuantization, ConstantBitRate, CoreAllocation, EditWindow, Error, FrameDependency,
+    M3Config, M3Encoder, MdCompat, RateControl, write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -200,6 +200,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
         rate,
+        allocation: CoreAllocation::Uniform,
         parameters,
         dependency,
         md_compat,

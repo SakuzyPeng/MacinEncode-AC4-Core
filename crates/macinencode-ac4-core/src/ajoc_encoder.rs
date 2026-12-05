@@ -20,6 +20,8 @@
 //! [`M3Config::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出五路的比例因子，
 //! 再统一加偏移 `Δ`（8 位饱和），从 0 起逐一试写，取未填充帧长不超过该帧预算的最小 `Δ`。每个候选都按其量化误差
 //! 重算 dry，QMF 分析、OAMD、A-SPX 包络与 LFE 每帧只算一次。选定的帧在最后一个子流之后补零到预算。
+//! [`M3Config::allocation`] 取 [`CoreAllocation::RefineWithFill`] 时按 ADR-0019 再用填充逐路细化：偏移大于 0 且有填充
+//! 的帧，按细化一步减少的谱域误差占本路能量的比例逐路改用小一级的偏移，重算 dry 后整帧放得下才接受，每路至多一步。
 //!
 //! [`M3Config::parameters`] 选择 ADR-0012 M7-1 的 dry 参数写法，只用于动态核心：参数带数决定 dry 估计与核心误差
 //! 按表 28 的哪一列累加；稀疏矩阵省略能少写 5 位以上的零行；对象在本帧和上一正式帧的 dry 行都为零时写作缺席。
@@ -118,6 +120,8 @@ struct AcceptedBands {
     /// 验收场景覆盖的对象数上限（ADR-0018 第 4 条）。
     max_objects: usize,
     bit_rate: u32,
+    /// 已登记的档位都用统一偏移（ADR-0019 第 3 条）。
+    allocation: CoreAllocation,
     aspx: bool,
     lfe: bool,
     scale_factor: u8,
@@ -136,6 +140,7 @@ struct AcceptedBands {
 const SIMPLE_128: AcceptedBands = AcceptedBands {
     max_objects: MAX_AJOC_OBJECTS,
     bit_rate: 128_000,
+    allocation: CoreAllocation::Uniform,
     aspx: false,
     lfe: false,
     scale_factor: 160,
@@ -197,6 +202,7 @@ impl AcceptedBands {
     fn covers(&self, config: &M3Config, rate: ConstantBitRate, objects: usize) -> bool {
         objects <= self.max_objects
             && self.bit_rate == rate.bit_rate()
+            && self.allocation == config.allocation
             && self.aspx == config.aspx
             && self.lfe == config.lfe
             && self.scale_factor == config.scale_factor
@@ -322,6 +328,9 @@ pub struct M3Config {
     /// 码率模式：固定量化，或 ADR-0011 的恒定码率。恒定码率只能与 [`AjocDownmix::Dynamic`] 同用，
     /// 最大计划帧长不得超过 [`Self::frame_limit_bytes`]。
     pub rate: RateControl,
+    /// 恒定码率下五路核心比例因子的分配：ADR-0011 的统一偏移，或 ADR-0019 的帧内余量细化。
+    /// [`CoreAllocation::Uniform`] 以外的分配只能与 [`RateControl::Constant`] 同用。
+    pub allocation: CoreAllocation,
     /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用；[`AjocBandSelection::Automatic`] 还须选用恒定码率。
     pub parameters: AjocParameterCoding,
@@ -333,11 +342,24 @@ pub struct M3Config {
     pub md_compat: MdCompat,
 }
 
+/// 恒定码率下五路核心比例因子的分配（ADR-0011 第 3 条，ADR-0019 第 2 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum CoreAllocation {
+    /// 五路统一加最小可行偏移 `Δ_k`（ADR-0011 第 3 条）。
+    #[default]
+    Uniform,
+    /// 先求统一偏移 `Δ_k`。`Δ_k > 0` 且该帧仍有填充时，按细化一步减少的谱域平方误差占本路能量的比例从大到小逐路
+    /// 改用 `Δ_k − 1`，重算 dry 后整帧放得下才接受，每路至多一步（ADR-0019 第 2 条）。只用于恒定码率。
+    RefineWithFill,
+}
+
 /// 恒定码率下一帧的量化变化与填充（ADR-0011 第 3 条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConstantRateFrame {
     /// 五路核心比例因子统一加的偏移 `Δ_k`，相加时饱和到 255。
     pub scale_factor_offset: u8,
+    /// 余量细化后改用 `Δ_k − 1` 的声道，依次为 L、R、C、Ls、Rs；统一偏移时全为假（ADR-0019 第 4 条）。
+    pub refined_channels: [bool; AJOC_CORE_CHANNELS],
     /// 最后一个子流之后补齐的 `fill_area` 字节数。
     pub fill_bytes: usize,
 }
@@ -550,6 +572,7 @@ impl M3Encoder {
     /// - 静态核心选用 [`FrameDependency::NONE`] 以外的跨帧写法：[`Error::FrameDependencyNeedsDynamicCore`]。
     /// - 静态核心指定 `md_compat`：[`Error::MdCompatNeedsDynamicCore`]。
     /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
+    /// - 固定量化选用统一偏移以外的分配：[`Error::CoreAllocationNeedsConstantRate`]。
     /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
     /// - 对象数超出核心的上限 [`AjocDownmix::max_objects`]：[`Error::UnsupportedObjectCount`]。
     /// - 指定的 `md_compat` 不能标示这些对象：[`Error::UnsupportedMdCompat`]。
@@ -592,16 +615,22 @@ impl M3Encoder {
         if config.md_compat != MdCompat::Minimum && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::MdCompatNeedsDynamicCore);
         }
-        if let RateControl::Constant(rate) = config.rate {
-            if config.downmix != AjocDownmix::Dynamic {
-                return Err(Error::ConstantRateNeedsDynamicCore);
+        match config.rate {
+            RateControl::Constant(rate) => {
+                if config.downmix != AjocDownmix::Dynamic {
+                    return Err(Error::ConstantRateNeedsDynamicCore);
+                }
+                if rate.max_frame_bytes() > config.frame_limit_bytes {
+                    return Err(Error::ConstantRateExceedsFrameLimit {
+                        frame_bytes: rate.max_frame_bytes(),
+                        limit_bytes: config.frame_limit_bytes,
+                    });
+                }
             }
-            if rate.max_frame_bytes() > config.frame_limit_bytes {
-                return Err(Error::ConstantRateExceedsFrameLimit {
-                    frame_bytes: rate.max_frame_bytes(),
-                    limit_bytes: config.frame_limit_bytes,
-                });
+            RateControl::Fixed if config.allocation != CoreAllocation::Uniform => {
+                return Err(Error::CoreAllocationNeedsConstantRate);
             }
+            RateControl::Fixed => {}
         }
         let bands = written_bands(&config, objects.len())?;
         BitWriter::new(config.frame_limit_bytes)?;
@@ -1002,16 +1031,21 @@ impl M3Encoder {
                     }
                     RateControl::Constant(rate) => {
                         let budget = rate.frame_bytes(self.frames)?;
-                        let (frame, dry, offset) =
-                            core.constant_rate(budget, self.frames, &moments, &routes, |c| {
-                                write(&c.spectra, &c.dry, true)
-                            })?;
-                        let fill_bytes = budget.saturating_sub(frame.len());
+                        let choice = core.constant_rate(
+                            budget,
+                            self.frames,
+                            self.config.allocation,
+                            &moments,
+                            &routes,
+                            |c| write(&c.spectra, &c.dry, true),
+                        )?;
+                        let fill_bytes = budget.saturating_sub(choice.frame.len());
                         self.constant_rate.push(ConstantRateFrame {
-                            scale_factor_offset: offset,
+                            scale_factor_offset: choice.offset,
+                            refined_channels: choice.refined,
                             fill_bytes,
                         });
-                        (pad_constant_rate_frame(frame, budget)?, dry)
+                        (pad_constant_rate_frame(choice.frame, budget)?, choice.dry)
                     }
                 }
             }
@@ -1241,25 +1275,45 @@ struct CoreLines<'a> {
     wet: Option<&'a WetModel>,
 }
 
-/// 一个比例因子偏移下的五路核心谱和 dry 参数。
+/// 一组比例因子偏移下的五路核心谱和 dry 参数。
 struct Candidate {
     spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS],
     dry: FrameDry,
 }
 
+/// 恒定码率下选定的未填充帧（ADR-0011 第 3 条，ADR-0019 第 2 条）。
+struct ConstantRateChoice {
+    frame: Vec<u8>,
+    dry: FrameDry,
+    /// 统一偏移 `Δ_k`。
+    offset: u8,
+    /// 改用 `Δ_k − 1` 的声道，依次为 L、R、C、Ls、Rs。
+    refined: [bool; AJOC_CORE_CHANNELS],
+}
+
 impl CoreLines<'_> {
-    /// 五路按 `min(255, sf_c + offset)` 量化并编码，再按这次的量化误差逐数据点求 dry，写去相关器时再按选定的 dry
-    /// 求 wet。`moments` 与 `routes` 按数据点一一对应；核心误差按整帧估计，各数据点共用（ADR-0014 第 4 条，
-    /// ADR-0015 第 4 条）。
+    /// 五路统一按 `min(255, sf_c + offset)` 量化，见 [`Self::candidate_with_offsets`]。
     fn candidate(
         &self,
         offset: u8,
         moments: &[FrameMoments],
         routes: &[Vec<Option<ExclusiveRoute>>],
     ) -> Result<Candidate> {
+        self.candidate_with_offsets([offset; AJOC_CORE_CHANNELS], moments, routes)
+    }
+
+    /// 第 c 路按 `min(255, sf_c + offsets[c])` 量化并编码，再按这次的量化误差逐数据点求 dry，写去相关器时再按选定的
+    /// dry 求 wet。`moments` 与 `routes` 按数据点一一对应；核心误差按整帧估计，各数据点共用（ADR-0014 第 4 条，
+    /// ADR-0015 第 4 条）。
+    fn candidate_with_offsets(
+        &self,
+        offsets: [u8; AJOC_CORE_CHANNELS],
+        moments: &[FrameMoments],
+        routes: &[Vec<Option<ExclusiveRoute>>],
+    ) -> Result<Candidate> {
         let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
         let mut core_lines = self.shared.then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
-        for (lines, base) in self.lines.iter().zip(&self.scale_factors) {
+        for ((lines, base), offset) in self.lines.iter().zip(&self.scale_factors).zip(offsets) {
             let scale_factor = base.saturating_add(offset);
             let quantized = quantize_lines(lines, scale_factor)?;
             if let Some(core_lines) = &mut core_lines {
@@ -1293,16 +1347,95 @@ impl CoreLines<'_> {
         })
     }
 
-    /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，返回未填充帧长不超过 `budget` 的首个候选及其偏移
-    /// （ADR-0011 第 2、3 条）。量化值不可表示、子流超限或试写时已确定超出预算的候选跳过。
+    /// 细化一步的声道顺序（ADR-0019 第 2 条）。对原谱能量 `E_c` 为正的声道求 `(e_c(Δ) − e_c(Δ − 1)) / E_c`，`e_c(δ)` 是
+    /// 按 `min(255, sf_c + δ)` 量化再重建的谱域平方误差。只保留为正的声道，从大到小排列，相等时保持 L、R、C、Ls、Rs
+    /// 的顺序。`Δ − 1` 下量化值不可表示的声道跳过。
+    fn refinement_order(&self, offset: u8) -> Result<Vec<usize>> {
+        let finer = offset.saturating_sub(1);
+        let mut ranked = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        for (channel, (lines, base)) in self.lines.iter().zip(&self.scale_factors).enumerate() {
+            let energy: f64 = lines.iter().map(|x| x * x).sum();
+            if energy == 0.0 {
+                continue;
+            }
+            let error = |delta: u8| -> Result<f64> {
+                let scale_factor = base.saturating_add(delta);
+                let quantized = quantize_lines(lines, scale_factor)?;
+                Ok(lines
+                    .iter()
+                    .zip(reconstruct_lines(&quantized, scale_factor))
+                    .map(|(source, decoded)| {
+                        let difference = source - decoded;
+                        difference * difference
+                    })
+                    .sum())
+            };
+            let refined = match error(finer) {
+                Err(Error::QuantizedLineOutOfRange { .. }) => continue,
+                result => result?,
+            };
+            let gain = (error(offset)? - refined) / energy;
+            if gain > 0.0 {
+                ranked.push((channel, gain));
+            }
+        }
+        // 稳定排序：增益相等的声道保持原顺序。
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+        Ok(ranked.into_iter().map(|(channel, _)| channel).collect())
+    }
+
+    /// 用本帧的填充逐路细化一步（ADR-0019 第 2 条）。`choice` 是统一偏移 `Δ_k > 0` 下放得下 `budget` 的未填充帧；
+    /// 按 [`Self::refinement_order`] 逐路在已接受的细化之上改用 `Δ_k − 1`，重算 dry 并实写整帧，不超过 `budget`
+    /// 时接受。子流超限或试写时已确定超出预算的试写同样不接受。
+    fn refine(
+        &self,
+        choice: &mut ConstantRateChoice,
+        budget: usize,
+        moments: &[FrameMoments],
+        routes: &[Vec<Option<ExclusiveRoute>>],
+        write: &mut impl FnMut(&Candidate) -> Result<Vec<u8>>,
+    ) -> Result<()> {
+        let offset = choice.offset;
+        let finer = offset.saturating_sub(1);
+        for channel in self.refinement_order(offset)? {
+            let mut refined = choice.refined;
+            *refined.get_mut(channel).expect("核心声道序号") = true;
+            let offsets = refined.map(|refined| if refined { finer } else { offset });
+            let trial = self
+                .candidate_with_offsets(offsets, moments, routes)
+                .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
+            match trial {
+                Ok((frame, dry)) if frame.len() <= budget => {
+                    *choice = ConstantRateChoice {
+                        frame,
+                        dry,
+                        offset,
+                        refined,
+                    };
+                }
+                Ok(_)
+                | Err(
+                    Error::QuantizedLineOutOfRange { .. } | Error::SubstreamPayloadTooLarge { .. },
+                ) => {}
+                Err(Error::CapacityExceeded { limit_bits, .. }) if limit_bits / 8 >= budget => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，选出未填充帧长不超过 `budget` 的首个候选及其偏移
+    /// （ADR-0011 第 2、3 条）。量化值不可表示、子流超限或试写时已确定超出预算的候选跳过。`allocation` 为
+    /// [`CoreAllocation::RefineWithFill`]、偏移大于 0 且帧未写满预算时，再用填充逐路细化（ADR-0019 第 2 条）。
     fn constant_rate(
         &self,
         budget: usize,
         frame: u64,
+        allocation: CoreAllocation,
         moments: &[FrameMoments],
         routes: &[Vec<Option<ExclusiveRoute>>],
         mut write: impl FnMut(&Candidate) -> Result<Vec<u8>>,
-    ) -> Result<(Vec<u8>, FrameDry, u8)> {
+    ) -> Result<ConstantRateChoice> {
         let last = self
             .scale_factors
             .iter()
@@ -1316,7 +1449,21 @@ impl CoreLines<'_> {
                 .candidate(offset, moments, routes)
                 .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
             match written {
-                Ok((bytes, dry)) if bytes.len() <= budget => return Ok((bytes, dry, offset)),
+                Ok((bytes, dry)) if bytes.len() <= budget => {
+                    let mut choice = ConstantRateChoice {
+                        frame: bytes,
+                        dry,
+                        offset,
+                        refined: [false; AJOC_CORE_CHANNELS],
+                    };
+                    if allocation == CoreAllocation::RefineWithFill
+                        && offset > 0
+                        && choice.frame.len() < budget
+                    {
+                        self.refine(&mut choice, budget, moments, routes, &mut write)?;
+                    }
+                    return Ok(choice);
+                }
                 Ok((bytes, _)) => {
                     required = Some(required.map_or(bytes.len(), |r| r.min(bytes.len())));
                 }
@@ -1461,6 +1608,7 @@ mod tests {
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::Reject,
         rate: RateControl::Fixed,
+        allocation: CoreAllocation::Uniform,
         parameters: AjocParameterCoding::DENSE,
         dependency: FrameDependency::NONE,
         md_compat: MdCompat::Minimum,
@@ -1548,7 +1696,7 @@ mod tests {
         aspx: bool,
         offset: u8,
     ) -> (Vec<Parts>, Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>) {
-        let expected = expected_frames(objects, inputs, window_offset, aspx, offset, PLAIN);
+        let expected = expected_frames(objects, inputs, window_offset, aspx, |_, _| offset, PLAIN);
         (expected.parts, expected.envelopes)
     }
 
@@ -1599,12 +1747,15 @@ mod tests {
     /// 元数据是否平稳由场景的事件直接判定：只接受立即生效的事件，采样 t 的事件落在 `(上一段起点 − 576, 本段末尾]`
     /// 内时该段重置。`estimation.decorrelators` 大于 0 时另累加对象之间的二阶矩，按各段平滑后的二阶矩和该段的 dry 行
     /// 求 wet 行（ADR-0015 第 4 条）。
+    ///
+    /// 第 k 帧第 c 路的比例因子加 `offsets(k, c)`（饱和到 255），c 依次为 L、R、C、Ls、Rs；核心误差按这些偏移计算
+    /// （ADR-0019 第 2 条）。
     fn expected_frames(
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
         window_offset: i64,
         aspx: bool,
-        offset: u8,
+        offsets: impl Fn(u64, usize) -> u8,
         estimation: Estimation,
     ) -> ExpectedFrames {
         let Estimation {
@@ -1701,8 +1852,8 @@ mod tests {
                     if aspx {
                         lines.iter_mut().skip(1888).for_each(|line| *line = 0.0);
                     }
-                    let scale_factor =
-                        block_scale_factor(&lines, CONFIG.scale_factor).saturating_add(offset);
+                    let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor)
+                        .saturating_add(offsets(k, channel));
                     let q = quantize_lines(&lines, scale_factor).expect("应能量化");
                     core_lines.push((lines, reconstruct_lines(&q, scale_factor)));
                     LongFrameSpectrum::quantize(&lines, scale_factor).expect("应能量化")
@@ -2494,6 +2645,7 @@ mod tests {
                     assert!(fill.iter().all(|&byte| byte == 0), "{context}");
                     let expected = ConstantRateFrame {
                         scale_factor_offset: 0,
+                        refined_channels: [false; AJOC_CORE_CHANNELS],
                         fill_bytes: fill.len(),
                     };
                     assert_eq!(*step, expected, "{context}");
@@ -2963,6 +3115,477 @@ mod tests {
             "固定量化的首帧 {} 字节",
             unconstrained.len()
         );
+    }
+
+    /// 余量细化只用于恒定码率（ADR-0019 第 4 条）：固定量化时无论哪种核心都报告新错误；静态核心的恒定码率仍报告
+    /// 需要动态核心。
+    #[test]
+    fn refinement_needs_a_constant_rate() {
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let refine = M3Config {
+            allocation: CoreAllocation::RefineWithFill,
+            ..CONFIG
+        };
+        let rate = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
+        for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
+            assert_eq!(
+                M3Encoder::new(M3Config { downmix, ..refine }, &objects).err(),
+                Some(Error::CoreAllocationNeedsConstantRate)
+            );
+        }
+        assert_eq!(
+            M3Encoder::new(M3Config { rate, ..refine }, &objects).err(),
+            Some(Error::ConstantRateNeedsDynamicCore)
+        );
+        let dynamic = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate,
+            ..refine
+        };
+        assert!(M3Encoder::new(dynamic, &objects).is_ok());
+    }
+
+    /// 合成的五路核心：不共享核心、23 带、细量化、不写去相关器。
+    fn synthetic_core(
+        lines: [[f64; LONG_BLOCK_LINES]; AJOC_CORE_CHANNELS],
+        scale_factors: [u8; AJOC_CORE_CHANNELS],
+    ) -> CoreLines<'static> {
+        CoreLines {
+            lines: lines.to_vec(),
+            scale_factors: scale_factors.to_vec(),
+            shared: false,
+            bands: AjocBands::FULL,
+            quantization: AjocQuantization::Fine,
+            wet: None,
+        }
+    }
+
+    /// 标准差为 `sigma` 的高斯谱线。
+    fn gaussian_lines(seed: u64, sigma: f64) -> [f64; LONG_BLOCK_LINES] {
+        let mut noise = crate::test_noise::Gaussian::new(seed);
+        core::array::from_fn(|_| sigma * noise.next())
+    }
+
+    /// 按定义计算的细化收益 `(e(Δ) − e(Δ − 1)) / E`：`e(δ)` 是按 `sf + δ` 量化再重建的谱域平方误差，`E` 是原谱能量。
+    fn refinement_gain(lines: &[f64; LONG_BLOCK_LINES], scale_factor: u8, offset: u8) -> f64 {
+        let error = |delta: u8| -> f64 {
+            let scale_factor = scale_factor.saturating_add(delta);
+            let quantized = quantize_lines(lines, scale_factor).expect("可量化");
+            lines
+                .iter()
+                .zip(reconstruct_lines(&quantized, scale_factor))
+                .map(|(source, decoded)| (source - decoded) * (source - decoded))
+                .sum()
+        };
+        let energy: f64 = lines.iter().map(|x| x * x).sum();
+        let finer = offset.checked_sub(1).expect("偏移大于 0");
+        (error(offset) - error(finer)) / energy
+    }
+
+    /// 细化顺序（ADR-0019 第 2 条）：按收益从大到小，收益相等时保持 L、R、C、Ls、Rs 的顺序。零能量、收益为零（两档
+    /// 都饱和到 255 或都量化为零）和 `Δ − 1` 下量化值不可表示的声道不参加。
+    #[test]
+    fn refinement_ranks_channels_by_the_relative_error_reduction() {
+        let loud = gaussian_lines(7, 1000.0);
+        let weak = loud.map(|x| x / 16.0);
+        let silent = [0.0; LONG_BLOCK_LINES];
+        // Rs 的 254 + 4 与 254 + 3 都饱和到 255。
+        let core = synthetic_core([loud, loud, silent, weak, loud], [100, 100, 100, 100, 254]);
+        let (loud_gain, weak_gain) = (
+            refinement_gain(&loud, 100, 4),
+            refinement_gain(&weak, 100, 4),
+        );
+        assert!(
+            weak_gain > loud_gain && loud_gain > 0.0,
+            "{weak_gain} {loud_gain}"
+        );
+        assert!(refinement_gain(&loud, 254, 4).abs() < f64::MIN_POSITIVE);
+        assert_eq!(core.refinement_order(4), Ok(vec![3, 0, 1]));
+
+        // 180000 在比例因子 100 下需要大于 8191 的量化值，在 101 下可以表示。
+        let mut peak = [0.0; LONG_BLOCK_LINES];
+        *peak.first_mut().expect("谱线") = 180_000.0;
+        assert_eq!(
+            quantize_lines(&peak, 100),
+            Err(Error::QuantizedLineOutOfRange {
+                line: 0,
+                scale_factor: 100
+            })
+        );
+        assert!(quantize_lines(&peak, 101).is_ok());
+        let faint = gaussian_lines(8, 1e-3);
+        assert!(refinement_gain(&faint, 100, 1).abs() < f64::MIN_POSITIVE);
+        let core = synthetic_core(
+            [peak, faint, loud, silent, silent],
+            [100; AJOC_CORE_CHANNELS],
+        );
+        assert_eq!(core.refinement_order(1), Ok(vec![2]));
+        assert_eq!(core.refinement_order(0), Ok(Vec::new()));
+    }
+
+    /// 一个对象、参数窗全零时的二阶矩和不独占的路由，供合成核心试写。
+    fn silent_moments() -> (Vec<FrameMoments>, Vec<Vec<Option<ExclusiveRoute>>>) {
+        let zero = || Box::new([0.0; PARAMETER_WINDOW]);
+        let downmix = core::array::from_fn(|_| zero());
+        let moments =
+            DryMatrixEstimator::new(1, AjocBands::FULL).analyze(&downmix, &[zero()], None);
+        (moments, vec![vec![None]])
+    }
+
+    /// 合成核心的试写帧长：100 字节，加上第 c 路比例因子每低于 255 一级的 `weights[c]` 字节。
+    fn priced_length(
+        weights: [usize; AJOC_CORE_CHANNELS],
+        scale_factors: [u8; AJOC_CORE_CHANNELS],
+    ) -> usize {
+        scale_factors
+            .into_iter()
+            .zip(weights)
+            .map(|(scale_factor, weight)| {
+                weight
+                    .checked_mul(usize::from(u8::MAX.saturating_sub(scale_factor)))
+                    .expect("不溢出")
+            })
+            .sum::<usize>()
+            .checked_add(100)
+            .expect("不溢出")
+    }
+
+    /// 候选五路的比例因子。
+    fn candidate_scale_factors(candidate: &Candidate) -> [u8; AJOC_CORE_CHANNELS] {
+        candidate
+            .spectra
+            .each_ref()
+            .map(LongFrameSpectrum::reference_scale_factor)
+    }
+
+    /// 合成核心在偏移 `offset` 下的比例因子：五路都从 100 起。
+    fn priced_scale_factor(offset: u8) -> u8 {
+        offset.checked_add(100).expect("不溢出")
+    }
+
+    /// 五路互不相关、标准差相同的高斯谱线，比例因子都为 100，偏移 `offset` 下各路细化一步的收益都为正。按细化顺序依次
+    /// 给出每级 3、4、2、1、1 字节的代价，返回核心、细化顺序和逐路代价。统一偏移 Δ 的帧长为 `100 + 11 × (155 − Δ)`。
+    fn priced_core(offset: u8) -> (CoreLines<'static>, Vec<usize>, [usize; AJOC_CORE_CHANNELS]) {
+        let lines = [11, 12, 13, 14, 15].map(|seed| gaussian_lines(seed, 1000.0));
+        let core = synthetic_core(lines, [100; AJOC_CORE_CHANNELS]);
+        let order = core.refinement_order(offset).expect("可量化");
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [0, 1, 2, 3, 4]);
+        let mut weights = [0; AJOC_CORE_CHANNELS];
+        for (&channel, weight) in order.iter().zip([3, 4, 2, 1, 1]) {
+            *weights.get_mut(channel).expect("核心声道") = weight;
+        }
+        (core, order, weights)
+    }
+
+    /// 细化顺序中排第 `ranks` 位的声道置真。
+    fn ranked_channels(order: &[usize], ranks: &[usize]) -> [bool; AJOC_CORE_CHANNELS] {
+        let mut refined = [false; AJOC_CORE_CHANNELS];
+        for &rank in ranks {
+            let channel = *order.get(rank).expect("细化顺序含五路");
+            *refined.get_mut(channel).expect("核心声道") = true;
+        }
+        refined
+    }
+
+    /// 贪心细化（ADR-0019 第 2 条）：统一偏移 Δ 余 5 字节时，按细化顺序逐路在已接受的细化之上试写 Δ − 1。放得下
+    /// （含恰好写满）才接受，放不下的声道之后仍继续试，每路至多一步。试写序列和选定的帧由代价独立推出。
+    #[test]
+    fn refinement_accepts_each_channel_that_still_fits() {
+        let (moments, routes) = silent_moments();
+        // 预算 1799 选 Δ = 1，1777 选 Δ = 3，都余 5 字节。逐路代价 3、4、2、1、1 时接受第 0、2 位，余量依次为
+        // 2、2、0、0、0。
+        let accepted = [0, 2];
+        for (budget, offset) in [(1799, 1), (1777, 3)] {
+            let (core, order, weights) = priced_core(offset);
+            let mut trials = Vec::new();
+            let choice = core
+                .constant_rate(
+                    budget,
+                    0,
+                    CoreAllocation::RefineWithFill,
+                    &moments,
+                    &routes,
+                    |candidate| {
+                        let scale_factors = candidate_scale_factors(candidate);
+                        trials.push(scale_factors);
+                        Ok(vec![0; priced_length(weights, scale_factors)])
+                    },
+                )
+                .expect("可行");
+            let finer = offset.checked_sub(1).expect("偏移大于 0");
+            let mut expected: Vec<_> = (0..=offset)
+                .map(|delta| [priced_scale_factor(delta); AJOC_CORE_CHANNELS])
+                .collect();
+            for rank in 0..AJOC_CORE_CHANNELS {
+                // 第 rank 位的试写：排在它之前、已接受的声道，加上它自己。
+                let ranks: Vec<usize> = accepted
+                    .into_iter()
+                    .filter(|&earlier| earlier < rank)
+                    .chain([rank])
+                    .collect();
+                let trial = ranked_channels(&order, &ranks);
+                expected.push(
+                    trial.map(|refined| priced_scale_factor(if refined { finer } else { offset })),
+                );
+            }
+            assert_eq!(trials, expected, "Δ = {offset}");
+            assert_eq!(choice.offset, offset);
+            assert_eq!(choice.refined, ranked_channels(&order, &accepted));
+            assert_eq!(choice.frame.len(), budget);
+        }
+    }
+
+    /// 只按统一偏移试写的情形（ADR-0019 第 2 条）：统一偏移为 0、帧恰好写满预算，或分配为统一偏移。
+    #[test]
+    fn refinement_needs_a_raised_offset_and_fill() {
+        let (moments, routes) = silent_moments();
+        let (core, _, weights) = priced_core(3);
+        for (budget, allocation, offset) in [
+            (1810, CoreAllocation::RefineWithFill, 0),
+            (1772, CoreAllocation::RefineWithFill, 3),
+            (1777, CoreAllocation::Uniform, 3),
+        ] {
+            let mut trials = Vec::new();
+            let choice = core
+                .constant_rate(budget, 0, allocation, &moments, &routes, |candidate| {
+                    let scale_factors = candidate_scale_factors(candidate);
+                    trials.push(scale_factors);
+                    Ok(vec![0; priced_length(weights, scale_factors)])
+                })
+                .expect("可行");
+            let expected: Vec<_> = (0..=offset)
+                .map(|delta| [priced_scale_factor(delta); AJOC_CORE_CHANNELS])
+                .collect();
+            let context = format!("预算 {budget}，{allocation:?}");
+            assert_eq!(trials, expected, "{context}");
+            assert_eq!(choice.offset, offset, "{context}");
+            assert_eq!(choice.refined, [false; AJOC_CORE_CHANNELS], "{context}");
+            let uniform = [priced_scale_factor(offset); AJOC_CORE_CHANNELS];
+            assert_eq!(
+                choice.frame.len(),
+                priced_length(weights, uniform),
+                "{context}"
+            );
+        }
+    }
+
+    /// 细化试写报告子流超限、量化值不可表示，或写入器在已覆盖预算的容量内用满时，只放弃该声道；容量小于预算或其他
+    /// 错误照常返回（ADR-0019 第 2 条）。
+    #[test]
+    fn refinement_skips_only_the_rejected_trials() {
+        let (moments, routes) = silent_moments();
+        let (core, order, weights) = priced_core(3);
+        let first = *order.first().expect("细化顺序含五路");
+        // 预算 1777 选 Δ = 3；首位声道的细化试写报告 `error`，其余按代价计长。
+        let run = |error: Error| {
+            core.constant_rate(
+                1777,
+                0,
+                CoreAllocation::RefineWithFill,
+                &moments,
+                &routes,
+                |candidate| {
+                    let scale_factors = candidate_scale_factors(candidate);
+                    if scale_factors.get(first) == Some(&102) && scale_factors.contains(&103) {
+                        return Err(error);
+                    }
+                    Ok(vec![0; priced_length(weights, scale_factors)])
+                },
+            )
+        };
+        for error in [
+            Error::SubstreamPayloadTooLarge {
+                bytes: 8193,
+                limit_bytes: 8192,
+            },
+            Error::QuantizedLineOutOfRange {
+                line: 0,
+                scale_factor: 102,
+            },
+            Error::CapacityExceeded {
+                limit_bits: 14_216,
+                required_bits: 14_217,
+            },
+        ] {
+            let choice = run(error).expect("只放弃首位声道");
+            // 余下的代价 4、2、1、1 依次接受、放弃、接受、放弃。
+            assert_eq!(choice.offset, 3, "{error:?}");
+            assert_eq!(
+                choice.refined,
+                ranked_channels(&order, &[1, 3]),
+                "{error:?}"
+            );
+            assert_eq!(choice.frame.len(), 1777, "{error:?}");
+        }
+        for error in [
+            Error::CapacityExceeded {
+                limit_bits: 14_215,
+                required_bits: 14_217,
+            },
+            Error::CapacityTooLarge {
+                limit_bytes: usize::MAX,
+            },
+        ] {
+            assert_eq!(run(error).err(), Some(error));
+        }
+    }
+
+    /// 恒定码率帧 `frames` 逐帧等于按记录独立构造的帧：第 k 帧第 c 路的比例因子加 `Δ_k`，细化的声道加 `Δ_k − 1`，
+    /// dry 按这些偏移下的核心误差求解（ADR-0019 第 2 条）。返回各帧的 dry 行。
+    fn assert_refined_frames(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        rate: ConstantBitRate,
+        frames: &[Vec<u8>],
+        record: &M3Record,
+    ) -> Vec<Vec<AjocDryRow>> {
+        let offsets: Vec<[u8; AJOC_CORE_CHANNELS]> = record
+            .constant_rate
+            .iter()
+            .map(|step| {
+                step.refined_channels.map(|refined| {
+                    step.scale_factor_offset
+                        .checked_sub(u8::from(refined))
+                        .expect("只在偏移大于 0 时细化")
+                })
+            })
+            .collect();
+        let expected = expected_frames(
+            objects,
+            inputs,
+            PARAMETER_WINDOW_OFFSET,
+            false,
+            |k, channel| {
+                let k = usize::try_from(k).expect("帧号");
+                *offsets
+                    .get(k)
+                    .and_then(|offsets| offsets.get(channel))
+                    .expect("逐帧逐路的偏移")
+            },
+            PLAIN,
+        );
+        assert_eq!(frames.len(), expected.parts.len());
+        let mut counter = SequenceCounter::FIRST;
+        for ((k, frame), (spectra, dry, oamd)) in (0_u64..).zip(frames).zip(&expected.parts) {
+            let core = DynamicCore {
+                spectra,
+                aspx: None,
+                lfe: None,
+            };
+            let budget = rate.frame_bytes(k).expect("预算");
+            let independent = write_constant_rate_ajoc_frame(
+                counter,
+                core,
+                AjocDryMatrix::dense(dry),
+                oamd,
+                budget,
+            )
+            .expect("放得下预算");
+            assert_eq!(*frame, independent, "第 {k} 帧");
+            counter = counter.next();
+        }
+        expected.parts.into_iter().map(|(_, dry, _)| dry).collect()
+    }
+
+    /// ADR-0019 第 5 条：五锚点粉噪按 1、1/2、1/4、1/16、1/64 排列电平，在 256 kbps 下逐帧比较两种分配。各帧的统一
+    /// 偏移相同，记录的填充等于帧尾实际的零字节数；偏移为 0 或统一偏移不留填充的帧逐字节相同，其余帧细化后的填充
+    /// 不多于统一偏移。至少一帧细化，且各帧等于独立构造。
+    #[test]
+    fn refinement_spends_the_fill_of_raised_frames() {
+        let (objects, inputs) = pink_objects(5);
+        let inputs: Vec<Vec<f32>> = inputs
+            .iter()
+            .zip([1.0_f32, 2.0, 4.0, 16.0, 64.0])
+            .map(|(input, divisor)| {
+                let head = input.get(..8192).expect("粉噪长于 8192 个采样");
+                head.iter().map(|&sample| sample / divisor).collect()
+            })
+            .collect();
+        let rate = ConstantBitRate::new(256_000).expect("码率合法");
+        let uniform = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate: RateControl::Constant(rate),
+            ..CONFIG
+        };
+        let refine = M3Config {
+            allocation: CoreAllocation::RefineWithFill,
+            ..uniform
+        };
+        let (plain, plain_record) = encode_with(uniform, &objects, &inputs, 8192);
+        let (frames, record) = encode_with(refine, &objects, &inputs, 8192);
+        assert_eq!(frames.len(), plain.len());
+        let steps = record.constant_rate.iter().zip(&plain_record.constant_rate);
+        for (k, ((frame, plain_frame), (step, plain_step))) in
+            frames.iter().zip(&plain).zip(steps).enumerate()
+        {
+            assert_eq!(
+                step.scale_factor_offset, plain_step.scale_factor_offset,
+                "第 {k} 帧"
+            );
+            assert_eq!(plain_step.refined_channels, [false; AJOC_CORE_CHANNELS]);
+            let (_, payload) = ajoc_sample_layout(frame).expect("可读回");
+            let fill = frame.get(payload.end..).expect("帧尾");
+            assert!(fill.iter().all(|&byte| byte == 0), "第 {k} 帧");
+            assert_eq!(step.fill_bytes, fill.len(), "第 {k} 帧");
+            if step.scale_factor_offset == 0 || plain_step.fill_bytes == 0 {
+                assert_eq!(frame, plain_frame, "第 {k} 帧");
+                assert_eq!(step, plain_step, "第 {k} 帧");
+            }
+            assert!(step.fill_bytes <= plain_step.fill_bytes, "第 {k} 帧");
+        }
+        assert!(
+            record
+                .constant_rate
+                .iter()
+                .any(|step| step.refined_channels.contains(&true))
+        );
+        assert_refined_frames(&objects, &inputs, rate, &frames, &record);
+    }
+
+    /// 同上，15 个粉噪对象在 128 kbps 下共享核心：dry 按细化后的核心误差重估，至少一个细化帧的 dry 与只按统一偏移
+    /// 求解时不同（ADR-0019 第 2 条）。
+    #[test]
+    fn refinement_resolves_the_shared_dry_rows() {
+        let (objects, inputs) = pink_objects(MAX_AJOC_OBJECTS);
+        let inputs: Vec<Vec<f32>> = inputs
+            .iter()
+            .map(|input| input.get(..8192).expect("粉噪长于 8192 个采样").to_vec())
+            .collect();
+        let rate = ConstantBitRate::new(128_000).expect("码率合法");
+        let config = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate: RateControl::Constant(rate),
+            allocation: CoreAllocation::RefineWithFill,
+            ..CONFIG
+        };
+        let (frames, record) = encode_with(config, &objects, &inputs, 8192);
+        let refined = assert_refined_frames(&objects, &inputs, rate, &frames, &record);
+        let uniform = expected_frames(
+            &objects,
+            &inputs,
+            PARAMETER_WINDOW_OFFSET,
+            false,
+            |k, _| {
+                let k = usize::try_from(k).expect("帧号");
+                record
+                    .constant_rate
+                    .get(k)
+                    .expect("逐帧记录")
+                    .scale_factor_offset
+            },
+            PLAIN,
+        );
+        let changed = refined
+            .iter()
+            .zip(&uniform.parts)
+            .zip(&record.constant_rate)
+            .filter(|((dry, (_, uniform_dry, _)), step)| {
+                step.refined_channels.contains(&true) && *dry != uniform_dry
+            })
+            .count();
+        assert!(changed > 0);
     }
 
     /// ADR-0005 的整周期余弦，端点镜像延拓后可通过 LFE 预检。
@@ -3694,6 +4317,10 @@ mod tests {
             let other_settings = [
                 M3Config { lfe: true, ..tier },
                 M3Config {
+                    allocation: CoreAllocation::RefineWithFill,
+                    ..tier
+                },
+                M3Config {
                     scale_factor: 159,
                     ..tier
                 },
@@ -3869,6 +4496,7 @@ mod tests {
         let key = |tier: &AcceptedBands| {
             (
                 tier.bit_rate,
+                tier.allocation,
                 tier.aspx,
                 tier.lfe,
                 tier.scale_factor,
@@ -3888,29 +4516,35 @@ mod tests {
         }
     }
 
+    /// 恰好落在档位 `tier` 上、请求自动选带的编码设置。
+    fn tier_config(tier: &AcceptedBands) -> M3Config {
+        let base = automatic(tier.bit_rate);
+        M3Config {
+            aspx: tier.aspx,
+            lfe: tier.lfe,
+            scale_factor: tier.scale_factor,
+            allocation: tier.allocation,
+            parameters: AjocParameterCoding {
+                sparse: tier.sparse,
+                absent_objects: tier.absent_objects,
+                quantization: tier.quantization,
+                data_points: tier.data_points,
+                decorrelators: tier.decorrelators,
+                reduce_bands: tier.reduce_bands,
+                smoothing: tier.smoothing,
+                ..base.parameters
+            },
+            dependency: tier.dependency,
+            ..base
+        }
+    }
+
     /// 各档位只覆盖验收过的 1–15 个对象，16–20 个对象回退 23 带；`md_compat` 不改变音频和参数，不参与匹配
     /// （ADR-0018 第 4 条）。
     #[test]
     fn automatic_bands_cover_at_most_fifteen_objects() {
         for tier in &ACCEPTED_BANDS {
-            let base = automatic(tier.bit_rate);
-            let config = M3Config {
-                aspx: tier.aspx,
-                lfe: tier.lfe,
-                scale_factor: tier.scale_factor,
-                parameters: AjocParameterCoding {
-                    sparse: tier.sparse,
-                    absent_objects: tier.absent_objects,
-                    quantization: tier.quantization,
-                    data_points: tier.data_points,
-                    decorrelators: tier.decorrelators,
-                    reduce_bands: tier.reduce_bands,
-                    smoothing: tier.smoothing,
-                    ..base.parameters
-                },
-                dependency: tier.dependency,
-                ..base
-            };
+            let config = tier_config(tier);
             let bands = AjocBands::new(tier.bands).expect("表 78 的带数");
             for objects in 1..=AjocDownmix::Dynamic.max_objects() {
                 let expected = if objects <= MAX_AJOC_OBJECTS {
@@ -3936,6 +4570,25 @@ mod tests {
                         "{tier:?}，{objects} 个对象"
                     );
                 }
+            }
+        }
+    }
+
+    /// 登记的档位都按统一偏移验收，余量细化时各档位、各对象数都回退 23 带（ADR-0019 第 3 条）。
+    #[test]
+    fn refinement_falls_back_to_full_bands() {
+        for tier in &ACCEPTED_BANDS {
+            assert_eq!(tier.allocation, CoreAllocation::Uniform, "{tier:?}");
+            let refined = M3Config {
+                allocation: CoreAllocation::RefineWithFill,
+                ..tier_config(tier)
+            };
+            for objects in 1..=AjocDownmix::Dynamic.max_objects() {
+                assert_eq!(
+                    written_bands(&refined, objects),
+                    Ok(AjocBands::FULL),
+                    "{tier:?}，{objects} 个对象"
+                );
             }
         }
     }
@@ -5224,7 +5877,7 @@ mod tests {
                 &inputs,
                 PARAMETER_WINDOW_OFFSET,
                 false,
-                0,
+                |_, _| 0,
                 Estimation {
                     second_slot: Some(16),
                     ..PLAIN
@@ -5565,6 +6218,91 @@ mod tests {
             assert!(offsets(&record) >= offsets(&single_record));
         }
 
+        /// ADR-0019：余量细化与跨帧写法、两路去相关器同用。共用中置的两个对象的 dry 与 wet 随细化后的核心误差重估，
+        /// 统一偏移相同的细化帧中至少一帧与统一偏移时不同。连续读回的索引等于编码器逐帧选定的索引，记录的位数等于
+        /// 读出的位数，帧长等于预算；从每个入口冷启的读端到下一入口前与连续读相同。
+        #[test]
+        fn refinement_commits_the_accepted_parameters() {
+            let (objects, inputs) = shared_pair();
+            let rate = ConstantBitRate::new(128_000).expect("码率合法");
+            let uniform = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                rate: RateControl::Constant(rate),
+                parameters: AjocParameterCoding {
+                    decorrelators: 2,
+                    sparse: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let config = M3Config {
+                allocation: CoreAllocation::RefineWithFill,
+                ..uniform
+            };
+            let (_, uniform_record, uniform_dry) = encode_with_dry(uniform, &objects, &inputs);
+            let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+            assert_eq!(record.iframes, uniform_record.iframes);
+            let changed = committed
+                .iter()
+                .zip(&uniform_dry)
+                .zip(
+                    record
+                        .constant_rate
+                        .iter()
+                        .zip(&uniform_record.constant_rate),
+                )
+                .filter(|((ours, theirs), (step, uniform_step))| {
+                    step.scale_factor_offset == uniform_step.scale_factor_offset
+                        && step.refined_channels.contains(&true)
+                        && ours != theirs
+                })
+                .count();
+            assert!(changed > 0);
+            let mut state = ReadState::default();
+            let continuous: Vec<_> = frames
+                .iter()
+                .map(|frame| read_frame(frame, 3, &mut state).expect("连续读"))
+                .collect();
+            for (k, ((frame, read), rows)) in
+                frames.iter().zip(&continuous).zip(&committed).enumerate()
+            {
+                assert_eq!(
+                    Ok(frame.len()),
+                    rate.frame_bytes(u64::try_from(k).expect("帧号"))
+                );
+                assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                assert_eq!(
+                    Some(&read.ajoc.dry_bits),
+                    record.dry_bits.get(k),
+                    "第 {k} 帧"
+                );
+                assert_eq!(
+                    Some(&read.ajoc.wet_bits),
+                    record.wet_bits.get(k),
+                    "第 {k} 帧"
+                );
+            }
+            for (index, &entry) in record.iframes.iter().enumerate() {
+                let next = record
+                    .iframes
+                    .get(index.saturating_add(1))
+                    .copied()
+                    .unwrap_or(record.frames);
+                let mut cold = ReadState::default();
+                for k in entry..next {
+                    let k = usize::try_from(k).expect("帧号");
+                    let frame = frames.get(k).expect("帧");
+                    let read = read_frame(frame, 3, &mut cold).expect("从入口可读");
+                    assert_eq!(
+                        Some(&read),
+                        continuous.get(k),
+                        "从第 {entry} 帧起的第 {k} 帧"
+                    );
+                }
+            }
+        }
+
         /// 五个对象各自独占一个锚点时 dry 已完整，任何去相关器都不写 wet：稀疏矩阵省略全部 wet 行，wet 位数为零；
         /// 稠密矩阵每个对象每路写一个 23 位的零行。核心、OAMD 与 dry 行与不写去相关器时相同。
         #[test]
@@ -5895,7 +6633,7 @@ mod tests {
                         &inputs,
                         PARAMETER_WINDOW_OFFSET,
                         false,
-                        offset,
+                        |_, _| offset,
                         Estimation {
                             second_slot,
                             smoothing,
@@ -6017,7 +6755,7 @@ mod tests {
                     &inputs,
                     PARAMETER_WINDOW_OFFSET,
                     false,
-                    0,
+                    |_, _| 0,
                     Estimation {
                         second_slot,
                         smoothing,
