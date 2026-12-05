@@ -2577,7 +2577,8 @@ mod tests {
     }
 
     /// ADR-0018 第 6 条的 20 个粉噪对象：`pink_objects(15)` 之后，第 15 + j 个对象把同一粉噪循环左移
-    /// `6553 + j × 13107` 个采样，落在前 15 个对象的移位之间；五个位置补在后半场的标准精度网格上。
+    /// `6553 + j × 13107` 个采样，落在前 15 个对象的移位之间。五个位置取标准精度网格上前 15 个对象未用的点：
+    /// 后墙偏左、偏右，两侧墙偏后，以及中线上房间中央与前墙之间。
     fn pink_objects_twenty() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
         use crate::test_noise::{PINK_SAMPLES, pink_noise};
 
