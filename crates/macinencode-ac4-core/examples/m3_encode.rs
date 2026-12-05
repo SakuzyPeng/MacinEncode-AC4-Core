@@ -1,11 +1,12 @@
-//! 按场景文件把 1–15 路 48 kHz 单声道 WAV 编成 M3 的受限 A-JOC 码流，写出同步帧和 MP4 两种封装（ADR-0008）。
+//! 按场景文件把 1–20 路 48 kHz 单声道 WAV 编成 M3 的受限 A-JOC 码流，写出同步帧和 MP4 两种封装（ADR-0008）。
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
-//! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条），对象数上限为 15。在 `OUT_DIR` 下写出与场景文件同名的
+//! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
+//! 在 `OUT_DIR` 下写出与场景文件同名的
 //! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的五路下混，
 //! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
 //! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，核心谱和 dry 索引不变。
@@ -33,6 +34,9 @@
 //! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
+//! TOC、dac4 和 MIME codecs 的 `md_compat` 缺省取 ADR-0018 第 3 条的最低等级：1–15 个对象为 1，16、17 个为 3，
+//! 18–20 个为 7。`--md-compat N` 只用于动态核心，指定不低于缺省值的 1、2、3 或 7，或观测到的 Dolby 写法 4；
+//! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。
 
 use std::ffi::OsString;
 use std::num::NonZeroU32;
@@ -56,14 +60,16 @@ use scene_file::{ObjectInputs, parse_scene};
 
 const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
                      [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] \
-                     [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR \
-                     [SCALE_FACTOR]";
+                     [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] \
+                     SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
 
-/// MIME codecs 参数：码流版本 2、presentation 版本 1、`md_compat = 1`（`TS103190-2:v1.3.1:E.13`）。
-const CODECS: &str = "ac-4.02.01.01";
+/// MIME codecs 参数：码流版本 2、presentation 版本 1，末段为两位十六进制的 `md_compat`（`TS103190-2:v1.3.1:E.13`）。
+fn codecs(md_compat: u8) -> String {
+    format!("ac-4.02.01.{md_compat:02x}")
+}
 
 fn main() -> ExitCode {
     match run(std::env::args_os().skip(1)) {
@@ -86,6 +92,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut parameters = AjocParameterCoding::DENSE;
     let mut interval = None;
     let mut dependency = FrameDependency::NONE;
+    let mut md_compat = MdCompat::Minimum;
     let scene_path = loop {
         let arg = args.next().ok_or(USAGE)?;
         match arg.to_str() {
@@ -148,6 +155,14 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                 dependency.time_differential = true;
             }
             Some("--oamd-reuse") if !dependency.oamd_reuse => dependency.oamd_reuse = true,
+            // 等级是否可用由编码器按核心和对象数判断（ADR-0018 第 3 条）。
+            Some("--md-compat") if md_compat == MdCompat::Minimum => {
+                md_compat = args
+                    .next()
+                    .and_then(|text| text.to_str()?.parse::<u8>().ok())
+                    .map(MdCompat::Level)
+                    .ok_or("--md-compat takes 1, 2, 3, 4 or 7")?;
+            }
             Some("--") => break PathBuf::from(args.next().ok_or(USAGE)?),
             Some(flag) if flag.starts_with("--") => {
                 return Err(format!("unexpected option {flag}\n{USAGE}"));
@@ -187,7 +202,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         rate,
         parameters,
         dependency,
-        md_compat: MdCompat::Minimum,
+        md_compat,
     };
     let metadata = scene.metadata();
     let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
@@ -350,13 +365,14 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
          parameter window at {}, block-adaptive scale factor ceiling \
-         {scale_factor}{rate}{parameters}{dependency}, codecs {CODECS}): {} ({} bytes), {} ({} bytes)",
+         {scale_factor}{rate}{parameters}{dependency}, codecs {}): {} ({} bytes), {} ({} bytes)",
         record.frames,
         metadata.len(),
         record.input_samples,
         record.delay,
         record.frame_origin,
         record.parameter_window_start,
+        codecs(record.md_compat),
         sync_path.display(),
         sync.len(),
         mp4_path.display(),
@@ -1456,6 +1472,122 @@ mod tests {
         .expect_err("选项只能给一次");
         assert!(error.contains("unexpected option --time-diff"), "{error}");
         assert!(!dir.path().join("twice.ac4").exists());
+    }
+
+    /// ADR-0018 M8-6：动态核心接受至多 20 个对象。摘要按写出的 `md_compat` 报告 codecs，dac4 与之相同；`--md-compat`
+    /// 指定等级。静态核心指定等级、不能标示对象数的等级、非数字和重复的选项报错，对象过多时报告核心的上限。
+    #[test]
+    fn encodes_twenty_objects_and_reports_md_compat() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let names: Vec<String> = (0..21).map(|k| format!("o{k}.wav")).collect();
+        let files: Vec<&str> = names.iter().map(String::as_str).collect();
+        write_wavs(dir.path(), &files, 3000);
+        // 标准精度网格上的五列五行。
+        let positions = ["-1", "-15/31", "0", "15/31", "1"];
+        let scene = |count: usize| -> String {
+            (0..count)
+                .map(|k| {
+                    let x = positions.get(k % 5).expect("五列");
+                    let y = ["1", "15/31", "-15/31", "-1", "0"]
+                        .get(k / 5)
+                        .expect("五行");
+                    format!("object o{k}.wav\nposition {x} {y} 0\n")
+                })
+                .collect()
+        };
+        // dac4 盒类型之后是 ac4_dsi_v1：md_compat 是第 14 字节的低 3 位。
+        let dac4_md_compat = |stem: &str| {
+            let mp4 = std::fs::read(dir.path().join(format!("{stem}.mp4"))).expect("MP4");
+            let at = mp4.windows(4).position(|w| w == b"dac4").expect("dac4");
+            mp4.get(at + 4 + 14).map(|byte| byte & 7)
+        };
+        for (stem, count, flags, codecs) in [
+            ("static2", 2, &[][..], "ac-4.02.01.01"),
+            ("dynamic15", 15, &["--dynamic-core"][..], "ac-4.02.01.01"),
+            ("dynamic16", 16, &["--dynamic-core"], "ac-4.02.01.03"),
+            ("dynamic20", 20, &["--aspx"], "ac-4.02.01.07"),
+            (
+                "level4",
+                20,
+                &["--dynamic-core", "--md-compat", "4"],
+                "ac-4.02.01.04",
+            ),
+            (
+                "level7",
+                15,
+                &["--md-compat", "7", "--dynamic-core"],
+                "ac-4.02.01.07",
+            ),
+            (
+                "level2",
+                1,
+                &["--dynamic-core", "--md-compat", "2"],
+                "ac-4.02.01.02",
+            ),
+        ] {
+            let summary =
+                encode_scene_with(dir.path(), &format!("{stem}.txt"), &scene(count), flags)
+                    .expect("应能编码");
+            assert!(
+                summary.contains(&format!("of {count} A-JOC objects"))
+                    && summary.contains(&format!(", codecs {codecs}): ")),
+                "{summary}"
+            );
+            let md_compat = codecs
+                .get(11..)
+                .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+            assert_eq!(dac4_md_compat(stem), md_compat, "{stem}");
+        }
+        let errors: [(&str, usize, &[&str], &str); 7] = [
+            (
+                "many",
+                21,
+                &["--dynamic-core"],
+                "21 objects are outside the supported 1 to 20",
+            ),
+            (
+                "static16",
+                16,
+                &[],
+                "16 objects are outside the supported 1 to 15",
+            ),
+            (
+                "low",
+                16,
+                &["--dynamic-core", "--md-compat", "1"],
+                "md_compat 1 cannot signal an upmix object count of 16",
+            ),
+            (
+                "reserved",
+                1,
+                &["--dynamic-core", "--md-compat", "5"],
+                "md_compat 5 cannot signal an upmix object count of 1",
+            ),
+            (
+                "static",
+                1,
+                &["--md-compat", "1"],
+                "only supported with the dynamic five-point core",
+            ),
+            (
+                "word",
+                1,
+                &["--dynamic-core", "--md-compat", "four"],
+                "--md-compat takes 1, 2, 3, 4 or 7",
+            ),
+            (
+                "twice",
+                1,
+                &["--dynamic-core", "--md-compat", "4", "--md-compat", "7"],
+                "unexpected option --md-compat",
+            ),
+        ];
+        for (stem, count, flags, message) in errors {
+            let error = encode_scene_with(dir.path(), &format!("{stem}.txt"), &scene(count), flags)
+                .expect_err("应报错");
+            assert!(error.contains(message), "{stem}: {error}");
+            assert!(!dir.path().join(format!("{stem}.ac4")).exists());
+        }
     }
 
     #[test]
