@@ -43,6 +43,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M8-4 已实现动态核心的逐对象、逐帧无损带数约简，尚待实解验收。** 显式开启后，对象的各行按表 28 展开到 64 个 QMF 子带不变时，改写写出位数最少的较少带数，缺省不约简。九个约简用例的 `ajoc()` 与测试外原型逐位相同。五个粉噪对象各占一个锚点时都写单带。逐帧入口、一个数据点时，23 带细量化稠密矩阵的 dry 从每帧 75.0 降到 6.2 字节；各配置的平均比例因子偏移最多降 0.93 级。15 个粉噪对象的各行逐带变化，细量化只在全为零行的末帧约简。[ADR-0016（Proposed）](docs/decisions/0016-ajoc-per-object-band-reduction.md) · [字节统计](docs/verification/m8-4-bytes-2a9f23e/README.md)
 
+**M8-5 已实现动态核心可选的 dry 估计时间平滑，尚待实解验收。** 显式开启后，各参数带的二阶矩按每帧前值权重 n/(n + 1) 递归平均（n 为 1–15），缺省不平滑。元数据改变时整段重置，能量相差超过 4 倍的参数带单独重置。平滑只改变参数估计，不改变码流语法。15 个粉噪对象按 23 带细量化、一个数据点编码时，逐帧入口下 n = 7 的 dry 降到不平滑时的 63–75%；N = 24 并开启时间差分和 OAMD 复用时，n = 15 降到 50–72%。平均比例因子偏移最多降 2.49 级。五个对象各占一个锚点时按增益取值，码流不变。[ADR-0017（Proposed）](docs/decisions/0017-ajoc-dry-moment-smoothing.md) · [字节统计](docs/verification/m8-5-bytes-cbfacab/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -191,11 +193,13 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 [M8-3 实现与自查](docs/decisions/0015-ajoc-decorrelators-and-wet-matrix.md#m8-3-实现与自查)
 按 ADR-0016 M8-4，`--reduce-bands` 让动态核心逐对象、逐帧改写较少的带数，对应 `AjocParameterCoding::reduce_bands`。对象的各行按表 28 展开到 64 个 QMF 子带后不变时，在表 78 不多于流的带数中取写出位数最少者，位数相同时取较少的带数，解码结果不变。是否写稀疏矩阵按所选带数的零行码长重算；两个数据点共用一个带数。带数与上一帧不同的对象在依赖帧只用频率差分。不能与 `--decorrelators` 同用。已登记的自动选带档位都不约简，`--bands auto` 与 `--reduce-bands` 同用时取 23 带。摘要报告约简的对象帧数和 dry 码字总量，`M3Record::reduced_objects` 逐帧记录以少于流的带数写出的对象数。
 [M8-4 实现与自查](docs/decisions/0016-ajoc-per-object-band-reduction.md#m8-4-实现与自查)
+按 ADR-0017 M8-5，`--smoothing N` 让动态核心的 dry 估计做时间平滑（N 为 1–15），对应 `AjocParameterCoding::smoothing`。各参数带的下混与对象二阶矩按每帧前值权重 N/(N + 1) 递归平均，两个数据点时每段取其平方根。从上一段参数窗的 QMF 历史到本段末尾有对象改变位置或增益时，整段只用本段；下混迹或某个对象的能量与前值相差超过 4 倍的参数带也只用本段。写去相关器时，wet 估计所用的二阶矩一并平滑。固定增益的独占锚点按增益取值，平滑不改变其行。路由判定和核心量化误差不平滑。已登记的自动选带档位都不平滑，`--bands auto` 与 `--smoothing` 同用时取 23 带。摘要报告平滑强度和沿用前值的带数，`M3Record::smoothed_bands` 逐帧记录。
+[M8-5 实现与自查](docs/decisions/0017-ajoc-dry-moment-smoothing.md#m8-5-实现与自查)
 
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
