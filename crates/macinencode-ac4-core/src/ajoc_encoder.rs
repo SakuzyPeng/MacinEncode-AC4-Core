@@ -1514,33 +1514,70 @@ mod tests {
         aspx: bool,
         offset: u8,
     ) -> (Vec<Parts>, Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>) {
-        let (parts, envelopes, _, _) =
-            expected_frames(objects, inputs, window_offset, aspx, offset, None, 0);
-        (parts, envelopes)
+        let expected = expected_frames(objects, inputs, window_offset, aspx, offset, PLAIN);
+        (expected.parts, expected.envelopes)
     }
 
-    /// [`expected_frames`] 的结果：各帧的 [`Parts`]、A-SPX 包络、第二个数据点的行和平滑带数。
-    type ExpectedFrames = (
-        Vec<Parts>,
-        Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>,
-        Vec<Vec<AjocDryRow>>,
-        Vec<usize>,
-    );
+    /// [`expected_frames`] 的估计设置：第二个数据点的起始时隙、平滑强度和去相关器个数。
+    #[derive(Debug, Clone, Copy)]
+    struct Estimation {
+        second_slot: Option<usize>,
+        smoothing: u8,
+        decorrelators: usize,
+    }
 
-    /// 同 [`expected_parts_with`]。`second_slot` 给出时隙 s 时，参数窗按 `[0, s)` 与 `[s, 32)` 分成两段，各段按
-    /// 自己的采样区间判定路由、按同一核心误差求解（ADR-0014 第 4 条）：`Parts` 中是第一段的行，第二段的行另行返回。
+    /// 每帧一个数据点，不平滑，不写去相关器。
+    const PLAIN: Estimation = Estimation {
+        second_slot: None,
+        smoothing: 0,
+        decorrelators: 0,
+    };
+
+    /// [`expected_frames`] 的结果。
+    struct ExpectedFrames {
+        /// 各帧的核心、第一个数据点的行和 OAMD。
+        parts: Vec<Parts>,
+        /// 各帧的 A-SPX 包络，不估计时为空。
+        envelopes: Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>,
+        /// 两个数据点时各帧第二个数据点的行，否则为空。
+        second_rows: Vec<Vec<AjocDryRow>>,
+        /// 开启平滑时各帧沿用前值的参数带数，否则为空。
+        smoothed_bands: Vec<usize>,
+        /// 写去相关器时各帧逐数据点的 wet 行，否则为空。
+        wet: Vec<Vec<Vec<AjocWetRow>>>,
+    }
+
+    impl ExpectedFrames {
+        /// 第 `k` 帧各数据点的 dry 行。
+        fn rows(&self, k: usize) -> Vec<Vec<AjocDryRow>> {
+            let (_, first, _) = self.parts.get(k).expect("帧");
+            core::iter::once(first.clone())
+                .chain(self.second_rows.get(k).cloned())
+                .collect()
+        }
+    }
+
+    /// 同 [`expected_parts_with`]。`estimation.second_slot` 给出时隙 s 时，参数窗按 `[0, s)` 与 `[s, 32)` 分成两段，
+    /// 各段按自己的采样区间判定路由、按同一核心误差求解（ADR-0014 第 4 条）：`parts` 中是第一段的行，第二段的行另行
+    /// 返回。
     ///
-    /// `smoothing` 大于 0 时，各段二阶矩先送入同强度的平滑器（ADR-0017 第 2 条），逐帧返回其平滑带数。元数据是否平稳
-    /// 由场景的事件直接判定：只接受立即生效的事件，采样 t 的事件落在 `(上一段起点 − 576, 本段末尾]` 内时该段重置。
+    /// `estimation.smoothing` 大于 0 时，各段二阶矩先送入同强度的平滑器（ADR-0017 第 2 条），逐帧返回其平滑带数。
+    /// 元数据是否平稳由场景的事件直接判定：只接受立即生效的事件，采样 t 的事件落在 `(上一段起点 − 576, 本段末尾]`
+    /// 内时该段重置。`estimation.decorrelators` 大于 0 时另累加对象之间的二阶矩，按各段平滑后的二阶矩和该段的 dry 行
+    /// 求 wet 行（ADR-0015 第 4 条）。
     fn expected_frames(
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
         window_offset: i64,
         aspx: bool,
         offset: u8,
-        second_slot: Option<usize>,
-        smoothing: u8,
+        estimation: Estimation,
     ) -> ExpectedFrames {
+        let Estimation {
+            second_slot,
+            smoothing,
+            decorrelators,
+        } = estimation;
         let events: Vec<i64> = objects
             .iter()
             .flat_map(|object| {
@@ -1600,6 +1637,11 @@ mod tests {
         };
         let mdct = LongFrameMdct::new();
         let mut estimator = DryMatrixEstimator::new(inputs.len(), AjocBands::FULL);
+        if decorrelators > 0 {
+            estimator = estimator.with_object_covariance();
+        }
+        let wet_model = (decorrelators > 0).then(|| WetModel::new(decorrelators, AjocBands::FULL));
+        let mut wet = Vec::new();
         let mut envelopes = AspxEnvelopeEstimator::new();
         let mut aspx_frames = Vec::new();
         let mut second_rows = Vec::new();
@@ -1651,54 +1693,75 @@ mod tests {
                 let routes = |start: i64, samples: usize| {
                     exclusive_channels(&schedule, start, samples, length as u64)
                 };
-                let window_end = shift(window_start, 2047);
-                let rows = match second_slot {
-                    None if smoother.is_none() => estimator.frame(
+                // 各段的起点、采样数和上一段的起点。两个数据点时前一半的上一段是前一帧的后一半。
+                let segments: Vec<(i64, usize, i64)> = match second_slot {
+                    None => vec![(window_start, PARAMETER_WINDOW, shift(window_start, -2048))],
+                    Some(slot) => {
+                        let split = slot.checked_mul(64).expect("帧内时隙");
+                        let later = shift(window_start, i64::try_from(split).expect("帧内"));
+                        let rest = PARAMETER_WINDOW.checked_sub(split).expect("帧内");
+                        vec![
+                            (window_start, split, shift(later, -2048)),
+                            (later, rest, window_start),
+                        ]
+                    }
+                };
+                let rows = if second_slot.is_none() && smoother.is_none() && wet_model.is_none() {
+                    estimator.frame(
                         &windows,
                         &essences,
                         &routes(window_start, PARAMETER_WINDOW),
                         &noise,
-                    ),
-                    None => {
-                        let mut moments = estimator.analyze(&windows, &essences, None);
-                        let smoother = smoother.as_mut().expect("开启平滑");
-                        smoothed_bands.push(smoother.smooth(
-                            &mut moments,
-                            &[steady(shift(window_start, -2048), window_end)],
-                        ));
-                        let [moments]: [FrameMoments; 1] = moments.try_into().expect("一段");
-                        moments.solve(
-                            &routes(window_start, PARAMETER_WINDOW),
-                            &noise,
-                            AjocQuantization::Fine,
-                        )
+                    )
+                } else {
+                    let mut moments = estimator.analyze(&windows, &essences, second_slot);
+                    if let Some(smoother) = &mut smoother {
+                        let steadiness: Vec<bool> = segments
+                            .iter()
+                            .map(|&(start, samples, previous)| {
+                                let samples = i64::try_from(samples).expect("帧内");
+                                steady(
+                                    previous,
+                                    shift(start, samples.checked_sub(1).expect("非空")),
+                                )
+                            })
+                            .collect();
+                        smoothed_bands.push(smoother.smooth(&mut moments, &steadiness));
                     }
-                    Some(slot) => {
-                        let split = slot.checked_mul(64).expect("帧内时隙");
-                        let later = window_start
-                            .checked_add(i64::try_from(split).expect("帧内"))
-                            .expect("不溢出");
-                        let mut moments = estimator.analyze(&windows, &essences, Some(slot));
-                        if let Some(smoother) = &mut smoother {
-                            let steadiness = [
-                                steady(shift(later, -2048), shift(later, -1)),
-                                steady(window_start, window_end),
-                            ];
-                            smoothed_bands.push(smoother.smooth(&mut moments, &steadiness));
+                    let mut points = Vec::with_capacity(segments.len());
+                    let mut wet_points = Vec::with_capacity(segments.len());
+                    for (moments, &(start, samples, _)) in moments.iter().zip(&segments) {
+                        let routes = routes(start, samples);
+                        let dry = moments.solve(&routes, &noise, AjocQuantization::Fine);
+                        if let Some(model) = &wet_model {
+                            wet_points.push(model.solve(
+                                moments,
+                                &dry,
+                                &routes,
+                                &noise,
+                                AjocQuantization::Fine,
+                            ));
                         }
-                        let [first, second]: [FrameMoments; 2] = moments.try_into().expect("两段");
-                        let solve = |moments: &FrameMoments, routes: &[Option<ExclusiveRoute>]| {
-                            moments.solve(routes, &noise, AjocQuantization::Fine)
-                        };
-                        let rest = PARAMETER_WINDOW.checked_sub(split).expect("帧内");
-                        second_rows.push(solve(&second, &routes(later, rest)));
-                        solve(&first, &routes(window_start, split))
+                        points.push(dry);
                     }
+                    if wet_model.is_some() {
+                        wet.push(wet_points);
+                    }
+                    let mut points = points.into_iter();
+                    let first = points.next().expect("至少一段");
+                    second_rows.extend(points);
+                    first
                 };
                 (spectra, rows, schedule.frame(k))
             })
             .collect();
-        (parts, aspx_frames, second_rows, smoothed_bands)
+        ExpectedFrames {
+            parts,
+            envelopes: aspx_frames,
+            second_rows,
+            smoothed_bands,
+            wet,
+        }
     }
 
     fn write_parts(parts: &[Parts]) -> Vec<Vec<u8>> {
@@ -4775,18 +4838,23 @@ mod tests {
             let (single, _) = encode_with(one, &objects, &inputs, 12_288);
             let (frames, _, committed) = encode_with_dry(two, &objects, &inputs);
             // 两个数据点逐帧等于从完整输入独立排出的分段估计，后一半在第 3 帧按核心误差共享求解。
-            let (parts, _, second_rows, _) = expected_frames(
+            let expected = expected_frames(
                 &objects,
                 &inputs,
                 PARAMETER_WINDOW_OFFSET,
                 false,
                 0,
-                Some(16),
-                0,
+                Estimation {
+                    second_slot: Some(16),
+                    ..PLAIN
+                },
             );
-            assert_eq!(committed.len(), parts.len());
-            for (k, ((dry, (_, first, _)), second)) in
-                committed.iter().zip(&parts).zip(&second_rows).enumerate()
+            assert_eq!(committed.len(), expected.parts.len());
+            for (k, ((dry, (_, first, _)), second)) in committed
+                .iter()
+                .zip(&expected.parts)
+                .zip(&expected.second_rows)
+                .enumerate()
             {
                 assert_eq!(dry.points, [first.clone(), second.clone()], "第 {k} 帧");
             }
@@ -5425,38 +5493,7 @@ mod tests {
         /// 独立估计核对，平滑状态与试写的候选无关。
         #[test]
         fn smoothed_rows_follow_an_independent_estimate() {
-            let mut jumping = fixed(RIGHT_REAR, 0.0);
-            jumping.position.events.push(Event {
-                sample: 5000,
-                duration: 0,
-                target: RoomPosition {
-                    x: 1.0,
-                    ..LEFT_FRONT
-                },
-            });
-            let objects = [
-                fixed(
-                    RoomPosition {
-                        x: -15.0 / 31.0,
-                        ..LEFT_FRONT
-                    },
-                    0.0,
-                ),
-                fixed(
-                    RoomPosition {
-                        x: 0.0,
-                        ..LEFT_FRONT
-                    },
-                    -3.0,
-                ),
-                jumping,
-            ];
-            let length = 12_000;
-            let inputs = [
-                pcm(length, 11, 997.0),
-                pcm(length, 12, 1500.0),
-                pcm(length, 13, 4500.0),
-            ];
+            let (objects, inputs) = shared_and_jumping();
             for (smoothing, data_points, second_slot) in [
                 (3, AjocDataPoints::One, None),
                 (7, AjocDataPoints::Two, Some(16)),
@@ -5478,21 +5515,15 @@ mod tests {
                         PARAMETER_WINDOW_OFFSET,
                         false,
                         offset,
-                        second_slot,
-                        smoothing,
+                        Estimation {
+                            second_slot,
+                            smoothing,
+                            ..PLAIN
+                        },
                     )
                 };
-                let rows = |frames: &ExpectedFrames, k: usize| -> Vec<Vec<AjocDryRow>> {
-                    let (parts, _, second_rows, _) = frames;
-                    let (_, first, _) = parts.get(k).expect("帧");
-                    let mut points = vec![first.clone()];
-                    if second_slot.is_some() {
-                        points.push(second_rows.get(k).expect("帧").clone());
-                    }
-                    points
-                };
                 let base = estimate(0);
-                let (_, _, _, counts) = &base;
+                let counts = &base.smoothed_bands;
                 let (_, record, committed) = encode_with_dry(fixed_rate, &objects, &inputs);
                 assert_eq!(&record.smoothed_bands, counts, "n = {smoothing}");
                 let plain = M3Config {
@@ -5511,7 +5542,7 @@ mod tests {
                     .zip(&record.smoothed_bands)
                     .enumerate()
                 {
-                    assert_eq!(dry.points, rows(&base, k), "n = {smoothing}，第 {k} 帧");
+                    assert_eq!(dry.points, base.rows(k), "n = {smoothing}，第 {k} 帧");
                     if count == 0 {
                         assert_eq!(dry, plain, "n = {smoothing}，第 {k} 帧");
                     } else if dry != plain {
@@ -5562,7 +5593,7 @@ mod tests {
                         offset if offset == raised => &raised_frames,
                         _ => continue,
                     };
-                    assert_eq!(dry.points, rows(reference, k), "n = {smoothing}，第 {k} 帧");
+                    assert_eq!(dry.points, reference.rows(k), "n = {smoothing}，第 {k} 帧");
                     checked.push(offset);
                 }
                 assert!(
@@ -5577,6 +5608,113 @@ mod tests {
                     "提高偏移之后仍有偏移为 0 的帧：{offsets:?}"
                 );
             }
+        }
+
+        /// 写去相关器时，wet 估计所用的对象二阶矩与 dry 一样先经平滑（ADR-0017 第 1、2 条）。沿用上一个测试的场景，
+        /// 写一路去相关器，一个数据点取 n = 3，两个数据点取 n = 7。固定量化下逐帧的 dry、wet 行和记录的平滑带数都等于
+        /// 独立估计；共用中置的两个对象有非零的 wet，且至少一帧的 wet 不同于不平滑时。
+        #[test]
+        fn smoothed_wet_rows_follow_the_smoothed_moments() {
+            let (objects, inputs) = shared_and_jumping();
+            for (smoothing, data_points, second_slot) in [
+                (3, AjocDataPoints::One, None),
+                (7, AjocDataPoints::Two, Some(16)),
+            ] {
+                let parameters = AjocParameterCoding {
+                    data_points,
+                    decorrelators: 1,
+                    smoothing,
+                    ..AjocParameterCoding::DENSE
+                };
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    parameters,
+                    ..CONFIG
+                };
+                let expected = expected_frames(
+                    &objects,
+                    &inputs,
+                    PARAMETER_WINDOW_OFFSET,
+                    false,
+                    0,
+                    Estimation {
+                        second_slot,
+                        smoothing,
+                        decorrelators: 1,
+                    },
+                );
+                let (_, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(
+                    record.smoothed_bands, expected.smoothed_bands,
+                    "n = {smoothing}"
+                );
+                let plain = M3Config {
+                    parameters: AjocParameterCoding {
+                        smoothing: 0,
+                        ..parameters
+                    },
+                    ..config
+                };
+                let (_, _, plain_dry) = encode_with_dry(plain, &objects, &inputs);
+                assert_eq!(committed.len(), expected.parts.len());
+                let mut differs = 0;
+                for (k, (dry, plain)) in committed.iter().zip(&plain_dry).enumerate() {
+                    assert_eq!(dry.points, expected.rows(k), "n = {smoothing}，第 {k} 帧");
+                    assert_eq!(
+                        Some(&dry.wet),
+                        expected.wet.get(k),
+                        "n = {smoothing}，第 {k} 帧"
+                    );
+                    if dry.wet != plain.wet {
+                        differs += 1;
+                    }
+                }
+                assert!(differs > 0, "n = {smoothing}");
+                assert!(
+                    committed
+                        .iter()
+                        .flat_map(|dry| dry.wet.iter().flatten())
+                        .any(|row| !is_wet_silent(row)),
+                    "n = {smoothing}"
+                );
+            }
+        }
+
+        /// 对象 0 在左前与中置之间、对象 1 在中置，两者共用中置；对象 2 在右后，于采样 5000 跳到右前。各 12000 个采样。
+        fn shared_and_jumping() -> ([ObjectMetadata; 3], [Vec<f32>; 3]) {
+            let mut jumping = fixed(RIGHT_REAR, 0.0);
+            jumping.position.events.push(Event {
+                sample: 5000,
+                duration: 0,
+                target: RoomPosition {
+                    x: 1.0,
+                    ..LEFT_FRONT
+                },
+            });
+            let objects = [
+                fixed(
+                    RoomPosition {
+                        x: -15.0 / 31.0,
+                        ..LEFT_FRONT
+                    },
+                    0.0,
+                ),
+                fixed(
+                    RoomPosition {
+                        x: 0.0,
+                        ..LEFT_FRONT
+                    },
+                    -3.0,
+                ),
+                jumping,
+            ];
+            let length = 12_000;
+            let inputs = [
+                pcm(length, 11, 997.0),
+                pcm(length, 12, 1500.0),
+                pcm(length, 13, 4500.0),
+            ];
+            (objects, inputs)
         }
 
         /// 固定增益的独占锚点按增益取值、不读二阶矩（ADR-0017 第 4 条）。五锚点开启平滑后，固定量化和 256 kbps CBR 的
