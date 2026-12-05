@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
@@ -15,6 +15,9 @@
 //! 按 ADR-0005 第 4 条预检并只传前 7 个比例因子带。
 //! `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率：`KBPS × 1000` bit/s，至多 1500。每帧在块自适应比例因子上统一
 //! 加最小可行偏移，补零到该帧的字节数；TOC 写 `wait_frames = 0`，`dac4` 写 CBR 码率。
+//! `--refine-with-fill` 只用于 `--cbr`，按 ADR-0019 M8-7 用帧内填充逐路细化：偏移大于 0 且有填充的帧，按细化一步减少的
+//! 谱域误差占本路能量的比例逐路改用小一级的偏移，重算 dry 后整帧放得下才接受，每路至多一步。已验收的自动选带档位都用
+//! 统一偏移，所以与 `--bands auto` 合用时取 23 带。
 //! 以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
 //! 参数带数 23、15、12、9、7、5、3 或 1；`--sparse` 允许稀疏矩阵省略零行；`--absent` 把本帧与上一帧 dry 行都为零的
 //! 对象写作缺席。`--bands auto` 只用于 `--cbr`，按 ADR-0012 第 2 条取已验收档位的带数，其余取 23 带。
@@ -58,10 +61,10 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] \
-                     [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] \
-                     [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] \
-                     SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--refine-with-fill] \
+                     [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
+                     [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
+                     [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -88,6 +91,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut downmix = AjocDownmix::Static;
     let mut aspx = false;
     let mut rate = RateControl::Fixed;
+    let mut allocation = CoreAllocation::Uniform;
     let mut bands = None;
     let mut parameters = AjocParameterCoding::DENSE;
     let mut interval = None;
@@ -106,6 +110,10 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                     .and_then(|text| text.to_str()?.parse::<u32>().ok()?.checked_mul(1000))
                     .ok_or("--cbr takes the bit rate in kbit/s, at most 1500")?;
                 rate = RateControl::Constant(ConstantBitRate::new(bps).map_err(|e| e.to_string())?);
+            }
+            // 固定量化时由编码器报告（ADR-0019 第 4 条）。
+            Some("--refine-with-fill") if allocation == CoreAllocation::Uniform => {
+                allocation = CoreAllocation::RefineWithFill;
             }
             Some("--bands") if bands.is_none() => {
                 let value = args.next();
@@ -200,7 +208,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
         rate,
-        allocation: CoreAllocation::Uniform,
+        allocation,
         parameters,
         dependency,
         md_compat,
@@ -265,9 +273,23 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                 .iter()
                 .map(|frame| frame.fill_bytes)
                 .sum();
+            // 余量细化另报细化的帧数和声道次数（ADR-0019 第 4 条）。
+            let refined = match allocation {
+                CoreAllocation::Uniform => String::new(),
+                CoreAllocation::RefineWithFill => {
+                    let steps: Vec<usize> = record
+                        .constant_rate
+                        .iter()
+                        .map(|frame| frame.refined_channels.iter().filter(|&&r| r).count())
+                        .collect();
+                    let frames = steps.iter().filter(|&&count| count > 0).count();
+                    let total: usize = steps.iter().sum();
+                    format!("{frames} frames refined in {total} channel steps, ")
+                }
+            };
             format!(
                 ", constant bit rate {} bit/s with scale factor offsets {}–{} ({raised} frames raised, \
-                 {fill} fill bytes)",
+                 {refined}{fill} fill bytes)",
                 rate.bit_rate(),
                 offsets.clone().min().unwrap_or(0),
                 offsets.max().unwrap_or(0)
@@ -632,6 +654,90 @@ mod tests {
         let error = encode_scene_with(dir.path(), "fast.txt", scene, &["--aspx", "--cbr", "1501"])
             .expect_err("超出 1500 kbps");
         assert!(error.contains("1501000"), "{error}");
+    }
+
+    /// ADR-0019 M8-7：`--refine-with-fill` 另报细化的帧数和声道次数，填充少于统一偏移；与 `--bands auto` 合用时取
+    /// 23 带。固定量化时由编码器报错，重复给出时报告意外的选项。
+    #[test]
+    fn refines_core_channels_with_the_fill() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let names = ["l.wav", "r.wav", "c.wav", "ls.wav", "rs.wav"];
+        write_noise_wavs(dir.path(), &names, 6144);
+        let scene: String = names
+            .iter()
+            .zip(["-1 1 0", "1 1 0", "0 1 0", "-1 0 0", "1 0 0"])
+            .map(|(name, position)| format!("object {name}\nposition {position}\n"))
+            .collect();
+        let encode = |name: &str, flags: &[&str]| {
+            encode_scene_with(dir.path(), name, &scene, flags).expect("应能编码")
+        };
+        // 摘要末尾的「N fill bytes)」。
+        let fill = |summary: &str| -> usize {
+            summary
+                .split(" fill bytes)")
+                .next()
+                .and_then(|head| head.rsplit(' ').next())
+                .and_then(|count| count.parse().ok())
+                .expect("摘要报告填充字节数")
+        };
+        let uniform = encode("uniform.txt", &["--dynamic-core", "--cbr", "128"]);
+        assert!(!uniform.contains("refined"), "{uniform}");
+        let refined = encode(
+            "refined.txt",
+            &["--dynamic-core", "--cbr", "128", "--refine-with-fill"],
+        );
+        // 「F frames refined in S channel steps, 」：每个细化帧至少一步。
+        let (head, tail) = refined
+            .split_once(" frames refined in ")
+            .expect("摘要报告细化");
+        let count = |text: Option<&str>| -> usize {
+            text.and_then(|text| text.parse().ok()).expect("十进制计数")
+        };
+        let frames = count(head.rsplit(' ').next());
+        let steps = count(tail.split(' ').next());
+        assert!(
+            tail.starts_with(&format!("{steps} channel steps, ")),
+            "{refined}"
+        );
+        assert!(frames > 0 && steps >= frames, "{refined}");
+        assert!(fill(&refined) < fill(&uniform), "{uniform}\n{refined}");
+        let automatic = encode(
+            "automatic.txt",
+            &[
+                "--dynamic-core",
+                "--cbr",
+                "128",
+                "--bands",
+                "auto",
+                "--refine-with-fill",
+            ],
+        );
+        assert!(
+            automatic.contains("dry parameter bands 23 (automatic, no accepted tier)"),
+            "{automatic}"
+        );
+        let error = encode_scene_with(
+            dir.path(),
+            "fixed.txt",
+            &scene,
+            &["--dynamic-core", "--refine-with-fill"],
+        )
+        .expect_err("固定量化不能细化");
+        assert!(
+            error.contains("only supported with a constant bit rate"),
+            "{error}"
+        );
+        let error = encode_scene_with(
+            dir.path(),
+            "twice.txt",
+            &scene,
+            &["--refine-with-fill", "--refine-with-fill"],
+        )
+        .expect_err("重复选项");
+        assert!(
+            error.contains("unexpected option --refine-with-fill"),
+            "{error}"
+        );
     }
 
     /// ADR-0012 M7-1：较少的参数带数、稀疏矩阵和对象缺席都写在摘要里，同一输入的帧更短。静态核心和表 78 以外的
