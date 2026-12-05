@@ -123,7 +123,7 @@ macOS arm64 与 Linux x86_64 上的 24 组记录和 48 份封装逐字节相同�
    - 粗量化、每帧多个数据点、去相关器与 wet 矩阵。dry 粗量化见 [ADR-0013](0013-ajoc-coarse-dry-quantization.md)（Proposed），每帧两个 dry 数据点见 [ADR-0014](0014-ajoc-two-dry-data-points.md)（Proposed），去相关器与 wet 子矩阵见 [ADR-0015](0015-ajoc-decorrelators-and-wet-matrix.md)（Proposed）。
    - 逐对象不同的带数，以及逐帧切换带数。不改变解码结果的逐对象、逐帧带数约简见 [ADR-0016](0016-ajoc-per-object-band-reduction.md)（Proposed），有损选带和逐帧切换流的带数仍留待之后。
    - dry 估计的时间平滑，它会改变参数本身，属于音质问题。可选的二阶矩递归平滑见 [ADR-0017](0017-ajoc-dry-moment-smoothing.md)（Proposed），按内容或码率选择强度仍留待之后。
-   - L4 的 20 个对象及相应的 `md_compat`（ADR-0009 未决问题）。
+   - L4 的 20 个对象及相应的 `md_compat`（ADR-0009 未决问题）。动态五点核心的 16–20 个对象，以及 `md_compat` 的缺省值和可选值，见 [ADR-0018](0018-ajoc-twenty-objects-and-md-compat.md)（Proposed）；缺省值是否改用 4 留待其实解验收。
    - 帧尾填充的再利用，见 ADR-0011 的逐声道余量细化。
 
 ## M7-1 实现与自查

@@ -45,6 +45,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M8-5 已实现动态核心可选的 dry 估计时间平滑，尚待实解验收。** 显式开启后，各参数带的二阶矩按每帧前值权重 n/(n + 1) 递归平均（n 为 1–15），缺省不平滑。元数据改变时整段重置，能量相差超过 4 倍的参数带单独重置。平滑只改变参数估计，不改变码流语法。15 个粉噪对象按 23 带细量化、一个数据点编码时，逐帧入口下 n = 7 的 dry 降到不平滑时的 63–75%；N = 24 并开启时间差分和 OAMD 复用时，n = 15 降到 50–72%。平均比例因子偏移最多降 2.49 级。五个对象各占一个锚点时按增益取值，码流不变。[ADR-0017（Proposed）](docs/decisions/0017-ajoc-dry-moment-smoothing.md) · [字节统计](docs/verification/m8-5-bytes-cbfacab/README.md)
 
+**M8-6 已为动态核心实现至多 20 个上混对象，尚待实解验收。** 16–20 个对象时，TOC 在 4 位的对象数之后另写 `variable_bits(3)` 扩展，dac4 写实际对象数。`md_compat` 缺省取表 55 中容得下本 presentation 的最低等级：1–15 个对象为 1，与此前相同；16、17 个为 3；18–20 个为 7。也可显式指定，包括 Dolby 20.1 码流所用的保留值 4。在 15 个粉噪对象之后补 5 个时，每补入一个对象，23 带细量化的 dry 每帧多 20.3–35.2 字节。这一场景在 128 kbps 下，23 带从 18 个对象起放不下首帧，加 LFE 时从 17 个起；7 带可编至 20 个对象。静态核心仍至多 15 个对象。[ADR-0018（Proposed）](docs/decisions/0018-ajoc-twenty-objects-and-md-compat.md) · [字节统计](docs/verification/m8-6-bytes-df1b989/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -166,13 +168,13 @@ LFE 高斯脉冲的首峰随脉冲宽度变化，σ 为 127 个采样时提前 3
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example five_one_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
 ```
 
-以下命令按 `m2_encode` 的场景格式把 1 到 15 路 48 kHz 单声道 WAV 编成 ADR-0008 的受限 A-JOC 码流，在已有目录 `OUT_DIR` 下写出
+以下命令按 `m2_encode` 的场景格式把 1 到 15 路 48 kHz 单声道 WAV 编成 ADR-0008 的受限 A-JOC 码流（动态核心至多 20 路，见下文 M8-6），在已有目录 `OUT_DIR` 下写出
 与场景文件同名的 `.ac4` 和 `.mp4`，需要两部分码表（`--tables all`）。各对象按输入轨迹渲染到静态 5.0 下混，五路核心沿用 M1 的块自适应量化，
 `SCALE_FACTOR` 为上限，缺省为 160。dry 矩阵由下混和增益前的对象本体在 `[k × 2048 − 736, (k + 1) × 2048 − 736)` 上的 QMF 二阶矩估计。
 路由分离时仅使用对象占用的核心声道，共享多列时计入本帧 ASF 谱量化误差。参数采用 23 个频带、细量化和频率差分。
 增益渐变只接受 `ramps r+1`，`ramps r` 返回错误。两个子流每帧合计最多 8192 字节。
 固定增益对象独占一个核心声道时，若 dry 量化的预测电平偏差超出 ±0.10 dB，例程在标准错误输出报告对象序号、增益、首次帧号和预测偏差。
-库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
+库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs，1–15 个对象缺省为 `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
 `--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，对应 `M3Config::downmix = AjocDownmix::Dynamic`，核心谱、dry 索引和上混 OAMD 不变。
 `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
@@ -195,11 +197,13 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 [M8-4 实现与自查](docs/decisions/0016-ajoc-per-object-band-reduction.md#m8-4-实现与自查)
 按 ADR-0017 M8-5，`--smoothing N` 让动态核心的 dry 估计做时间平滑（N 为 1–15），对应 `AjocParameterCoding::smoothing`。各参数带的下混与对象二阶矩按每帧前值权重 N/(N + 1) 递归平均，两个数据点时每段取其平方根。从上一段参数窗的 QMF 历史到本段末尾有对象改变位置或增益时，整段只用本段；下混迹或某个对象的能量与前值相差超过 4 倍的参数带也只用本段。写去相关器时，wet 估计所用的二阶矩一并平滑。固定增益的独占锚点按增益取值，平滑不改变其行。路由判定和核心量化误差不平滑。已登记的自动选带档位都不平滑，`--bands auto` 与 `--smoothing` 同用时取 23 带。摘要报告平滑强度和沿用前值的带数，`M3Record::smoothed_bands` 逐帧记录。
 [M8-5 实现与自查](docs/decisions/0017-ajoc-dry-moment-smoothing.md#m8-5-实现与自查)
+按 ADR-0018 M8-6，动态核心至多上混 20 个对象，静态核心仍至多 15 个。16–20 个对象时，TOC 在 4 位的对象数之后另写 `variable_bits(3)` 扩展，多 4 位；dac4 的子流 DSI 写实际对象数。`md_compat` 缺省取表 55 中容得下本 presentation 的最低等级：1–15 个对象为 1，16、17 个为 3，18–20 个为 7。TOC、dac4 和 MIME codecs 写同一值。`--md-compat N` 对应 `M3Config::md_compat = MdCompat::Level(N)`，只用于动态核心，可指定不低于缺省值的 1、2、3 或 7，也可指定 Dolby 20.1 码流实测的 4。4 在 v1.3.1 中为保留值，只供实解对照。已登记的自动选带档位都在 1–15 个对象上验收，16–20 个对象时 `--bands auto` 取 23 带。摘要按写出的值报告 codecs，`M3Record::md_compat` 记录该值。
+[M8-6 实现与自查](docs/decisions/0018-ajoc-twenty-objects-and-md-compat.md#m8-6-实现与自查)
 
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
