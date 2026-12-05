@@ -656,8 +656,8 @@ mod tests {
         assert!(error.contains("1501000"), "{error}");
     }
 
-    /// ADR-0019 M8-7：`--refine-with-fill` 另报细化的帧数和声道次数，填充少于统一偏移；与 `--bands auto` 合用时取
-    /// 23 带。固定量化时由编码器报错，重复给出时报告意外的选项。
+    /// ADR-0019 M8-7：`--refine-with-fill` 另报细化的帧数和声道次数，填充少于统一偏移；与 `--bands auto` 合用时
+    /// 不取 128 kbps 的已验收档位，回退 23 带。固定量化时由编码器报错，重复给出时报告意外的选项。
     #[test]
     fn refines_core_channels_with_the_fill() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -680,13 +680,13 @@ mod tests {
                 .and_then(|count| count.parse().ok())
                 .expect("摘要报告填充字节数")
         };
-        let uniform = encode("uniform.txt", &["--dynamic-core", "--cbr", "128"]);
+        let uniform = encode("uniform.txt", &["--dynamic-core", "--cbr", "256"]);
         assert!(!uniform.contains("refined"), "{uniform}");
         let refined = encode(
             "refined.txt",
-            &["--dynamic-core", "--cbr", "128", "--refine-with-fill"],
+            &["--dynamic-core", "--cbr", "256", "--refine-with-fill"],
         );
-        // 「F frames refined in S channel steps, 」：每个细化帧至少一步。
+        // 「F frames refined in S channel steps, 」：每个细化帧至少一步，这组输入在 256 kbps 下有帧细化不止一路。
         let (head, tail) = refined
             .split_once(" frames refined in ")
             .expect("摘要报告细化");
@@ -699,7 +699,7 @@ mod tests {
             tail.starts_with(&format!("{steps} channel steps, ")),
             "{refined}"
         );
-        assert!(frames > 0 && steps >= frames, "{refined}");
+        assert!(frames > 0 && steps > frames, "{refined}");
         assert!(fill(&refined) < fill(&uniform), "{uniform}\n{refined}");
         let automatic = encode(
             "automatic.txt",

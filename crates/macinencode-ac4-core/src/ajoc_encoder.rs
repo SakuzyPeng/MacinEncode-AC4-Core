@@ -3183,7 +3183,7 @@ mod tests {
     }
 
     /// 细化顺序（ADR-0019 第 2 条）：按收益从大到小，收益相等时保持 L、R、C、Ls、Rs 的顺序。零能量、收益为零（两档
-    /// 都饱和到 255 或都量化为零）和 `Δ − 1` 下量化值不可表示的声道不参加。
+    /// 都饱和到 255 或都量化为零）和 `Δ − 1` 下量化值不可表示的声道不参加。收益是平方误差的下降量与能量之比。
     #[test]
     fn refinement_ranks_channels_by_the_relative_error_reduction() {
         let loud = gaussian_lines(7, 1000.0);
@@ -3221,6 +3221,18 @@ mod tests {
         );
         assert_eq!(core.refinement_order(1), Ok(vec![2]));
         assert_eq!(core.refinement_order(0), Ok(Vec::new()));
+
+        // 单条谱线 A、B：按平方误差和能量计算时 A 的收益较高；改按幅度归一或按误差幅度求和时两者顺序颠倒。
+        let single = |value: f64| {
+            let mut lines = [0.0; LONG_BLOCK_LINES];
+            *lines.first_mut().expect("谱线") = value;
+            lines
+        };
+        let (a, b) = (single(189.5), single(609.25));
+        let (a_gain, b_gain) = (refinement_gain(&a, 100, 4), refinement_gain(&b, 100, 4));
+        assert!(a_gain > b_gain && b_gain > 0.0, "{a_gain} {b_gain}");
+        let core = synthetic_core([b, silent, silent, a, silent], [100; AJOC_CORE_CHANNELS]);
+        assert_eq!(core.refinement_order(4), Ok(vec![3, 0]));
     }
 
     /// 一个对象、参数窗全零时的二阶矩和不独占的路由，供合成核心试写。
