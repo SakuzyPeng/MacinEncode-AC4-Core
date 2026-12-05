@@ -84,7 +84,8 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
-    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），M3 为 15（ADR-0008 第 1 条）。
+    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），A-JOC 的静态核心为 15（ADR-0008 第 1 条），
+    /// 动态核心为 20（ADR-0018 第 1 条）。
     UnsupportedObjectCount { objects: usize, max: usize },
     /// 音频子流数与 OAMD 每块的对象数不同。
     ObjectSubstreamMismatch {
@@ -260,6 +261,21 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
+    /// 第 `index` 个 A-JOC 样本的 TOC 写 `md_compat = found`，轨道 dac4 按首样本写 `expected`（ADR-0018 第 3 条）。
+    AjocTrackMdCompatMismatch {
+        index: usize,
+        expected: u8,
+        found: u8,
+    },
+    /// `md_compat` 不能标示上混 `objects` 个全带对象的五点核心 presentation：须为 1、2、3 或 7 且不低于表 55 的最低等级
+    /// `minimum`，或为 Dolby 码流实测的 4；静态核心只写最低等级（`TS103190-2:v1.3.1:6.3.2.2.3`，ADR-0018 第 3 条）。
+    UnsupportedMdCompat {
+        md_compat: u8,
+        objects: usize,
+        minimum: u8,
+    },
+    /// 指定 `md_compat` 只用于动态核心，编码设置却选了静态核心（ADR-0018 第 3 条）。
+    MdCompatNeedsDynamicCore,
 }
 
 /// 预检报告的功率值。按位保存和比较，使 [`Error`] 保持 `Eq`。
@@ -716,6 +732,26 @@ impl fmt::Display for Error {
             } => write!(
                 f,
                 "constant-rate A-JOC sample {index} has {found} bytes instead of {expected}"
+            ),
+            Self::AjocTrackMdCompatMismatch {
+                index,
+                expected,
+                found,
+            } => write!(
+                f,
+                "A-JOC sample {index} signals md_compat {found}, but the first sample and the track signal {expected}"
+            ),
+            Self::UnsupportedMdCompat {
+                md_compat,
+                objects,
+                minimum,
+            } => write!(
+                f,
+                "md_compat {md_compat} cannot signal an upmix object count of {objects}: use 1, 2, 3 or 7 \
+                 no lower than {minimum}, or the observed 4 with the dynamic core"
+            ),
+            Self::MdCompatNeedsDynamicCore => f.write_str(
+                "an explicit md_compat is only supported with the dynamic five-point core",
             ),
         }
     }

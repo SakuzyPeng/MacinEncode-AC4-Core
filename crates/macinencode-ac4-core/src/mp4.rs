@@ -18,8 +18,8 @@
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::frame::{
-    AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_AJOC_OBJECTS, MAX_OBJECTS, SAMPLE_RATE, TocRate,
-    ajoc_sample_info, toc_sync_flag,
+    AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_OBJECTS, SAMPLE_RATE, TocRate, ajoc_sample_info,
+    toc_sync_flag,
 };
 use crate::rate::RateControl;
 
@@ -60,13 +60,15 @@ enum StreamConfig {
     Objects(usize),
     /// ADR-0005：一个声道式 5.1 子流。
     FiveOne,
-    /// ADR-0008、ADR-0009：一个 A-JOC 子流，五路静态或动态核心上混 1–15 个动态对象。
+    /// ADR-0008、ADR-0009：一个 A-JOC 子流，五路静态核心上混 1–15 个动态对象，动态核心上混 1–20 个。
     /// `lfe` 为 ADR-0010 动态核心的独立 LFE，`dac4` 与无 LFE 时相同。`rate` 为 ADR-0011 的码率模式。
+    /// `md_compat` 取自首样本的 TOC，各样本须相同（ADR-0018 第 3 条）。
     Ajoc {
         downmix: AjocDownmix,
         objects: usize,
         lfe: bool,
         rate: RateControl,
+        md_compat: u8,
     },
 }
 
@@ -112,10 +114,11 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
 /// `dac4` 写 `bit_rate_mode = 1`、目标码率及其精度；固定量化时样本不得声明码率，`dac4` 写码率未知。
 /// 逐样本解析 TOC，核对核心写法、上混对象数和 `b_lfe`。按各子流的实际范围核对 `audio_size`、固定的音频 metadata 和
 /// presentation 字段。混有依赖帧时按 TOC 的 `b_iframe_global` 写出 `stss`。`dac4` 只描述全带拓扑，不随 LFE 改变。
+/// `dac4` 的 `md_compat` 取首样本 TOC 的值，其余样本须相同（`TS103190-2:v1.3.1:E.10.2`，ADR-0018 第 3 条）。
 ///
 /// # Errors
 ///
-/// - `objects` 不是 1–15：[`Error::UnsupportedObjectCount`]。
+/// - `objects` 超出核心的上限 [`AjocDownmix::max_objects`]：[`Error::UnsupportedObjectCount`]。
 /// - 静态核心声明了 LFE 或恒定码率：[`Error::LfeNeedsDynamicCore`]、[`Error::ConstantRateNeedsDynamicCore`]。
 /// - TOC 同步标志不可读或首样本依赖前帧：[`Error::InvalidObjectToc`]、[`Error::FirstFrameNeedsPreroll`]。
 /// - 样本的 TOC、子流边界或固定元数据与本子集不符：[`Error::InvalidObjectToc`]。
@@ -123,6 +126,7 @@ pub fn write_object_mp4<F: AsRef<[u8]>>(
 ///   [`Error::AjocTrackObjectCountMismatch`]、[`Error::AjocTrackLfeMismatch`]。
 /// - 样本的码率信令与声明不同，或恒定码率样本的长度不符：[`Error::AjocTrackRateMismatch`]、
 ///   [`Error::AjocTrackFrameSizeMismatch`]。
+/// - 样本的 `md_compat` 与首样本不同：[`Error::AjocTrackMdCompatMismatch`]。
 /// - A-SPX 依赖帧所在的随机访问区间缺少配置：[`Error::AjocTrackMissingAspxConfig`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
@@ -133,10 +137,10 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     lfe: bool,
     rate: RateControl,
 ) -> Result<Vec<u8>> {
-    if objects == 0 || objects > MAX_AJOC_OBJECTS {
+    if objects == 0 || objects > downmix.max_objects() {
         return Err(Error::UnsupportedObjectCount {
             objects,
-            max: MAX_AJOC_OBJECTS,
+            max: downmix.max_objects(),
         });
     }
     if lfe && downmix == AjocDownmix::Static {
@@ -145,11 +149,18 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     if matches!(rate, RateControl::Constant(_)) && downmix == AjocDownmix::Static {
         return Err(Error::ConstantRateNeedsDynamicCore);
     }
+    // dac4 写在样本之前，所以先读首样本的 md_compat。首样本读不出时，write_track 按原有顺序报告空轨、编辑区间、空样本
+    // 或 TOC 错误，占位的 0 不会写出。
+    let md_compat = raw_frames
+        .first()
+        .and_then(|first| ajoc_sample_info(first.as_ref()))
+        .map_or(0, |info| info.md_compat);
     let config = StreamConfig::Ajoc {
         downmix,
         objects,
         lfe,
         rate,
+        md_compat,
     };
     write_track(raw_frames, edit, config)
 }
@@ -202,6 +213,7 @@ fn write_track<F: AsRef<[u8]>>(
             objects,
             lfe,
             rate,
+            md_compat,
         } => {
             let mut sync_sample_aspx = None;
             object_sync_sample_box(&samples, |index, sample| {
@@ -212,6 +224,7 @@ fn write_track<F: AsRef<[u8]>>(
                     aspx,
                     lfe: found_lfe,
                     constant_rate,
+                    md_compat: found_md_compat,
                 } = ajoc_sample_info(sample).ok_or(Error::InvalidObjectToc { index })?;
                 let declared = matches!(rate, RateControl::Constant(_));
                 if constant_rate != declared {
@@ -251,6 +264,13 @@ fn write_track<F: AsRef<[u8]>>(
                         index,
                         expected: lfe,
                         found: found_lfe,
+                    });
+                }
+                if found_md_compat != md_compat {
+                    return Err(Error::AjocTrackMdCompatMismatch {
+                        index,
+                        expected: md_compat,
+                        found: found_md_compat,
                     });
                 }
                 if independent {
@@ -581,13 +601,15 @@ fn ac4_dsi_v1(config: StreamConfig) -> Result<Vec<u8>> {
 /// 子流组的 `n_substreams` 等于音频子流数，每个子流只含动态对象。5.1 见 ADR-0005 第 6 条：`md_compat = 1`，
 /// 声道模式 5.1，presentation 与唯一子流的声道组相同。M1、M2 与 5.1 的核心解码标志见 ADR-0006。
 /// M3 见 ADR-0008 第 4 条：presentation 不是声道式的，另声明 5.0 核心；唯一子流写 A-JOC 的对象数。
-/// M4-1 的动态核心见 ADR-0009 第 2 条：核心解码不是声道式的，子流另写核心对象数。
+/// M4-1 的动态核心见 ADR-0009 第 2 条：核心解码不是声道式的，子流另写核心对象数。A-JOC 的 `md_compat` 见
+/// ADR-0018 第 3 条。
 fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(32)?;
     w.write_bits(0x1F, 5)?; // presentation_config_v1：b_single_substream_group = 1
     let md_compat = match config {
         StreamConfig::Mono => 0,
-        StreamConfig::Objects(_) | StreamConfig::FiveOne | StreamConfig::Ajoc { .. } => 1,
+        StreamConfig::Objects(_) | StreamConfig::FiveOne => 1,
+        StreamConfig::Ajoc { md_compat, .. } => u64::from(md_compat),
     };
     w.write_bits(md_compat, 3)?; // md_compat，与 TOC 相同
     w.write_bool(false)?; // b_presentation_id
@@ -1189,6 +1211,7 @@ mod tests {
                 objects,
                 lfe: false,
                 rate: RateControl::Fixed,
+                md_compat: 1,
             };
             let dsi = ac4_dsi_v1(config).expect("DSI 应放得下");
             assert_eq!(dsi, hex(expected), "{objects} 个对象");
@@ -1212,6 +1235,7 @@ mod tests {
                 objects,
                 lfe: false,
                 rate: RateControl::Fixed,
+                md_compat: 1,
             })
             .expect("DSI 应放得下")
         };
@@ -1281,6 +1305,7 @@ mod tests {
             objects: 1,
             lfe: false,
             rate: RateControl::Fixed,
+            md_compat: 1,
         })
         .expect("DSI 应放得下");
         assert_eq!(dac4, declared);
@@ -1319,26 +1344,156 @@ mod tests {
         );
     }
 
+    /// 静态轨至多 15 个上混对象，动态轨至多 20 个（ADR-0018 第 1 条），在读样本之前报告。
     #[test]
-    fn ajoc_tracks_take_one_to_fifteen_objects() {
+    fn ajoc_tracks_take_up_to_the_core_limit() {
         let frames = silent_frames(1);
         let edit = EditWindow {
             delay: 0,
             samples: 1,
         };
-        for objects in [0, 16] {
-            assert_eq!(
-                write_ajoc_mp4(
-                    &frames,
-                    edit,
-                    AjocDownmix::Static,
-                    objects,
-                    false,
-                    RateControl::Fixed
-                ),
-                Err(Error::UnsupportedObjectCount { objects, max: 15 })
-            );
+        for (downmix, max) in [(AjocDownmix::Static, 15), (AjocDownmix::Dynamic, 20)] {
+            for objects in [0, max + 1] {
+                assert_eq!(
+                    write_ajoc_mp4(&frames, edit, downmix, objects, false, RateControl::Fixed),
+                    Err(Error::UnsupportedObjectCount { objects, max })
+                );
+            }
         }
+    }
+
+    /// 16–20 个上混对象只改变子流 DSI 中 6 位的 `n_umx_objects_minus1`，`md_compat` 只改变 presentation DSI 中的 3 位，
+    /// dac4 长度不变；LFE 不改变 dac4（`TS103190-2:v1.3.1:E.10.2`、`TS103190-2:v1.3.1:E.11.2`，ADR-0018 第 2、3 条）。
+    /// 两个字段的位置按表 E.6、E.10 和 E.11 的字段顺序数出：md_compat 紧接第 112 位起的 5 位 presentation_config_v1，
+    /// `n_umx_objects_minus1` 从第 164 位起，与单对象写法的其余位逐位相同。
+    #[test]
+    fn dynamic_ajoc_dsi_signals_up_to_twenty_objects() {
+        let bits =
+            |bytes: &[u8]| -> String { bytes.iter().map(|byte| format!("{byte:08b}")).collect() };
+        let dsi = |objects, lfe, md_compat| {
+            ac4_dsi_v1(StreamConfig::Ajoc {
+                downmix: AjocDownmix::Dynamic,
+                objects,
+                lfe,
+                rate: RateControl::Fixed,
+                md_compat,
+            })
+            .expect("DSI 应放得下")
+        };
+        let one = bits(&dsi(1, false, 1));
+        assert_eq!(one.get(112..120), Some("11111001"));
+        assert_eq!(one.get(164..170), Some("000000"));
+        for (objects, levels) in [
+            (15, &[1, 2, 3, 4, 7][..]),
+            (16, &[3, 4, 7]),
+            (17, &[3, 4, 7]),
+            (18, &[4, 7]),
+            (20, &[4, 7]),
+        ] {
+            for &md_compat in levels {
+                for lfe in [false, true] {
+                    let mut expected = one.clone();
+                    expected.replace_range(117..120, &format!("{md_compat:03b}"));
+                    expected.replace_range(164..170, &format!("{:06b}", objects - 1));
+                    assert_eq!(
+                        bits(&dsi(objects, lfe, md_compat)),
+                        expected,
+                        "{objects} 个对象，md_compat {md_compat}，LFE {lfe}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// 动态轨按首样本 TOC 的 `md_compat` 写 dac4，其余样本须相同（ADR-0018 第 3 条）。20 个上混对象缺省写 7，
+    /// 指定 4 时写 4；声明的对象数须与样本相同。
+    #[cfg(feature = "ajoc-tables")]
+    #[test]
+    fn ajoc_mux_takes_md_compat_from_the_first_sample() {
+        use crate::frame::{
+            AJOC_CORE_CHANNELS, AJOC_PARAMETER_BANDS, AjocDryMatrix, DynamicCore, FrameLinks,
+            MdCompat, write_linked_dynamic_ajoc_frame,
+        };
+        use crate::oamd::tests::{at, props};
+        use crate::oamd::{OamdBlock, OamdFrame, ObjectGain};
+        let core = [100; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
+        let dry = vec![[[50; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]; 20];
+        let object = props(ObjectGain::UNITY, at(31, 0, 0));
+        let oamd = OamdFrame::new(
+            0,
+            vec![OamdBlock::new(0, 0, vec![object; 20]).expect("块合法")],
+        )
+        .expect("帧合法");
+        let frames = |levels: &[MdCompat]| -> Vec<Vec<u8>> {
+            let mut counter = SequenceCounter::FIRST;
+            levels
+                .iter()
+                .map(|&md_compat| {
+                    let frame = write_linked_dynamic_ajoc_frame(
+                        counter,
+                        DynamicCore {
+                            spectra: &core,
+                            aspx: None,
+                            lfe: None,
+                        },
+                        AjocDryMatrix::dense(&dry),
+                        &oamd,
+                        2048,
+                        FrameLinks::NONE,
+                        md_compat,
+                    )
+                    .expect("帧应放得下");
+                    counter = counter.next();
+                    frame
+                })
+                .collect()
+        };
+        let edit = EditWindow {
+            delay: 3392,
+            samples: 1000,
+        };
+        let mux = |frames: &[Vec<u8>], objects| {
+            write_ajoc_mp4(
+                frames,
+                edit,
+                AjocDownmix::Dynamic,
+                objects,
+                false,
+                RateControl::Fixed,
+            )
+        };
+        for (md_compat, written) in [(MdCompat::Minimum, 7), (MdCompat::Level(4), 4)] {
+            let file = mux(&frames(&[md_compat; 3]), 20).expect("文件应能写出");
+            let stbl = path(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]);
+            let entry = child(child(stbl, b"stsd").get(8..).expect("样本项"), b"ac-4");
+            let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
+            let declared = ac4_dsi_v1(StreamConfig::Ajoc {
+                downmix: AjocDownmix::Dynamic,
+                objects: 20,
+                lfe: false,
+                rate: RateControl::Fixed,
+                md_compat: written,
+            })
+            .expect("DSI 应放得下");
+            assert_eq!(dac4, declared);
+        }
+        let mixed = frames(&[MdCompat::Level(4), MdCompat::Level(4), MdCompat::Minimum]);
+        assert_eq!(
+            mux(&mixed, 20),
+            Err(Error::AjocTrackMdCompatMismatch {
+                index: 2,
+                expected: 4,
+                found: 7,
+            })
+        );
+        assert_eq!(
+            mux(&mixed, 19),
+            Err(Error::AjocTrackObjectCountMismatch {
+                index: 0,
+                expected: 19,
+                found: 20,
+            })
+        );
     }
 
     #[cfg(feature = "ajoc-tables")]

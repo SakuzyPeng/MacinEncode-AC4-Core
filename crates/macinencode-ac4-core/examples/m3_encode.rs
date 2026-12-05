@@ -42,7 +42,7 @@ use std::process::ExitCode;
 use macinencode_ac4_core::{
     AjocBandSelection, AjocBands, AjocDataPoints, AjocDownmix, AjocParameterCoding,
     AjocQuantization, ConstantBitRate, EditWindow, Error, FrameDependency, M3Config, M3Encoder,
-    RateControl, write_ajoc_mp4, write_sync_frame,
+    MdCompat, RateControl, write_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -187,6 +187,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         rate,
         parameters,
         dependency,
+        md_compat: MdCompat::Minimum,
     };
     let metadata = scene.metadata();
     let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;

@@ -73,8 +73,78 @@ pub const MAX_OBJECTS: usize = 2;
 /// 5.1 的声道数。声道依次是 L、R、C、LFE、Ls、Rs，与 WAVE 的 5.1 声道顺序一致（ADR-0005 第 7 条）。
 pub const FIVE_ONE_CHANNELS: usize = 6;
 
-/// M3 一帧可上混的对象数：`n_fullband_upmix_signals_minus1` 不用扩展位（ADR-0008 第 1 条）。
+/// 静态核心一帧可上混的对象数：`n_fullband_upmix_signals_minus1` 不用扩展位（ADR-0008 第 1 条）。
 pub const MAX_AJOC_OBJECTS: usize = 15;
+
+/// 动态五点核心一帧可上混的全带对象数，即 ADR-0001 的 L4 预算（ADR-0018 第 1 条）。16 个起 TOC 写扩展位。
+pub const MAX_DYNAMIC_AJOC_OBJECTS: usize = 20;
+
+/// Dolby 20.1 码流实测的 `md_compat`，presentation 版本 1 的表 55 中为保留值（ADR-0009、ADR-0018 第 3 条）。
+const OBSERVED_DOLBY_MD_COMPAT: u8 = 4;
+
+/// presentation 的 `md_compat`（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55，ADR-0018 第 3 条）。TOC、dac4 和 MIME codecs
+/// 写同一值。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum MdCompat {
+    /// 表 55 中容得下本 presentation 的最低等级：五点核心有 5 个 track，独立 LFE 不计入；上混 1–15 个全带对象取 1，
+    /// 16、17 个取 3，18–20 个取 7。
+    #[default]
+    Minimum,
+    /// 指定等级，只用于动态核心。1、2、3、7 须不低于 [`Self::Minimum`] 的取值；4 在 v1.3.1 中为保留值，按 Dolby 码流的
+    /// 写法只供实解对照。
+    Level(u8),
+}
+
+impl MdCompat {
+    /// 五点核心上混 `objects` 个全带对象时写出的值。
+    ///
+    /// # Errors
+    ///
+    /// - 静态核心指定等级：[`Error::MdCompatNeedsDynamicCore`]。
+    /// - 指定的等级不可用：[`Error::UnsupportedMdCompat`]。
+    #[cfg(feature = "ajoc-tables")]
+    pub(crate) fn resolve(self, downmix: AjocDownmix, objects: usize) -> Result<u8> {
+        match self {
+            Self::Minimum => Ok(minimum_md_compat(objects)),
+            Self::Level(_) if downmix == AjocDownmix::Static => {
+                Err(Error::MdCompatNeedsDynamicCore)
+            }
+            Self::Level(md_compat) => {
+                check_md_compat(downmix, objects, md_compat).map(|()| md_compat)
+            }
+        }
+    }
+}
+
+/// 五点核心、上混 `objects` 个全带对象的 presentation 在表 55 中的最低等级。核心有 5 个 track，不超过等级 1 的 6 个；
+/// 全带对象数与重建对象上限的整数部分比较，LFE 至多 1 路（ADR-0018 第 3 条）。
+const fn minimum_md_compat(objects: usize) -> u8 {
+    match objects {
+        0..=15 => 1,
+        16 | 17 => 3,
+        _ => 7,
+    }
+}
+
+/// 核对 `md_compat` 能否标示五点核心上混 `objects` 个全带对象的 presentation。静态核心只写最低等级。
+fn check_md_compat(downmix: AjocDownmix, objects: usize, md_compat: u8) -> Result<()> {
+    let minimum = minimum_md_compat(objects);
+    let allowed = match (downmix, md_compat) {
+        (AjocDownmix::Static, _) => md_compat == minimum,
+        (AjocDownmix::Dynamic, OBSERVED_DOLBY_MD_COMPAT) => true,
+        (AjocDownmix::Dynamic, 1 | 2 | 3 | 7) => md_compat >= minimum,
+        (AjocDownmix::Dynamic, _) => false,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(Error::UnsupportedMdCompat {
+            md_compat,
+            objects,
+            minimum,
+        })
+    }
+}
 
 /// M3 静态核心的声道数，依次为 L、R、C、Ls、Rs，也是 dry 矩阵各列的顺序（ADR-0008 第 3 条）。
 pub const AJOC_CORE_CHANNELS: usize = 5;
@@ -818,6 +888,18 @@ pub enum AjocDownmix {
     Dynamic,
 }
 
+impl AjocDownmix {
+    /// 一帧可上混的全带对象数：静态核心为 [`MAX_AJOC_OBJECTS`]，动态核心为 [`MAX_DYNAMIC_AJOC_OBJECTS`]
+    /// （ADR-0008 第 1 条、ADR-0018 第 1 条）。
+    #[must_use]
+    pub const fn max_objects(self) -> usize {
+        match self {
+            Self::Static => MAX_AJOC_OBJECTS,
+            Self::Dynamic => MAX_DYNAMIC_AJOC_OBJECTS,
+        }
+    }
+}
+
 /// 动态核心五个对象的标准精度坐标码，依次为 L、R、C、后左、后右（ADR-0009 第 2 条）。
 /// 后两点取 Dolby 五点核心样本读回的后角坐标；下混声像仍按 ADR-0008 第 5 条把 Ls、Rs 放在 `Y = 31`。
 pub const DYNAMIC_CORE_POSITIONS: [(u8, u8, i8); AJOC_CORE_CHANNELS] =
@@ -841,13 +923,15 @@ enum Layout {
     Objects { count: usize, oamd_ndot: bool },
     /// ADR-0005：一个声道式的 5.1 子流。
     FiveOne,
-    /// ADR-0008、ADR-0009：一个载五路核心和 1–15 个上混对象的 A-JOC 子流。`independent` 即 `b_iframe_global`。
-    /// `lfe` 即 `b_lfe`，只用于 ADR-0010 的动态核心。
+    /// ADR-0008、ADR-0009：一个载五路核心和上混对象的 A-JOC 子流，静态核心至多 15 个对象，动态核心至多 20 个
+    /// （ADR-0018 第 1 条）。`independent` 即 `b_iframe_global`。`lfe` 即 `b_lfe`，只用于 ADR-0010 的动态核心。
+    /// `md_compat` 是 presentation 的兼容等级，写 TOC 时按 ADR-0018 第 3 条核对。
     Ajoc {
         downmix: AjocDownmix,
         objects: usize,
         independent: bool,
         lfe: bool,
+        md_compat: u8,
     },
 }
 
@@ -1143,9 +1227,12 @@ pub fn write_object_frame(
 /// 动态核心的 OAMD 每帧都从采样 0 独立建立，所以依赖与否仍由 `oamd` 决定；依赖帧中两份 OAMD 的首块都显式写复用和
 /// 差分标志（ADR-0009 第 2 条）。
 ///
+/// 静态核心上混 1–15 个对象，动态核心上混 1–20 个，16 个起 TOC 写扩展位。`md_compat` 取表 55 的最低等级：
+/// 1–15 个对象为 1，16、17 个为 3，18–20 个为 7（ADR-0018 第 2、3 条）。
+///
 /// # Errors
 ///
-/// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
+/// - 对象数超出核心的上限 [`AjocDownmix::max_objects`]：[`Error::UnsupportedObjectCount`]。
 /// - `oamd` 每块的对象数与 `dry` 不同：[`Error::AjocObjectMismatch`]。
 /// - 序号 0 的首帧需要前帧元数据：[`Error::FirstFrameNeedsPreroll`]。
 /// - dry 索引超过 100：[`Error::AjocIndexOutOfRange`]。
@@ -1175,6 +1262,7 @@ pub fn write_ajoc_frame(
         limit_bytes,
         TocRate::Unspecified,
         FrameLinks::NONE,
+        MdCompat::Minimum,
     )
 }
 
@@ -1263,17 +1351,19 @@ pub fn write_dynamic_ajoc_frame(
         oamd,
         limit_bytes,
         FrameLinks::NONE,
+        MdCompat::Minimum,
     )
 }
 
 /// 同 [`write_dynamic_ajoc_frame`]，入口请求、依赖帧的 dry 与 wet 时间差分和两份 OAMD 的写法按 `links`
-/// （ADR-0012 第 4、5 条，ADR-0015 第 3 条）。
+/// （ADR-0012 第 4、5 条，ADR-0015 第 3 条），presentation 的兼容等级按 `md_compat`（ADR-0018 第 3 条）。
 ///
 /// # Errors
 ///
 /// - 写作 I 帧时任一份 OAMD 省去全部块：[`Error::OamdFieldOutOfRange`]，字段为 `num_obj_info_blocks`。
 /// - dry 或 wet 时间差分前值的对象数与 dry 参数不同：[`Error::AjocTimeReferenceMismatch`]。
 /// - 复用参照的对象数与 OAMD 不同：[`Error::OamdObjectCountMismatch`]。
+/// - 指定的兼容等级不可用：[`Error::UnsupportedMdCompat`]。
 /// - 其余同 [`write_dynamic_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
 pub(crate) fn write_linked_dynamic_ajoc_frame(
@@ -1283,6 +1373,7 @@ pub(crate) fn write_linked_dynamic_ajoc_frame(
     oamd: &OamdFrame,
     limit_bytes: usize,
     links: FrameLinks<'_>,
+    md_compat: MdCompat,
 ) -> Result<Vec<u8>> {
     write_ajoc_frame_with(
         sequence_counter,
@@ -1293,6 +1384,7 @@ pub(crate) fn write_linked_dynamic_ajoc_frame(
         limit_bytes,
         TocRate::Unspecified,
         links,
+        md_compat,
     )
 }
 
@@ -1315,12 +1407,20 @@ pub fn write_constant_rate_ajoc_frame(
     frame_bytes: usize,
 ) -> Result<Vec<u8>> {
     pad_constant_rate_frame(
-        write_unpadded_constant_rate_frame(sequence_counter, core, dry, oamd, FrameLinks::NONE)?,
+        write_unpadded_constant_rate_frame(
+            sequence_counter,
+            core,
+            dry,
+            oamd,
+            FrameLinks::NONE,
+            MdCompat::Minimum,
+        )?,
         frame_bytes,
     )
 }
 
-/// 写恒定码率帧的未填充部分，供逐候选计量（ADR-0011 第 2 条）。跨帧写法同 [`write_linked_dynamic_ajoc_frame`]。
+/// 写恒定码率帧的未填充部分，供逐候选计量（ADR-0011 第 2 条）。跨帧写法和兼容等级同
+/// [`write_linked_dynamic_ajoc_frame`]。
 #[cfg(feature = "ajoc-tables")]
 pub(crate) fn write_unpadded_constant_rate_frame(
     sequence_counter: SequenceCounter,
@@ -1328,6 +1428,7 @@ pub(crate) fn write_unpadded_constant_rate_frame(
     dry: AjocDryMatrix<'_>,
     oamd: &OamdFrame,
     links: FrameLinks<'_>,
+    md_compat: MdCompat,
 ) -> Result<Vec<u8>> {
     write_ajoc_frame_with(
         sequence_counter,
@@ -1338,6 +1439,7 @@ pub(crate) fn write_unpadded_constant_rate_frame(
         UNPADDED_FRAME_LIMIT_BYTES,
         TocRate::Constant,
         links,
+        md_compat,
     )
 }
 
@@ -1382,11 +1484,12 @@ struct CoreAudio<'a> {
 }
 
 /// [`write_ajoc_frame`]、[`write_aspx_ajoc_frame`] 与 [`write_dynamic_ajoc_frame`] 的共同实现。`links` 给出入口请求、
-/// 依赖帧的 dry 时间差分和两份 OAMD 的写法（ADR-0012 第 4、5 条）。
+/// 依赖帧的 dry 时间差分和两份 OAMD 的写法（ADR-0012 第 4、5 条），`md_compat` 给出 presentation 的兼容等级
+/// （ADR-0018 第 3 条）。
 #[cfg(feature = "ajoc-tables")]
 #[expect(
     clippy::too_many_arguments,
-    reason = "各参数分别对应帧序号、核心、上混参数、OAMD、长度上限、码率信令和跨帧写法"
+    reason = "各参数分别对应帧序号、核心、上混参数、OAMD、长度上限、码率信令、跨帧写法和兼容等级"
 )]
 fn write_ajoc_frame_with(
     sequence_counter: SequenceCounter,
@@ -1397,6 +1500,7 @@ fn write_ajoc_frame_with(
     limit_bytes: usize,
     rate: TocRate,
     links: FrameLinks<'_>,
+    md_compat: MdCompat,
 ) -> Result<Vec<u8>> {
     let lfe = core.lfe.filter(|_| downmix == AjocDownmix::Dynamic);
     if let Some(spectrum) = lfe
@@ -1407,10 +1511,10 @@ fn write_ajoc_frame_with(
         });
     }
     let objects = dry.rows.len();
-    if objects == 0 || objects > MAX_AJOC_OBJECTS {
+    if objects == 0 || objects > downmix.max_objects() {
         return Err(Error::UnsupportedObjectCount {
             objects,
-            max: MAX_AJOC_OBJECTS,
+            max: downmix.max_objects(),
         });
     }
     if oamd.objects() != objects {
@@ -1419,6 +1523,7 @@ fn write_ajoc_frame_with(
             oamd_objects: oamd.objects(),
         });
     }
+    let md_compat = md_compat.resolve(downmix, objects)?;
     let core_oamd = match downmix {
         AjocDownmix::Static => None,
         AjocDownmix::Dynamic => Some(dynamic_core_oamd()?),
@@ -1451,6 +1556,7 @@ fn write_ajoc_frame_with(
         objects,
         independent,
         lfe: lfe.is_some(),
+        md_compat,
     };
     let content = AjocContent {
         core: core.spectra,
@@ -1601,6 +1707,8 @@ pub(crate) struct AjocSampleInfo {
     pub(crate) lfe: bool,
     /// TOC 写 `wait_frames = 0`：ADR-0011 的恒定码率帧。
     pub(crate) constant_rate: bool,
+    /// presentation 的 `md_compat`（ADR-0018 第 3 条）。
+    pub(crate) md_compat: u8,
 }
 
 /// 读回 ADR-0008、ADR-0009 固定配置的 TOC。先取可变字段，再用同一写帧语法核对完整 TOC 和载荷边界，
@@ -1611,14 +1719,17 @@ pub(crate) fn ajoc_sample_info(raw: &[u8]) -> Option<AjocSampleInfo> {
 
 /// 同 [`ajoc_sample_info`]，另给出两个子流在 `raw` 中的字节范围。其后只能是恒定码率帧的全零 `fill_area`。
 pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::ops::Range<usize>)> {
-    // 序号占位 2..12，b_lfe 在位 63，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。恒定码率的 TOC 在
-    // b_wait_frames 之后另有 3 位 wait_frames，以下各位后移 3 位。静态核心的
+    // 序号占位 2..12，md_compat 占位 25..28，b_lfe 在位 63，b_static_dmx 在位 64（TS103190-2:v1.3.1:6.2.1.9）。
+    // 恒定码率的 TOC 在 b_wait_frames 之后另有 3 位 wait_frames，以下各位后移 3 位。静态核心的
     // n_fullband_upmix_signals_minus1 占位 69..73，substream_index_table 从位 80 开始；动态核心在 b_static_dmx 后
-    // 多出 4 位核心路数和 1 位 b_dyn_objects_only，两者各后移 5 位。其他布局的位偏移不同，由下方的完整 TOC 对照排除。
+    // 多出 4 位核心路数和 1 位 b_dyn_objects_only，两者各后移 5 位。16 个起的上混对象另有 4 位扩展，
+    // substream_index_table 再后移 4 位。其他布局的位偏移不同，由下方的完整 TOC 对照排除。
     let mut bits = TocReader::new(raw);
     let header = read_toc_header(&mut bits)?;
     let counter = SequenceCounter::new(u16::try_from(header.sequence_counter).ok()?).ok()?;
-    bits.skip(44)?; // b_single_presentation 至 b_lfe 之前
+    bits.skip(6)?; // b_single_presentation 至 presentation_version()
+    let md_compat = u8::try_from(bits.read(3)?).ok()?;
+    bits.skip(35)?; // b_presentation_id 至 b_lfe 之前
     let lfe = bits.read(1)? == 1;
     let downmix = if bits.read(1)? == 1 {
         AjocDownmix::Static
@@ -1630,10 +1741,15 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
         return None; // 静态 5.1 核心不在本子集内（ADR-0010 第 1 条）。
     }
     bits.skip(4)?; // b_oamd_common_data_present 与 oamd_common_data()
-    let objects = bits.read(4)?.checked_add(1)?;
+    let mut objects = bits.read(4)?.checked_add(1)?;
+    if objects == 16 {
+        // variable_bits(3)（TS103190-2:v1.3.1:6.2.1.9）。静态核心不能有 16 个对象；动态核心的累计值超出上限即停止读取。
+        let limit = downmix.max_objects().checked_sub(objects)?;
+        objects = objects.checked_add(bits.read_variable_bits(3, limit)?)?;
+    }
     bits.skip(7)?; // 上混的 bed_dyn_obj_assignment() 至 b_content_type
     let independent = header.independent;
-    if objects > MAX_AJOC_OBJECTS || bits.read(2)? != 2 {
+    if bits.read(2)? != 2 {
         return None;
     }
     let mut sizes = [0; 2];
@@ -1666,8 +1782,10 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
         objects,
         independent,
         lfe,
+        md_compat,
     };
-    // 用同一写帧语法重写 TOC：其后紧接两个子流，恒定码率帧的帧尾只能是全零填充。
+    // 用同一写帧语法重写 TOC：其后紧接两个子流，恒定码率帧的帧尾只能是全零填充。md_compat 在重写时按
+    // ADR-0018 第 3 条核对。
     let mut toc = BitWriter::new(raw.len()).ok()?;
     write_toc(&mut toc, counter, layout, &sizes, header.rate).ok()?;
     let toc = toc.finish().ok()?;
@@ -1691,6 +1809,7 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
         aspx,
         lfe,
         constant_rate: header.rate == TocRate::Constant,
+        md_compat,
     };
     Some((info, toc.len()..toc.len().checked_add(payload_bytes)?))
 }
@@ -1756,6 +1875,22 @@ impl<'a> TocReader<'a> {
         Some(())
     }
 
+    /// 读取 `variable_bits(n_bits)`（`TS103190-1:v1.4.1:4.2.2`）。累计值超过 `limit` 时返回 `None`，不再读后续分组。
+    fn read_variable_bits(&mut self, n_bits: usize, limit: usize) -> Option<usize> {
+        let step = 1_usize.checked_shl(u32::try_from(n_bits).ok()?)?;
+        let mut value = 0_usize;
+        loop {
+            value = value.checked_add(self.read(n_bits)?)?;
+            if value > limit {
+                return None;
+            }
+            if self.read(1)? == 0 {
+                return Some(value);
+            }
+            value = value.checked_mul(step)?.checked_add(step)?;
+        }
+    }
+
     /// 读取 `width` 位无符号数，`width` 不超过 32。
     fn read(&mut self, width: usize) -> Option<usize> {
         if width > 32 {
@@ -1781,11 +1916,19 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(false)?;
     // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
     // 5.1 有 5 个 track（不计 mono_data 中置 b_lfe 的 LFE），超过 md_compat = 0 的 2 个，取 1。
-    // M3 的核心 5 路，至多 15 个 A-JOC 对象，取 1（ADR-0008 第 2 条）。
+    // A-JOC 的核心 5 路，取值随上混对象数和指定的等级而定（ADR-0008 第 2 条、ADR-0018 第 3 条）。
     let md_compat = match layout {
         Layout::Mono => 0,
         Layout::Objects { .. } | Layout::FiveOne => 1,
-        Layout::Ajoc { .. } => 1,
+        Layout::Ajoc {
+            downmix,
+            objects,
+            md_compat,
+            ..
+        } => {
+            check_md_compat(downmix, objects, md_compat)?;
+            u64::from(md_compat)
+        }
     };
     w.write_bits(md_compat, 3)?;
     w.write_bool(false)?; // b_presentation_id
@@ -1874,6 +2017,7 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             objects,
             independent,
             lfe,
+            ..
         } => {
             w.write_bool(true)?; // b_single_substream
             w.write_bool(false)?; // b_channel_coded
@@ -1891,8 +2035,7 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
             }
             w.write_bool(true)?; // b_oamd_common_data_present
             write_oamd_common_data(w)?;
-            let minus1 = objects.checked_sub(1).and_then(|n| u64::try_from(n).ok());
-            w.write_bits(minus1.unwrap_or(u64::MAX), 4)?; // n_fullband_upmix_signals_minus1
+            write_upmix_signal_count(w, objects)?;
             w.write_bool(true)?; // bed_dyn_obj_assignment()：b_dyn_objects_only
             w.write_bool(false)?; // b_sf_multiplier，fs_index = 1 时出现
             w.write_bool(false)?; // b_bitrate_info
@@ -1902,6 +2045,20 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     }
     w.write_bool(false)?; // b_content_type
     Ok(())
+}
+
+/// `n_fullband_upmix_signals_minus1` 占 4 位，加 1 后为 16 时再写 `variable_bits(3)`（`TS103190-2:v1.3.1:6.2.1.9`）。
+/// 16–23 个对象只用一组扩展，即 3 位的对象数减 16 和 1 位结束标志（ADR-0018 第 2 条）。
+fn write_upmix_signal_count(w: &mut BitWriter, objects: usize) -> Result<()> {
+    let objects = u64::try_from(objects).unwrap_or(u64::MAX);
+    match objects.checked_sub(16) {
+        // 调用方已排除 0 个对象；万一为 0，按 u64::MAX 写 4 位会报位宽错误。
+        None => w.write_bits(objects.checked_sub(1).unwrap_or(u64::MAX), 4),
+        Some(extension) => {
+            w.write_bits(15, 4)?;
+            w.write_variable_bits(extension, 3)
+        }
+    }
 }
 
 /// 2 位的 `substream_index`，取 3 时后接 `variable_bits(2)`（`TS103190-2:v1.3.1:6.2.1.8`–`TS103190-2:v1.3.1:6.2.1.13`）。
@@ -2718,6 +2875,210 @@ pub(crate) mod tests {
             );
         }
 
+        fn bit_string(bytes: &[u8]) -> String {
+            bytes.iter().map(|byte| format!("{byte:08b}")).collect()
+        }
+
+        /// 表 55 中能标示 `objects` 个全带对象（另加至多一路 LFE）的等级：1、2 至多 15 个，3 至多 17 个，7 不限；4–6 为
+        /// 保留值（`TS103190-2:v1.3.1:6.3.2.2.3`）。五点核心的 5 个 track 不超过任何等级的上限。
+        fn table_55_allows(level: u8, objects: usize) -> bool {
+            match level {
+                1 | 2 => objects <= 15,
+                3 => objects <= 17,
+                7 => true,
+                _ => false,
+            }
+        }
+
+        /// 动态核心上混至多 20 个对象（ADR-0018 第 2 条）。16 个起，TOC 在 4 位的 `n_fullband_upmix_signals_minus1 = 15`
+        /// 后写 `variable_bits(3)`，即 3 位的对象数减 16 和结束位 0（`TS103190-2:v1.3.1:6.2.1.9`、
+        /// `TS103190-1:v1.4.1:4.2.2`），其后的字段整体后移 4 位。`md_compat` 缺省取表 55 的最低等级。期望位串按语法表
+        /// 逐字段写出，读回给出同一对象数。
+        #[test]
+        fn dynamic_core_extends_the_upmix_signal_count() {
+            let core = zero_core();
+            let write = |objects: usize| {
+                write_ajoc_frame(
+                    SequenceCounter::FIRST,
+                    AjocDownmix::Dynamic,
+                    &core,
+                    &zero_rows(objects),
+                    &oamd(0, objects),
+                    16_384,
+                )
+            };
+            for objects in 1..=20 {
+                let raw = write(objects).expect("动态核心至多 20 个对象");
+                let toc = bit_string(&raw);
+                let md_compat = [1, 2, 3, 7]
+                    .into_iter()
+                    .find(|&level| table_55_allows(level, objects))
+                    .expect("等级 7 不限对象数");
+                // presentation_version() 之后的 3 位 md_compat。
+                assert_eq!(
+                    toc.get(25..28),
+                    Some(format!("{md_compat:03b}").as_str()),
+                    "{objects} 个对象"
+                );
+                // 动态核心的 n_fullband_upmix_signals_minus1 从第 74 位起。
+                let count = if objects < 16 {
+                    format!("{:04b}", objects - 1)
+                } else {
+                    format!("1111{:03b}0", objects - 16)
+                };
+                let end = 74 + count.len();
+                assert_eq!(toc.get(74..end), Some(count.as_str()), "{objects} 个对象");
+                // 其后依次是 b_dyn_objects_only = 1、b_sf_multiplier、b_bitrate_info、b_audio_ndot = 1、
+                // 2 位 substream_index = 0、b_content_type，以及 substream_index_table 的 n_substreams = 2。
+                assert_eq!(toc.get(end..end + 9), Some("100100010"), "{objects} 个对象");
+                assert_eq!(
+                    ajoc_sample_info(&raw),
+                    Some(AjocSampleInfo {
+                        downmix: AjocDownmix::Dynamic,
+                        objects,
+                        independent: true,
+                        aspx: false,
+                        lfe: false,
+                        constant_rate: false,
+                        md_compat,
+                    })
+                );
+            }
+            assert_eq!(
+                write(21),
+                Err(Error::UnsupportedObjectCount {
+                    objects: 21,
+                    max: 20
+                })
+            );
+            assert_eq!(AjocDownmix::Static.max_objects(), MAX_AJOC_OBJECTS);
+            assert_eq!(AjocDownmix::Dynamic.max_objects(), MAX_DYNAMIC_AJOC_OBJECTS);
+        }
+
+        /// 指定的 `md_compat` 只改变 TOC 中的 3 位，载荷与缺省写法逐位相同；恒定码率的 TOC 多出 3 位 `wait_frames`，
+        /// 该字段随之后移。可用的等级按表 55 的对象上限推出，4 是 Dolby 码流的观测值，可用于 1–20 个对象；其余等级
+        /// 报告对象数和最低等级（ADR-0018 第 3 条）。
+        #[test]
+        fn explicit_md_compat_changes_only_the_toc_field() {
+            let core = zero_core();
+            let dynamic = DynamicCore {
+                spectra: &core,
+                aspx: None,
+                lfe: None,
+            };
+            for objects in [1, 15, 16, 17, 18, 20] {
+                let rows = zero_rows(objects);
+                let metadata = oamd(0, objects);
+                let minimum = [1, 2, 3, 7]
+                    .into_iter()
+                    .find(|&level| table_55_allows(level, objects))
+                    .expect("等级 7 不限对象数");
+                for constant in [false, true] {
+                    let write = |md_compat| {
+                        if constant {
+                            write_unpadded_constant_rate_frame(
+                                SequenceCounter::FIRST,
+                                dynamic,
+                                AjocDryMatrix::dense(&rows),
+                                &metadata,
+                                FrameLinks::NONE,
+                                md_compat,
+                            )
+                        } else {
+                            write_linked_dynamic_ajoc_frame(
+                                SequenceCounter::FIRST,
+                                dynamic,
+                                AjocDryMatrix::dense(&rows),
+                                &metadata,
+                                16_384,
+                                FrameLinks::NONE,
+                                md_compat,
+                            )
+                        }
+                    };
+                    let reference = bit_string(&write(MdCompat::Minimum).expect("缺省等级"));
+                    let at = if constant { 28 } else { 25 };
+                    for level in 0..=7 {
+                        let result = write(MdCompat::Level(level));
+                        if level != 4 && !table_55_allows(level, objects) {
+                            assert_eq!(
+                                result,
+                                Err(Error::UnsupportedMdCompat {
+                                    md_compat: level,
+                                    objects,
+                                    minimum
+                                })
+                            );
+                            continue;
+                        }
+                        let raw = result.expect("可用的等级");
+                        let mut expected = reference.clone();
+                        expected.replace_range(at..at + 3, &format!("{level:03b}"));
+                        assert_eq!(bit_string(&raw), expected, "{objects} 个对象，等级 {level}");
+                        assert_eq!(
+                            ajoc_sample_info(&raw),
+                            Some(AjocSampleInfo {
+                                downmix: AjocDownmix::Dynamic,
+                                objects,
+                                independent: true,
+                                aspx: false,
+                                lfe: false,
+                                constant_rate: constant,
+                                md_compat: level,
+                            })
+                        );
+                    }
+                    assert_eq!(
+                        reference.get(at..at + 3),
+                        Some(format!("{minimum:03b}").as_str())
+                    );
+                }
+            }
+        }
+
+        /// 缺省等级与可选等级的完整取值域：动态核心 1–20 个对象逐一核对 0–255，静态核心只写缺省的 1，指定等级报错。
+        #[test]
+        fn md_compat_levels_resolve_against_table_55() {
+            for objects in 1..=MAX_DYNAMIC_AJOC_OBJECTS {
+                let minimum = [1, 2, 3, 7]
+                    .into_iter()
+                    .find(|&level| table_55_allows(level, objects))
+                    .expect("等级 7 不限对象数");
+                assert_eq!(
+                    MdCompat::Minimum.resolve(AjocDownmix::Dynamic, objects),
+                    Ok(minimum)
+                );
+                for level in 0..=u8::MAX {
+                    let expected = if level == 4 || table_55_allows(level, objects) {
+                        Ok(level)
+                    } else {
+                        Err(Error::UnsupportedMdCompat {
+                            md_compat: level,
+                            objects,
+                            minimum,
+                        })
+                    };
+                    assert_eq!(
+                        MdCompat::Level(level).resolve(AjocDownmix::Dynamic, objects),
+                        expected
+                    );
+                }
+            }
+            for objects in 1..=MAX_AJOC_OBJECTS {
+                assert_eq!(
+                    MdCompat::Minimum.resolve(AjocDownmix::Static, objects),
+                    Ok(1)
+                );
+                for level in [1, 4, 7] {
+                    assert_eq!(
+                        MdCompat::Level(level).resolve(AjocDownmix::Static, objects),
+                        Err(Error::MdCompatNeedsDynamicCore)
+                    );
+                }
+            }
+            assert_eq!(MdCompat::default(), MdCompat::Minimum);
+        }
+
         /// OAMD 需要前值时写作依赖帧：`b_iframe_global` 和 `b_audio_ndot` 都为 0，第 0 块写出差分标志。
         #[test]
         fn dependent_frames_need_a_previous_frame() {
@@ -2835,6 +3196,7 @@ pub(crate) mod tests {
                         aspx: false,
                         lfe: false,
                         constant_rate: false,
+                        md_compat: 1,
                     })
                 );
             }
@@ -2882,6 +3244,7 @@ pub(crate) mod tests {
                     &oamd(0, 1),
                     1024,
                     links,
+                    MdCompat::Minimum,
                 )
             };
             let dependent = FrameLinks {
@@ -3080,6 +3443,7 @@ pub(crate) mod tests {
                 objects: 1,
                 independent: true,
                 lfe: false,
+                md_compat: 1,
             };
             let base = audio_substream(AudioElement::Ajoc(&content), 1024)
                 .expect("放得下")
@@ -3154,6 +3518,7 @@ pub(crate) mod tests {
                     AjocDryMatrix::dense(&rows()),
                     &centre(),
                     FrameLinks::NONE,
+                    MdCompat::Minimum,
                 ),
                 Some(bytes) => write_constant_rate_ajoc_frame(
                     SequenceCounter::FIRST,
@@ -6339,6 +6704,7 @@ pub(crate) mod tests {
                         aspx,
                         lfe: with_lfe,
                         constant_rate: false,
+                        md_compat: 1,
                     })
                 );
             }
@@ -6483,6 +6849,7 @@ pub(crate) mod tests {
                     objects: 1,
                     independent: true,
                     lfe: true,
+                    md_compat: 1,
                 };
                 let substreams = [
                     substream.finish().expect("放得下"),
@@ -6525,6 +6892,7 @@ pub(crate) mod tests {
                 objects: 15,
                 independent: false,
                 lfe: false,
+                md_compat: 1,
             };
             let mut fields = BitWriter::new(3).unwrap();
             write_presentation_fields(&mut fields, layout).unwrap();
@@ -6554,6 +6922,7 @@ pub(crate) mod tests {
                     objects: 15,
                     independent: false,
                     lfe: false,
+                    md_compat: 1,
                 };
                 write_toc(
                     &mut toc,
@@ -6575,12 +6944,139 @@ pub(crate) mod tests {
                     aspx: false,
                     lfe: false,
                     constant_rate: false,
+                    md_compat: 1,
                 };
                 assert_eq!(ajoc_sample_info(&raw), Some(expected));
                 raw.push(0);
                 assert_eq!(ajoc_sample_info(&raw), None);
             }
         }
+    }
+
+    /// 读回 16–20 个上混对象的扩展位和 `md_compat`（ADR-0018 第 2、3 条）。TOC 语法本身不限对象数：动态核心超过 20 个、
+    /// 静态核心带扩展位时读回失败；把 `md_compat` 改成不能标示对象数的等级或 4 以外的保留值时同样失败。
+    #[test]
+    fn ajoc_toc_reads_the_upmix_extension_and_md_compat() {
+        let frame = |downmix, objects, md_compat, rate| -> Option<Vec<u8>> {
+            let layout = Layout::Ajoc {
+                downmix,
+                objects,
+                independent: true,
+                lfe: false,
+                md_compat,
+            };
+            let mut toc = BitWriter::new(64).unwrap();
+            write_toc(&mut toc, SequenceCounter::FIRST, layout, &[64, 3], rate).ok()?;
+            let mut raw = toc.finish().unwrap();
+            raw.extend((60_u16 << 1).to_be_bytes()); // audio_size_value = 60，b_more_bits = 0
+            raw.extend([0; 60]);
+            raw.extend(hex("0020 7c0400"));
+            Some(raw)
+        };
+        let with_md_compat = |raw: &[u8], at: usize, level: u8| -> Vec<u8> {
+            let mut raw = raw.to_vec();
+            for (offset, shift) in (at..at + 3).zip([2, 1, 0]) {
+                let byte = raw.get_mut(offset / 8).unwrap();
+                let mask = 0x80 >> (offset % 8);
+                if (level >> shift) & 1 == 1 {
+                    *byte |= mask;
+                } else {
+                    *byte &= !mask;
+                }
+            }
+            raw
+        };
+        for (rate, at) in [(TocRate::Unspecified, 25), (TocRate::Constant, 28)] {
+            let constant_rate = rate == TocRate::Constant;
+            for objects in 16..=20 {
+                for md_compat in [3, 4, 7] {
+                    let Some(raw) = frame(AjocDownmix::Dynamic, objects, md_compat, rate) else {
+                        assert!(
+                            objects > 17 && md_compat == 3,
+                            "{objects} 个对象，等级 {md_compat}"
+                        );
+                        continue;
+                    };
+                    assert_eq!(
+                        ajoc_sample_info(&raw),
+                        Some(AjocSampleInfo {
+                            downmix: AjocDownmix::Dynamic,
+                            objects,
+                            independent: true,
+                            aspx: false,
+                            lfe: false,
+                            constant_rate,
+                            md_compat,
+                        })
+                    );
+                }
+            }
+            for objects in 21..=24 {
+                let raw = frame(AjocDownmix::Dynamic, objects, 7, rate).expect("TOC 语法可写");
+                assert_eq!(ajoc_sample_info(&raw), None, "{objects} 个对象");
+            }
+            let raw = frame(AjocDownmix::Static, 16, 3, rate).expect("TOC 语法可写");
+            assert_eq!(ajoc_sample_info(&raw), None);
+            // 改写 md_compat 位：15 个对象可读回 1、2、3、4 和 7，16 个对象只能读回 3、4 和 7，静态核心只能读回 1。
+            for (downmix, objects, readable) in [
+                (AjocDownmix::Dynamic, 15, &[1, 2, 3, 4, 7][..]),
+                (AjocDownmix::Dynamic, 16, &[3, 4, 7]),
+                (AjocDownmix::Static, 15, &[1]),
+            ] {
+                let minimum = if objects > 15 { 3 } else { 1 };
+                let raw = frame(downmix, objects, minimum, rate).expect("最低等级");
+                for level in 0..=7 {
+                    let info = ajoc_sample_info(&with_md_compat(&raw, at, level));
+                    assert_eq!(
+                        info.map(|info| info.md_compat),
+                        readable.contains(&level).then_some(level),
+                        "{downmix:?}，{objects} 个对象，等级 {level}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// `variable_bits(n)` 的读法与写法互逆；累计值超过上限时立即停止，不再读其后的分组（`TS103190-1:v1.4.1:4.2.2`）。
+    #[test]
+    fn toc_reader_limits_variable_bits() {
+        for value in [0_u64, 1, 4, 7, 8, 9, 71, 72, 600] {
+            let mut w = BitWriter::new(8).unwrap();
+            w.write_variable_bits(value, 3).unwrap();
+            let bits = w.bit_len();
+            w.byte_align();
+            let data = w.finish().unwrap();
+            let value = usize::try_from(value).unwrap();
+            let mut reader = TocReader::new(&data);
+            assert_eq!(reader.read_variable_bits(3, value), Some(value));
+            assert_eq!(reader.position, bits);
+            if let Some(limit) = value.checked_sub(1) {
+                assert_eq!(TocReader::new(&data).read_variable_bits(3, limit), None);
+            }
+        }
+        // 第一组为 0 且有续组时，累计值至少为 8，上限 4 在读第二组后失败；数据不足时同样失败。
+        assert_eq!(
+            TocReader::new(&[0b0001_0000]).read_variable_bits(3, 4),
+            None
+        );
+        assert_eq!(
+            TocReader::new(&[0b0001_0000]).read_variable_bits(3, 8),
+            Some(8)
+        );
+        assert_eq!(
+            TocReader::new(&[0b0001_0000]).read_variable_bits(3, 7),
+            None
+        );
+        assert_eq!(
+            TocReader::new(&[0b1110_0000]).read_variable_bits(3, 7),
+            Some(7)
+        );
+        assert_eq!(
+            TocReader::new(&[0b1111_0000]).read_variable_bits(3, 64),
+            Some(64)
+        );
+        assert_eq!(TocReader::new(&[]).read_variable_bits(3, 7), None);
+        assert_eq!(TocReader::new(&[0xff]).read_variable_bits(3, 1000), None);
     }
 
     #[test]
@@ -6600,6 +7096,7 @@ pub(crate) mod tests {
                 objects: 1,
                 independent: true,
                 lfe: false,
+                md_compat: 1,
             };
             let frame = |counter, sizes: [usize; 2], payload: &[u8]| {
                 let mut w = BitWriter::new(128).unwrap();

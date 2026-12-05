@@ -53,9 +53,9 @@ use crate::error::{Error, Result};
 use crate::frame::{
     AJOC_CORE_CHANNELS, AjocBands, AjocDownmix, AjocDryMatrix, AjocDryRow, AjocPrevious,
     AjocSecondPoint, AjocWetMatrix, AjocWetRow, DynamicCore, FrameLinks, LongFrameSpectrum,
-    MAX_AJOC_OBJECTS, SequenceCounter, dynamic_core_oamd, pad_constant_rate_frame, regroup_bands,
-    write_ajoc_frame, write_linked_dynamic_ajoc_frame, write_unpadded_constant_rate_frame,
-    writes_iframe,
+    MAX_AJOC_OBJECTS, MdCompat, SequenceCounter, dynamic_core_oamd, pad_constant_rate_frame,
+    regroup_bands, write_ajoc_frame, write_linked_dynamic_ajoc_frame,
+    write_unpadded_constant_rate_frame, writes_iframe,
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
@@ -111,9 +111,11 @@ impl From<AjocBands> for AjocBandSelection {
     }
 }
 
-/// 自动选带的一个已验收档位：编码设置逐项相同时取 `bands` 个参数带。
+/// 自动选带的一个已验收档位：编码设置逐项相同、上混对象不多于 `max_objects` 个时取 `bands` 个参数带。
 #[derive(Debug, Clone, Copy)]
 struct AcceptedBands {
+    /// 验收场景覆盖的对象数上限（ADR-0018 第 4 条）。
+    max_objects: usize,
     bit_rate: u32,
     aspx: bool,
     lfe: bool,
@@ -131,6 +133,7 @@ struct AcceptedBands {
 
 /// ADR-0012 的首个自动选带档位，也是后续逐项比较的参照配置。
 const SIMPLE_128: AcceptedBands = AcceptedBands {
+    max_objects: MAX_AJOC_OBJECTS,
     bit_rate: 128_000,
     aspx: false,
     lfe: false,
@@ -188,9 +191,11 @@ const ACCEPTED_BANDS: [AcceptedBands; 7] = [
 ];
 
 impl AcceptedBands {
-    /// 恒定码率 `rate` 下的编码设置是否属于本档位。动态核心由构造时的检查保证。
-    fn covers(&self, config: &M3Config, rate: ConstantBitRate) -> bool {
-        self.bit_rate == rate.bit_rate()
+    /// 恒定码率 `rate` 下上混 `objects` 个对象的编码设置是否属于本档位。动态核心由构造时的检查保证。
+    /// `md_compat` 不改变音频和参数，不参与比较（ADR-0018 第 4 条）。
+    fn covers(&self, config: &M3Config, rate: ConstantBitRate, objects: usize) -> bool {
+        objects <= self.max_objects
+            && self.bit_rate == rate.bit_rate()
             && self.aspx == config.aspx
             && self.lfe == config.lfe
             && self.scale_factor == config.scale_factor
@@ -322,6 +327,9 @@ pub struct M3Config {
     /// 入口间隔、时间差分与 OAMD 复用（ADR-0012 M7-2）。[`FrameDependency::NONE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用。
     pub dependency: FrameDependency,
+    /// presentation 的 `md_compat`（ADR-0018 第 3 条）。[`MdCompat::Minimum`] 以外的写法只能与
+    /// [`AjocDownmix::Dynamic`] 同用。实际写出的值见 [`M3Record::md_compat`]。
+    pub md_compat: MdCompat,
 }
 
 /// 恒定码率下一帧的量化变化与填充（ADR-0011 第 3 条）。
@@ -383,6 +391,8 @@ pub struct M3Record {
     pub dependency: FrameDependency,
     /// 实际写出的 I 帧的帧号，从 0 起递增。即 TOC `b_iframe_global = 1` 的帧，也是 MP4 的同步样本（ADR-0012 第 4 条）。
     pub iframes: Vec<u64>,
+    /// 各帧 TOC 和 dac4 写出的 `md_compat`，也是 MIME codecs 参数的末段（ADR-0018 第 3 条）。
+    pub md_compat: u8,
 }
 
 /// 一个节目采样在 MP4 媒体时间轴两侧的实际 I 帧，帧号从 0 起。见 [`M3Record::iframe_bounds`]。
@@ -516,6 +526,8 @@ pub struct M3Encoder {
     core_history: Option<OamdHistory>,
     upmix_history: Option<OamdHistory>,
     iframes: Vec<u64>,
+    /// 写出的 `md_compat`，构造时确定。
+    md_compat: u8,
     /// 测试用：逐帧选定的 dry 索引。
     #[cfg(test)]
     committed_dry: CommittedDry,
@@ -535,9 +547,11 @@ impl M3Encoder {
     /// - 带数约简与去相关器同用：[`Error::AjocBandReductionWithDecorrelators`]。
     /// - 时间平滑强度大于 15：[`Error::UnsupportedDrySmoothing`]。
     /// - 静态核心选用 [`FrameDependency::NONE`] 以外的跨帧写法：[`Error::FrameDependencyNeedsDynamicCore`]。
+    /// - 静态核心指定 `md_compat`：[`Error::MdCompatNeedsDynamicCore`]。
     /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
     /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
-    /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
+    /// - 对象数超出核心的上限 [`AjocDownmix::max_objects`]：[`Error::UnsupportedObjectCount`]。
+    /// - 指定的 `md_compat` 不能标示这些对象：[`Error::UnsupportedMdCompat`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
     pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
@@ -574,6 +588,9 @@ impl M3Encoder {
         if config.dependency != FrameDependency::NONE && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::FrameDependencyNeedsDynamicCore);
         }
+        if config.md_compat != MdCompat::Minimum && config.downmix != AjocDownmix::Dynamic {
+            return Err(Error::MdCompatNeedsDynamicCore);
+        }
         if let RateControl::Constant(rate) = config.rate {
             if config.downmix != AjocDownmix::Dynamic {
                 return Err(Error::ConstantRateNeedsDynamicCore);
@@ -585,10 +602,14 @@ impl M3Encoder {
                 });
             }
         }
-        let bands = written_bands(&config)?;
+        let bands = written_bands(&config, objects.len())?;
         BitWriter::new(config.frame_limit_bytes)?;
-        let schedule =
-            ObjectSchedule::with_object_limit(objects, config.gain_ramps, MAX_AJOC_OBJECTS)?;
+        let schedule = ObjectSchedule::with_object_limit(
+            objects,
+            config.gain_ramps,
+            config.downmix.max_objects(),
+        )?;
+        let md_compat = config.md_compat.resolve(config.downmix, objects.len())?;
         let wet = (decorrelators > 0).then(|| WetModel::new(usize::from(decorrelators), bands));
         let estimator = DryMatrixEstimator::new(objects.len(), bands);
         let segments = match config.parameters.data_points {
@@ -634,6 +655,7 @@ impl M3Encoder {
             core_history: None,
             upmix_history: None,
             iframes: Vec::new(),
+            md_compat,
             #[cfg(test)]
             committed_dry: Vec::new(),
         })
@@ -799,6 +821,7 @@ impl M3Encoder {
             smoothed_bands: self.smoothed_bands,
             dependency: self.config.dependency,
             iframes: self.iframes,
+            md_compat: self.md_compat,
         }
     }
 
@@ -938,6 +961,7 @@ impl M3Encoder {
                     })
                     .transpose()?;
                 let silent = &self.silent;
+                let md_compat = self.config.md_compat;
                 let write = |spectra: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
                              dry: &FrameDry,
                              constant: bool| {
@@ -950,7 +974,14 @@ impl M3Encoder {
                     let absent = absent_objects(parameters, silent, dry);
                     let dry = dry.matrix(bands, parameters, absent.as_deref());
                     if constant {
-                        write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd, links)
+                        write_unpadded_constant_rate_frame(
+                            self.counter,
+                            core,
+                            dry,
+                            &oamd,
+                            links,
+                            md_compat,
+                        )
                     } else {
                         write_linked_dynamic_ajoc_frame(
                             self.counter,
@@ -959,6 +990,7 @@ impl M3Encoder {
                             &oamd,
                             limit,
                             links,
+                            md_compat,
                         )
                     }
                 };
@@ -1350,9 +1382,9 @@ fn oamd_coding<'a>(
     }
 }
 
-/// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置的已验收档位，
-/// 没有这样的档位时取 23 带。
-fn written_bands(config: &M3Config) -> Result<AjocBands> {
+/// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置和对象数的已验收
+/// 档位，没有这样的档位时取 23 带。
+fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
     match config.parameters.bands {
         AjocBandSelection::Fixed(bands) => Ok(bands),
         AjocBandSelection::Automatic => {
@@ -1361,7 +1393,7 @@ fn written_bands(config: &M3Config) -> Result<AjocBands> {
             };
             ACCEPTED_BANDS
                 .iter()
-                .find(|tier| tier.covers(config, rate))
+                .find(|tier| tier.covers(config, rate, objects))
                 .map_or(Ok(AjocBands::FULL), |tier| AjocBands::new(tier.bands))
         }
     }
@@ -1430,6 +1462,7 @@ mod tests {
         rate: RateControl::Fixed,
         parameters: AjocParameterCoding::DENSE,
         dependency: FrameDependency::NONE,
+        md_compat: MdCompat::Minimum,
     };
 
     fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
@@ -1856,6 +1889,7 @@ mod tests {
                 smoothed_bands: vec![0; 5],
                 dependency: FrameDependency::NONE,
                 iframes: vec![0, 1, 2, 3, 4],
+                md_compat: 1,
             }
         );
         let probe_row = |parts: &[Parts], frame: usize| -> AjocDryRow {
@@ -2540,6 +2574,186 @@ mod tests {
                 (fixed(RoomPosition { x, y, z: 0.0 }, 0.0), rotated)
             })
             .unzip()
+    }
+
+    /// ADR-0018 第 6 条的 20 个粉噪对象：`pink_objects(15)` 之后，第 15 + j 个对象把同一粉噪循环左移
+    /// `6553 + j × 13107` 个采样，落在前 15 个对象的移位之间；五个位置补在后半场的标准精度网格上。
+    fn pink_objects_twenty() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        use crate::test_noise::{PINK_SAMPLES, pink_noise};
+
+        let (mut objects, mut inputs) = pink_objects(15);
+        let pink = pink_noise(PINK_SAMPLES);
+        let edge = 15.0 / 31.0;
+        let extra = [
+            (-edge, -1.0),
+            (edge, -1.0),
+            (-1.0, -edge),
+            (1.0, -edge),
+            (0.0, edge),
+        ];
+        for (j, (x, y)) in extra.into_iter().enumerate() {
+            let start = j
+                .checked_mul(13_107)
+                .and_then(|shift| shift.checked_add(6553))
+                .expect("不溢出");
+            let (head, tail) = pink.split_at(start);
+            inputs.push(tail.iter().chain(head).copied().collect());
+            objects.push(fixed(RoomPosition { x, y, z: 0.0 }, 0.0));
+        }
+        (objects, inputs)
+    }
+
+    /// 与 [`pink_objects_twenty`] 位置相同的 20 个正弦对象：第 k 个为 `375 × (k + 1)` Hz、幅度 4096 的 PCM16 正弦，在 2048 点
+    /// 窗内两两正交。粉噪是全带信号，固定量化时有帧超出 8192 字节的子流上限，所以固定量化的结构性用例改用正弦。
+    fn sine_objects_twenty() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        let (objects, _) = pink_objects_twenty();
+        let inputs = (1..=objects.len())
+            .map(|k| {
+                pcm16_sine(
+                    375.0 * f64::from(u32::try_from(k).expect("20 个")),
+                    4096.0,
+                    0.0,
+                )
+            })
+            .collect();
+        (objects, inputs)
+    }
+
+    /// 前 `count` 个对象及其前 `samples` 个输入采样。
+    fn first_objects(
+        scene: &(Vec<ObjectMetadata>, Vec<Vec<f32>>),
+        count: usize,
+        samples: usize,
+    ) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        let (objects, inputs) = scene;
+        let inputs = inputs
+            .get(..count)
+            .expect("对象数")
+            .iter()
+            .map(|input| input.get(..samples).expect("输入长度").to_vec())
+            .collect();
+        (objects.get(..count).expect("对象数").to_vec(), inputs)
+    }
+
+    /// ADR-0018 M8-6：动态核心编 16–20 个上混对象，各帧 TOC 读回同一对象数和表 55 的最低等级，记录给出写出的值。
+    /// 静态核心仍至多 15 个对象，动态核心至多 20 个。
+    #[test]
+    fn the_dynamic_core_takes_up_to_twenty_objects() {
+        let sines = sine_objects_twenty();
+        let pink = pink_objects_twenty();
+        let dynamic = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            ..CONFIG
+        };
+        let constant = M3Config {
+            rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
+            ..dynamic
+        };
+        for (count, md_compat) in [(15, 1), (16, 3), (17, 3), (18, 7), (19, 7), (20, 7)] {
+            for (config, scene) in [(dynamic, &sines), (constant, &pink)] {
+                let (objects, inputs) = first_objects(scene, count, 4096);
+                let (frames, record) = encode_with(config, &objects, &inputs, 4096);
+                // ceil((3392 + 4096) / 2048) = 4 帧。
+                assert_eq!((frames.len(), record.frames), (4, 4));
+                assert_eq!(record.md_compat, md_compat);
+                for frame in &frames {
+                    let info = ajoc_sample_info(frame).expect("TOC 可读");
+                    assert_eq!(
+                        (info.objects, info.md_compat, info.constant_rate),
+                        (count, md_compat, config.rate != RateControl::Fixed)
+                    );
+                }
+            }
+        }
+        let (objects, _) = &sines;
+        let twenty_one: Vec<_> = objects.iter().chain(objects.first()).cloned().collect();
+        assert_eq!(
+            M3Encoder::new(dynamic, &twenty_one).map(|_| ()),
+            Err(Error::UnsupportedObjectCount {
+                objects: 21,
+                max: 20
+            })
+        );
+        assert_eq!(
+            M3Encoder::new(CONFIG, objects.get(..16).expect("16 个")).map(|_| ()),
+            Err(Error::UnsupportedObjectCount {
+                objects: 16,
+                max: 15
+            })
+        );
+    }
+
+    /// 指定的 `md_compat` 只改变各帧 TOC 中的 3 位：固定量化从第 25 位起，恒定码率多出 3 位 `wait_frames`，从第 28 位起。
+    /// 记录给出写出的值。静态核心不能指定，动态核心指定的等级须能标示对象数（ADR-0018 第 3 条）。
+    #[test]
+    fn explicit_md_compat_changes_only_the_toc_field() {
+        let sines = sine_objects_twenty();
+        let pink = pink_objects_twenty();
+        let bits =
+            |frame: &[u8]| -> String { frame.iter().map(|byte| format!("{byte:08b}")).collect() };
+        let constant = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
+        for (count, level) in [(1, 7), (15, 2), (16, 4), (17, 7), (20, 4)] {
+            for (rate, at, scene) in [(RateControl::Fixed, 25, &sines), (constant, 28, &pink)] {
+                let (objects, inputs) = first_objects(scene, count, 4096);
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    rate,
+                    ..CONFIG
+                };
+                let (reference, _) = encode_with(config, &objects, &inputs, 4096);
+                let explicit = M3Config {
+                    md_compat: MdCompat::Level(level),
+                    ..config
+                };
+                let (frames, record) = encode_with(explicit, &objects, &inputs, 4096);
+                assert_eq!(record.md_compat, level);
+                assert_eq!(frames.len(), reference.len());
+                for (frame, reference) in frames.iter().zip(&reference) {
+                    let mut expected = bits(reference);
+                    expected.replace_range(at..at + 3, &format!("{level:03b}"));
+                    assert_eq!(bits(frame), expected, "{count} 个对象，等级 {level}");
+                }
+            }
+        }
+        let (objects, _) = &sines;
+        // 与其他只用于动态核心的写法相同，先于对象数报告。
+        for count in [1, 16] {
+            assert_eq!(
+                M3Encoder::new(
+                    M3Config {
+                        md_compat: MdCompat::Level(3),
+                        ..CONFIG
+                    },
+                    objects.get(..count).expect("对象数")
+                )
+                .map(|_| ()),
+                Err(Error::MdCompatNeedsDynamicCore)
+            );
+        }
+        for (count, level, minimum) in [
+            (1, 0, 1),
+            (1, 5, 1),
+            (1, 6, 1),
+            (1, 8, 1),
+            (16, 1, 3),
+            (16, 2, 3),
+            (18, 3, 7),
+            (20, 3, 7),
+        ] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                md_compat: MdCompat::Level(level),
+                ..CONFIG
+            };
+            assert_eq!(
+                M3Encoder::new(config, objects.get(..count).expect("对象数")).map(|_| ()),
+                Err(Error::UnsupportedMdCompat {
+                    md_compat: level,
+                    objects: count,
+                    minimum
+                })
+            );
+        }
     }
 
     /// 15 个粉噪对象从零基采样 6979 起的 2048 点截片。
@@ -3467,7 +3681,7 @@ mod tests {
                 aspx,
                 ..automatic(128_000)
             };
-            assert_eq!(written_bands(&tier), Ok(seven));
+            assert_eq!(written_bands(&tier, MAX_AJOC_OBJECTS), Ok(seven));
             let other_rates = [
                 127_999, 128_001, 96_000, 192_000, 256_000, 768_000, 1_500_000,
             ]
@@ -3533,7 +3747,11 @@ mod tests {
                 },
             ];
             for config in other_rates.iter().chain(&other_settings) {
-                assert_eq!(written_bands(config), Ok(AjocBands::FULL), "{config:?}");
+                assert_eq!(
+                    written_bands(config, MAX_AJOC_OBJECTS),
+                    Ok(AjocBands::FULL),
+                    "{config:?}"
+                );
             }
             let sparse = AjocParameterCoding {
                 sparse: true,
@@ -3546,20 +3764,23 @@ mod tests {
                     ..tier
                 };
                 let expected = if aspx != lfe { seven } else { AjocBands::FULL };
-                assert_eq!(written_bands(&config), Ok(expected));
+                assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(expected));
                 let config = M3Config {
                     aspx,
                     lfe,
                     ..automatic(192_000)
                 };
                 let expected = if aspx && lfe { seven } else { AjocBands::FULL };
-                assert_eq!(written_bands(&config), Ok(expected));
+                assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(expected));
                 for rate in [191_999, 192_001] {
                     assert_eq!(
-                        written_bands(&M3Config {
-                            rate: automatic(rate).rate,
-                            ..config
-                        }),
+                        written_bands(
+                            &M3Config {
+                                rate: automatic(rate).rate,
+                                ..config
+                            },
+                            MAX_AJOC_OBJECTS
+                        ),
                         Ok(AjocBands::FULL)
                     );
                 }
@@ -3577,7 +3798,7 @@ mod tests {
                     oamd_reuse,
                 };
                 assert_eq!(
-                    written_bands(&M3Config { dependency, ..tier }),
+                    written_bands(&M3Config { dependency, ..tier }, MAX_AJOC_OBJECTS),
                     Ok(expected)
                 );
             }
@@ -3593,7 +3814,7 @@ mod tests {
                         parameters: fixed,
                         ..tier
                     };
-                    assert_eq!(written_bands(&config), Ok(bands));
+                    assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(bands));
                 }
             }
             let fixed_rate = M3Config {
@@ -3601,7 +3822,7 @@ mod tests {
                 ..tier
             };
             assert_eq!(
-                written_bands(&fixed_rate),
+                written_bands(&fixed_rate, MAX_AJOC_OBJECTS),
                 Err(Error::AutomaticBandsNeedConstantRate)
             );
             assert_eq!(
@@ -3618,6 +3839,23 @@ mod tests {
             assert_eq!(
                 M3Encoder::new(config, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
                 Err(Error::ParameterCodingNeedsDynamicCore)
+            );
+        }
+    }
+
+    /// 编码器按实际对象数匹配档位：15 个对象取登记的 7 带，16 个起回退 23 带（ADR-0018 第 4 条）。
+    #[test]
+    fn automatic_bands_count_the_objects() {
+        let (objects, _) = pink_objects_twenty();
+        for (count, bands) in [(15, 7), (16, 23), (20, 23)] {
+            let encoder = M3Encoder::new(automatic(128_000), objects.get(..count).expect("对象数"))
+                .expect("配置合法");
+            let (frames, record) = encoder.finish().expect("空输入");
+            assert!(frames.is_empty());
+            assert_eq!(
+                record.bands,
+                AjocBands::new(bands).expect("表 78 的带数"),
+                "{count} 个对象"
             );
         }
     }
@@ -3644,6 +3882,58 @@ mod tests {
             assert!(bands.count() < AjocBands::FULL.count());
             for (j, other) in ACCEPTED_BANDS.iter().enumerate() {
                 assert!(j == k || key(tier) != key(other), "第 {k}、{j} 档配置相同");
+            }
+        }
+    }
+
+    /// 各档位只覆盖验收过的 1–15 个对象，16–20 个对象回退 23 带；`md_compat` 不改变音频和参数，不参与匹配
+    /// （ADR-0018 第 4 条）。
+    #[test]
+    fn automatic_bands_cover_at_most_fifteen_objects() {
+        for tier in &ACCEPTED_BANDS {
+            let base = automatic(tier.bit_rate);
+            let config = M3Config {
+                aspx: tier.aspx,
+                lfe: tier.lfe,
+                scale_factor: tier.scale_factor,
+                parameters: AjocParameterCoding {
+                    sparse: tier.sparse,
+                    absent_objects: tier.absent_objects,
+                    quantization: tier.quantization,
+                    data_points: tier.data_points,
+                    decorrelators: tier.decorrelators,
+                    reduce_bands: tier.reduce_bands,
+                    smoothing: tier.smoothing,
+                    ..base.parameters
+                },
+                dependency: tier.dependency,
+                ..base
+            };
+            let bands = AjocBands::new(tier.bands).expect("表 78 的带数");
+            for objects in 1..=AjocDownmix::Dynamic.max_objects() {
+                let expected = if objects <= MAX_AJOC_OBJECTS {
+                    bands
+                } else {
+                    AjocBands::FULL
+                };
+                for md_compat in [
+                    MdCompat::Minimum,
+                    MdCompat::Level(3),
+                    MdCompat::Level(4),
+                    MdCompat::Level(7),
+                ] {
+                    assert_eq!(
+                        written_bands(
+                            &M3Config {
+                                md_compat,
+                                ..config
+                            },
+                            objects
+                        ),
+                        Ok(expected),
+                        "{tier:?}，{objects} 个对象"
+                    );
+                }
             }
         }
     }
@@ -3817,7 +4107,8 @@ mod tests {
         }
 
         /// 按 TS103190-2:v1.3.1:6.2.1.1、6.2.1.3、6.2.1.6、6.2.1.9 读取动态 A-JOC 的两子流 TOC。
-        /// presentation 独立时，全局标志须等于音频子流自己的 ndot。返回音频标志、LFE 和 audio_data。
+        /// presentation 独立时，全局标志须等于音频子流自己的 ndot。`md_compat` 须为表 55 中能标示 `objects` 个全带对象的
+        /// 最低等级：至多 15 个为 1，16、17 个为 3，更多为 7（ADR-0018 第 3 条）。返回音频标志、LFE 和 audio_data。
         fn read_audio_payload(frame: &[u8], objects: usize) -> (bool, bool, &[u8]) {
             let mut toc = Reader::new(frame);
             assert_eq!(toc.bits(2), 2, "bitstream_version");
@@ -3833,11 +4124,14 @@ mod tests {
                 0b100,
                 "单 presentation，无 payload_base、program_id"
             );
-            assert_eq!(
-                toc.bits(7),
-                0b110_0010,
-                "单组、版本 1、md_compat 1，无 presentation_id"
-            );
+            assert_eq!(toc.bits(3), 0b110, "单组、presentation 版本 1");
+            let md_compat = match objects {
+                1..=15 => 1,
+                16 | 17 => 3,
+                _ => 7,
+            };
+            assert_eq!(toc.bits(3), md_compat, "md_compat");
+            assert_eq!(toc.bits(1), 0, "无 presentation_id");
             assert_eq!(toc.bits(18), 1 << 10, "emdf_info");
             assert_eq!(
                 toc.bits(7),
@@ -3853,7 +4147,13 @@ mod tests {
             let has_lfe = toc.bits(1) == 1;
             assert_eq!(toc.bits(6), 0b001001, "动态五点核心，全部为动态对象");
             assert_eq!(toc.bits(4), 0b1100, "OAMD 公共数据");
-            assert_eq!(toc.size(4).checked_add(1), Some(objects), "上混对象数");
+            // n_fullband_upmix_signals_minus1，加 1 后为 16 时另读 variable_bits(3)。
+            let mut upmix = toc.size(4).checked_add(1).expect("不溢出");
+            if upmix == 16 {
+                let extension = usize::try_from(toc.variable_bits(3)).expect("扩展值");
+                upmix = upmix.checked_add(extension).expect("不溢出");
+            }
+            assert_eq!(upmix, objects, "上混对象数");
             assert_eq!(toc.bits(3), 0b100, "动态对象，无采样率乘数与码率信息");
             let audio_ndot = toc.bits(1) == 1;
             assert_eq!(audio_ndot, global, "b_audio_ndot 与 b_iframe_global 不一致");
@@ -4486,6 +4786,85 @@ mod tests {
             }
         }
 
+        /// ADR-0018 M8-6：16 和 20 个上混对象的动态核心流经独立读端逐帧可读，TOC 的扩展位和 `md_compat` 与语法表相符。
+        /// 两个数据点、稀疏矩阵、平滑和跨帧写法同时开启，固定量化另写两路去相关器；连续读回的 dry 与 wet 索引等于编码器
+        /// 逐帧选定的索引，从每个入口冷启的读端到下一入口前与连续读相同，恒定码率的帧长等于预算。恒定码率逐个偏移重估
+        /// 参数，调试构建中写去相关器时耗时约为固定量化的五倍，所以这里不写；提高偏移的 20 对象粉噪码流见
+        /// `the_dynamic_core_takes_up_to_twenty_objects`。
+        #[test]
+        fn twenty_objects_read_back_through_the_independent_reader() {
+            let scene = sine_objects_twenty();
+            let lfe_input = lfe_60_hz().get(..6144).expect("LFE 输入").to_vec();
+            let base = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                dependency: dependency(3, true, true),
+                parameters: AjocParameterCoding {
+                    sparse: true,
+                    data_points: AjocDataPoints::Two,
+                    decorrelators: 2,
+                    smoothing: 3,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            let configs = [
+                base,
+                M3Config {
+                    aspx: true,
+                    lfe: true,
+                    ..base
+                },
+                M3Config {
+                    lfe: true,
+                    rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
+                    parameters: AjocParameterCoding {
+                        decorrelators: 0,
+                        ..base.parameters
+                    },
+                    ..base
+                },
+            ];
+            // 16 个对象是扩展值为 0 的边界，只测第一种写法。
+            let cases = core::iter::once((16, base)).chain(configs.map(|config| (20, config)));
+            for (count, config) in cases {
+                let (objects, mut inputs) = first_objects(&scene, count, 6144);
+                if config.lfe {
+                    inputs.push(lfe_input.clone());
+                }
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, [0, 1, 3], "{count} 个对象");
+                let mut state = ReadState::default();
+                let continuous: Vec<_> = frames
+                    .iter()
+                    .map(|frame| read_frame(frame, count, &mut state).expect("连续读"))
+                    .collect();
+                for (k, (read, rows)) in continuous.iter().zip(&committed).enumerate() {
+                    assert_eq!(&read_dry(&read.ajoc), rows, "{count} 个对象，第 {k} 帧");
+                    assert_eq!(read.lfe.is_some(), config.lfe);
+                    assert_eq!(read.aspx.is_some(), config.aspx);
+                }
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let read = read_frame(frames.get(k).expect("帧"), count, &mut cold)
+                            .expect("从入口可读");
+                        assert_eq!(Some(&read), continuous.get(k), "第 {k} 帧");
+                    }
+                }
+                if let RateControl::Constant(rate) = config.rate {
+                    for (k, frame) in frames.iter().enumerate() {
+                        let k = u64::try_from(k).expect("帧号");
+                        assert_eq!(Ok(frame.len()), rate.frame_bytes(k));
+                    }
+                }
+            }
+        }
         /// 粗量化只改 dry 的取级与码值（ADR-0013 第 2 条）。固定量化下 LFE、核心谱、A-SPX 包络和两份 OAMD 都与细量化
         /// 相同；dry 各项都是偶数的细量化索引，依赖帧按粗量化码值对上一帧做时间差分。两种码率下，连续读回的索引等于
         /// 编码器逐帧选定的索引，从每个入口冷启的读端到下一入口前与连续读相同，dry 位数少于细量化；恒定码率的帧长等于
@@ -5850,7 +6229,11 @@ mod tests {
                         dependency: coding,
                         ..automatic(128_000)
                     };
-                    assert_eq!(written_bands(&tier), Ok(AjocBands::FULL), "{tier:?}");
+                    assert_eq!(
+                        written_bands(&tier, MAX_AJOC_OBJECTS),
+                        Ok(AjocBands::FULL),
+                        "{tier:?}"
+                    );
                 }
             }
         }

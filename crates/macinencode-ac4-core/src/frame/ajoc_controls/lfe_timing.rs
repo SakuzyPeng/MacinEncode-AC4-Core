@@ -94,6 +94,7 @@ fn historical_frame(
         objects: 1,
         independent: true,
         lfe: true,
+        md_compat: 1,
     };
     let mut audio = BitWriter::new(8192)?;
     write_audio_data_ajoc(&mut audio, content, start_slot, ObjectTrim::Default)?;
