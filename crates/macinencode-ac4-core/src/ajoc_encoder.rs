@@ -3502,8 +3502,9 @@ mod tests {
     }
 
     /// ADR-0019 第 5 条：五锚点粉噪按 1、1/2、1/4、1/16、1/64 排列电平，在 256 kbps 下逐帧比较两种分配。各帧的统一
-    /// 偏移相同，记录的填充等于帧尾实际的零字节数；偏移为 0 或统一偏移不留填充的帧逐字节相同，其余帧细化后的填充
-    /// 不多于统一偏移。至少一帧细化，且各帧等于独立构造。
+    /// 偏移相同，记录的填充等于帧尾实际的零字节数；偏移为 0 或统一偏移不留填充的帧不细化，没有接受细化的帧与统一
+    /// 偏移逐字节相同。细化后的帧可能变短，逐帧填充不一定减少；这组输入至少一帧细化，填充合计少于统一偏移，且各帧
+    /// 等于独立构造。
     #[test]
     fn refinement_spends_the_fill_of_raised_frames() {
         let (objects, inputs) = pink_objects(5);
@@ -3542,10 +3543,15 @@ mod tests {
             assert!(fill.iter().all(|&byte| byte == 0), "第 {k} 帧");
             assert_eq!(step.fill_bytes, fill.len(), "第 {k} 帧");
             if step.scale_factor_offset == 0 || plain_step.fill_bytes == 0 {
+                assert_eq!(
+                    step.refined_channels, [false; AJOC_CORE_CHANNELS],
+                    "第 {k} 帧"
+                );
+            }
+            if !step.refined_channels.contains(&true) {
                 assert_eq!(frame, plain_frame, "第 {k} 帧");
                 assert_eq!(step, plain_step, "第 {k} 帧");
             }
-            assert!(step.fill_bytes <= plain_step.fill_bytes, "第 {k} 帧");
         }
         assert!(
             record
@@ -3553,6 +3559,14 @@ mod tests {
                 .iter()
                 .any(|step| step.refined_channels.contains(&true))
         );
+        let total_fill = |record: &M3Record| -> usize {
+            record
+                .constant_rate
+                .iter()
+                .map(|step| step.fill_bytes)
+                .sum()
+        };
+        assert!(total_fill(&record) < total_fill(&plain_record));
         assert_refined_frames(&objects, &inputs, rate, &frames, &record);
     }
 
