@@ -47,6 +47,8 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M8-6 已为动态核心实现至多 20 个上混对象，尚待实解验收。** 16–20 个对象时，TOC 在 4 位的对象数之后另写 `variable_bits(3)` 扩展，dac4 写实际对象数。`md_compat` 缺省取表 55 中容得下本 presentation 的最低等级：1–15 个对象为 1，与此前相同；16、17 个为 3；18–20 个为 7。也可显式指定，包括 Dolby 20.1 码流所用的保留值 4。在 15 个粉噪对象之后补 5 个时，每补入一个对象，23 带细量化的 dry 每帧多 20.3–35.2 字节。这一场景在 128 kbps 下，23 带从 18 个对象起放不下首帧，加 LFE 时从 17 个起；7 带可编至 20 个对象。静态核心仍至多 15 个对象。[ADR-0018（Proposed）](docs/decisions/0018-ajoc-twenty-objects-and-md-compat.md) · [字节统计](docs/verification/m8-6-bytes-df1b989/README.md)
 
+**M8-7 已为动态核心的恒定码率实现可选的帧内余量细化，尚待实解验收。** 显式开启后，统一偏移选定的帧若还有填充，按细化一步减少的谱域误差占本路能量的比例，逐路改用低一级的偏移，重算 dry 并实写整帧，放得下才接受；缺省仍为统一偏移。正式例程逐字节复现了 ADR-0011 两次试验登记的 42 条探针码流，两次试验的 DRP 与 ICLForge 读数因此也是正式编码器在这些输入上的结果。15 个粉噪对象在 128 kbps、23 带下，每帧填充从 23.2 降到 5.8 字节。统一偏移为 0 的帧不细化，1500 kbps 的填充只减少 0–35.4%。[ADR-0019（Proposed）](docs/decisions/0019-constant-rate-fill-refinement.md) · [探针复现](docs/verification/m8-7-replay-fca8756/README.md) · [字节统计](docs/verification/m8-7-bytes-fca8756/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -199,11 +201,13 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 [M8-5 实现与自查](docs/decisions/0017-ajoc-dry-moment-smoothing.md#m8-5-实现与自查)
 按 ADR-0018 M8-6，动态核心至多上混 20 个对象，静态核心仍至多 15 个。16–20 个对象时，TOC 在 4 位的对象数之后另写 `variable_bits(3)` 扩展，多 4 位；dac4 的子流 DSI 写实际对象数。`md_compat` 缺省取表 55 中容得下本 presentation 的最低等级：1–15 个对象为 1，16、17 个为 3，18–20 个为 7。TOC、dac4 和 MIME codecs 写同一值。`--md-compat N` 对应 `M3Config::md_compat = MdCompat::Level(N)`，只用于动态核心，可指定不低于缺省值的 1、2、3 或 7，也可指定 Dolby 20.1 码流实测的 4。4 在 v1.3.1 中为保留值，只供实解对照。已登记的自动选带档位都在 1–15 个对象上验收，16–20 个对象时 `--bands auto` 取 23 带。摘要按写出的值报告 codecs，`M3Record::md_compat` 记录该值。
 [M8-6 实现与自查](docs/decisions/0018-ajoc-twenty-objects-and-md-compat.md#m8-6-实现与自查)
+按 ADR-0019 M8-7，`--refine-with-fill` 让动态核心的恒定码率在统一偏移之后用帧尾填充逐路细化，对应 `M3Config::allocation = CoreAllocation::RefineWithFill`，只能与 `--cbr` 同用。统一偏移 Δ 大于 0 且帧未写满预算时，对五路按细化一步减少的谱域平方误差占本路能量的比例从大到小排序，逐路尝试 Δ − 1：在已接受的细化之上重算 dry，写去相关器时连同 wet，实写整帧后不超过预算才接受。每路至多细化一步，跨帧状态在选定的帧写出后才更新。不开启时输出不变。已登记的自动选带档位都用统一偏移，`--bands auto` 与 `--refine-with-fill` 同用时取 23 带。摘要另报告细化的帧数和声道次数。`ConstantRateFrame::refined_channels` 逐帧记录细化的声道，`fill_bytes` 为细化后的填充。
+[M8-7 实现与自查](docs/decisions/0019-constant-rate-fill-refinement.md#m8-7-实现与自查)
 
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
