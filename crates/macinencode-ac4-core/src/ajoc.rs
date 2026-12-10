@@ -126,7 +126,7 @@ fn nearest_fine_index(levels: &[f64], value: f64) -> u8 {
 }
 
 /// 按量化方式取离 `value` 最近的 dry 级，以细量化索引表示（ADR-0013 第 2 条）。细量化同
-/// [`nearest_fine_dry_index`]；粗量化只在偶数索引中取最近者，超出两端的值取端点，恰好等距时取较小的索引。
+/// [`nearest_fine_index`]；粗量化只在偶数索引中取最近者，超出两端的值取端点，恰好等距时取较小的索引。
 /// 调用方须保证 `value` 是有限值。
 #[cfg(feature = "spec-tables")]
 pub(crate) fn nearest_dry_index(value: f64, quantization: AjocQuantization) -> u8 {

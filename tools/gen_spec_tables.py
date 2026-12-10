@@ -672,7 +672,7 @@ def render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrela
         "/// 去相关器三个子带区域的首个 QMF 子带、延迟（QMF 时隙）与滤波器长度（`TS103190-1:v1.4.1:5.7.7.4.1` 表 198）。",
         f"pub(crate) const DECORRELATOR_REGIONS: [(u8, u8, u8); {len(regions)}] = {regions};".replace("[(", "[(").replace(")]", ")]"),
         "",
-        "/// 按区域排列的 D0、D1、D2 系数 a[0]–a[滤波器长度]，其后补 0（`TS103190-1:v1.4.1:5.7.7.4.2` 表 199–201）。",
+        "/// 按区域排列的 D0、D1、D2 系数 `a[0]`–`a[滤波器长度]`，其后补 0（`TS103190-1:v1.4.1:5.7.7.4.2` 表 199–201）。",
         f"pub(crate) const DECORRELATOR_COEFFICIENTS: [[[f64; {DECORRELATOR_MAX_LENGTH + 1}]; {len(DECORRELATORS)}]; {len(coefficients)}] = [",
     ]
     for region in coefficients:
