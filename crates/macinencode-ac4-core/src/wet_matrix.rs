@@ -4,7 +4,7 @@
 //! 第 de 路经 `TS103190-1:v1.4.1:5.7.7.4` 的全通去相关器得到 y，再按 `z = C x + W y` 重建对象。编码器沿用
 //! [`crate::dry_matrix`] 的二阶矩，对每个参数带按迹 `T` 归一化：
 //!
-//! - 只有与其他对象共用核心声道的对象参与估计。可由独占声道单独恢复的对象（[`ExclusiveRoute`]）的 dry 部分已经完整，
+//! - 只有与其他对象共用核心声道的对象参与估计。静音对象没有下混输入；可由独占声道单独恢复的对象的 dry 部分已经完整，
 //!   它与其他对象之间缺少的二阶矩只是有限窗内的样本相关和量化误差，给它写 wet 只会混入别的对象的去相关信号，
 //!   所以这些对象的 wet 行为零。以下各矩阵都只含参与的对象。
 //! - 目标为对象之间的二阶矩 `S = R_ss / T`；选定的 dry 行反量化为 C̃，重建的 dry 部分为 `P = C̃ A C̃ᵀ`，
@@ -27,7 +27,7 @@ use crate::ajoc::{
     fine_dry_value, fine_wet_value, nearest_wet_index,
 };
 use crate::downmix::CORE_CHANNELS;
-use crate::dry_matrix::{CoreNoise, DryRow, ExclusiveRoute, FrameMoments, PARAMETER_BANDS};
+use crate::dry_matrix::{CoreNoise, DryRow, FrameMoments, ObjectRoute, PARAMETER_BANDS};
 use crate::frame::AjocBands;
 
 /// 编码器所用去相关器的上限（ADR-0015 第 4 条）。规范只有三组去相关器系数，第 4 路起循环复用（`TS103190-2:v1.3.1:5.7.3.5`）。
@@ -115,7 +115,7 @@ impl WetModel {
         &self,
         moments: &FrameMoments,
         dry: &[DryRow],
-        routes: &[Option<ExclusiveRoute>],
+        routes: &[ObjectRoute],
         noise: &CoreNoise,
         quantization: AjocQuantization,
     ) -> Vec<WetRow> {
@@ -127,7 +127,7 @@ impl WetModel {
         let members: Vec<usize> = routes
             .iter()
             .enumerate()
-            .filter_map(|(object, route)| route.is_none().then_some(object))
+            .filter_map(|(object, route)| (*route == ObjectRoute::Shared).then_some(object))
             .collect();
         if members.is_empty() {
             return rows;
@@ -738,12 +738,12 @@ mod tests {
         let model = WetModel::new(1, AjocBands::FULL);
         let noise: CoreNoise = [[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
         let routes = [
-            None,
-            None,
-            Some(ExclusiveRoute::Anchor {
+            ObjectRoute::Shared,
+            ObjectRoute::Shared,
+            ObjectRoute::Anchor {
                 channel: 0,
                 fixed_gain: Some(crate::oamd::ObjectGain::UNITY),
-            }),
+            },
         ];
         let fine = AjocQuantization::Fine;
         let mut leaked = 0;
@@ -822,7 +822,7 @@ mod tests {
                     }
                 }
             }
-            let joined = model.solve(&moments, &dry, &[None; 3], &noise, fine);
+            let joined = model.solve(&moments, &dry, &[ObjectRoute::Shared; 3], &noise, fine);
             if joined.get(2) != Some(&silent) {
                 leaked += 1;
             }

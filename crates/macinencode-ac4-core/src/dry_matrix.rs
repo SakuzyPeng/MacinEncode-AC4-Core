@@ -104,9 +104,13 @@ pub(crate) fn relative_core_noise(
     noise
 }
 
-/// 参数窗及 QMF 历史中，本对象使用的所有声道都只接收它的信号。
+/// 参数窗及 QMF 历史中，对象参与核心下混的方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ExclusiveRoute {
+pub(crate) enum ObjectRoute {
+    /// 整段增益为静音，或未路由到任何核心声道。
+    NotInDownmix,
+    /// 至少一个使用的核心声道还接收其他对象。
+    Shared,
     Anchor {
         channel: usize,
         fixed_gain: Option<ObjectGain>,
@@ -114,14 +118,14 @@ pub(crate) enum ExclusiveRoute {
     Panned([bool; CORE_CHANNELS]),
 }
 
-/// 计算每个对象在从 `window_start` 起 `window_len` 个采样的参数窗中可单独恢复的核心声道。位置跳变前的 QMF 历史
+/// 计算每个对象在从 `window_start` 起 `window_len` 个采样的参数窗中的下混路由。位置跳变前的 QMF 历史
 /// 也参与判定。每帧两个数据点时，各数据点按自己的半窗判定（ADR-0014 第 4 条）。
-pub(crate) fn exclusive_channels(
+pub(crate) fn object_routes(
     schedule: &ObjectSchedule,
     window_start: i64,
     window_len: usize,
     input_samples: u64,
-) -> Vec<Option<ExclusiveRoute>> {
+) -> Vec<ObjectRoute> {
     // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
     let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
     let first = window_start
@@ -153,30 +157,34 @@ pub(crate) fn exclusive_channels(
     candidates
         .into_iter()
         .map(|candidate| {
-            let (used, fixed_gain) = candidate?;
+            let Some((used, fixed_gain)) = candidate else {
+                return ObjectRoute::NotInDownmix;
+            };
             if used
                 .iter()
                 .zip(contributors)
                 .any(|(&active, count)| active && count > 1)
             {
-                return None;
+                return ObjectRoute::Shared;
             }
             let mut active = used.iter().enumerate().filter(|&(_, &used)| used);
-            let (channel, _) = active.next()?;
-            Some(if active.next().is_some() {
-                ExclusiveRoute::Panned(used)
+            let Some((channel, _)) = active.next() else {
+                return ObjectRoute::NotInDownmix;
+            };
+            if active.next().is_some() {
+                ObjectRoute::Panned(used)
             } else {
-                ExclusiveRoute::Anchor {
+                ObjectRoute::Anchor {
                     channel,
                     fixed_gain,
                 }
-            })
+            }
         })
         .collect()
 }
 
 /// 闭区间 `[first, last]` 内各对象的位置和增益都不变：没有改变位置的更新，也没有增益更新或渐变（ADR-0017 第 3 条）。
-/// 区间与 [`exclusive_channels`] 一样截到输入采样内，首尾补零不影响判定。
+/// 区间与 [`object_routes`] 一样截到输入采样内，首尾补零不影响判定。
 pub(crate) fn metadata_steady(
     schedule: &ObjectSchedule,
     first: i64,
@@ -233,14 +241,14 @@ impl DryMatrixEstimator {
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
-        exclusive: &[Option<ExclusiveRoute>],
+        routes: &[ObjectRoute],
         noise: &CoreNoise,
     ) -> Vec<DryRow> {
         let [moments] = self
             .analyze(downmix, objects, None)
             .try_into()
             .expect("整窗只有一段");
-        moments.solve(exclusive, noise, AjocQuantization::Fine)
+        moments.solve(routes, noise, AjocQuantization::Fine)
     }
 
     /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
@@ -385,30 +393,30 @@ impl FrameMoments {
     ///
     /// # Panics
     ///
-    /// `exclusive` 的个数与对象数不同。
+    /// `routes` 的个数与对象数不同。
     pub(crate) fn solve(
         &self,
-        exclusive: &[Option<ExclusiveRoute>],
+        routes: &[ObjectRoute],
         noise: &CoreNoise,
         quantization: AjocQuantization,
     ) -> Vec<DryRow> {
         let Self { xx, sx, ss, .. } = self;
-        assert_eq!(exclusive.len(), ss.len(), "每个对象对应一路路由说明");
+        assert_eq!(routes.len(), ss.len(), "每个对象对应一路路由说明");
         let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; ss.len()];
         for (band, moments) in xx.iter().enumerate() {
             let Some((trace, shared)) = self.normalized_downmix(band, noise) else {
                 continue;
             };
-            for (((row, cross), powers), &route) in rows.iter_mut().zip(sx).zip(ss).zip(exclusive) {
+            for (((row, cross), powers), &route) in rows.iter_mut().zip(sx).zip(ss).zip(routes) {
                 let object_power = *powers.get(band).expect("参数带");
                 if object_power == 0.0 {
                     continue;
                 }
                 let cross = cross.get(band).expect("参数带");
-                if let Some(ExclusiveRoute::Anchor {
+                if let ObjectRoute::Anchor {
                     channel,
                     fixed_gain,
-                }) = route
+                } = route
                 {
                     let power = entry(moments, channel, channel);
                     if power > 0.0 {
@@ -425,7 +433,7 @@ impl FrameMoments {
                     }
                     continue;
                 }
-                let indices = if let Some(ExclusiveRoute::Panned(used)) = route {
+                let indices = if let ObjectRoute::Panned(used) = route {
                     isolated_indices(moments, cross, object_power, &used, quantization)
                 } else {
                     dry_indices(
@@ -951,7 +959,7 @@ mod tests {
     /// 半窗 `[W − 576, W + 1023]` 不含跳变时单独占用左前，含跳变时为占用两路的声像；整窗从同一起点起就含跳变。
     /// 跳变后满 576 个采样的半窗只看到左后。
     #[test]
-    fn exclusive_channels_follow_the_window_length() {
+    fn object_routes_follow_the_window_length() {
         use crate::scene::{Event, GainRamps, RoomPosition};
         let mut moving = front_object(-1.0);
         moving.position.events.push(Event {
@@ -965,38 +973,69 @@ mod tests {
         });
         let schedule =
             ObjectSchedule::new(&[moving, front_object(1.0)], GainRamps::Reject).expect("跳变合法");
-        let anchor = |channel| {
-            Some(ExclusiveRoute::Anchor {
-                channel,
-                fixed_gain: Some(ObjectGain::UNITY),
-            })
+        let anchor = |channel| ObjectRoute::Anchor {
+            channel,
+            fixed_gain: Some(ObjectGain::UNITY),
         };
-        let panned = Some(ExclusiveRoute::Panned([true, false, false, true, false]));
+        let panned = ObjectRoute::Panned([true, false, false, true, false]);
         let half = PARAMETER_WINDOW / 2;
         assert_eq!(
-            exclusive_channels(&schedule, 5408, half, 20_000),
+            object_routes(&schedule, 5408, half, 20_000),
             [anchor(0), anchor(1)]
         );
         assert_eq!(
-            exclusive_channels(&schedule, 5409, half, 20_000),
+            object_routes(&schedule, 5409, half, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            exclusive_channels(&schedule, 5408, PARAMETER_WINDOW, 20_000),
+            object_routes(&schedule, 5408, PARAMETER_WINDOW, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            exclusive_channels(&schedule, 6432, half, 20_000),
+            object_routes(&schedule, 6432, half, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            exclusive_channels(&schedule, 7007, half, 20_000),
+            object_routes(&schedule, 7007, half, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            exclusive_channels(&schedule, 7008, half, 20_000),
+            object_routes(&schedule, 7008, half, 20_000),
             [anchor(3), anchor(1)]
         );
+    }
+
+    #[test]
+    fn mute_and_unmute_respect_the_qmf_support() {
+        use crate::scene::{Event, GainRamps};
+
+        let mut gated = front_object(0.0);
+        gated.gain_db.events = vec![
+            Event {
+                sample: 8192,
+                duration: 0,
+                target: f64::NEG_INFINITY,
+            },
+            Event {
+                sample: 12_288,
+                duration: 0,
+                target: 0.0,
+            },
+        ];
+        let schedule = ObjectSchedule::new(&[front_object(0.0), gated], GainRamps::Reject).unwrap();
+        let routes = |start| object_routes(&schedule, start, 1024, 16_384);
+        let shared = [ObjectRoute::Shared; 2];
+        let gated = [
+            ObjectRoute::Anchor {
+                channel: 2,
+                fixed_gain: Some(ObjectGain::UNITY),
+            },
+            ObjectRoute::NotInDownmix,
+        ];
+        assert_eq!(routes(8192 + 575), shared);
+        assert_eq!(routes(8192 + 576), gated);
+        assert_eq!(routes(12_288 - 1024), gated);
+        assert_eq!(routes(12_288 - 1023), shared);
     }
 
     fn at(x: u8, y: u8) -> ObjectPosition {
@@ -1021,7 +1060,7 @@ mod tests {
             rows = estimator.frame(
                 &mix(&mixed),
                 &essences,
-                &vec![None; objects.len()],
+                &vec![ObjectRoute::Shared; objects.len()],
                 &LOSSLESS,
             );
         }
@@ -1100,7 +1139,7 @@ mod tests {
         let metadata = [front_object(-1.0), front_object(1.0)];
         let schedule =
             ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
-        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW, PARAMETER_WINDOW as u64);
+        let routes = object_routes(&schedule, 0, PARAMETER_WINDOW, PARAMETER_WINDOW as u64);
         let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let window = |amplitude: f64, phase: f64| {
             Box::new(core::array::from_fn(|n| {
@@ -1139,27 +1178,25 @@ mod tests {
         }
         let schedule =
             ObjectSchedule::new(&[left, moving], GainRamps::Reject).expect("两个跳变合法");
-        let separate = [0, 1].map(|channel| {
-            Some(ExclusiveRoute::Anchor {
-                channel,
-                fixed_gain: Some(ObjectGain::UNITY),
-            })
+        let separate = [0, 1].map(|channel| ObjectRoute::Anchor {
+            channel,
+            fixed_gain: Some(ObjectGain::UNITY),
         });
         assert_eq!(
-            exclusive_channels(&schedule, 4096 + 575, PARAMETER_WINDOW, 10000),
-            [None; 2]
+            object_routes(&schedule, 4096 + 575, PARAMETER_WINDOW, 10000),
+            [ObjectRoute::Shared; 2]
         );
         assert_eq!(
-            exclusive_channels(&schedule, 4096 + 576, PARAMETER_WINDOW, 10000),
+            object_routes(&schedule, 4096 + 576, PARAMETER_WINDOW, 10000),
             separate
         );
         assert_eq!(
-            exclusive_channels(&schedule, 8192 - 2048, PARAMETER_WINDOW, 10000),
+            object_routes(&schedule, 8192 - 2048, PARAMETER_WINDOW, 10000),
             separate
         );
         assert_eq!(
-            exclusive_channels(&schedule, 8192 - 2047, PARAMETER_WINDOW, 10000),
-            [None; 2]
+            object_routes(&schedule, 8192 - 2047, PARAMETER_WINDOW, 10000),
+            [ObjectRoute::Shared; 2]
         );
     }
 
@@ -1179,11 +1216,11 @@ mod tests {
         });
         let schedule = ObjectSchedule::new(&[left, right], GainRamps::Reject).unwrap();
         assert_eq!(
-            exclusive_channels(&schedule, -736, PARAMETER_WINDOW, 1),
-            [0, 1].map(|channel| Some(ExclusiveRoute::Anchor {
+            object_routes(&schedule, -736, PARAMETER_WINDOW, 1),
+            [0, 1].map(|channel| ObjectRoute::Anchor {
                 channel,
                 fixed_gain: Some(ObjectGain::UNITY)
-            }))
+            })
         );
     }
 
@@ -1198,13 +1235,13 @@ mod tests {
             target: 0.0,
         });
         let schedule = ObjectSchedule::new(&[object], GainRamps::RPlusOneSteps).unwrap();
-        let only = exclusive_channels(&schedule, 0, PARAMETER_WINDOW, 1024);
+        let only = object_routes(&schedule, 0, PARAMETER_WINDOW, 1024);
         assert_eq!(
             only,
-            [Some(ExclusiveRoute::Anchor {
+            [ObjectRoute::Anchor {
                 channel: 2,
                 fixed_gain: Some(ObjectGain::from_db(12).unwrap())
-            })]
+            }]
         );
     }
 
@@ -1315,12 +1352,10 @@ mod tests {
             crate::scene::GainRamps::Reject,
         )
         .unwrap();
-        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW, 6144);
+        let routes = object_routes(&schedule, 0, PARAMETER_WINDOW, 6144);
         assert_eq!(
             routes.first(),
-            Some(&Some(ExclusiveRoute::Panned([
-                true, false, true, false, false
-            ])))
+            Some(&ObjectRoute::Panned([true, false, true, false, false]))
         );
         for phase in [0.0, PI / 4.0, PI / 2.0] {
             let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
@@ -1346,8 +1381,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            exclusive_channels(&overlapping, 0, PARAMETER_WINDOW, 6144),
-            [None; 2]
+            object_routes(&overlapping, 0, PARAMETER_WINDOW, 6144),
+            [ObjectRoute::Shared; 2]
         );
     }
 
@@ -1386,7 +1421,7 @@ mod tests {
         let rows = estimator.frame(
             &core::array::from_fn(|_| silent()),
             &[silent(), silent()],
-            &[None; 2],
+            &[ObjectRoute::Shared; 2],
             &LOSSLESS,
         );
         assert_eq!(
@@ -1401,7 +1436,7 @@ mod tests {
         let objects = [Box::new([0.0; PARAMETER_WINDOW]), tone(44, 0)];
         let [_, sounding] = &objects;
         let core = mix(&[(sounding, pan_5_0(at(8, 0)))]);
-        let rows = estimator.frame(&core, &objects, &[None; 2], &LOSSLESS);
+        let rows = estimator.frame(&core, &objects, &[ObjectRoute::Shared; 2], &LOSSLESS);
         let [silent, active] = rows.as_slice() else {
             panic!("两个对象")
         };

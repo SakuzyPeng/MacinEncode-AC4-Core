@@ -48,8 +48,8 @@ use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
-    CoreNoise, DryMatrixEstimator, ExclusiveRoute, FrameMoments, MomentSmoother, PARAMETER_WINDOW,
-    exclusive_channels, metadata_steady, relative_core_noise,
+    CoreNoise, DryMatrixEstimator, FrameMoments, MomentSmoother, ObjectRoute, PARAMETER_WINDOW,
+    metadata_steady, object_routes, relative_core_noise,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
@@ -917,7 +917,10 @@ impl M3Encoder {
                 .map(|spectrum| block_scale_factor(spectrum, self.config.scale_factor))
                 .collect(),
             lines,
-            shared: routes.iter().any(|routes| routes.contains(&None)),
+            needs_core_noise: routes
+                .iter()
+                .flatten()
+                .any(|route| matches!(route, ObjectRoute::Shared | ObjectRoute::NotInDownmix)),
             bands,
             quantization: parameters.quantization,
             wet: self.wet.as_ref(),
@@ -1108,8 +1111,7 @@ impl M3Encoder {
         // 各数据点按自己的半窗路由核对固定锚点的增益（ADR-0014 第 4 条）。
         for (routes, rows) in routes.iter().zip(&dry.points) {
             for (object, (route, row)) in routes.iter().zip(rows).enumerate() {
-                if let Some(deviation) =
-                    route.and_then(|r| gain_deviation(r, row, object, self.frames))
+                if let Some(deviation) = gain_deviation(*route, row, object, self.frames)
                     && !self
                         .gain_deviations
                         .iter()
@@ -1206,9 +1208,9 @@ fn point_routes(
     window_start: i64,
     second_slot: Option<usize>,
     input_samples: u64,
-) -> Vec<Vec<Option<ExclusiveRoute>>> {
+) -> Vec<Vec<ObjectRoute>> {
     let Some(slot) = second_slot else {
-        return vec![exclusive_channels(
+        return vec![object_routes(
             schedule,
             window_start,
             PARAMETER_WINDOW,
@@ -1219,8 +1221,8 @@ fn point_routes(
     let later = PARAMETER_WINDOW.checked_sub(split).expect("帧内时隙");
     let second_start = window_start.saturating_add(i64::try_from(split).expect("帧内时隙"));
     vec![
-        exclusive_channels(schedule, window_start, split, input_samples),
-        exclusive_channels(schedule, second_start, later, input_samples),
+        object_routes(schedule, window_start, split, input_samples),
+        object_routes(schedule, second_start, later, input_samples),
     ]
 }
 
@@ -1265,8 +1267,8 @@ fn point_steadiness(
 struct CoreLines<'a> {
     lines: Vec<[f64; LONG_BLOCK_LINES]>,
     scale_factors: Vec<u8>,
-    /// 有对象共享多路核心时，dry 估计计入核心的量化误差（ADR-0008 第 6 条）。
-    shared: bool,
+    /// 共享声道时 dry 估计计入核心的量化误差。未进入下混的对象沿用原有的 dry 求解，以保留既有码流。
+    needs_core_noise: bool,
     /// 核心误差按与 dry 估计相同的参数带划分（ADR-0012 第 2 条）。
     bands: AjocBands,
     /// dry 与 wet 估计取哪种量化的最近级（ADR-0013 第 2 条）。
@@ -1297,7 +1299,7 @@ impl CoreLines<'_> {
         &self,
         offset: u8,
         moments: &[FrameMoments],
-        routes: &[Vec<Option<ExclusiveRoute>>],
+        routes: &[Vec<ObjectRoute>],
     ) -> Result<Candidate> {
         self.candidate_with_offsets([offset; AJOC_CORE_CHANNELS], moments, routes)
     }
@@ -1309,10 +1311,12 @@ impl CoreLines<'_> {
         &self,
         offsets: [u8; AJOC_CORE_CHANNELS],
         moments: &[FrameMoments],
-        routes: &[Vec<Option<ExclusiveRoute>>],
+        routes: &[Vec<ObjectRoute>],
     ) -> Result<Candidate> {
         let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
-        let mut core_lines = self.shared.then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+        let mut core_lines = self
+            .needs_core_noise
+            .then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
         for ((lines, base), offset) in self.lines.iter().zip(&self.scale_factors).zip(offsets) {
             let scale_factor = base.saturating_add(offset);
             let quantized = quantize_lines(lines, scale_factor)?;
@@ -1392,7 +1396,7 @@ impl CoreLines<'_> {
         choice: &mut ConstantRateChoice,
         budget: usize,
         moments: &[FrameMoments],
-        routes: &[Vec<Option<ExclusiveRoute>>],
+        routes: &[Vec<ObjectRoute>],
         write: &mut impl FnMut(&Candidate) -> Result<Vec<u8>>,
     ) -> Result<()> {
         let offset = choice.offset;
@@ -1433,7 +1437,7 @@ impl CoreLines<'_> {
         frame: u64,
         allocation: CoreAllocation,
         moments: &[FrameMoments],
-        routes: &[Vec<Option<ExclusiveRoute>>],
+        routes: &[Vec<ObjectRoute>],
         mut write: impl FnMut(&Candidate) -> Result<Vec<u8>>,
     ) -> Result<ConstantRateChoice> {
         let last = self
@@ -1559,12 +1563,12 @@ fn is_wet_silent(row: &AjocWetRow) -> bool {
 
 /// 固定锚点在所有正能量带写同一索引。取实际写出的第一项，以 a × D(q) 对照目标呈现电平。
 fn gain_deviation(
-    route: ExclusiveRoute,
+    route: ObjectRoute,
     row: &crate::frame::AjocDryRow,
     object: usize,
     first_frame: u64,
 ) -> Option<M3GainDeviation> {
-    let ExclusiveRoute::Anchor {
+    let ObjectRoute::Anchor {
         channel,
         fixed_gain: Some(gain),
     } = route
@@ -1876,7 +1880,7 @@ mod tests {
                 }
                 let noise = relative_core_noise(&core_lines, AjocBands::FULL);
                 let routes = |start: i64, samples: usize| {
-                    exclusive_channels(&schedule, start, samples, length as u64)
+                    object_routes(&schedule, start, samples, length as u64)
                 };
                 // 各段的起点、采样数和上一段的起点。两个数据点时前一半的上一段是前一帧的后一半。
                 let segments: Vec<(i64, usize, i64)> = match second_slot {
@@ -3153,7 +3157,7 @@ mod tests {
         CoreLines {
             lines: lines.to_vec(),
             scale_factors: scale_factors.to_vec(),
-            shared: false,
+            needs_core_noise: false,
             bands: AjocBands::FULL,
             quantization: AjocQuantization::Fine,
             wet: None,
@@ -3236,12 +3240,12 @@ mod tests {
     }
 
     /// 一个对象、参数窗全零时的二阶矩和不独占的路由，供合成核心试写。
-    fn silent_moments() -> (Vec<FrameMoments>, Vec<Vec<Option<ExclusiveRoute>>>) {
+    fn silent_moments() -> (Vec<FrameMoments>, Vec<Vec<ObjectRoute>>) {
         let zero = || Box::new([0.0; PARAMETER_WINDOW]);
         let downmix = core::array::from_fn(|_| zero());
         let moments =
             DryMatrixEstimator::new(1, AjocBands::FULL).analyze(&downmix, &[zero()], None);
-        (moments, vec![vec![None]])
+        (moments, vec![vec![ObjectRoute::Shared]])
     }
 
     /// 合成核心的试写帧长：100 字节，加上第 c 路比例因子每低于 255 一级的 `weights[c]` 字节。
@@ -5884,16 +5888,17 @@ mod tests {
             // 第 3 帧参数窗从 3 × 2048 − 736 = 5408 起，后一半从 5408 + 1024 起。
             let schedule = ObjectSchedule::new(&objects, GainRamps::Reject).expect("合法");
             let halves = point_routes(&schedule, 5408, Some(16), 12_288);
-            let anchor = |channel| {
-                Some(ExclusiveRoute::Anchor {
-                    channel,
-                    fixed_gain: Some(crate::oamd::ObjectGain::UNITY),
-                })
+            let anchor = |channel| ObjectRoute::Anchor {
+                channel,
+                fixed_gain: Some(crate::oamd::ObjectGain::UNITY),
             };
-            assert_eq!(halves, [vec![anchor(0), anchor(1)], vec![None, None]]);
+            assert_eq!(
+                halves,
+                [vec![anchor(0), anchor(1)], vec![ObjectRoute::Shared; 2]]
+            );
             assert_eq!(
                 point_routes(&schedule, 5408, None, 12_288),
-                [vec![None, None]]
+                [vec![ObjectRoute::Shared; 2]]
             );
             let (single, _) = encode_with(one, &objects, &inputs, 12_288);
             let (frames, _, committed) = encode_with_dry(two, &objects, &inputs);
@@ -5978,6 +5983,42 @@ mod tests {
                 fixed(LEFT_FRONT, 0.0),
             ];
             (objects, inputs)
+        }
+
+        /// 不进入下混的对象本体不应占用去相关器。保留同一份 OAMD，仅改变静音对象的源 PCM。
+        #[test]
+        fn a_muted_source_cannot_take_the_shared_pairs_decorrelator() {
+            let (mut objects, mut inputs) = shared_pair();
+            objects.last_mut().unwrap().gain_db = Timeline::fixed(f64::NEG_INFINITY);
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    decorrelators: 1,
+                    sparse: true,
+                    bands: AjocBands::new(7).unwrap().into(),
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            let (_, _, noisy) = encode_with_dry(config, &objects, &inputs);
+            inputs.last_mut().unwrap().fill(0.0);
+            let (_, _, silent) = encode_with_dry(config, &objects, &inputs);
+            assert!(
+                silent
+                    .iter()
+                    .flat_map(|frame| &frame.wet)
+                    .any(|point| { point.iter().take(2).all(|row| !is_wet_silent(row)) }),
+                "对照中的两个中置对象应实际使用 wet"
+            );
+            for (with_source, without_source) in noisy.iter().zip(&silent) {
+                assert_eq!(with_source.wet, without_source.wet);
+                assert!(
+                    with_source
+                        .wet
+                        .iter()
+                        .all(|point| is_wet_silent(point.last().unwrap()))
+                );
+            }
         }
 
         /// ADR-0015：去相关器只改 A-JOC 参数。固定量化时核心、两份 OAMD 和 dry 行都与不写去相关器时逐帧相同；独立读回的
