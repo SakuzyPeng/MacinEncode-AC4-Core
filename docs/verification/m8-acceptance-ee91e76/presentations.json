@@ -1,0 +1,522 @@
+{
+ "tracks": {
+  "tone15-simple-0-b23-base-n1-m1": {
+   "mediainfo_level": 1,
+   "mediainfo_layout": "A-JOC 15.0 (5.0 object core)",
+   "gpac_level_core_upmix": "1 5 15",
+   "gpac_codecs": "ac-4.02.01.01",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 185098,
+     "core": 185098,
+     "objects": 174392
+    },
+    ".mp4": {
+     "default": 173474,
+     "core": 173474,
+     "objects": 168227
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+   ]
+  },
+  "tone15-simple-0-b23-base-n1-m3": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 15.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 15",
+   "gpac_codecs": "ac-4.02.01.03",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 185098,
+     "core": 185098,
+     "objects": 174392
+    },
+    ".mp4": {
+     "default": 173474,
+     "core": 173474,
+     "objects": 168227
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+   ]
+  },
+  "tone15-simple-0-b23-base-n1-m4": {
+   "mediainfo_level": 4,
+   "mediainfo_layout": "A-JOC 15.0 (5.0 object core)",
+   "gpac_level_core_upmix": "4 5 15",
+   "gpac_codecs": "ac-4.02.01.04",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 185098,
+     "objects": 174392
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 173474,
+     "objects": 168227
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+   ]
+  },
+  "tone15-simple-0-b23-base-n1-m7": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 15.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 15",
+   "gpac_codecs": "ac-4.02.01.07",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    }
+   }
+  },
+  "tone15-aspx-0-b7-base-n24-m0": {
+   "mediainfo_level": 1,
+   "mediainfo_layout": "A-JOC 15.0 (5.0 object core)",
+   "gpac_level_core_upmix": "1 5 15",
+   "gpac_codecs": "ac-4.02.01.01"
+  },
+  "tone15-aspx-768-b7-base-n24-m0": {
+   "mediainfo_level": 1,
+   "mediainfo_layout": "A-JOC 15.0 (5.0 object core)",
+   "gpac_level_core_upmix": "1 5 15",
+   "gpac_codecs": "ac-4.02.01.01"
+  },
+  "tone15-aspx-lfe-0-b7-base-n24-m0": {
+   "mediainfo_level": 1,
+   "mediainfo_layout": "A-JOC 15.1 (5.1 object core)",
+   "gpac_level_core_upmix": "1 5 15",
+   "gpac_codecs": "ac-4.02.01.01"
+  },
+  "tone15-aspx-lfe-768-b7-base-n24-m0": {
+   "mediainfo_level": 1,
+   "mediainfo_layout": "A-JOC 15.1 (5.1 object core)",
+   "gpac_level_core_upmix": "1 5 15",
+   "gpac_codecs": "ac-4.02.01.01"
+  },
+  "tone16-simple-0-b23-base-n1-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 16.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 16",
+   "gpac_codecs": "ac-4.02.01.03",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 184953,
+     "core": 184953,
+     "objects": 174429
+    },
+    ".mp4": {
+     "default": 173319,
+     "core": 173319,
+     "objects": 168269
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ]
+  },
+  "tone16-aspx-0-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 16.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 16",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone16-aspx-768-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 16.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 16",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone16-aspx-lfe-0-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 16.1 (5.1 object core)",
+   "gpac_level_core_upmix": "3 5 16",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone16-aspx-lfe-768-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 16.1 (5.1 object core)",
+   "gpac_level_core_upmix": "3 5 16",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone17-simple-0-b23-base-n1-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 17.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 17",
+   "gpac_codecs": "ac-4.02.01.03",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 185163,
+     "core": 185163,
+     "objects": 174579
+    },
+    ".mp4": {
+     "default": 173467,
+     "core": 173467,
+     "objects": 168339
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+   ]
+  },
+  "tone17-aspx-0-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 17.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 17",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone17-aspx-768-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 17.0 (5.0 object core)",
+   "gpac_level_core_upmix": "3 5 17",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone17-aspx-lfe-0-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 17.1 (5.1 object core)",
+   "gpac_level_core_upmix": "3 5 17",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone17-aspx-lfe-768-b7-base-n24-m0": {
+   "mediainfo_level": 3,
+   "mediainfo_layout": "A-JOC 17.1 (5.1 object core)",
+   "gpac_level_core_upmix": "3 5 17",
+   "gpac_codecs": "ac-4.02.01.03"
+  },
+  "tone18-simple-0-b23-base-n1-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 18.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 18",
+   "gpac_codecs": "ac-4.02.01.07",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    }
+   }
+  },
+  "tone18-simple-0-b23-base-n1-m4": {
+   "mediainfo_level": 4,
+   "mediainfo_layout": "A-JOC 18.0 (5.0 object core)",
+   "gpac_level_core_upmix": "4 5 18",
+   "gpac_codecs": "ac-4.02.01.04",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 185184,
+     "objects": 174586
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 173481,
+     "objects": 168390
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+   ]
+  },
+  "tone18-aspx-0-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 18.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 18",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone18-aspx-768-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 18.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 18",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone18-aspx-lfe-0-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 18.1 (5.1 object core)",
+   "gpac_level_core_upmix": "7 5 18",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone18-aspx-lfe-768-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 18.1 (5.1 object core)",
+   "gpac_level_core_upmix": "7 5 18",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone19-simple-0-b23-base-n1-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 19.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 19",
+   "gpac_codecs": "ac-4.02.01.07",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    }
+   }
+  },
+  "tone19-simple-0-b23-base-n1-m4": {
+   "mediainfo_level": 4,
+   "mediainfo_layout": "A-JOC 19.0 (5.0 object core)",
+   "gpac_level_core_upmix": "4 5 19",
+   "gpac_codecs": "ac-4.02.01.04",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 185334,
+     "objects": 174586
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 173514,
+     "objects": 168353
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ]
+  },
+  "tone19-aspx-0-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 19.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 19",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone19-aspx-768-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 19.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 19",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone19-aspx-lfe-0-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 19.1 (5.1 object core)",
+   "gpac_level_core_upmix": "7 5 19",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone19-aspx-lfe-768-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 19.1 (5.1 object core)",
+   "gpac_level_core_upmix": "7 5 19",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone20-simple-0-b23-base-n1-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 20.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 20",
+   "gpac_codecs": "ac-4.02.01.07",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 0,
+     "objects": 0
+    }
+   }
+  },
+  "tone20-simple-0-b23-base-n1-m4": {
+   "mediainfo_level": 4,
+   "mediainfo_layout": "A-JOC 20.0 (5.0 object core)",
+   "gpac_level_core_upmix": "4 5 20",
+   "gpac_codecs": "ac-4.02.01.04",
+   "drp_nonzero": {
+    ".ac4": {
+     "default": 0,
+     "core": 185407,
+     "objects": 174675
+    },
+    ".mp4": {
+     "default": 0,
+     "core": 173548,
+     "objects": 168431
+    }
+   },
+   "drp_identified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ]
+  },
+  "tone20-aspx-0-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 20.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 20",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone20-aspx-768-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 20.0 (5.0 object core)",
+   "gpac_level_core_upmix": "7 5 20",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone20-aspx-lfe-0-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 20.1 (5.1 object core)",
+   "gpac_level_core_upmix": "7 5 20",
+   "gpac_codecs": "ac-4.02.01.07"
+  },
+  "tone20-aspx-lfe-768-b7-base-n24-m0": {
+   "mediainfo_level": 7,
+   "mediainfo_layout": "A-JOC 20.1 (5.1 object core)",
+   "gpac_level_core_upmix": "7 5 20",
+   "gpac_codecs": "ac-4.02.01.07"
+  }
+ },
+ "dolby_256": {
+  "mediainfo_level": 4,
+  "mediainfo_layout": "A-JOC 20.1 (5.1 object core)",
+  "gpac_level_core_upmix": "4 5 20",
+  "gpac_codecs": "ac-4.02.01.04",
+  "sha256": "4831735e2463b4a98b44d0b6c4f5d137175d8a1fba874878f70a6adb3ac527dc"
+ }
+}

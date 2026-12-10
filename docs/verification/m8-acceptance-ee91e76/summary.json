@@ -1,0 +1,161 @@
+{
+ "configurations": 317,
+ "positives": 292,
+ "frames": 16478,
+ "entries": 5604,
+ "linked": 185,
+ "cold_pcm_entries": 820,
+ "stages": {
+  "1": {
+   "configurations": 41,
+   "positive": 41,
+   "frames": 1714,
+   "rejected": []
+  },
+  "2": {
+   "configurations": 24,
+   "positive": 21,
+   "frames": 1122,
+   "rejected": [
+    "jump15-simple-0-b23-base-n1-m0",
+    "jump15-simple-0-b23-p-n1-m0",
+    "jump15-simple-256-b23-p-n1-m0"
+   ]
+  },
+  "3": {
+   "configurations": 33,
+   "positive": 33,
+   "frames": 2226,
+   "rejected": []
+  },
+  "4": {
+   "configurations": 65,
+   "positive": 47,
+   "frames": 1576,
+   "rejected": [
+    "noise5-simple-0-b23-base-n24-m0",
+    "noise5-simple-0-b23-r-n24-m0",
+    "noise5-simple-0-b23-p-n24-m0",
+    "noise5-simple-0-b23-p+r-n24-m0",
+    "noise15-simple-0-b23-base-n24-m0",
+    "noise15-simple-0-b23-r-n24-m0",
+    "noise15-simple-0-b23-p-n24-m0",
+    "noise15-simple-0-b23-p+r-n24-m0",
+    "noise15-aspx-0-b23-base-n24-m0",
+    "noise15-aspx-0-b23-r-n24-m0",
+    "noise15-aspx-0-b23-p-n24-m0",
+    "noise15-aspx-0-b23-p+r-n24-m0",
+    "short15-simple-0-b23-base-n24-m0",
+    "short15-simple-0-b23-r-n24-m0",
+    "short15-simple-0-b23-p-n24-m0",
+    "short15-simple-0-b23-p+r-n24-m0",
+    "short15-aspx-0-b23-p-n24-m0",
+    "short15-aspx-0-b23-p+r-n24-m0"
+   ]
+  },
+  "5": {
+   "configurations": 66,
+   "positive": 61,
+   "frames": 3818,
+   "rejected": [
+    "noise15-simple-0-b23-base-n24-m0",
+    "noise15-simple-0-b23-s1-n24-m0",
+    "noise15-simple-0-b23-s3-n24-m0",
+    "noise15-simple-0-b23-s7-n24-m0",
+    "noise15-simple-0-b23-s15-n24-m0"
+   ]
+  },
+  "6": {
+   "configurations": 36,
+   "positive": 36,
+   "frames": 684,
+   "rejected": []
+  },
+  "7": {
+   "configurations": 58,
+   "positive": 58,
+   "frames": 5684,
+   "rejected": []
+  }
+ },
+ "fixed_equalities": {
+  "coarse_core": [
+   "anchors-simple-0-b23-q-n1-m0",
+   "event5-simple-0-b23-q-n1-m0",
+   "anchors-simple-lfe-0-b23-q-n1-m0",
+   "event5-simple-lfe-0-b23-q-n1-m0",
+   "anchors-aspx-0-b23-q-n1-m0",
+   "event5-aspx-0-b23-q-n1-m0",
+   "anchors-aspx-lfe-0-b23-q-n1-m0",
+   "event5-aspx-lfe-0-b23-q-n1-m0"
+  ],
+  "two_point_core": [
+   "anchors-simple-0-b23-p-n1-m0",
+   "event5-simple-0-b23-p-n1-m0",
+   "anchors-simple-lfe-0-b23-p-n1-m0",
+   "event5-simple-lfe-0-b23-p-n1-m0",
+   "anchors-aspx-0-b23-p-n1-m0",
+   "event5-aspx-0-b23-p-n1-m0",
+   "anchors-aspx-lfe-0-b23-p-n1-m0",
+   "event5-aspx-lfe-0-b23-p-n1-m0",
+   "noise5-aspx-0-b23-p-n24-m0",
+   "noise5-aspx-0-b23-p+r-n24-m0",
+   "short5-simple-0-b23-p-n24-m0",
+   "short5-simple-0-b23-p+r-n24-m0",
+   "short5-aspx-0-b23-p-n24-m0",
+   "short5-aspx-0-b23-p+r-n24-m0",
+   "anchors-simple-0-b23-p-n24-m0",
+   "anchors-simple-0-b23-p+r-n24-m0",
+   "anchors-aspx-0-b23-p-n24-m0",
+   "anchors-aspx-0-b23-p+r-n24-m0",
+   "event15-simple-lfe-0-b23-p-n24-m0",
+   "event15-simple-lfe-0-b23-p+r-n24-m0",
+   "event15-aspx-lfe-0-b23-p-n24-m0",
+   "event15-aspx-lfe-0-b23-p+r-n24-m0",
+   "noise15-aspx-0-b3-p-n24-m0",
+   "noise15-aspx-0-b3-p+r-n24-m0",
+   "slice15-simple-0-b7-p-n24-m0",
+   "slice15-simple-0-b7-p+r-n24-m0",
+   "jump15-aspx-0-b3-p-n24-m0"
+  ],
+  "zero_wet": [
+   "anchors-simple-0-b23-w2-n1-m0",
+   "anchors-simple-lfe-0-b23-w2-n1-m0",
+   "anchors-aspx-0-b23-w2-n1-m0",
+   "anchors-aspx-lfe-0-b23-w2-n1-m0"
+  ],
+  "reduce_bands": [
+   "anchors-simple-0-b23-r-n1-m0",
+   "event5-simple-0-b23-r-n1-m0",
+   "anchors-simple-lfe-0-b23-r-n1-m0",
+   "event5-simple-lfe-0-b23-r-n1-m0",
+   "anchors-aspx-0-b23-r-n1-m0",
+   "event5-aspx-0-b23-r-n1-m0",
+   "anchors-aspx-lfe-0-b23-r-n1-m0",
+   "event5-aspx-lfe-0-b23-r-n1-m0",
+   "noise5-aspx-0-b23-r-n24-m0",
+   "noise5-aspx-0-b23-p+r-n24-m0",
+   "short5-simple-0-b23-r-n24-m0",
+   "short5-simple-0-b23-p+r-n24-m0",
+   "short5-aspx-0-b23-r-n24-m0",
+   "short5-aspx-0-b23-p+r-n24-m0",
+   "short15-aspx-0-b23-r-n24-m0",
+   "anchors-simple-0-b23-r-n24-m0",
+   "anchors-simple-0-b23-p+r-n24-m0",
+   "anchors-aspx-0-b23-r-n24-m0",
+   "anchors-aspx-0-b23-p+r-n24-m0",
+   "event15-simple-lfe-0-b23-r-n24-m0",
+   "event15-simple-lfe-0-b23-p+r-n24-m0",
+   "event15-aspx-lfe-0-b23-r-n24-m0",
+   "event15-aspx-lfe-0-b23-p+r-n24-m0",
+   "noise15-aspx-0-b3-r-n24-m0",
+   "noise15-aspx-0-b3-p+r-n24-m0",
+   "slice15-simple-0-b7-r-n24-m0",
+   "slice15-simple-0-b7-p+r-n24-m0"
+  ]
+ },
+ "grouped_absolute": [
+  "slice15-simple-0-b7-p-n24-m0",
+  "slice15-simple-0-b7-p+r-n24-m0"
+ ]
+}

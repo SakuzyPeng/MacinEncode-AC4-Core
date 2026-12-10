@@ -39,3 +39,58 @@ python3 "$V/gains.py" "$WORK" "$MAC_ENCODER" "$TARGET/release/examples/m2_encode
 python3 "$V/signals.py" timing "$WORK" "$MAC_ENCODER" "$SEEK" "$FORGE_PROBE"
 python3 "$V/signals.py" decorr "$WORK" "$MAC_ENCODER" "$SEEK" "$FORGE_PROBE"
 ```
+
+## 正式流、入口和音质
+
+另补 25 个可编码配置。两批共 317 组，其中 292 组写出 16,478 帧，两种封装在两平台逐字节相同。[逐项状态和固定量化对照](summary.json) · [完整质量数据，gzip 压缩 JSON](production.json.gz) · [展开到 64 个 QMF 子带的系数哈希、核心位数及填充](indices.json)。
+
+- 每帧核对 AC41 CRC、MP4 样本字节和同步表、子流长度、CBR 计划帧长、核心边界、两份 OAMD 与所有数据点。独立 Huffman 计位与例程摘要一致。5,604 个实际入口的冷启读值与连续读回一致。
+- 185 条开启 N = 24、时间差分和 OAMD 复用的成功码流共有 820 个入口。每次都从入口直至下一入口或片尾，核对冷启核心和逐对象 PCM。对照保留已选定的核心谱，把 dry、wet 改为频率差分，并显式写出每个对象的 OAMD。两条无 wet 的补充截片在某帧同时写全体绝对参数需要 8,280 字节，超过 8,192 字节子流上限。这两条用两份合法对照按奇偶对象分别比较，覆盖全部对象，均逐样本相等。全带核心另作整体比较。
+- 固定量化下，粗细量化的 8 组、单点与两点的 27 组对照，核心与两份 OAMD 的位串、DRP 核心 PCM 均相同。五锚点的 4 组全零 wet 对照，以及开关带数约简的 27 组，还核对了 DRP 对象模式和 ICLForge 对象与混音的完整 PCM，全部相同。27 组都实际发生约简，共 2,770 个对象帧以较少带数写出，展开的 dry 索引逐子带不变。
+- 质量由节目输入独立计算。ICLForge 按 3,361 采样延迟裁对象本体，DRP 按 3,392 采样延迟裁 5.1 混音。对象登记全带 SNR 和 31 个 1/3 倍频程的能量误差。跳变另按含跳变的节目帧计算局部 SNR。平滑另按对象、声道、参数带记录相邻数据点索引差的 RMS。余量细化的混音 SNR 按五路全带声道合计，LFE 不计入分子和分母。DRP 输出全静音的播放模式不报作音质数据。
+
+### 代表性结果
+
+以下 SNR 单位为 dB。对象平均值是同一场景各对象 SNR 的算术平均，混音列使用 DRP 显式对象模式。
+
+| 场景和比较条件 | 对照 | 启用后 | 指标 |
+| --- | ---: | ---: | --- |
+| 共享环绕双对象，SIMPLE 256 kbps，23 带，细量化改粗量化 | 19.619 | 9.023 | 对象平均 SNR |
+| jump15，SIMPLE 768 kbps，23 带，一个改两个数据点 | 2.076 | 3.342 | 对象平均 SNR |
+| noise15，SIMPLE 256 kbps，23 带，平滑 0 改 15，N = 24 | 2.360 | 1.432 | 对象平均 SNR |
+| noise5 加 LFE，SIMPLE 256 kbps，7 带，统一偏移改余量细化，N = 24 | 7.356 | 7.715 | 混音 SNR |
+| noise20，SIMPLE 256 kbps，7 带，等级 4，同上 | 7.239 | 7.564 | 混音 SNR |
+
+共用中置的两个粉噪对象在固定量化时，只写 dry 的输出相关系数为 0.775，各自能量比输入低约 2.5 dB。启用一路去相关器后相关系数为 0.013，两路能量偏差分别为 +0.290、−0.492 dB。noise15 在 256 kbps 下改写三路 wet，则对象平均 SNR 从 2.306 降到 0.663 dB。去相关恢复能量与原始波形的 SNR 衡量的是不同效果。
+
+上述 noise15 的平滑试验中，各行各带的索引差合计 RMS 从 0.961 降到 0.462，时间差分行占比从 45.7% 升到 64.4%。音质收益随输入和设置而异，本次没有新增自动档位。
+
+### 预算边界
+
+25 个拒绝均来自原配置，两端的失败帧和错误文本相同。完整 noise15 的 23 带固定量化、完整 noise5 的 SIMPLE 固定量化等会超过子流上限。jump15 的 SIMPLE 256 kbps、23 带双点在第 96 帧至少需要 1,443 字节，预算为 1,365 字节。这些配置没有可供解码的完整节目。
+
+补测保留原始音频。完整 noise15 的固定量化用 A-SPX、3 带完成单点/双点约简及平滑对照，SIMPLE 另取原输入的 `[2048, 8192)`、7 带截片。完整 jump15 在固定 A-SPX、3 带和 SIMPLE 256 kbps、7 带下完成单点/双点对照。原配置的拒绝与补测正例分别登记。
+
+## 17–20 对象与等级选择
+
+[MediaInfo、GPAC 和 DRP 逐项读数](presentations.json) 也含 15、16 对象。36 条正式流逐一核对 MediaInfo 的 presentation 等级、对象配置，以及 GPAC 从 dac4 读出的核心与上混数、mdcompat 和 PID 的完整 codecs。Dolby 256 kbps 样本 SHA-256 与 ADR-0009 的登记相同，两个工具都读到 20 个全带对象、5 个全带核心及等级 4。MediaInfo 报告独立 LFE，GPAC 报告 `ac-4.02.01.04`。
+
+在 23 带固定量化标记上，DRP 4.3.0.19350 对 15 对象等级 1、3 和 16、17 对象等级 3 的常规、显式核心、显式对象模式都有声。等级 4 在常规模式静音，两个显式模式有声。等级 7 的三个模式均静音。AC41 与 MP4 的选择结果一致。对显式对象模式有声的配置逐对象改为中置单听，135 次测量都识别到正确的频率。ICLForge 在相同对象数的 23 带样本中，各等级均识别出全部对象。
+
+另测的 24 条 7 带 A-SPX 标记流仍有同一核心、同一参数带内的串扰。每条有 1–3 个对象的最强频率来自其他输入。不能将 23 带的身份结论推广到这组拥挤标记。
+
+## 复跑正式矩阵
+
+```sh
+python3 "$V/streams.py" prepare "$WORK" "$M7_INPUTS" --supplement
+python3 "$V/streams.py" mac "$WORK" "$MAC_ENCODER" --supplement
+python3 "$V/streams.py" linux "$WORK" "$LINUX_ENCODER" --supplement
+python3 "$V/production.py" "$WORK" "$SEEK" "$FORGE_PROBE" "$COLD"
+python3 "$V/production.py" "$WORK" "$SEEK" "$FORGE_PROBE" "$COLD" --supplement
+python3 "$V/indices.py" "$WORK" "$SEEK"
+cc -Wall -Wextra -Werror "$V/gpac_fields.c" $(pkg-config --cflags --libs gpac) -o "$WORK/gpac-fields"
+python3 "$V/presentations.py" "$WORK" "$WORK/gpac-fields" "$SEEK" "$DOLBY_256_MP4"
+python3 "$V/report.py" "$WORK" "$WORK"
+```
+
+`DOLBY_256_MP4` 为本地已有的对照媒体，脚本核对哈希，不复制或分发该媒体。MediaInfo、GPAC 及其开发头文件均需在比较机可用。生产矩阵的原始输入和临时 PCM 均不提交。
