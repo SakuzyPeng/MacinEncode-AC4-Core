@@ -1,0 +1,160 @@
+{
+ "legacy": {
+  "static": {
+   "anchors": {
+    ".ac4": "5474e49139314b0a6771ee840b3181c1ccedabd9a707b8b9b3dbed10c73fb601",
+    ".mp4": "0203b0f5fa3159e4f72d3f69ccf6ad42138f8dc183ae551e333b08b2ed00e40b"
+   },
+   "weak": {
+    ".ac4": "460588230a15a3233b6dd5835b0bca823b487d38f83e578f4b60f43b3e3049fc",
+    ".mp4": "c335b36173dbf84db11c717c58fc83a60cc844c36b0023d7be8b1c1c4defdda7"
+   },
+   "weak-split": {
+    ".ac4": "f8e17630683455c903d12ef682057b86dc99723ee58f7e09b2826486e20703af",
+    ".mp4": "2ead88ebe45f916a0bdeb4f7501f5d76e1c7b689a425800248bf22d16b9a2eed"
+   },
+   "gain0": {
+    ".ac4": "6a118ac207f0362592fec4f651600ddd8a0a6b161d54a345360556c4c35d8db2",
+    ".mp4": "f4fb542f54af2fce4106b9f304af9d6fe801c0b72746ac1f7cfe794aed584833"
+   },
+   "gain6": {
+    ".ac4": "bc9217098639bfc06beac10b7015ea2cb328fd02def5076d644a1723a54ea0d9",
+    ".mp4": "d0cef9bcd5718cfb6be7034016b5adda79c73baeb6d8a1ef4dd9d9b08aaa71c6"
+   },
+   "gain12": {
+    ".ac4": "1f1bf5732897ff53ed19961b0570a09d8b070b897dcf95e41cefc8c577a97e74",
+    ".mp4": "a482b5bc3d0edab00e11c63a60c2bc209c1b447bde4e10df7bdd7c97ee327a6b"
+   },
+   "gain-20": {
+    ".ac4": "731cd5f795fddc43f256a9f2e2b50c2c9c546ee65f8d5b4383ab96e2e6995f52",
+    ".mp4": "7b4b2ef8450d65549364937937660f5bc1c9a7242e7197b858b34e18e137bc0f"
+   },
+   "panned-0-solo": {
+    ".ac4": "fa18f450072ee243346309979b4b9be2d0786a5dcdeb990d6418293bf5ea6446",
+    ".mp4": "7084672889864d640a403157f67d437c9bab39b39455fda3821f3aca7bb98416"
+   },
+   "panned-0-pair": {
+    ".ac4": "5f363fa7755a9e03f6a5d75a964530f66c3cdee0304cea957f5c0dd1650b321d",
+    ".mp4": "ab9e52e19ac7b923036b4fb1f8ccd7824ef5fd74ef174d9346330f5344eceab0"
+   },
+   "panned-45-solo": {
+    ".ac4": "a514dd17472d3c1b3422b231c8b99104ddaf735f6fb66c32500c967707bef8ce",
+    ".mp4": "04d7044cb9994d96c0d76691bb71bac7a30cc31c4e35780ae7384c5f0c82ba85"
+   },
+   "panned-45-pair": {
+    ".ac4": "a3bf286ffc08ab50d21f5a2d6484633ec0c21f058532fd799f3bb1b77380bb25",
+    ".mp4": "26e6e25a56f5974fee6d063ede07af551ca0009e0045c2940fac8918ff22369e"
+   },
+   "panned-90-solo": {
+    ".ac4": "e106cfcfb3928f13442244230dfa37e181c87b6588ca6a29434334c4f4223e52",
+    ".mp4": "db55009cbc82a760728c0fc181ec03800c134ed428d1b42f89a95d1afbbdf7be"
+   },
+   "panned-90-pair": {
+    ".ac4": "85fb8441f511164069972b4260bde90bbec2befc3af786dc6214ad074b2240e5",
+    ".mp4": "535c906bdae7d754c7bd2e8da661dbdc8488a18ecd7cbe38b2cad700c6b55d44"
+   },
+   "panned-detuned-solo": {
+    ".ac4": "f482af6f82694eaeeadbfd4ccccb1c9a8b7b32cd4c4a9b9f5b96c6460261c997",
+    ".mp4": "3977b2df238c2ad7113a3af0be7803d8d70de9ec648642e5de76f37f058bd218"
+   },
+   "panned-detuned-pair": {
+    ".ac4": "bbe05384bdbdd880e565538547dccdaba546a800da8fb079e8433649f012e21c",
+    ".mp4": "f9a45bb4975322649f01ce64029d093962b45f0f3d35f5235e69de4536acb595"
+   },
+   "shared-surround-solo": {
+    ".ac4": "9518b0c2ccab3d28610b675a6c8d8ccd9a0ae4d5bd79360f226b9655697325cf",
+    ".mp4": "92b05b148f0d0f24cf919296bfd4095926e8e4c4cdd32e9469bad23d77ff057c"
+   },
+   "shared-surround-pair": {
+    ".ac4": "7e433ee731dcb44adb34bdd0cf5efa885790d745b67ac6840abde8099efc6993",
+    ".mp4": "0ecff24b1070b55c1dcff883b03297d7276e13b9554f58af3e7cd8a3ad6a1322"
+   },
+   "shared-surround-136-solo": {
+    ".ac4": "9253bb0c940d1b2e35df7750f15a3c96dc915d831ce3d1223bde8dce6c8ba3b6",
+    ".mp4": "5cda94a700cffb9000b6ba577eda5085b4aa9c98b605a7bcd54903b10cc37455"
+   },
+   "shared-surround-136-pair": {
+    ".ac4": "38527e6395f9bce19f45b67d2afe0b3235a90cd6e153f153ba435feba1e6d7a8",
+    ".mp4": "7ea94659c8ba874c9fb7496311eb1e6a2f14985f45b56b70cef045115553ef19"
+   },
+   "markers7": {
+    ".ac4": "984ce545a7194061b96bd9195211e839da171bdba681bbdcc85cf83f4084335a",
+    ".mp4": "145efb58a2aeb96edd172ac212017160874e4df51e7d644e4fccff1ea51229f6"
+   },
+   "markers15": {
+    ".ac4": "621a5c55890c0d0ad292f9dc3e4fe7b97a3adf55a3e6ec24ac8de7ca45a9909c",
+    ".mp4": "9dc7a8172e7d4eca66a45d864cbb412bcb2b2ba529626e1cd29cfcd45c4ac601"
+   },
+   "event15": {
+    ".ac4": "b1ae02a77a0ba66385eb1de0fa31593560a23875a4df29738c20f704f5a09b3e",
+    ".mp4": "fe43521e027d91a60b682e24b51e967ad6244f7e01944a0fefab1586fe54d1ea"
+   }
+  },
+  "m4_1_pairs": 6,
+  "m4_2_levels": [
+   "two_bands_002",
+   "two_bands_004",
+   "weaker_donor",
+   "high_noise_only",
+   "high_tone_only"
+  ],
+  "m5_streams": 38,
+  "m5_rejections": 8,
+  "fixed_noise": 8,
+  "m6_complete": 42,
+  "m6_crop": {
+   ".ac4": "e3e9b8970c1a761c96ef9873662f800cfe898f4f3dc9b2784b2090fcb4a34293",
+   ".mp4": "7546c3e7b95f0e02a8b95f101bbb869d0a791478e041fc841d5bd92cc83d8c1b"
+  },
+  "m6_fixed_lfe": {
+   "ac4": "1a368e1a632017509d292d26d7ea23897783d0ff68ce030ee5dfc71fe395a3f0",
+   "mp4": "74b4da90f593165a0f59d4325f20f0570d0a7a7686a12be41fc3f43eed61ff4e"
+  },
+  "small_budget": "ConstantRateBudgetExceeded { frame: 0, budget_bytes: 603, required_bytes: 604 }"
+ },
+ "explicit": {
+  "streams": 269,
+  "matched_hash_pairs": 269,
+  "final_m7_changes": {}
+ },
+ "auto": {
+  "streams": 81,
+  "matched_hash_pairs": 81,
+  "final_m7_changes": {
+   "transition-aspx-128-b23-s": {
+    ".mp4": "c9be5cd87851a9ecbe6d72a7439e750ef9881bf843a2e2492d6cf632d01564fe",
+    ".ac4": "63375c1f2fce65443ed693391bc86aad5d743fcf95882a3c60e789c405d12a50"
+   }
+  }
+ },
+ "linked": {
+  "streams": 272,
+  "matched_hash_pairs": 272,
+  "final_m7_changes": {
+   "noise15-simple-128-bauto-n24-tr": {
+    ".mp4": "d31d3690bb2c991a7c11f0253933c5ffbfafa82c495acad60db9d35d1e75983a",
+    ".ac4": "e6629046b718c81f719d4a80de02018fd2b255f4b89a05f43a0aea93b6dec47c"
+   },
+   "shared-simple-128-bauto-n24-tr": {
+    ".mp4": "61438255f6d069e342bb9ade8bd85963ce3cb7769d65e585306cb98829610a86",
+    ".ac4": "13449107ea47514534bea48cecb1f3958aec88d4cef541a71e02b709eaad5750"
+   },
+   "event5-simple-128-bauto-n24-tr": {
+    ".mp4": "ecdd90c9c789fb76859a23e4a3c5180c43960d4e5f7912ed02cd7597c2706a30",
+    ".ac4": "fe4abe59e45496ff52fd8f6949ee5ba79ab50be9026b5751102dcf9a58e6f5a0"
+   },
+   "noise15-aspx-128-bauto-n24-tr": {
+    ".mp4": "7b316d36d62f6546ffdf98d64d91e0d4fa5eb64da247f9d9530bbb88f0d86760",
+    ".ac4": "dd198191b5d2d99bc89d08ad3748384280bc1d44fd12beca271535f3a80f4145"
+   },
+   "shared-aspx-128-bauto-n24-tr": {
+    ".mp4": "5510d3616053c6777444447607f7f1846a97ef226d424cb7dbe234b740b10af7",
+    ".ac4": "4049ea865cb80b370e5845d8378a95391f691eb8389579e88601db5fb0a948a6"
+   },
+   "event5-aspx-128-bauto-n24-tr": {
+    ".mp4": "3245ffbe55439202fe2c06a9525f838af0eb5d121a53973b9c4145f5474ea589",
+    ".ac4": "44a846a4e9355ecff6b41e1905f997d2a02fa3ac4af5271dfbfcc9832e50a105"
+   }
+  }
+ }
+}
