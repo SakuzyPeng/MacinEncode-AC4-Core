@@ -327,6 +327,6 @@ python3 tools/check_m3_levels.py --encoder "${CARGO_TARGET_DIR:-target}/release/
   可逐采样复现的预卷长度取决于信号、入口及解码器；空间读数覆盖已测位置的 5.1 输出。
 - **后续扩展。** 去相关器与 wet 子矩阵、LFE（先定边界帧的验收口径，见 [ADR-0005 未决问题](0005-5x-channel-element-subset.md#未决问题)）、
   位置渐变及与之同步的参数插值、码率优化（参数带数、粗量化、时间差分、每帧两个数据点），留给后续决定。
-  参数带数、稀疏矩阵和时间差分见 [ADR-0012](0012-ajoc-parameter-side-rate.md)（Proposed）。
+  参数带数、稀疏矩阵和时间差分见 [ADR-0012](0012-ajoc-parameter-side-rate.md)（Proposed），去相关器与 wet 子矩阵见 [ADR-0015](0015-ajoc-decorrelators-and-wet-matrix.md)（Proposed）。
   [ADR-0009](0009-mainstream-ajoc-route.md)（Proposed）提议在动态下混路径上做这些扩展，静态路径用作回归基线。
-  ADR-0007 第 3 条中 `ajoc_b_nodt` 的两种读法，在本子集中因每帧只有一个数据点而不会出现。
+  ADR-0007 第 3 条中 `ajoc_b_nodt` 的两种读法，在本子集中因每帧只有一个数据点而不会出现。每帧两个数据点的写法与核对计划见 [ADR-0014](0014-ajoc-two-dry-data-points.md)（Proposed）。

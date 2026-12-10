@@ -10,11 +10,22 @@
 //! - 共享多列时，用同帧 ASF 重建谱相对原谱的误差互相关，估计量化误差在各 QMF 列中的二阶矩 `N`。
 //!   求解和候选择优都使用 `A = (R_xx + N) / T`。估计保留各声道误差的相关性，包含相减时的误差功率。
 //! - 令 `E = ‖R_sx‖² / R_ss`，按 `λ` 和 `λ × max(E / T, 10⁻¹⁰)` 分别正则化，`λ = 0.001`。
-//!   解取表 30 的最近级，等距取较小索引。两组量化索引和零行以模型中的重建误差择优，平局取靠前者。
+//!   解取表 30 的最近级，粗量化时取表 29 的最近级（ADR-0013 第 2 条），等距取较小索引。两组量化索引和零行以模型中的
+//!   重建误差择优，平局取靠前者。
+//!
+//! 每帧两个数据点时（ADR-0014 第 4 条），以调用方给出的时隙为界把 32 个时隙分成两段，各段分别累加二阶矩、按该段
+//! 新送入的采样判定路由并求解；核心量化误差仍按整帧估计。
+//!
+//! 写去相关器时（ADR-0015 第 4 条），估计器另累加对象之间的二阶矩 `Σ Re(s sᴴ)`，供 `wet_matrix` 估计 wet 矩阵。
+//!
+//! 开启时间平滑时（ADR-0017 第 2、3 条），[`MomentSmoother`] 按 `M̄ = β M̄' + (1 − β) M` 逐带递归平均各段的二阶矩，
+//! 元数据改变时整体重置，能量相差超过 4 倍的参数带单独重置，再按平滑后的二阶矩求解。
 //!
 //! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
-use crate::ajoc::{AJOC_NUM_BANDS, FINE_DRY_ZERO, fine_dry_value, nearest_fine_dry_index};
+use crate::ajoc::{
+    AJOC_NUM_BANDS, AjocQuantization, FINE_DRY_ZERO, fine_dry_value, nearest_dry_index,
+};
 use crate::downmix::{CORE_CHANNELS, pan_5_0};
 use crate::frame::AjocBands;
 use crate::mdct::{Complex, LONG_BLOCK_LINES};
@@ -93,9 +104,13 @@ pub(crate) fn relative_core_noise(
     noise
 }
 
-/// 参数窗及 QMF 历史中，本对象使用的所有声道都只接收它的信号。
+/// 参数窗及 QMF 历史中，对象参与核心下混的方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ExclusiveRoute {
+pub(crate) enum ObjectRoute {
+    /// 整段增益为静音，或未路由到任何核心声道。
+    NotInDownmix,
+    /// 至少一个使用的核心声道还接收其他对象。
+    Shared,
     Anchor {
         channel: usize,
         fixed_gain: Option<ObjectGain>,
@@ -103,20 +118,21 @@ pub(crate) enum ExclusiveRoute {
     Panned([bool; CORE_CHANNELS]),
 }
 
-/// 计算每个对象在当前参数窗中可单独恢复的核心声道。位置跳变前的 QMF 历史也参与判定。
-pub(crate) fn exclusive_channels(
+/// 计算每个对象在从 `window_start` 起 `window_len` 个采样的参数窗中的下混路由。位置跳变前的 QMF 历史
+/// 也参与判定。每帧两个数据点时，各数据点按自己的半窗判定（ADR-0014 第 4 条）。
+pub(crate) fn object_routes(
     schedule: &ObjectSchedule,
     window_start: i64,
+    window_len: usize,
     input_samples: u64,
-) -> Vec<Option<ExclusiveRoute>> {
+) -> Vec<ObjectRoute> {
     // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
     let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
     let first = window_start
         .saturating_sub(HISTORY as i64)
         .clamp(0, last_input);
-    let last = window_start
-        .saturating_add((PARAMETER_WINDOW - 1) as i64)
-        .clamp(0, last_input);
+    let span = i64::try_from(window_len.saturating_sub(1)).expect("参数窗不超过一帧");
+    let last = window_start.saturating_add(span).clamp(0, last_input);
     let mut contributors = [0_usize; CORE_CHANNELS];
     let candidates: Vec<_> = schedule
         .window_properties(first, last)
@@ -141,26 +157,47 @@ pub(crate) fn exclusive_channels(
     candidates
         .into_iter()
         .map(|candidate| {
-            let (used, fixed_gain) = candidate?;
+            let Some((used, fixed_gain)) = candidate else {
+                return ObjectRoute::NotInDownmix;
+            };
             if used
                 .iter()
                 .zip(contributors)
                 .any(|(&active, count)| active && count > 1)
             {
-                return None;
+                return ObjectRoute::Shared;
             }
             let mut active = used.iter().enumerate().filter(|&(_, &used)| used);
-            let (channel, _) = active.next()?;
-            Some(if active.next().is_some() {
-                ExclusiveRoute::Panned(used)
+            let Some((channel, _)) = active.next() else {
+                return ObjectRoute::NotInDownmix;
+            };
+            if active.next().is_some() {
+                ObjectRoute::Panned(used)
             } else {
-                ExclusiveRoute::Anchor {
+                ObjectRoute::Anchor {
                     channel,
                     fixed_gain,
                 }
-            })
+            }
         })
         .collect()
+}
+
+/// 闭区间 `[first, last]` 内各对象的位置和增益都不变：没有改变位置的更新，也没有增益更新或渐变（ADR-0017 第 3 条）。
+/// 区间与 [`object_routes`] 一样截到输入采样内，首尾补零不影响判定。
+pub(crate) fn metadata_steady(
+    schedule: &ObjectSchedule,
+    first: i64,
+    last: i64,
+    input_samples: u64,
+) -> bool {
+    let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
+    schedule
+        .window_properties(first.clamp(0, last_input), last.clamp(0, last_input))
+        .all(|(mut positions, gain)| {
+            let start = positions.next();
+            gain.is_some() && positions.all(|position| Some(position) == start)
+        })
 }
 
 /// 跨帧保留 QMF 状态的估计器。由零状态开始，等价于在首帧参数窗之前补零。
@@ -170,6 +207,8 @@ pub(crate) struct DryMatrixEstimator {
     objects: Vec<QmfAnalysis>,
     /// 各 QMF 子带所属的参数带。
     bands: [u8; QMF_SUBBANDS],
+    /// 是否累加对象之间的二阶矩（[`Self::with_object_covariance`]）。
+    covariance: bool,
 }
 
 impl DryMatrixEstimator {
@@ -182,10 +221,17 @@ impl DryMatrixEstimator {
             downmix: vec![QmfAnalysis::new(); CORE_CHANNELS],
             objects: vec![QmfAnalysis::new(); objects],
             bands: bands.subband_bands(),
+            covariance: false,
         }
     }
 
-    /// 送入一帧参数窗并求 dry 索引，等于 [`Self::analyze`] 之后接 [`FrameMoments::solve`]。
+    /// 另累加对象之间的二阶矩，供 wet 矩阵估计使用（ADR-0015 第 4 条）。dry 所用的二阶矩不变。
+    pub(crate) fn with_object_covariance(mut self) -> Self {
+        self.covariance = true;
+        self
+    }
+
+    /// 送入一帧参数窗并求 dry 索引，等于整窗的 [`Self::analyze`] 之后接 [`FrameMoments::solve`]。
     ///
     /// # Panics
     ///
@@ -195,29 +241,57 @@ impl DryMatrixEstimator {
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
-        exclusive: &[Option<ExclusiveRoute>],
+        routes: &[ObjectRoute],
         noise: &CoreNoise,
     ) -> Vec<DryRow> {
-        self.analyze(downmix, objects).solve(exclusive, noise)
+        let [moments] = self
+            .analyze(downmix, objects, None)
+            .try_into()
+            .expect("整窗只有一段");
+        moments.solve(routes, noise, AjocQuantization::Fine)
     }
 
     /// 送入一帧参数窗：`downmix` 依次为 L、R、C、Ls、Rs 的下混，`objects` 按对象顺序给出增益前的本体，
-    /// 单位相同。QMF 状态每帧推进一次，返回各参数带的二阶矩。
+    /// 单位相同。QMF 状态每帧推进一次，返回各参数带的二阶矩。`second_slot` 为 `None` 时 32 个时隙合为一段；
+    /// 给出时隙 s 时分为 `[0, s)` 和 `[s, 32)` 两段，依次对应两个数据点（ADR-0014 第 4 条）。二阶矩可加，
+    /// 两段之和等于整窗。开启对象协方差时另累加对象之间的二阶矩。
     ///
     /// # Panics
     ///
-    /// `objects` 的个数与构造时不同。调用方按同一对象表构造和送入。
+    /// `objects` 的个数与构造时不同，或 `second_slot` 不在 1–31。调用方按同一对象表构造和送入。
     pub(crate) fn analyze(
         &mut self,
         downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
-    ) -> FrameMoments {
+        second_slot: Option<usize>,
+    ) -> Vec<FrameMoments> {
+        const SLOTS: usize = PARAMETER_WINDOW / QMF_SUBBANDS;
         assert_eq!(objects.len(), self.objects.len(), "对象数与构造时相同");
-        let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
-        let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; objects.len()];
-        let mut ss = vec![[0.0; PARAMETER_BANDS]; objects.len()];
+        assert!(
+            second_slot.is_none_or(|slot| (1..SLOTS).contains(&slot)),
+            "第二段从帧内时隙开始"
+        );
+        let count = objects.len();
+        let pairs = count.checked_mul(count).expect("对象数很小");
+        let empty = FrameMoments {
+            xx: vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS],
+            sx: vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; count],
+            ss: vec![[0.0; PARAMETER_BANDS]; count],
+            covariance: self
+                .covariance
+                .then(|| vec![vec![0.0; pairs]; PARAMETER_BANDS]),
+        };
+        let mut segments = vec![empty; if second_slot.is_some() { 2 } else { 1 }];
         let mut x = [[Complex::ZERO; QMF_SUBBANDS]; CORE_CHANNELS];
-        for slot in 0..PARAMETER_WINDOW / QMF_SUBBANDS {
+        let mut essences = Vec::with_capacity(count);
+        for slot in 0..SLOTS {
+            let segment = usize::from(second_slot.is_some_and(|second| slot >= second));
+            let FrameMoments {
+                xx,
+                sx,
+                ss,
+                covariance,
+            } = segments.get_mut(segment).expect("至多两段");
             for ((analysis, input), out) in self.downmix.iter_mut().zip(downmix).zip(&mut x) {
                 *out = analysis.slot(slot_samples(input, slot));
             }
@@ -232,7 +306,8 @@ impl DryMatrixEstimator {
                     }
                 }
             }
-            let accumulators = sx.iter_mut().zip(&mut ss);
+            let accumulators = sx.iter_mut().zip(ss.iter_mut());
+            essences.clear();
             for ((analysis, input), (moments, powers)) in
                 self.objects.iter_mut().zip(objects).zip(accumulators)
             {
@@ -246,9 +321,59 @@ impl DryMatrixEstimator {
                     *powers.get_mut(usize::from(band)).expect("参数带小于 23") +=
                         real_product(value, value);
                 }
+                essences.push(s);
+            }
+            if let Some(covariance) = covariance {
+                accumulate_object_covariance(covariance, &essences, &self.bands);
             }
         }
-        FrameMoments { xx, sx, ss }
+        for covariance in segments
+            .iter_mut()
+            .filter_map(|segment| segment.covariance.as_mut())
+        {
+            for matrix in covariance {
+                mirror_upper_triangle(matrix, count);
+            }
+        }
+        segments
+    }
+}
+
+/// 把一个时隙各对象 QMF 输出的 `Re(s_i s_jᴴ)` 加到所属参数带的上三角（含对角）。
+fn accumulate_object_covariance(
+    covariance: &mut [Vec<f64>],
+    essences: &[[Complex; QMF_SUBBANDS]],
+    bands: &[u8; QMF_SUBBANDS],
+) {
+    let count = essences.len();
+    for (i, left) in essences.iter().enumerate() {
+        for (j, right) in essences.iter().enumerate().skip(i) {
+            let index = i
+                .checked_mul(count)
+                .and_then(|row| row.checked_add(j))
+                .expect("对象数很小");
+            for ((&band, &a), &b) in bands.iter().zip(left).zip(right) {
+                *covariance
+                    .get_mut(usize::from(band))
+                    .and_then(|matrix| matrix.get_mut(index))
+                    .expect("参数带与对象对") += real_product(a, b);
+            }
+        }
+    }
+}
+
+/// 把按行存放的 `count` 阶方阵的上三角复制到下三角。
+fn mirror_upper_triangle(matrix: &mut [f64], count: usize) {
+    for i in 0..count {
+        for j in 0..i {
+            let index = |row: usize, column: usize| {
+                row.checked_mul(count)
+                    .and_then(|start| start.checked_add(column))
+                    .expect("对象数很小")
+            };
+            let upper = *matrix.get(index(j, i)).expect("方阵");
+            *matrix.get_mut(index(i, j)).expect("方阵") = upper;
+        }
     }
 }
 
@@ -258,53 +383,40 @@ pub(crate) struct FrameMoments {
     xx: Vec<Matrix>,
     sx: Vec<Vec<Vector>>,
     ss: Vec<[f64; PARAMETER_BANDS]>,
+    /// 开启对象协方差时，各参数带对象之间的二阶矩，按行存放的对称方阵。
+    covariance: Option<Vec<Vec<f64>>>,
 }
 
 impl FrameMoments {
     /// 按核心量化误差 `noise` 求每个对象的 dry 索引。只读二阶矩，同一帧可按不同的核心量化重复求解
-    /// （ADR-0011 第 3 条）。
+    /// （ADR-0011 第 3 条）。解取 `quantization` 下的最近级，仍以细量化索引表示（ADR-0013 第 2 条）。
     ///
     /// # Panics
     ///
-    /// `exclusive` 的个数与对象数不同。
+    /// `routes` 的个数与对象数不同。
     pub(crate) fn solve(
         &self,
-        exclusive: &[Option<ExclusiveRoute>],
+        routes: &[ObjectRoute],
         noise: &CoreNoise,
+        quantization: AjocQuantization,
     ) -> Vec<DryRow> {
-        let Self { xx, sx, ss } = self;
-        assert_eq!(exclusive.len(), ss.len(), "每个对象对应一路路由说明");
+        let Self { xx, sx, ss, .. } = self;
+        assert_eq!(routes.len(), ss.len(), "每个对象对应一路路由说明");
         let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; ss.len()];
         for (band, moments) in xx.iter().enumerate() {
-            let trace: f64 = moments
-                .iter()
-                .enumerate()
-                .map(|(i, row)| *row.get(i).expect("方阵"))
-                .sum();
-            if trace == 0.0 {
+            let Some((trace, shared)) = self.normalized_downmix(band, noise) else {
                 continue;
-            }
-            let mut shared = moments.map(|row| row.map(|value| value / trace));
-            let rms: Vector = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
-            if rms.iter().filter(|&&value| value > 0.0).count() > 1 {
-                // 按 QMF 各列的实际能量换算 ASF 误差。只有一个有能量的声道时沿用原有标量估计。
-                let covariance = noise.get(band).expect("参数带");
-                for ((row, ratios), left) in shared.iter_mut().zip(covariance).zip(rms) {
-                    for ((value, ratio), right) in row.iter_mut().zip(ratios).zip(rms) {
-                        *value += ratio * (left * right);
-                    }
-                }
-            }
-            for (((row, cross), powers), &route) in rows.iter_mut().zip(sx).zip(ss).zip(exclusive) {
+            };
+            for (((row, cross), powers), &route) in rows.iter_mut().zip(sx).zip(ss).zip(routes) {
                 let object_power = *powers.get(band).expect("参数带");
                 if object_power == 0.0 {
                     continue;
                 }
                 let cross = cross.get(band).expect("参数带");
-                if let Some(ExclusiveRoute::Anchor {
+                if let ObjectRoute::Anchor {
                     channel,
                     fixed_gain,
-                }) = route
+                } = route
                 {
                     let power = entry(moments, channel, channel);
                     if power > 0.0 {
@@ -313,20 +425,22 @@ impl FrameMoments {
                             || cross.get(channel).expect("核心声道") / power,
                             |gain| 1.0 / gain.linear(),
                         );
-                        let index = nearest_fine_dry_index(reciprocal / (1.0 + REGULARIZATION));
+                        let index =
+                            nearest_dry_index(reciprocal / (1.0 + REGULARIZATION), quantization);
                         *row.get_mut(channel)
                             .and_then(|bands| bands.get_mut(band))
                             .expect("核心声道和参数带") = index;
                     }
                     continue;
                 }
-                let indices = if let Some(ExclusiveRoute::Panned(used)) = route {
-                    isolated_indices(moments, cross, object_power, &used)
+                let indices = if let ObjectRoute::Panned(used) = route {
+                    isolated_indices(moments, cross, object_power, &used, quantization)
                 } else {
                     dry_indices(
                         &shared,
                         &cross.map(|value| value / trace),
                         object_power / trace,
+                        quantization,
                     )
                 };
                 for (channel, index) in row.iter_mut().zip(indices) {
@@ -336,6 +450,173 @@ impl FrameMoments {
         }
         rows
     }
+
+    /// 第 `band` 个参数带下混二阶矩的迹 `T` 与按迹归一化的 `A = (R_xx + N) / T`，与 [`Self::solve`] 所用相同：
+    /// 只有一个声道有能量时不加核心量化误差 `N`。下混在该带没有能量时返回 `None`。
+    pub(crate) fn normalized_downmix(
+        &self,
+        band: usize,
+        noise: &CoreNoise,
+    ) -> Option<(f64, Matrix)> {
+        let moments = self.xx.get(band).expect("参数带");
+        let trace = self.trace(band);
+        if trace == 0.0 {
+            return None;
+        }
+        let mut shared = moments.map(|row| row.map(|value| value / trace));
+        let rms: Vector = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
+        if rms.iter().filter(|&&value| value > 0.0).count() > 1 {
+            // 按 QMF 各列的实际能量换算 ASF 误差。只有一个有能量的声道时沿用原有标量估计。
+            let covariance = noise.get(band).expect("参数带");
+            for ((row, ratios), left) in shared.iter_mut().zip(covariance).zip(rms) {
+                for ((value, ratio), right) in row.iter_mut().zip(ratios).zip(rms) {
+                    *value += ratio * (left * right);
+                }
+            }
+        }
+        Some((trace, shared))
+    }
+
+    /// 第 `band` 个参数带对象之间的二阶矩，按行存放的对象数阶对称方阵；估计器未开启对象协方差时为 `None`。
+    pub(crate) fn object_covariance(&self, band: usize) -> Option<&[f64]> {
+        self.covariance
+            .as_ref()
+            .map(|covariance| covariance.get(band).expect("参数带").as_slice())
+    }
+
+    /// 对象数。
+    pub(crate) fn objects(&self) -> usize {
+        self.ss.len()
+    }
+}
+
+/// 平滑时，前值与本段的下混迹或某个对象的能量相差超过这一倍数（约 6 dB）的参数带只用本段（ADR-0017 第 3 条）。
+const SMOOTHING_ENERGY_RATIO: f64 = 4.0;
+
+/// 两个非负能量相差不超过 [`SMOOTHING_ENERGY_RATIO`] 倍。都为零时视为相当，只有一方为零时不相当。
+fn comparable_energy(a: f64, b: f64) -> bool {
+    a <= SMOOTHING_ENERGY_RATIO * b && b <= SMOOTHING_ENERGY_RATIO * a
+}
+
+impl FrameMoments {
+    /// 第 `band` 个参数带下混二阶矩的迹。
+    fn trace(&self, band: usize) -> f64 {
+        let moments = self.xx.get(band).expect("参数带");
+        (0..CORE_CHANNELS).map(|i| entry(moments, i, i)).sum()
+    }
+
+    /// 第 `band` 个参数带的下混迹和各对象的能量都与 `previous` 相差不超过 4 倍。
+    fn comparable(&self, previous: &Self, band: usize) -> bool {
+        let power = |object: &[f64; PARAMETER_BANDS]| *object.get(band).expect("参数带");
+        comparable_energy(self.trace(band), previous.trace(band))
+            && self
+                .ss
+                .iter()
+                .zip(&previous.ss)
+                .all(|(current, before)| comparable_energy(power(current), power(before)))
+    }
+
+    /// 第 `band` 个参数带的各项二阶矩取 `weight × previous + (1 − weight) × self`。
+    fn blend(&mut self, previous: &Self, band: usize, weight: f64) {
+        let keep = 1.0 - weight;
+        let mix = |value: &mut f64, before: f64| *value = weight * before + keep * *value;
+        for (row, before) in self
+            .xx
+            .get_mut(band)
+            .expect("参数带")
+            .iter_mut()
+            .zip(previous.xx.get(band).expect("参数带"))
+        {
+            for (value, &before) in row.iter_mut().zip(before) {
+                mix(value, before);
+            }
+        }
+        for (cross, before) in self.sx.iter_mut().zip(&previous.sx) {
+            for (value, &before) in cross
+                .get_mut(band)
+                .expect("参数带")
+                .iter_mut()
+                .zip(before.get(band).expect("参数带"))
+            {
+                mix(value, before);
+            }
+        }
+        for (power, before) in self.ss.iter_mut().zip(&previous.ss) {
+            mix(
+                power.get_mut(band).expect("参数带"),
+                *before.get(band).expect("参数带"),
+            );
+        }
+        if let (Some(covariance), Some(before)) = (&mut self.covariance, &previous.covariance) {
+            for (value, &before) in covariance
+                .get_mut(band)
+                .expect("参数带")
+                .iter_mut()
+                .zip(before.get(band).expect("参数带"))
+            {
+                mix(value, before);
+            }
+        }
+    }
+}
+
+/// dry 二阶矩的递归平滑（ADR-0017 第 2、3 条）。平滑和重置条件是工程选择，规范不规定参数的估计方法。
+#[derive(Debug, Clone)]
+pub(crate) struct MomentSmoother {
+    /// 每段前值的权重 β。
+    weight: f64,
+    /// 所写的参数带数，其后的存储没有能量。
+    bands: usize,
+    /// 上一段平滑后的二阶矩。首段之前为 `None`。
+    previous: Option<FrameMoments>,
+}
+
+impl MomentSmoother {
+    /// 每帧前值的权重为 `strength / (strength + 1)`。每帧分两段时，每段的权重取其平方根，每帧的衰减不变。
+    ///
+    /// # Panics
+    ///
+    /// `strength` 为 0，或 `segments` 不是 1 或 2。不平滑时调用方不构造平滑器。
+    pub(crate) fn new(strength: u8, segments: usize, bands: AjocBands) -> Self {
+        assert!(strength > 0, "不平滑时不构造平滑器");
+        let per_frame = f64::from(strength) / (f64::from(strength) + 1.0);
+        let weight = match segments {
+            1 => per_frame,
+            2 => libm::sqrt(per_frame),
+            _ => panic!("每帧一或两个数据点"),
+        };
+        Self {
+            weight,
+            bands: bands.count(),
+            previous: None,
+        }
+    }
+
+    /// 依次平滑一帧各段的二阶矩。`steady` 与各段一一对应，为假时该段各带都只用本段（元数据改变）。前值为上一段平滑后的
+    /// 二阶矩，重置的带取本段。返回各段沿用前值的参数带数之和，只计本段下混有能量的带。
+    ///
+    /// # Panics
+    ///
+    /// `steady` 与 `segments` 的个数不同，或各段的对象数与前值不同。
+    pub(crate) fn smooth(&mut self, segments: &mut [FrameMoments], steady: &[bool]) -> usize {
+        assert_eq!(segments.len(), steady.len(), "每段一个元数据判定");
+        let mut smoothed = 0_usize;
+        for (current, &steady) in segments.iter_mut().zip(steady) {
+            if let Some(previous) = self.previous.as_ref().filter(|_| steady) {
+                assert_eq!(previous.objects(), current.objects(), "对象数与前值相同");
+                for band in 0..self.bands {
+                    if current.comparable(previous, band) {
+                        if current.trace(band) > 0.0 {
+                            smoothed = smoothed.saturating_add(1);
+                        }
+                        current.blend(previous, band, self.weight);
+                    }
+                }
+            }
+            self.previous = Some(current.clone());
+        }
+        smoothed
+    }
 }
 
 /// 以对象实际占用的声道建立子矩阵，消去其他列及其对迹和相干能量的贡献。
@@ -344,6 +625,7 @@ fn isolated_indices(
     cross: &Vector,
     power: f64,
     used: &[bool; CORE_CHANNELS],
+    quantization: AjocQuantization,
 ) -> [u8; CORE_CHANNELS] {
     let trace: f64 = used
         .iter()
@@ -362,12 +644,18 @@ fn isolated_indices(
             *value = if active && other { *value / trace } else { 0.0 };
         }
     }
-    dry_indices(&scaled, &target, power / trace)
+    dry_indices(&scaled, &target, power / trace, quantization)
 }
 
 /// `scaled` 为按迹归一化的核心矩阵，共享多列时包含估计的 ASF 误差。目标和对象能量按同一迹归一化。
 /// `E = T` 需要分析窗及其历史中的每个下混列都是本体的固定实数倍；位置或增益变化时仍比较两组解。
-fn dry_indices(scaled: &Matrix, target: &Vector, power: f64) -> [u8; CORE_CHANNELS] {
+/// 两组解都取 `quantization` 下的最近级，再与零行按模型误差择优。
+fn dry_indices(
+    scaled: &Matrix,
+    target: &Vector,
+    power: f64,
+    quantization: AjocQuantization,
+) -> [u8; CORE_CHANNELS] {
     let zero = [FINE_DRY_ZERO; CORE_CHANNELS];
     // 本体在该带没有能量时 R_sx 也为零。
     if power <= 0.0 {
@@ -376,7 +664,7 @@ fn dry_indices(scaled: &Matrix, target: &Vector, power: f64) -> [u8; CORE_CHANNE
     let coherent = target.iter().map(|value| value * value).sum::<f64>() / power;
     let quantized = |loading: f64| {
         solve_positive_definite(&diagonally_loaded(scaled, loading), target)
-            .map(nearest_fine_dry_index)
+            .map(|value| nearest_dry_index(value, quantization))
     };
     let candidates = [
         quantized(REGULARIZATION),
@@ -531,8 +819,14 @@ mod tests {
             let mut fine_estimator = DryMatrixEstimator::new(3, AjocBands::FULL);
             let mut coarse_estimator = DryMatrixEstimator::new(3, coarse_bands);
             for _ in 0..2 {
-                let fine = fine_estimator.analyze(&downmix, &essences);
-                let merged = coarse_estimator.analyze(&downmix, &essences);
+                let [fine]: [FrameMoments; 1] = fine_estimator
+                    .analyze(&downmix, &essences, None)
+                    .try_into()
+                    .expect("整窗只有一段");
+                let [merged]: [FrameMoments; 1] = coarse_estimator
+                    .analyze(&downmix, &essences, None)
+                    .try_into()
+                    .expect("整窗只有一段");
                 let mut xx = vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
                 let mut sx = vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; 3];
                 let mut ss = vec![[0.0; PARAMETER_BANDS]; 3];
@@ -600,6 +894,150 @@ mod tests {
         }
     }
 
+    /// 两段的二阶矩之和等于整窗（ADR-0014 第 4 条）。同一输入按整窗和三种分段送入两个估计器，连续两帧各段之和与整窗
+    /// 只差浮点舍入，QMF 状态照常跨帧推进；分段点之前的时隙全部计入第一段。
+    #[test]
+    fn split_moments_add_up_to_the_whole_window() {
+        let essences = [tone(3, 0), tone(17, 0), tone(40, 0)];
+        let gains = [
+            [0.8, 0.2, 0.0, 0.0, 0.0],
+            [0.0, 0.5, 0.5, 0.0, 0.3],
+            [0.1, 0.0, 0.0, 0.7, 0.7],
+        ];
+        let objects: Vec<_> = essences.iter().map(AsRef::as_ref).zip(gains).collect();
+        let downmix = mix(&objects);
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-12);
+        for second in [1, 16, 31] {
+            let mut whole = DryMatrixEstimator::new(3, AjocBands::FULL);
+            let mut split = DryMatrixEstimator::new(3, AjocBands::FULL);
+            for frame in 0..2 {
+                let [full]: [FrameMoments; 1] = whole
+                    .analyze(&downmix, &essences, None)
+                    .try_into()
+                    .expect("整窗只有一段");
+                let [first, later]: [FrameMoments; 2] = split
+                    .analyze(&downmix, &essences, Some(second))
+                    .try_into()
+                    .expect("两段");
+                let label = format!("第 {frame} 帧从时隙 {second} 分段");
+                let sum = |a: &[f64], b: &[f64], c: &[f64]| {
+                    a.iter().zip(b).zip(c).all(|((&a, &b), &c)| close(a, b + c))
+                };
+                let flat_xx =
+                    |m: &FrameMoments| m.xx.iter().flatten().flatten().copied().collect::<Vec<_>>();
+                let flat_sx =
+                    |m: &FrameMoments| m.sx.iter().flatten().flatten().copied().collect::<Vec<_>>();
+                let flat_ss = |m: &FrameMoments| m.ss.iter().flatten().copied().collect::<Vec<_>>();
+                assert!(
+                    sum(&flat_xx(&full), &flat_xx(&first), &flat_xx(&later)),
+                    "{label} 的 R_xx"
+                );
+                assert!(
+                    sum(&flat_sx(&full), &flat_sx(&first), &flat_sx(&later)),
+                    "{label} 的 R_sx"
+                );
+                assert!(
+                    sum(&flat_ss(&full), &flat_ss(&first), &flat_ss(&later)),
+                    "{label} 的 R_ss"
+                );
+                // 每段都有能量，第二段的时隙越少能量越小。
+                let energy = |m: &FrameMoments| flat_ss(m).iter().sum::<f64>();
+                assert!(energy(&first) > 0.0 && energy(&later) > 0.0, "{label}");
+                if frame == 1 {
+                    let ratio = energy(&first) / energy(&later);
+                    let slots = second as f64 / (32 - second) as f64;
+                    assert!(
+                        (ratio / slots - 1.0).abs() < 0.05,
+                        "{label}：{ratio} 与 {slots}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// 参数窗的长度决定路由判定的末个采样（ADR-0014 第 4 条）：对象 0 在采样 6432 从左前跳到左后，两路都只有它。
+    /// 半窗 `[W − 576, W + 1023]` 不含跳变时单独占用左前，含跳变时为占用两路的声像；整窗从同一起点起就含跳变。
+    /// 跳变后满 576 个采样的半窗只看到左后。
+    #[test]
+    fn object_routes_follow_the_window_length() {
+        use crate::scene::{Event, GainRamps, RoomPosition};
+        let mut moving = front_object(-1.0);
+        moving.position.events.push(Event {
+            sample: 6432,
+            duration: 0,
+            target: RoomPosition {
+                x: -1.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        });
+        let schedule =
+            ObjectSchedule::new(&[moving, front_object(1.0)], GainRamps::Reject).expect("跳变合法");
+        let anchor = |channel| ObjectRoute::Anchor {
+            channel,
+            fixed_gain: Some(ObjectGain::UNITY),
+        };
+        let panned = ObjectRoute::Panned([true, false, false, true, false]);
+        let half = PARAMETER_WINDOW / 2;
+        assert_eq!(
+            object_routes(&schedule, 5408, half, 20_000),
+            [anchor(0), anchor(1)]
+        );
+        assert_eq!(
+            object_routes(&schedule, 5409, half, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            object_routes(&schedule, 5408, PARAMETER_WINDOW, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            object_routes(&schedule, 6432, half, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            object_routes(&schedule, 7007, half, 20_000),
+            [panned, anchor(1)]
+        );
+        assert_eq!(
+            object_routes(&schedule, 7008, half, 20_000),
+            [anchor(3), anchor(1)]
+        );
+    }
+
+    #[test]
+    fn mute_and_unmute_respect_the_qmf_support() {
+        use crate::scene::{Event, GainRamps};
+
+        let mut gated = front_object(0.0);
+        gated.gain_db.events = vec![
+            Event {
+                sample: 8192,
+                duration: 0,
+                target: f64::NEG_INFINITY,
+            },
+            Event {
+                sample: 12_288,
+                duration: 0,
+                target: 0.0,
+            },
+        ];
+        let schedule = ObjectSchedule::new(&[front_object(0.0), gated], GainRamps::Reject).unwrap();
+        let routes = |start| object_routes(&schedule, start, 1024, 16_384);
+        let shared = [ObjectRoute::Shared; 2];
+        let gated = [
+            ObjectRoute::Anchor {
+                channel: 2,
+                fixed_gain: Some(ObjectGain::UNITY),
+            },
+            ObjectRoute::NotInDownmix,
+        ];
+        assert_eq!(routes(8192 + 575), shared);
+        assert_eq!(routes(8192 + 576), gated);
+        assert_eq!(routes(12_288 - 1024), gated);
+        assert_eq!(routes(12_288 - 1023), shared);
+    }
+
     fn at(x: u8, y: u8) -> ObjectPosition {
         ObjectPosition::new(x, y, 0).expect("坐标在网格上")
     }
@@ -622,7 +1060,7 @@ mod tests {
             rows = estimator.frame(
                 &mix(&mixed),
                 &essences,
-                &vec![None; objects.len()],
+                &vec![ObjectRoute::Shared; objects.len()],
                 &LOSSLESS,
             );
         }
@@ -701,7 +1139,7 @@ mod tests {
         let metadata = [front_object(-1.0), front_object(1.0)];
         let schedule =
             ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
-        let routes = exclusive_channels(&schedule, 0, PARAMETER_WINDOW as u64);
+        let routes = object_routes(&schedule, 0, PARAMETER_WINDOW, PARAMETER_WINDOW as u64);
         let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let window = |amplitude: f64, phase: f64| {
             Box::new(core::array::from_fn(|n| {
@@ -740,16 +1178,26 @@ mod tests {
         }
         let schedule =
             ObjectSchedule::new(&[left, moving], GainRamps::Reject).expect("两个跳变合法");
-        let separate = [0, 1].map(|channel| {
-            Some(ExclusiveRoute::Anchor {
-                channel,
-                fixed_gain: Some(ObjectGain::UNITY),
-            })
+        let separate = [0, 1].map(|channel| ObjectRoute::Anchor {
+            channel,
+            fixed_gain: Some(ObjectGain::UNITY),
         });
-        assert_eq!(exclusive_channels(&schedule, 4096 + 575, 10000), [None; 2]);
-        assert_eq!(exclusive_channels(&schedule, 4096 + 576, 10000), separate);
-        assert_eq!(exclusive_channels(&schedule, 8192 - 2048, 10000), separate);
-        assert_eq!(exclusive_channels(&schedule, 8192 - 2047, 10000), [None; 2]);
+        assert_eq!(
+            object_routes(&schedule, 4096 + 575, PARAMETER_WINDOW, 10000),
+            [ObjectRoute::Shared; 2]
+        );
+        assert_eq!(
+            object_routes(&schedule, 4096 + 576, PARAMETER_WINDOW, 10000),
+            separate
+        );
+        assert_eq!(
+            object_routes(&schedule, 8192 - 2048, PARAMETER_WINDOW, 10000),
+            separate
+        );
+        assert_eq!(
+            object_routes(&schedule, 8192 - 2047, PARAMETER_WINDOW, 10000),
+            [ObjectRoute::Shared; 2]
+        );
     }
 
     #[test]
@@ -768,11 +1216,11 @@ mod tests {
         });
         let schedule = ObjectSchedule::new(&[left, right], GainRamps::Reject).unwrap();
         assert_eq!(
-            exclusive_channels(&schedule, -736, 1),
-            [0, 1].map(|channel| Some(ExclusiveRoute::Anchor {
+            object_routes(&schedule, -736, PARAMETER_WINDOW, 1),
+            [0, 1].map(|channel| ObjectRoute::Anchor {
                 channel,
                 fixed_gain: Some(ObjectGain::UNITY)
-            }))
+            })
         );
     }
 
@@ -787,13 +1235,13 @@ mod tests {
             target: 0.0,
         });
         let schedule = ObjectSchedule::new(&[object], GainRamps::RPlusOneSteps).unwrap();
-        let only = exclusive_channels(&schedule, 0, 1024);
+        let only = object_routes(&schedule, 0, PARAMETER_WINDOW, 1024);
         assert_eq!(
             only,
-            [Some(ExclusiveRoute::Anchor {
+            [ObjectRoute::Anchor {
                 channel: 2,
                 fixed_gain: Some(ObjectGain::from_db(12).unwrap())
-            })]
+            }]
         );
     }
 
@@ -823,7 +1271,7 @@ mod tests {
 
     fn solved(scaled: &Matrix, target: &Vector, loading: f64) -> [u8; CORE_CHANNELS] {
         solve_positive_definite(&diagonally_loaded(scaled, loading), target)
-            .map(nearest_fine_dry_index)
+            .map(|value| nearest_dry_index(value, AjocQuantization::Fine))
     }
 
     /// 弱对象在 L、C 之间，强对象独占 R，同带且不相关。只按迹缩放时，弱对象的系数随功率比缩小，−46 dB 时量化为零。
@@ -835,7 +1283,7 @@ mod tests {
         let [(target, power)] = single.as_slice() else {
             panic!("一个对象")
         };
-        let isolated = dry_indices(&alone, target, *power);
+        let isolated = dry_indices(&alone, target, *power, AjocQuantization::Fine);
         assert_eq!(isolated, [59, 50, 54, 50, 50]);
         for below_db in [20.0, 30.0, 46.0] {
             let weak_power = libm::pow(10.0, -below_db / 10.0);
@@ -844,12 +1292,12 @@ mod tests {
                 panic!("两个对象")
             };
             assert_eq!(
-                dry_indices(&scaled, target, *power),
+                dry_indices(&scaled, target, *power, AjocQuantization::Fine),
                 isolated,
                 "低 {below_db} dB"
             );
             assert_eq!(
-                dry_indices(&scaled, loud_target, *loud_power),
+                dry_indices(&scaled, loud_target, *loud_power, AjocQuantization::Fine),
                 [50, 60, 50, 50, 50]
             );
             if below_db == 46.0 {
@@ -877,7 +1325,7 @@ mod tests {
             let error = |indices: &[u8; CORE_CHANNELS]| {
                 reconstruction_error(&scaled, target, *power, indices)
             };
-            let chosen = dry_indices(&scaled, target, *power);
+            let chosen = dry_indices(&scaled, target, *power, AjocQuantization::Fine);
             assert!(error(&chosen) <= *power && error(&chosen) < error(&own));
             let expected = if keeps_trace {
                 solved(&scaled, target, REGULARIZATION)
@@ -904,12 +1352,10 @@ mod tests {
             crate::scene::GainRamps::Reject,
         )
         .unwrap();
-        let routes = exclusive_channels(&schedule, 0, 6144);
+        let routes = object_routes(&schedule, 0, PARAMETER_WINDOW, 6144);
         assert_eq!(
             routes.first(),
-            Some(&Some(ExclusiveRoute::Panned([
-                true, false, true, false, false
-            ])))
+            Some(&ObjectRoute::Panned([true, false, true, false, false]))
         );
         for phase in [0.0, PI / 4.0, PI / 2.0] {
             let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
@@ -934,7 +1380,10 @@ mod tests {
             crate::scene::GainRamps::Reject,
         )
         .unwrap();
-        assert_eq!(exclusive_channels(&overlapping, 0, 6144), [None; 2]);
+        assert_eq!(
+            object_routes(&overlapping, 0, PARAMETER_WINDOW, 6144),
+            [ObjectRoute::Shared; 2]
+        );
     }
 
     #[test]
@@ -972,7 +1421,7 @@ mod tests {
         let rows = estimator.frame(
             &core::array::from_fn(|_| silent()),
             &[silent(), silent()],
-            &[None; 2],
+            &[ObjectRoute::Shared; 2],
             &LOSSLESS,
         );
         assert_eq!(
@@ -987,7 +1436,7 @@ mod tests {
         let objects = [Box::new([0.0; PARAMETER_WINDOW]), tone(44, 0)];
         let [_, sounding] = &objects;
         let core = mix(&[(sounding, pan_5_0(at(8, 0)))]);
-        let rows = estimator.frame(&core, &objects, &[None; 2], &LOSSLESS);
+        let rows = estimator.frame(&core, &objects, &[ObjectRoute::Shared; 2], &LOSSLESS);
         let [silent, active] = rows.as_slice() else {
             panic!("两个对象")
         };
@@ -1011,6 +1460,324 @@ mod tests {
             .map(|channel| *channel.get(21).expect("参数带"))
             .collect();
         assert_eq!(indices, [60, 50, 50, 50, 50]);
+    }
+
+    /// 线性同余发生器的白噪声，取值在 `[−0.5, 0.5)`。
+    fn white(seed: u64, length: usize) -> Vec<f64> {
+        let mut state = seed;
+        (0..length)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let high = u32::try_from(state >> 40).expect("高 24 位");
+                f64::from(high) / 16_777_216.0 - 0.5
+            })
+            .collect()
+    }
+
+    /// 连续信号的第 `frame` 个参数窗。
+    fn window_of(signal: &[f64], frame: usize) -> Box<[f64; PARAMETER_WINDOW]> {
+        let start = frame.checked_mul(PARAMETER_WINDOW).expect("帧号很小");
+        Box::new(core::array::from_fn(|n| {
+            *signal.get(start.saturating_add(n)).expect("信号足够长")
+        }))
+    }
+
+    /// 逐项比较两组二阶矩在 `bands` 中的参数带，相对误差不超过 10⁻¹²。
+    fn assert_moments_close(
+        found: &FrameMoments,
+        expected: &FrameMoments,
+        bands: core::ops::Range<usize>,
+        what: &str,
+    ) {
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1e-300);
+        for band in bands {
+            let pairs = found
+                .xx
+                .get(band)
+                .expect("参数带")
+                .iter()
+                .flatten()
+                .zip(expected.xx.get(band).expect("参数带").iter().flatten());
+            for (a, b) in pairs {
+                assert!(close(*a, *b), "{what} 第 {band} 带的 R_xx：{a} 与 {b}");
+            }
+            for (cross, want) in found.sx.iter().zip(&expected.sx) {
+                for (a, b) in cross
+                    .get(band)
+                    .expect("参数带")
+                    .iter()
+                    .zip(want.get(band).expect("参数带"))
+                {
+                    assert!(close(*a, *b), "{what} 第 {band} 带的 R_sx");
+                }
+            }
+            for (power, want) in found.ss.iter().zip(&expected.ss) {
+                let (a, b) = (
+                    power.get(band).expect("参数带"),
+                    want.get(band).expect("参数带"),
+                );
+                assert!(close(*a, *b), "{what} 第 {band} 带的 R_ss");
+            }
+            match (&found.covariance, &expected.covariance) {
+                (Some(found), Some(expected)) => {
+                    for (a, b) in found
+                        .get(band)
+                        .expect("参数带")
+                        .iter()
+                        .zip(expected.get(band).expect("参数带"))
+                    {
+                        assert!(close(*a, *b), "{what} 第 {band} 带的对象二阶矩");
+                    }
+                }
+                (None, None) => {}
+                _ => panic!("{what} 的对象二阶矩不一致"),
+            }
+        }
+    }
+
+    /// `Σ wᵢ Mᵢ`，逐项累加各组二阶矩。
+    fn weighted_sum(parts: &[(f64, &FrameMoments)]) -> FrameMoments {
+        let (_, first) = parts.first().expect("至少一组");
+        let mut sum = (*first).clone();
+        let scale = |value: &mut f64| *value = 0.0;
+        sum.xx.iter_mut().flatten().flatten().for_each(scale);
+        sum.sx.iter_mut().flatten().flatten().for_each(scale);
+        sum.ss.iter_mut().flatten().for_each(scale);
+        if let Some(covariance) = &mut sum.covariance {
+            covariance.iter_mut().flatten().for_each(scale);
+        }
+        for &(weight, moments) in parts {
+            for (a, b) in sum
+                .xx
+                .iter_mut()
+                .flatten()
+                .flatten()
+                .zip(moments.xx.iter().flatten().flatten())
+            {
+                *a += weight * b;
+            }
+            for (a, b) in sum
+                .sx
+                .iter_mut()
+                .flatten()
+                .flatten()
+                .zip(moments.sx.iter().flatten().flatten())
+            {
+                *a += weight * b;
+            }
+            for (a, b) in sum.ss.iter_mut().flatten().zip(moments.ss.iter().flatten()) {
+                *a += weight * b;
+            }
+            if let (Some(a), Some(b)) = (&mut sum.covariance, &moments.covariance) {
+                for (a, b) in a.iter_mut().flatten().zip(b.iter().flatten()) {
+                    *a += weight * b;
+                }
+            }
+        }
+        sum
+    }
+
+    /// 平滑等于闭式 `M̄_t = βᵗ M_0 + (1 − β) Σ_{j=1..t} β^{t−j} M_j`（ADR-0017 第 2 条），每段 `β` 为每帧
+    /// `n/(n + 1)`，两段时取其平方根。三个不相关的白噪声对象按共享声道的增益混合，能量逐帧只有随机起伏，没有带被重置；
+    /// 首帧只用于 QMF 预热。对象之间的二阶矩一并平滑，每帧返回的平滑带数为各段的 23 带，首段之前没有前值。
+    #[test]
+    fn smoothing_follows_the_closed_form_recursion() {
+        let frames = 7;
+        let length = frames * PARAMETER_WINDOW;
+        let signals = [white(1, length), white(2, length), white(3, length)];
+        let gains = [
+            [0.8, 0.2, 0.0, 0.0, 0.0],
+            [0.0, 0.5, 0.5, 0.0, 0.3],
+            [0.1, 0.0, 0.0, 0.7, 0.7],
+        ];
+        for strength in [1_u8, 3, 15] {
+            for second_slot in [None, Some(16)] {
+                let segments = if second_slot.is_some() { 2 } else { 1 };
+                let mut estimator =
+                    DryMatrixEstimator::new(3, AjocBands::FULL).with_object_covariance();
+                let mut smoother = MomentSmoother::new(strength, segments, AjocBands::FULL);
+                let per_frame = f64::from(strength) / (f64::from(strength) + 1.0);
+                let weight = if segments == 2 {
+                    libm::sqrt(per_frame)
+                } else {
+                    per_frame
+                };
+                let mut raw = Vec::new();
+                for frame in 0..frames {
+                    let essences: Vec<_> = signals
+                        .iter()
+                        .map(|signal| window_of(signal, frame))
+                        .collect();
+                    let objects: Vec<_> = essences.iter().map(AsRef::as_ref).zip(gains).collect();
+                    let segments_of_frame =
+                        estimator.analyze(&mix(&objects), &essences, second_slot);
+                    if frame == 0 {
+                        continue;
+                    }
+                    let mut smoothed = segments_of_frame.clone();
+                    let count = smoother.smooth(&mut smoothed, &vec![true; segments]);
+                    let expected_count = if frame == 1 { segments - 1 } else { segments } * 23;
+                    assert_eq!(count, expected_count, "n = {strength}，第 {frame} 帧");
+                    for (current, found) in segments_of_frame.into_iter().zip(&smoothed) {
+                        raw.push(current);
+                        let t = raw.len() - 1;
+                        let mut parts =
+                            vec![(libm::pow(weight, t as f64), raw.first().expect("首段"))];
+                        for (j, moments) in raw.iter().enumerate().skip(1) {
+                            parts.push((
+                                (1.0 - weight) * libm::pow(weight, (t - j) as f64),
+                                moments,
+                            ));
+                        }
+                        assert_moments_close(
+                            found,
+                            &weighted_sum(&parts),
+                            0..PARAMETER_BANDS,
+                            &format!("n = {strength}，{segments} 段，第 {t} 段"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// 各带下混二阶矩只有 L 的自相关，即迹 `traces[b]`；对象 o 的 `R_ss` 与 `R_sx` 的 L 列取 `powers[o][b]`，其余为零。
+    /// 各值都能精确表示，4 倍的边界不受舍入影响。
+    fn synthetic(traces: &[f64], powers: &[&[f64]]) -> FrameMoments {
+        let value = |values: &[f64], band: usize| values.get(band).copied().unwrap_or(0.0);
+        FrameMoments {
+            xx: (0..PARAMETER_BANDS)
+                .map(|band| {
+                    core::array::from_fn(|i| {
+                        core::array::from_fn(|j| {
+                            if i == 0 && j == 0 {
+                                value(traces, band)
+                            } else {
+                                0.0
+                            }
+                        })
+                    })
+                })
+                .collect(),
+            sx: powers
+                .iter()
+                .map(|object| {
+                    (0..PARAMETER_BANDS)
+                        .map(|band| {
+                            core::array::from_fn(|i| if i == 0 { value(object, band) } else { 0.0 })
+                        })
+                        .collect()
+                })
+                .collect(),
+            ss: powers
+                .iter()
+                .map(|object| core::array::from_fn(|band| value(object, band)))
+                .collect(),
+            covariance: None,
+        }
+    }
+
+    /// 能量相差超过 4 倍的参数带单独重置（ADR-0017 第 3 条）。第 0 带下混迹升 5 倍而对象只升 2 倍、第 2 带下混迹
+    /// 不变而对象 1 降为 1/5、第 4 带从无到有，均只用本段；第 1 带下混迹升 3.9 倍、对象升 4 倍，第 5 带下混迹和
+    /// 对象 0 恰为 1/4，照常平滑；第 3 带前后都为零，不计数。
+    /// 前值是上一段平滑后的值；元数据改变时各带都只用本段，返回 0。
+    #[test]
+    fn energy_jumps_reset_only_their_bands() {
+        let weight = 0.75;
+        let previous = synthetic(
+            &[1.0, 1.0, 1.0, 0.0, 0.0, 1.0],
+            &[
+                &[0.5, 0.5, 0.5, 0.0, 0.0, 0.5],
+                &[0.25, 0.25, 0.25, 0.0, 0.0, 0.25],
+            ],
+        );
+        let current = synthetic(
+            &[5.0, 3.9, 1.0, 0.0, 1.0, 0.25],
+            &[
+                &[1.0, 2.0, 0.5, 0.0, 0.6, 0.125],
+                &[0.5, 1.0, 0.05, 0.0, 0.3, 0.125],
+            ],
+        );
+        let blend = |before: &FrameMoments, now: &FrameMoments| {
+            weighted_sum(&[(weight, before), (1.0 - weight, now)])
+        };
+        let mut smoother = MomentSmoother::new(3, 1, AjocBands::FULL);
+        let mut first = [previous.clone()];
+        assert_eq!(smoother.smooth(&mut first, &[true]), 0, "首段之前没有前值");
+        let [first] = &first;
+        assert_moments_close(first, &previous, 0..PARAMETER_BANDS, "首段");
+        let mut second = [current.clone()];
+        assert_eq!(smoother.smooth(&mut second, &[true]), 2);
+        let [second] = &second;
+        let smoothed = blend(&previous, &current);
+        for band in 0..PARAMETER_BANDS {
+            let expected = if [1, 5].contains(&band) {
+                &smoothed
+            } else {
+                &current
+            };
+            assert_moments_close(second, expected, band..band + 1, "第二段");
+        }
+        // 第三段与第二段相同：平滑带的前值是上一段平滑后的值，重置带的前值是本段。
+        let mut third = [current.clone()];
+        assert_eq!(smoother.smooth(&mut third, &[true]), 5);
+        let [third] = &third;
+        assert_moments_close(
+            third,
+            &blend(second, &current),
+            0..PARAMETER_BANDS,
+            "第三段",
+        );
+        let mut reset = [previous.clone()];
+        assert_eq!(smoother.smooth(&mut reset, &[false]), 0);
+        let [reset] = &reset;
+        assert_moments_close(reset, &previous, 0..PARAMETER_BANDS, "元数据改变");
+    }
+
+    /// 元数据判定的区间是闭区间，截到输入采样内（ADR-0017 第 3 条）。对象 0 在采样 6432 从左前跳到左后，在采样 1000
+    /// 有一次不改变位置的更新；对象 1 的增益在采样 3000 一步变为 −6 dB。
+    #[test]
+    fn metadata_steadiness_covers_closed_spans_within_the_input() {
+        use crate::scene::{Event, GainRamps, RoomPosition};
+        let mut moving = front_object(-1.0);
+        moving.position.events = vec![
+            Event {
+                sample: 1000,
+                duration: 0,
+                target: RoomPosition {
+                    x: -1.0,
+                    y: 1.0,
+                    z: 0.0,
+                },
+            },
+            Event {
+                sample: 6432,
+                duration: 0,
+                target: RoomPosition {
+                    x: -1.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            },
+        ];
+        let mut quieter = front_object(1.0);
+        quieter.gain_db.events.push(Event {
+            sample: 3000,
+            duration: 0,
+            target: -6.0,
+        });
+        let schedule =
+            ObjectSchedule::new(&[moving, quieter], GainRamps::Reject).expect("跳变合法");
+        let steady = |first, last, input| metadata_steady(&schedule, first, last, input);
+        assert!(steady(-5000, 2999, 20_000), "不改变位置的更新不算改变");
+        assert!(!steady(2999, 3000, 20_000));
+        assert!(steady(3000, 6431, 20_000));
+        assert!(!steady(6431, 6432, 20_000));
+        assert!(steady(6432, 30_000, 20_000));
+        assert!(steady(3000, 30_000, 6432), "截到输入的末个采样 6431");
+        assert!(!steady(3000, 30_000, 6433));
     }
 
     #[test]

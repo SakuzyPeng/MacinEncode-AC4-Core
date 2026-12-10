@@ -1,0 +1,134 @@
+{
+  "drp": "Dolby Reference Player 4.3.0.19350",
+  "encoder_sha256": "1d32e8be30c412a1c99233197299d1c1414ba4efe1829cf9e3b59c4f9c7a0900",
+  "forge_probe_sha256": "499186a80d0b589b9321ea25a320c99ad9f70d07d9aa83b0b5f0524cd5dbe4fd",
+  "muted_pair": {
+    "correlations": {
+      "dry": 0.996075786971264,
+      "wet-zero": 0.020533183338743884,
+      "wet-noise": 0.020533183338743884
+    },
+    "audible_pair_f32le_sha256": "cd0ad58f97d544f6f88407e5502f24346320d827ec0b5b0ff125bcc183d20b32"
+  },
+  "presentations": [
+    {
+      "objects": 17,
+      "md_compat": 3,
+      "iclforge_objects_f32le_sha256": "0a455f2f8e96fe55454c8793248dd2024bbd46fe79a304b999906adf53270738",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 185163,
+          "core": 185163,
+          "objects": 174579
+        },
+        "mp4": {
+          "default": 173467,
+          "core": 173467,
+          "objects": 168339
+        }
+      }
+    },
+    {
+      "objects": 18,
+      "md_compat": 7,
+      "iclforge_objects_f32le_sha256": "fa850da08c039728d79e9b9669223a561dedbb5f307a227a42f6ff221004c7de",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 0,
+          "core": 0,
+          "objects": 0
+        },
+        "mp4": {
+          "default": 0,
+          "core": 0,
+          "objects": 0
+        }
+      }
+    },
+    {
+      "objects": 18,
+      "md_compat": 4,
+      "iclforge_objects_f32le_sha256": "fa850da08c039728d79e9b9669223a561dedbb5f307a227a42f6ff221004c7de",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 0,
+          "core": 185184,
+          "objects": 174586
+        },
+        "mp4": {
+          "default": 0,
+          "core": 173481,
+          "objects": 168390
+        }
+      }
+    },
+    {
+      "objects": 19,
+      "md_compat": 7,
+      "iclforge_objects_f32le_sha256": "c2b0662abe165dcf871cb9493dc9e979f2a19fe97882a7df4990a47976ab86a5",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 0,
+          "core": 0,
+          "objects": 0
+        },
+        "mp4": {
+          "default": 0,
+          "core": 0,
+          "objects": 0
+        }
+      }
+    },
+    {
+      "objects": 19,
+      "md_compat": 4,
+      "iclforge_objects_f32le_sha256": "c2b0662abe165dcf871cb9493dc9e979f2a19fe97882a7df4990a47976ab86a5",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 0,
+          "core": 185334,
+          "objects": 174586
+        },
+        "mp4": {
+          "default": 0,
+          "core": 173514,
+          "objects": 168353
+        }
+      }
+    },
+    {
+      "objects": 20,
+      "md_compat": 7,
+      "iclforge_objects_f32le_sha256": "0b769081924ca8773d4dcbb5eab22909d8af9b64220f31816f4f0a3355056052",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 0,
+          "core": 0,
+          "objects": 0
+        },
+        "mp4": {
+          "default": 0,
+          "core": 0,
+          "objects": 0
+        }
+      }
+    },
+    {
+      "objects": 20,
+      "md_compat": 4,
+      "iclforge_objects_f32le_sha256": "0b769081924ca8773d4dcbb5eab22909d8af9b64220f31816f4f0a3355056052",
+      "drp_nonzero_pcm16_values": {
+        "ac4": {
+          "default": 0,
+          "core": 185407,
+          "objects": 174675
+        },
+        "mp4": {
+          "default": 0,
+          "core": 173548,
+          "objects": 168431
+        }
+      }
+    }
+  ]
+}

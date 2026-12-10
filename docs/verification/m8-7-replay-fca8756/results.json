@@ -1,0 +1,590 @@
+[
+ {
+  "key": "equal-simple-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 2045 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "equal-simple-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 17 frames refined in 45 channel steps, 725 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "equal-simple-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 3105 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "equal-simple-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 14 frames refined in 36 channel steps, 1496 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "equal-simple-768",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–13 (17 frames raised, 6257 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "equal-simple-768",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–13 (17 frames raised, 15 frames refined in 38 channel steps, 4424 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "equal-aspx-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 1757 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "equal-aspx-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 17 frames refined in 42 channel steps, 615 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "equal-aspx-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 2924 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "equal-aspx-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 15 frames refined in 34 channel steps, 1533 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "equal-aspx-768",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–12 (17 frames raised, 5608 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "equal-aspx-768",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–12 (17 frames raised, 10 frames refined in 29 channel steps, 4264 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "descending-simple-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 2045 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "descending-simple-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 17 frames refined in 45 channel steps, 725 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "descending-simple-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 3105 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "descending-simple-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 14 frames refined in 36 channel steps, 1496 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "descending-simple-768",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–13 (17 frames raised, 6257 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "descending-simple-768",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–13 (17 frames raised, 15 frames refined in 38 channel steps, 4424 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "descending-aspx-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 1755 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "descending-aspx-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 17 frames refined in 42 channel steps, 614 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "descending-aspx-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 2920 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "descending-aspx-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 14 frames refined in 33 channel steps, 1541 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "descending-aspx-768",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–12 (17 frames raised, 5606 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "descending-aspx-768",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–12 (17 frames raised, 10 frames refined in 29 channel steps, 4262 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "ascending-simple-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 2045 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "ascending-simple-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 17 frames refined in 45 channel steps, 725 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "ascending-simple-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 3105 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "ascending-simple-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 14 frames refined in 36 channel steps, 1496 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "ascending-simple-768",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–13 (17 frames raised, 6257 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "ascending-simple-768",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–13 (17 frames raised, 15 frames refined in 38 channel steps, 4424 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "ascending-aspx-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 1755 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "ascending-aspx-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (17 frames raised, 17 frames refined in 42 channel steps, 614 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (12396 bytes), OUT/anchors.mp4 (12973 bytes)"
+ },
+ {
+  "key": "ascending-aspx-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 2920 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "ascending-aspx-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–24 (17 frames raised, 14 frames refined in 33 channel steps, 1541 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (24684 bytes), OUT/anchors.mp4 (25261 bytes)"
+ },
+ {
+  "key": "ascending-aspx-768",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–12 (17 frames raised, 5605 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "ascending-aspx-768",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 18 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 32768 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–12 (17 frames raised, 10 frames refined in 29 channel steps, 4261 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (73836 bytes), OUT/anchors.mp4 (74413 bytes)"
+ },
+ {
+  "key": "anchors-simple-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 9923 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (17905 bytes), OUT/anchors.mp4 (18466 bytes)"
+ },
+ {
+  "key": "anchors-simple-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 26084 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (35654 bytes), OUT/anchors.mp4 (36215 bytes)"
+ },
+ {
+  "key": "anchors-simple-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 3 frames refined in 6 channel steps, 9831 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (17905 bytes), OUT/anchors.mp4 (18466 bytes)"
+ },
+ {
+  "key": "anchors-simple-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 2 frames refined in 6 channel steps, 25844 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (35654 bytes), OUT/anchors.mp4 (36215 bytes)"
+ },
+ {
+  "key": "anchors-aspx-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 9544 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (17905 bytes), OUT/anchors.mp4 (18466 bytes)"
+ },
+ {
+  "key": "anchors-aspx-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 25577 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (35654 bytes), OUT/anchors.mp4 (36215 bytes)"
+ },
+ {
+  "key": "anchors-aspx-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 3 frames refined in 10 channel steps, 9397 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (17905 bytes), OUT/anchors.mp4 (18466 bytes)"
+ },
+ {
+  "key": "anchors-aspx-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 26 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 2 frames refined in 4 channel steps, 25379 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (35654 bytes), OUT/anchors.mp4 (36215 bytes)"
+ },
+ {
+  "key": "guarded-simple-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 12026 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (20660 bytes), OUT/anchors.mp4 (21213 bytes)"
+ },
+ {
+  "key": "guarded-simple-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 30918 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (41140 bytes), OUT/anchors.mp4 (41693 bytes)"
+ },
+ {
+  "key": "guarded-simple-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 3 frames refined in 6 channel steps, 11934 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (20660 bytes), OUT/anchors.mp4 (21213 bytes)"
+ },
+ {
+  "key": "guarded-simple-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 2 frames refined in 6 channel steps, 30678 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (41140 bytes), OUT/anchors.mp4 (41693 bytes)"
+ },
+ {
+  "key": "guarded-aspx-128",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 11559 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (20660 bytes), OUT/anchors.mp4 (21213 bytes)"
+ },
+ {
+  "key": "guarded-aspx-256",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 30323 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (41140 bytes), OUT/anchors.mp4 (41693 bytes)"
+ },
+ {
+  "key": "guarded-aspx-128",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–15 (3 frames raised, 3 frames refined in 10 channel steps, 11412 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (20660 bytes), OUT/anchors.mp4 (21213 bytes)"
+ },
+ {
+  "key": "guarded-aspx-256",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": null,
+  "summary": "wrote 30 frames of 5 A-JOC objects over a dynamic five-point core with A-SPX for 56192 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–9 (2 frames raised, 2 frames refined in 4 channel steps, 30125 fill bytes), codecs ac-4.02.01.01): OUT/anchors.ac4 (41140 bytes), OUT/anchors.mp4 (41693 bytes)"
+ },
+ {
+  "key": "shared-simple-128-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–9 (2 frames raised, 10983 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (17905 bytes), OUT/scene.mp4 (18466 bytes)"
+ },
+ {
+  "key": "shared-simple-128-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–9 (2 frames raised, 0 frames refined in 0 channel steps, 10983 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (17905 bytes), OUT/scene.mp4 (18466 bytes)"
+ },
+ {
+  "key": "shared-simple-256-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–3 (1 frames raised, 27755 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (35654 bytes), OUT/scene.mp4 (36215 bytes)"
+ },
+ {
+  "key": "shared-simple-256-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–3 (1 frames raised, 1 frames refined in 1 channel steps, 27713 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (35654 bytes), OUT/scene.mp4 (36215 bytes)"
+ },
+ {
+  "key": "shared-simple-768-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–0 (0 frames raised, 98496 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (106652 bytes), OUT/scene.mp4 (107213 bytes)"
+ },
+ {
+  "key": "shared-simple-768-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–0 (0 frames raised, 0 frames refined in 0 channel steps, 98496 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (106652 bytes), OUT/scene.mp4 (107213 bytes)"
+ },
+ {
+  "key": "shared-aspx-128-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–10 (2 frames raised, 10524 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (17905 bytes), OUT/scene.mp4 (18466 bytes)"
+ },
+ {
+  "key": "shared-aspx-128-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–10 (2 frames raised, 1 frames refined in 1 channel steps, 10496 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (17905 bytes), OUT/scene.mp4 (18466 bytes)"
+ },
+ {
+  "key": "shared-aspx-256-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–3 (1 frames raised, 27291 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (35654 bytes), OUT/scene.mp4 (36215 bytes)"
+ },
+ {
+  "key": "shared-aspx-256-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–3 (1 frames raised, 1 frames refined in 1 channel steps, 27251 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (35654 bytes), OUT/scene.mp4 (36215 bytes)"
+ },
+ {
+  "key": "shared-aspx-768-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–0 (0 frames raised, 98044 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (106652 bytes), OUT/scene.mp4 (107213 bytes)"
+ },
+ {
+  "key": "shared-aspx-768-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 26 frames of 2 A-JOC objects over a dynamic five-point core with A-SPX for 48000 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–0 (0 frames raised, 0 frames refined in 0 channel steps, 98044 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (106652 bytes), OUT/scene.mp4 (107213 bytes)"
+ },
+ {
+  "key": "noise15-simple-128-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–35 (97 frames raised, 2269 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (67489 bytes), OUT/scene.mp4 (67906 bytes)"
+ },
+ {
+  "key": "noise15-simple-128-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–35 (97 frames raised, 93 frames refined in 220 channel steps, 565 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (67489 bytes), OUT/scene.mp4 (67906 bytes)"
+ },
+ {
+  "key": "noise15-simple-256-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–28 (97 frames raised, 10019 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (134390 bytes), OUT/scene.mp4 (134807 bytes)"
+ },
+ {
+  "key": "noise15-simple-256-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–28 (97 frames raised, 87 frames refined in 211 channel steps, 2201 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (134390 bytes), OUT/scene.mp4 (134807 bytes)"
+ },
+ {
+  "key": "noise15-simple-768-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–16 (97 frames raised, 14762 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (401996 bytes), OUT/scene.mp4 (402413 bytes)"
+ },
+ {
+  "key": "noise15-simple-768-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–16 (97 frames raised, 76 frames refined in 184 channel steps, 5778 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (401996 bytes), OUT/scene.mp4 (402413 bytes)"
+ },
+ {
+  "key": "noise15-aspx-128-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core with A-SPX for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–36 (97 frames raised, 2249 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (67489 bytes), OUT/scene.mp4 (67906 bytes)"
+ },
+ {
+  "key": "noise15-aspx-128-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core with A-SPX for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–36 (97 frames raised, 89 frames refined in 249 channel steps, 557 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (67489 bytes), OUT/scene.mp4 (67906 bytes)"
+ },
+ {
+  "key": "noise15-aspx-256-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core with A-SPX for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–28 (97 frames raised, 9562 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (134390 bytes), OUT/scene.mp4 (134807 bytes)"
+ },
+ {
+  "key": "noise15-aspx-256-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core with A-SPX for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–28 (97 frames raised, 85 frames refined in 207 channel steps, 2028 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (134390 bytes), OUT/scene.mp4 (134807 bytes)"
+ },
+ {
+  "key": "noise15-aspx-768-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core with A-SPX for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–16 (97 frames raised, 14602 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (401996 bytes), OUT/scene.mp4 (402413 bytes)"
+ },
+ {
+  "key": "noise15-aspx-768-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 15 A-JOC objects over a dynamic five-point core with A-SPX for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–16 (97 frames raised, 82 frames refined in 194 channel steps, 5620 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (401996 bytes), OUT/scene.mp4 (402413 bytes)"
+ },
+ {
+  "key": "noise5-simple-128-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (97 frames raised, 7139 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (67489 bytes), OUT/scene.mp4 (67906 bytes)"
+ },
+ {
+  "key": "noise5-simple-128-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 128000 bit/s with scale factor offsets 0–28 (97 frames raised, 86 frames refined in 212 channel steps, 1298 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (67489 bytes), OUT/scene.mp4 (67906 bytes)"
+ },
+ {
+  "key": "noise5-simple-256-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–25 (97 frames raised, 12050 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (134390 bytes), OUT/scene.mp4 (134807 bytes)"
+ },
+ {
+  "key": "noise5-simple-256-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 256000 bit/s with scale factor offsets 0–25 (97 frames raised, 82 frames refined in 212 channel steps, 2720 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (134390 bytes), OUT/scene.mp4 (134807 bytes)"
+ },
+ {
+  "key": "noise5-simple-768-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–14 (97 frames raised, 16463 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (401996 bytes), OUT/scene.mp4 (402413 bytes)"
+ },
+ {
+  "key": "noise5-simple-768-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 768000 bit/s with scale factor offsets 0–14 (97 frames raised, 83 frames refined in 204 channel steps, 6314 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (401996 bytes), OUT/scene.mp4 (402413 bytes)"
+ },
+ {
+  "key": "noise5-simple-1500-b23",
+  "policy": "uniform",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 1500000 bit/s with scale factor offsets 0–1 (7 frames raised, 57494 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (784588 bytes), OUT/scene.mp4 (785005 bytes)"
+ },
+ {
+  "key": "noise5-simple-1500-b23",
+  "policy": "fill",
+  "ac41_match": true,
+  "mp4_match": true,
+  "summary": "wrote 98 frames of 5 A-JOC objects over a dynamic five-point core for 196608 samples (D = 3392, frame origin -2048, parameter window at -736, block-adaptive scale factor ceiling 160, constant bit rate 1500000 bit/s with scale factor offsets 0–1 (7 frames raised, 6 frames refined in 19 channel steps, 56075 fill bytes), codecs ac-4.02.01.01): OUT/scene.ac4 (784588 bytes), OUT/scene.mp4 (785005 bytes)"
+ }
+]

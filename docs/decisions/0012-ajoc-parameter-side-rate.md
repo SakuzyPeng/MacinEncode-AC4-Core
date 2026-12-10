@@ -120,11 +120,11 @@ macOS arm64 与 Linux x86_64 上的 24 组记录和 48 份封装逐字节相同�
    - **结构与跨平台。** 同 ADR-0011 第 6 条：raw 帧长、CRC、MP4 样本、独立读回、随机访问入口，以及 macOS arm64 与 Linux x86_64 的两种封装逐字节相同。
    - **字节统计。** 按本决定探针的口径复测，记录各档 dry、核心和填充的变化。
 8. **之后的工作（本决定不展开）。**
-   - 粗量化、每帧多个数据点、去相关器与 wet 矩阵。
-   - 逐对象不同的带数，以及逐帧切换带数。
-   - dry 估计的时间平滑，它会改变参数本身，属于音质问题。
-   - L4 的 20 个对象及相应的 `md_compat`（ADR-0009 未决问题）。
-   - 帧尾填充的再利用，见 ADR-0011 的逐声道余量细化。
+   - 粗量化、每帧多个数据点、去相关器与 wet 矩阵。dry 粗量化见 [ADR-0013](0013-ajoc-coarse-dry-quantization.md)（Proposed），每帧两个 dry 数据点见 [ADR-0014](0014-ajoc-two-dry-data-points.md)（Proposed），去相关器与 wet 子矩阵见 [ADR-0015](0015-ajoc-decorrelators-and-wet-matrix.md)（Proposed）。
+   - 逐对象不同的带数，以及逐帧切换带数。不改变解码结果的逐对象、逐帧带数约简见 [ADR-0016](0016-ajoc-per-object-band-reduction.md)（Proposed），有损选带和逐帧切换流的带数仍留待之后。
+   - dry 估计的时间平滑，它会改变参数本身，属于音质问题。可选的二阶矩递归平滑见 [ADR-0017](0017-ajoc-dry-moment-smoothing.md)（Proposed），按内容或码率选择强度仍留待之后。
+   - L4 的 20 个对象及相应的 `md_compat`（ADR-0009 未决问题）。动态五点核心的 16–20 个对象，以及 `md_compat` 的缺省值和可选值，见 [ADR-0018](0018-ajoc-twenty-objects-and-md-compat.md)（Proposed）；缺省值是否改用 4 留待其实解验收。
+   - 帧尾填充的再利用。帧内逐路余量细化见 [ADR-0019](0019-constant-rate-fill-refinement.md)（Proposed），跨帧借用仍留待之后。
 
 ## M7-1 实现与自查
 
@@ -232,7 +232,7 @@ macOS arm64 与 Linux x86_64 上的 24 组记录和 48 份封装逐字节相同�
 - 时间差分和 OAMD 复用要求编码器跨帧保存解码端的前值。编码器重置、I 帧和随机访问需要单独测试。
 - 探针中，128–768 kbps 省下的字节大多转给核心。1500 kbps 的偏移已近 0，7 带省下的字节约四成成为帧尾填充。
 - 只设入口间隔而不复用时，依赖帧中每个对象的 OAMD 首块多写 4 个复用和差分标志，帧长反而增加。间隔宜与 OAMD 复用同用。
-- OAMD 复用可在无事件的依赖帧中省去两份 OAMD 的全部块，达到重发间隔时发出更新。128 kbps 下这些字节有一部分成为帧尾填充，再利用见 ADR-0011 的逐声道余量细化。
+- OAMD 复用可在无事件的依赖帧中省去两份 OAMD 的全部块，达到重发间隔时发出更新。128 kbps 下这些字节有一部分成为帧尾填充，可选的再利用见 [ADR-0019](0019-constant-rate-fill-refinement.md)（Proposed）的帧内余量细化。
 
 ## 补充验证
 

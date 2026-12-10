@@ -35,6 +35,20 @@ M4-2 的 6 条历史 A-SPX 对照均已逐字节复现。公开写帧器直接�
 
 **M7-2 的入口间隔、时间差分和 OAMD 复用已通过 ADR-0012 第 7 条的验收。** 272 组正式配置的 AC41、MP4 在 macOS arm64 和 Linux x86_64 上逐字节相同。1,381 个随机访问入口经独立解码核对，其中 1,000 个 CBR 入口的对象 PCM 与保留同一量化核心的绝对参数对照逐样本相同。完整十五对象位置跳变场景取 N = 24 并开启时间差分和 OAMD 复用后，在 128 kbps、23 带下也能写出 SIMPLE、A-SPX 及其带 LFE 的码流。[验收与复跑](docs/verification/m7-2-acceptance-26df4ba/README.md) · [决策与范围](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实解验收)
 
+**M8-1 已实现动态核心的 dry 粗量化，尚待实解验收。** 显式开启后，全部对象改取表 29 的 51 级，缺省仍为细量化。七个粗量化用例的 `ajoc()` 与测试外原型逐位相同。15 个粉噪对象在 128–1500 kbps 下的 dry 减少约三分之一，128 kbps 的平均比例因子偏移降 2.02 级。按单标记模型预测，固定中置的 65 个整数增益中，误差在 ±0.10 dB 以内的档位由 15 个减至 10 个。[ADR-0013（Proposed）](docs/decisions/0013-ajoc-coarse-dry-quantization.md) · [字节统计](docs/verification/m8-1-bytes-ce2a3a5/README.md)
+
+**M8-2 已实现动态核心的每帧两个 dry 数据点，尚待实解验收。** 显式开启后，两点从参数窗的时隙 0 和 16 起各按半窗估计，缺省仍为一个数据点。九个两点用例的 `ajoc()` 与测试外原型逐位相同。15 个粉噪对象的 dry 增至单点的 2.16–2.43 倍，768 kbps 下 23 带细量化的平均比例因子偏移升 2.93 级。128 kbps 下 23 带放不下两个数据点，7 带可编，偏移升 1.78 级。[ADR-0014（Proposed）](docs/decisions/0014-ajoc-two-dry-data-points.md) · [字节统计](docs/verification/m8-2-bytes-a6c311b/README.md)
+
+**M8-3 已实现动态核心的 1–3 路去相关器与 wet 子矩阵，尚待实解验收。** 显式开启后，与其他对象共用核心声道的对象按 dry 未能恢复的对象间二阶矩写 wet，缺省仍不写去相关器。十四个 wet 用例的 `ajoc()` 与测试外原型逐位相同。15 个粉噪对象每路去相关器的 wet 是同配置 dry 的 0.39–0.58 倍，256 kbps 下 23 带细量化写三路时平均比例因子偏移升 5.61 级。128 kbps 下 23 带细量化放不下任何去相关器，7 带可编三路，偏移升 1.98 级。[ADR-0015（Proposed）](docs/decisions/0015-ajoc-decorrelators-and-wet-matrix.md) · [字节统计](docs/verification/m8-3-bytes-929f7fc/README.md)
+
+**M8-4 已实现动态核心的逐对象、逐帧无损带数约简，尚待实解验收。** 显式开启后，对象的各行按表 28 展开到 64 个 QMF 子带不变时，改写写出位数最少的较少带数，缺省不约简。九个约简用例的 `ajoc()` 与测试外原型逐位相同。五个粉噪对象各占一个锚点时都写单带。逐帧入口、一个数据点时，23 带细量化稠密矩阵的 dry 从每帧 75.0 降到 6.2 字节；各配置的平均比例因子偏移最多降 0.93 级。15 个粉噪对象的各行逐带变化，细量化只在全为零行的末帧约简。[ADR-0016（Proposed）](docs/decisions/0016-ajoc-per-object-band-reduction.md) · [字节统计](docs/verification/m8-4-bytes-2a9f23e/README.md)
+
+**M8-5 已实现动态核心可选的 dry 估计时间平滑，尚待实解验收。** 显式开启后，各参数带的二阶矩按每帧前值权重 n/(n + 1) 递归平均（n 为 1–15），缺省不平滑。元数据改变时整段重置，能量相差超过 4 倍的参数带单独重置。平滑只改变参数估计，不改变码流语法。15 个粉噪对象按 23 带细量化、一个数据点编码时，逐帧入口下 n = 7 的 dry 降到不平滑时的 63–75%；N = 24 并开启时间差分和 OAMD 复用时，n = 15 降到 50–72%。平均比例因子偏移最多降 2.49 级。五个对象各占一个锚点时按增益取值，码流不变。[ADR-0017（Proposed）](docs/decisions/0017-ajoc-dry-moment-smoothing.md) · [字节统计](docs/verification/m8-5-bytes-cbfacab/README.md)
+
+**M8-6 已为动态核心实现至多 20 个上混对象，完整验收待做。** 16–20 个对象时，TOC 在 4 位的对象数之后另写 `variable_bits(3)` 扩展，dac4 写实际对象数。`md_compat` 缺省取表 55 中容得下本 presentation 的最低等级：1–15 个对象为 1，与此前相同；16、17 个为 3；18–20 个为 7。也可显式指定，包括 Dolby 20.1 码流所用的保留值 4。DRP 4.3.0.19350 播放 18–20 对象的等级 7 有声探针时输出全静音；等级 4 在显式核心和对象模式下有声，常规模式仍静音。[播放复核](docs/verification/m8-review-fixes/README.md)在 15 个粉噪对象之后补 5 个时，每补入一个对象，23 带细量化的 dry 每帧多 20.3–35.2 字节。这一场景在 128 kbps 下，23 带从 18 个对象起放不下首帧，加 LFE 时从 17 个起；7 带可编至 20 个对象。静态核心仍至多 15 个对象。[ADR-0018（Proposed）](docs/decisions/0018-ajoc-twenty-objects-and-md-compat.md) · [字节统计](docs/verification/m8-6-bytes-df1b989/README.md)
+
+**M8-7 已为动态核心的恒定码率实现可选的帧内余量细化，尚待实解验收。** 显式开启后，统一偏移选定的帧若还有填充，按细化一步减少的谱域误差占本路能量的比例，逐路改用低一级的偏移，重算 dry 并实写整帧，放得下才接受；缺省仍为统一偏移。正式例程逐字节复现了 ADR-0011 两次试验登记的 42 条探针码流，两次试验的 DRP 与 ICLForge 读数因此也是正式编码器在这些输入上的结果。15 个粉噪对象在 128 kbps、23 带下，每帧填充从 23.2 降到 5.8 字节。统一偏移为 0 的帧不细化，1500 kbps 的填充只减少 0–35.4%。[ADR-0019（Proposed）](docs/decisions/0019-constant-rate-fill-refinement.md) · [探针复现](docs/verification/m8-7-replay-fca8756/README.md) · [字节统计](docs/verification/m8-7-bytes-fca8756/README.md)
+
 ## 项目目标
 
 从音频 PCM 和对象元数据生成能由独立参考解码器正确读取、重建的 AC-4 码流。
@@ -97,7 +111,7 @@ CI 使用默认 feature。本地可按需验证依赖规范资料的编码路径
 | 同时验证两条路径 | Part 1、Part 2 和 TS 103 448 | `python3 tools/gen_spec_tables.py --tables all` | `spec-tables,ajoc-tables` |
 
 ASF 使用 `asf_tables.rs`，A-JOC 使用 `ajoc_tables.rs` 和 `aspx_tables.rs`。原有 ASF 码表可继续用于 M1、M2 和 5.1；旧版生成目录缺少 `aspx_tables.rs` 时，重跑 `--tables ajoc` 或 `--tables all`。
-`ajoc_tables.rs` 除码本外还含 Part 2 表 28 的参数带映射、表 30 的细量化 dry 值和 TS 103 448 表 A.3 的 5.0 声像目标。
+`ajoc_tables.rs` 除码本外还含 Part 2 表 28 的参数带映射、表 30、32 的细量化 dry 与 wet 值、Part 1 表 198–201 的去相关器子带区域与系数，以及 TS 103 448 表 A.3 的 5.0 声像目标；测试构建另含表 29、31 的粗量化 dry 与 wet 值。
 同时验证两者时，可在仓库根目录运行以下命令。
 
 ```bash
@@ -156,13 +170,13 @@ LFE 高斯脉冲的首峰随脉冲宽度变化，σ 为 127 个采样时提前 3
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example five_one_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
 ```
 
-以下命令按 `m2_encode` 的场景格式把 1 到 15 路 48 kHz 单声道 WAV 编成 ADR-0008 的受限 A-JOC 码流，在已有目录 `OUT_DIR` 下写出
+以下命令按 `m2_encode` 的场景格式把 1 到 15 路 48 kHz 单声道 WAV 编成 ADR-0008 的受限 A-JOC 码流（动态核心至多 20 路，见下文 M8-6），在已有目录 `OUT_DIR` 下写出
 与场景文件同名的 `.ac4` 和 `.mp4`，需要两部分码表（`--tables all`）。各对象按输入轨迹渲染到静态 5.0 下混，五路核心沿用 M1 的块自适应量化，
 `SCALE_FACTOR` 为上限，缺省为 160。dry 矩阵由下混和增益前的对象本体在 `[k × 2048 − 736, (k + 1) × 2048 − 736)` 上的 QMF 二阶矩估计。
 路由分离时仅使用对象占用的核心声道，共享多列时计入本帧 ASF 谱量化误差。参数采用 23 个频带、细量化和频率差分。
 增益渐变只接受 `ramps r+1`，`ramps r` 返回错误。两个子流每帧合计最多 8192 字节。
 固定增益对象独占一个核心声道时，若 dry 量化的预测电平偏差超出 ±0.10 dB，例程在标准错误输出报告对象序号、增益、首次帧号和预测偏差。
-库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
+库通过 `M3Record::gain_deviations` 返回同一组诊断，编码结果仍可用于实解测量。例程另打印核心延迟 `D = 3392`、帧原点 `Δ = −2048`、参数窗起点 −736 和 MIME codecs，1–15 个对象缺省为 `ac-4.02.01.01`。库入口为 `M3Encoder::new(config, objects)`。
 `--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，对应 `M3Config::downmix = AjocDownmix::Dynamic`，核心谱、dry 索引和上混 OAMD 不变。
 `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
@@ -175,11 +189,25 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 [M7-1 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-1-实现与自查) · [自动选带验收与复跑](docs/verification/m7-auto-760baa8/README.md)
 按 ADR-0012 M7-2，以下三项对应 `M3Config::dependency`（`FrameDependency`），同样只用于动态核心。`--iframe-interval N` 在第 0、1 帧请求起播入口，之后按帧号 N 的整数倍请求入口。上混 OAMD 需要前值时，请求顺延到能独立起播的第一帧。`--time-diff` 让依赖帧写 `ajoc_b_nodt = 0`，上一帧存在的对象逐行取频率差分与时间差分中较短者。`--oamd-reuse` 让两份 OAMD 复用同一对象上一有效块中相同的一组属性，轨迹不变时，每份 OAMD 最多连续五个依赖帧省去全部块。只设间隔会使依赖帧多写复用标志，宜与 `--oamd-reuse` 同用。摘要给出候选间隔和实际 I 帧数，`M3Record::iframes` 列出这些帧，MP4 按此写同步样本表。开启时间差分时摘要另报告 dry 码字总量，含各行的 `diff_type`。
 [M7-2 实现与自查](docs/decisions/0012-ajoc-parameter-side-rate.md#m7-2-实现与自查)
+按 ADR-0013 M8-1，`--coarse` 让动态核心的 dry 改用粗量化，对应 `AjocParameterCoding::quantization = AjocQuantization::Coarse`。所有对象、所有帧取表 29 的最近级，恰好等距时取较小者。带数、稀疏矩阵、对象缺席和跨帧写法仍可同时选用。已登记的自动选带档位都是细量化，`--bands auto` 与 `--coarse` 同用时因此取 23 带。摘要报告量化方式和 dry 码字总量。
+[M8-1 实现与自查](docs/decisions/0013-ajoc-coarse-dry-quantization.md#m8-1-实现与自查)
+按 ADR-0014 M8-2，`--two-points` 让动态核心的 dry 每帧写两个数据点，对应 `AjocParameterCoding::data_points = AjocDataPoints::Two`。两点分别从参数窗的时隙 0 和 16 起一步切换，各按所在的半窗估计。带数、量化方式、稀疏掩码和缺席标志两点共用：稀疏只省两点都为零的行，缺席要求两点都为零。依赖帧开启时间差分后，第二个数据点对本帧第一个数据点做时间差分；I 帧的第二个数据点只用频率差分。已登记的自动选带档位都是一个数据点，`--bands auto` 与 `--two-points` 同用时取 23 带。帧预算放不下两个数据点时照常报错。摘要报告数据点数和 dry 码字总量。
+[M8-2 实现与自查](docs/decisions/0014-ajoc-two-dry-data-points.md#m8-2-实现与自查)
+按 ADR-0015 M8-3，`--decorrelators N` 让动态核心写 N 路去相关器（1–3）和各对象的 wet 行，对应 `AjocParameterCoding::decorrelators`。只有与其他对象共用核心声道的对象写非零的 wet：编码器对 dry 未能恢复的对象间二阶矩做特征分解，每路去相关器补上一个分量；独占声道的对象 wet 为零。wet 与 dry 共用带数、量化方式、数据点、稀疏掩码、缺席标志和时间差分：稀疏矩阵也省略 wet 零行，缺席还要求 wet 全为零。已登记的自动选带档位都没有去相关器，`--bands auto` 与 `--decorrelators` 同用时取 23 带。帧预算放不下时照常报错。摘要报告去相关器个数和 dry、wet 码字总量，`M3Record::wet_bits` 逐帧记录 wet 位数。
+[M8-3 实现与自查](docs/decisions/0015-ajoc-decorrelators-and-wet-matrix.md#m8-3-实现与自查)
+按 ADR-0016 M8-4，`--reduce-bands` 让动态核心逐对象、逐帧改写较少的带数，对应 `AjocParameterCoding::reduce_bands`。对象的各行按表 28 展开到 64 个 QMF 子带后不变时，在表 78 不多于流的带数中取写出位数最少者，位数相同时取较少的带数，解码结果不变。是否写稀疏矩阵按所选带数的零行码长重算；两个数据点共用一个带数。带数与上一帧不同的对象在依赖帧只用频率差分。不能与 `--decorrelators` 同用。已登记的自动选带档位都不约简，`--bands auto` 与 `--reduce-bands` 同用时取 23 带。摘要报告约简的对象帧数和 dry 码字总量，`M3Record::reduced_objects` 逐帧记录以少于流的带数写出的对象数。
+[M8-4 实现与自查](docs/decisions/0016-ajoc-per-object-band-reduction.md#m8-4-实现与自查)
+按 ADR-0017 M8-5，`--smoothing N` 让动态核心的 dry 估计做时间平滑（N 为 1–15），对应 `AjocParameterCoding::smoothing`。各参数带的下混与对象二阶矩按每帧前值权重 N/(N + 1) 递归平均，两个数据点时每段取其平方根。从上一段参数窗的 QMF 历史到本段末尾有对象改变位置或增益时，整段只用本段；下混迹或某个对象的能量与前值相差超过 4 倍的参数带也只用本段。写去相关器时，wet 估计所用的二阶矩一并平滑。固定增益的独占锚点按增益取值，平滑不改变其行。路由判定和核心量化误差不平滑。已登记的自动选带档位都不平滑，`--bands auto` 与 `--smoothing` 同用时取 23 带。摘要报告平滑强度和沿用前值的带数，`M3Record::smoothed_bands` 逐帧记录。
+[M8-5 实现与自查](docs/decisions/0017-ajoc-dry-moment-smoothing.md#m8-5-实现与自查)
+按 ADR-0018 M8-6，动态核心至多上混 20 个对象，静态核心仍至多 15 个。16–20 个对象时，TOC 在 4 位的对象数之后另写 `variable_bits(3)` 扩展，多 4 位；dac4 的子流 DSI 写实际对象数。`md_compat` 缺省取表 55 中容得下本 presentation 的最低等级：1–15 个对象为 1，16、17 个为 3，18–20 个为 7。TOC、dac4 和 MIME codecs 写同一值。`--md-compat N` 对应 `M3Config::md_compat = MdCompat::Level(N)`，只用于动态核心，可指定不低于缺省值的 1、2、3 或 7，也可指定 Dolby 20.1 码流实测的 4。4 在 v1.3.1 中为保留值，只供实解对照。已登记的自动选带档位都在 1–15 个对象上验收，16–20 个对象时 `--bands auto` 取 23 带。摘要按写出的值报告 codecs，`M3Record::md_compat` 记录该值。18–20 个对象时例程会向标准错误输出提示上述 DRP 播放限制。
+[M8-6 实现与自查](docs/decisions/0018-ajoc-twenty-objects-and-md-compat.md#m8-6-实现与自查)
+按 ADR-0019 M8-7，`--refine-with-fill` 让动态核心的恒定码率在统一偏移之后用帧尾填充逐路细化，对应 `M3Config::allocation = CoreAllocation::RefineWithFill`，只能与 `--cbr` 同用。统一偏移 Δ 大于 0 且帧未写满预算时，对五路按细化一步减少的谱域平方误差占本路能量的比例从大到小排序，逐路尝试 Δ − 1：在已接受的细化之上重算 dry，写去相关器时连同 wet，实写整帧后不超过预算才接受。每路至多细化一步，跨帧状态在选定的帧写出后才更新。不开启时输出不变。已登记的自动选带档位都用统一偏移，`--bands auto` 与 `--refine-with-fill` 同用时取 23 带。摘要另报告细化的帧数和声道次数。`ConstantRateFrame::refined_channels` 逐帧记录细化的声道，`fill_bytes` 为细化后的填充。
+[M8-7 实现与自查](docs/decisions/0019-constant-rate-fill-refinement.md#m8-7-实现与自查)
 
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--bands N|auto] [--sparse] [--absent] [--iframe-interval N] [--time-diff] [--oamd-reuse] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。
@@ -239,8 +267,8 @@ MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。12 帧时同步帧文件�
 - `tools/check_m3_levels.py` 用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象和固定增益诊断。
 - `tools/check_m4_aspx.py` 用 ICLForge、Dolby Reference Player 和独立 QMF 核对 M4-2 的目标带能量、包络索引、脉冲位置与随机访问。
 - `tools/check_m2_short_timing.py`：用 Dolby Reference Player 复测 ADR-0004 的 2049 采样单对象脉冲。
-- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型。
-- `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
+- `tools/check_ajoc_huffman.py`：复跑 ADR-0007 的 A-JOC Huffman 独立原型，含 ADR-0012 至 ADR-0016 的整段 `ajoc()` 用例。`--dependent-vectors`、`--coarse-vectors`、`--two-point-vectors`、`--wet-vectors` 和 `--reduced-vectors` 为本地实解导出依赖帧、粗量化、两个数据点、wet 行与逐对象带数的位串。
+- `tools/check_ajoc_dry_quantization.py` 从原始对象位置、增益和正则化参数预测独占频带的 dry 索引与电平，`check` 子命令核对读回值和实测值，`gains` 子命令扫描中置对象的 65 个整数增益。`--coarse` 改用表 29 的粗量化级。 [15 对象电平对照](docs/decisions/0008-restricted-ajoc-subset.md#15-对象码流的单行电平对照)
 - `docs/decisions/`：项目边界与后续架构决策。
 - `docs/verification/`：ADR 引用的复测记录，含输入参数、解码结果和文件 SHA-256。
 - `.github/workflows/`：格式、Clippy 和测试入口。

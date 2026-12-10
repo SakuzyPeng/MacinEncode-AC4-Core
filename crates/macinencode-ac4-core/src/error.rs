@@ -84,7 +84,8 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
-    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），M3 为 15（ADR-0008 第 1 条）。
+    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），A-JOC 的静态核心为 15（ADR-0008 第 1 条），
+    /// 动态核心为 20（ADR-0018 第 1 条）。
     UnsupportedObjectCount { objects: usize, max: usize },
     /// 音频子流数与 OAMD 每块的对象数不同。
     ObjectSubstreamMismatch {
@@ -140,23 +141,79 @@ pub enum Error {
         bands: usize,
         reference_bands: usize,
     },
-    /// 第 `object` 个对象第 `channel` 路 dry 行的第 `band` 项在所写的参数带之外，却不是细量化零点 50
-    /// （ADR-0012 第 2 条）。
+    /// 第 `point` 个数据点上第 `object` 个对象第 `channel` 路 dry 行的第 `band` 项在所写的参数带之外，却不是细量化
+    /// 零点 50（ADR-0012 第 2 条）。数据点从 0 起算。
     AjocUnusedBandNotZero {
+        point: usize,
         object: usize,
         channel: usize,
         band: usize,
     },
     /// 给出 `flags` 个对象缺席标志，dry 参数有 `objects` 个对象。
     AjocAbsentFlagsMismatch { objects: usize, flags: usize },
-    /// 第 `object` 个对象标为缺席，所写参数带内的 dry 索引却不全为 50（ADR-0012 第 3 条）。
-    AjocAbsentObjectNotSilent { object: usize },
-    /// 依赖帧给出 `references` 个对象的 dry 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条）。
+    /// 第 `object` 个对象标为缺席，第 `point` 个数据点在所写参数带内的 dry 索引却不全为 50，或 wet 索引不全为 20
+    /// （ADR-0012 第 3 条，ADR-0015 第 2 条）。
+    AjocAbsentObjectNotSilent { point: usize, object: usize },
+    /// 依赖帧给出 `references` 个对象的 dry 或 wet 时间差分前值，dry 参数有 `objects` 个对象（ADR-0012 第 4 条，
+    /// ADR-0015 第 3 条）。
     AjocTimeReferenceMismatch { objects: usize, references: usize },
-    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席只用于动态核心，编码设置却选了静态核心。
+    /// 粗量化的第 `point` 个数据点上，第 `object` 个对象第 `channel` 路 dry 行在所写的第 `band` 个参数带上是奇数
+    /// 细量化索引 `index`，表 29 没有这一级（ADR-0013 第 2 条）。
+    AjocIndexNotCoarse {
+        point: usize,
+        object: usize,
+        channel: usize,
+        band: usize,
+        index: u8,
+    },
+    /// 第二个数据点给出 `rows` 个对象的 dry 行，第一个数据点有 `objects` 个（ADR-0014 第 2 条）。
+    AjocSecondPointMismatch { objects: usize, rows: usize },
+    /// 第二个数据点的 `ajoc_start_pos` 为 `second`，须大于第一个数据点的 `first` 且不超过 31（ADR-0014 第 2 条）。
+    AjocDataPointStartOutOfRange { first: u8, second: u8 },
+    /// `decorrelators` 个去相关器不在 1 到 `max` 之间（`ajoc_num_decorr` 为 3 位，`TS103190-2:v1.3.1:6.2.5.1`；
+    /// 编码器的上限见 ADR-0015 第 4 条）。
+    UnsupportedDecorrelatorCount { decorrelators: u8, max: usize },
+    /// 第 `point` 个数据点给出 `rows` 个对象的 wet 行，dry 参数有 `objects` 个对象（ADR-0015 第 2 条）。
+    AjocWetRowsMismatch {
+        point: usize,
+        objects: usize,
+        rows: usize,
+    },
+    /// wet 子矩阵有 `wet_points` 个数据点，dry 有 `dry_points` 个；两者同写一组 `ajoc_data_point_info`
+    /// （`TS103190-2:v1.3.1:6.2.5.3`，ADR-0015 第 2 条）。
+    AjocWetPointMismatch {
+        dry_points: usize,
+        wet_points: usize,
+    },
+    /// 第 `point` 个数据点上第 `object` 个对象第 `decorrelator` 行 wet 参数的第 `band` 项不在所写的去相关器或参数带
+    /// 之内，却不是细量化零点 20（ADR-0015 第 2 条）。
+    AjocUnusedWetNotZero {
+        point: usize,
+        object: usize,
+        decorrelator: usize,
+        band: usize,
+    },
+    /// 粗量化的第 `point` 个数据点上，第 `object` 个对象第 `decorrelator` 行 wet 参数在所写的第 `band` 个参数带上是
+    /// 奇数细量化索引 `index`，表 31 没有这一级（ADR-0015 第 2 条）。
+    AjocWetIndexNotCoarse {
+        point: usize,
+        object: usize,
+        decorrelator: usize,
+        band: usize,
+        index: u8,
+    },
+    /// 带数约简与去相关器同用（ADR-0016 第 1 条）。伪代码 18 按参数带序号跨对象累加去相关器的输入矩阵，各对象带数
+    /// 不同时没有定义。
+    AjocBandReductionWithDecorrelators,
+    /// dry 估计的时间平滑强度 `smoothing` 大于编码器的上限 `max`（ADR-0017 第 5 条）。
+    UnsupportedDrySmoothing { smoothing: u8, max: u8 },
+    /// ADR-0012 的参数带数、稀疏矩阵和对象缺席，ADR-0013 的粗量化、ADR-0014 的第二个数据点、ADR-0015 的去相关器、
+    /// ADR-0016 的带数约简和 ADR-0017 的时间平滑只用于动态核心，编码设置却选了静态核心。
     ParameterCodingNeedsDynamicCore,
     /// 自动选带只用于恒定码率（ADR-0012 第 2 条），编码设置却选了固定量化。
     AutomaticBandsNeedConstantRate,
+    /// 统一偏移以外的核心分配只用于恒定码率（ADR-0019 第 4 条），编码设置却选了固定量化。
+    CoreAllocationNeedsConstantRate,
     /// ADR-0012 的入口间隔、时间差分和 OAMD 复用只用于动态核心，编码设置却选了静态核心。
     FrameDependencyNeedsDynamicCore,
     /// 5.1 的六路 PCM 片段长度不同：第 `channel` 路（从 0 起算，依次为 L、R、C、LFE、Ls、Rs）有 `samples` 个采样，
@@ -206,6 +263,21 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
+    /// 第 `index` 个 A-JOC 样本的 TOC 写 `md_compat = found`，轨道 dac4 按首样本写 `expected`（ADR-0018 第 3 条）。
+    AjocTrackMdCompatMismatch {
+        index: usize,
+        expected: u8,
+        found: u8,
+    },
+    /// `md_compat` 不能标示上混 `objects` 个全带对象的五点核心 presentation：须为 1、2、3 或 7 且不低于表 55 的最低等级
+    /// `minimum`，或为 Dolby 码流实测的 4；静态核心只写最低等级（`TS103190-2:v1.3.1:6.3.2.2.3`，ADR-0018 第 3 条）。
+    UnsupportedMdCompat {
+        md_compat: u8,
+        objects: usize,
+        minimum: u8,
+    },
+    /// 指定 `md_compat` 只用于动态核心，编码设置却选了静态核心（ADR-0018 第 3 条）。
+    MdCompatNeedsDynamicCore,
 }
 
 /// 预检报告的功率值。按位保存和比较，使 [`Error`] 保持 `Eq`。
@@ -485,21 +557,23 @@ impl fmt::Display for Error {
                 "the time-differential reference has {reference_bands} bands, the A-JOC parameters have {bands}"
             ),
             Self::AjocUnusedBandNotZero {
+                point,
                 object,
                 channel,
                 band,
             } => write!(
                 f,
-                "A-JOC object {object}, core channel {channel} has a non-zero dry index in band {band}, \
-                 beyond the parameter bands being written"
+                "A-JOC data point {point}, object {object}, core channel {channel} has a non-zero dry index \
+                 in band {band}, beyond the parameter bands being written"
             ),
             Self::AjocAbsentFlagsMismatch { objects, flags } => write!(
                 f,
                 "{flags} A-JOC absence flags do not match the {objects} objects"
             ),
-            Self::AjocAbsentObjectNotSilent { object } => write!(
+            Self::AjocAbsentObjectNotSilent { point, object } => write!(
                 f,
-                "A-JOC object {object} is marked absent but has non-zero dry parameters"
+                "A-JOC object {object} is marked absent but has non-zero dry or wet parameters at data point \
+                 {point}"
             ),
             Self::AjocTimeReferenceMismatch {
                 objects,
@@ -508,12 +582,83 @@ impl fmt::Display for Error {
                 f,
                 "{references} time-differential references were given for {objects} A-JOC objects"
             ),
+            Self::AjocIndexNotCoarse {
+                point,
+                object,
+                channel,
+                band,
+                index,
+            } => write!(
+                f,
+                "A-JOC data point {point}, object {object}, core channel {channel} has the odd fine dry index \
+                 {index} in band {band}, which coarse quantization cannot represent"
+            ),
+            Self::AjocSecondPointMismatch { objects, rows } => write!(
+                f,
+                "the second A-JOC data point has dry rows for {rows} objects, the first has {objects}"
+            ),
+            Self::AjocDataPointStartOutOfRange { first, second } => write!(
+                f,
+                "the second A-JOC data point starts at time slot {second}, which must be after slot {first} \
+                 and at most 31"
+            ),
+            Self::UnsupportedDecorrelatorCount { decorrelators, max } => write!(
+                f,
+                "{decorrelators} A-JOC decorrelators are not between 1 and {max}"
+            ),
+            Self::AjocWetRowsMismatch {
+                point,
+                objects,
+                rows,
+            } => write!(
+                f,
+                "A-JOC data point {point} has wet rows for {rows} objects, the dry parameters have {objects}"
+            ),
+            Self::AjocWetPointMismatch {
+                dry_points,
+                wet_points,
+            } => write!(
+                f,
+                "the A-JOC wet matrix has {wet_points} data points, the dry matrix has {dry_points}"
+            ),
+            Self::AjocUnusedWetNotZero {
+                point,
+                object,
+                decorrelator,
+                band,
+            } => write!(
+                f,
+                "A-JOC data point {point}, object {object}, decorrelator {decorrelator} has a non-zero wet \
+                 index in band {band}, beyond the decorrelators and parameter bands being written"
+            ),
+            Self::AjocWetIndexNotCoarse {
+                point,
+                object,
+                decorrelator,
+                band,
+                index,
+            } => write!(
+                f,
+                "A-JOC data point {point}, object {object}, decorrelator {decorrelator} has the odd fine wet \
+                 index {index} in band {band}, which coarse quantization cannot represent"
+            ),
+            Self::AjocBandReductionWithDecorrelators => f.write_str(
+                "A-JOC parameter band reduction cannot be combined with decorrelators",
+            ),
+            Self::UnsupportedDrySmoothing { smoothing, max } => write!(
+                f,
+                "A-JOC dry smoothing strength {smoothing} exceeds the encoder limit {max}"
+            ),
             Self::ParameterCodingNeedsDynamicCore => f.write_str(
-                "A-JOC parameter band counts, sparse matrices and absent objects are only supported \
+                "A-JOC parameter band counts, sparse matrices, absent objects, coarse quantization, a \
+                 second data point, decorrelators, band reduction and dry smoothing are only supported \
                  with the dynamic five-point core",
             ),
             Self::AutomaticBandsNeedConstantRate => f.write_str(
                 "automatic A-JOC parameter band selection is only supported with a constant bit rate",
+            ),
+            Self::CoreAllocationNeedsConstantRate => f.write_str(
+                "refining core channels with the frame fill is only supported with a constant bit rate",
             ),
             Self::FrameDependencyNeedsDynamicCore => f.write_str(
                 "I-frame intervals, time-differential A-JOC parameters and OAMD reuse are only \
@@ -592,6 +737,26 @@ impl fmt::Display for Error {
             } => write!(
                 f,
                 "constant-rate A-JOC sample {index} has {found} bytes instead of {expected}"
+            ),
+            Self::AjocTrackMdCompatMismatch {
+                index,
+                expected,
+                found,
+            } => write!(
+                f,
+                "A-JOC sample {index} signals md_compat {found}, but the first sample and the track signal {expected}"
+            ),
+            Self::UnsupportedMdCompat {
+                md_compat,
+                objects,
+                minimum,
+            } => write!(
+                f,
+                "md_compat {md_compat} cannot signal an upmix object count of {objects}: use 1, 2, 3 or 7 \
+                 no lower than {minimum}, or the observed 4 with the dynamic core"
+            ),
+            Self::MdCompatNeedsDynamicCore => f.write_str(
+                "an explicit md_compat is only supported with the dynamic five-point core",
             ),
         }
     }

@@ -1,4 +1,5 @@
-//! M3 编码器：把 1–15 路 48 kHz 单声道 PCM 和对象元数据编成 ADR-0008 的受限 A-JOC `raw_ac4_frame`。
+//! M3 编码器：把 48 kHz 单声道 PCM 和对象元数据编成 ADR-0008 的受限 A-JOC `raw_ac4_frame`。静态核心至多 15 个对象，
+//! 动态核心至多 20 个（ADR-0018 第 1 条）。
 //!
 //! 第 i 帧依次：
 //!
@@ -19,12 +20,17 @@
 //! [`M3Config::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出五路的比例因子，
 //! 再统一加偏移 `Δ`（8 位饱和），从 0 起逐一试写，取未填充帧长不超过该帧预算的最小 `Δ`。每个候选都按其量化误差
 //! 重算 dry，QMF 分析、OAMD、A-SPX 包络与 LFE 每帧只算一次。选定的帧在最后一个子流之后补零到预算。
+//! [`M3Config::allocation`] 取 [`CoreAllocation::RefineWithFill`] 时按 ADR-0019 再用填充逐路细化：偏移大于 0 且有填充
+//! 的帧，按细化一步减少的谱域误差占本路能量的比例逐路改用小一级的偏移，重算 dry 后整帧放得下才接受，每路至多一步。
 //!
 //! [`M3Config::parameters`] 选择 ADR-0012 M7-1 的 dry 参数写法，只用于动态核心：参数带数决定 dry 估计与核心误差
 //! 按表 28 的哪一列累加；稀疏矩阵省略能少写 5 位以上的零行；对象在本帧和上一正式帧的 dry 行都为零时写作缺席。
 //! 缺省写法即 ADR-0008 的 23 带稠密矩阵，输出不变。恒定码率的每个候选都按上一正式帧判断缺席，选定候选后才更新。
 //! 恒定码率下可请求自动选带（ADR-0012 第 2 条）：码率、核心配置、比例因子上限和参数写法与某个已验收档位逐项相同时
 //! 取该档位的带数，其余取 23 带。选定的带数在构造时确定，整条流不变。
+//! 同一选项还可选 ADR-0013 的粗量化，以及 ADR-0014 的每帧两个数据点：参数窗按时隙 16 分成两半，各自估计并从
+//! 各自的起始时隙一步切换。ADR-0015 的去相关器按 dry 未能恢复的对象二阶矩估计 wet 子矩阵，只有共用核心声道的对象
+//! 参与；wet 与 dry 共用带数、量化方式、数据点、稀疏掩码、缺席标志和时间差分。
 //!
 //! [`M3Config::dependency`] 选择 ADR-0012 M7-2 的跨帧写法，同样只用于动态核心：按 I 帧候选间隔安排随机访问入口，
 //! 依赖帧的 dry 行可对上一帧做时间差分，两份 OAMD 可复用上一有效块的属性或省去全部块。编码器保存解码端在上一正式帧
@@ -36,34 +42,46 @@
 
 use core::num::NonZeroU32;
 
-use crate::ajoc::{FINE_DRY_ZERO, fine_dry_value};
+use crate::ajoc::{AjocQuantization, FINE_DRY_ZERO, FINE_WET_ZERO, fine_dry_value};
 use crate::asf::{block_scale_factor, encode, quantize_lines, reconstruct_lines};
 use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
-    CoreNoise, DryMatrixEstimator, ExclusiveRoute, FrameMoments, PARAMETER_WINDOW,
-    exclusive_channels, relative_core_noise,
+    CoreNoise, DryMatrixEstimator, FrameMoments, MomentSmoother, ObjectRoute, PARAMETER_WINDOW,
+    metadata_steady, object_routes, relative_core_noise,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, AjocBands, AjocDownmix, AjocDryMatrix, AjocDryRow, DynamicCore, FrameLinks,
-    LongFrameSpectrum, MAX_AJOC_OBJECTS, SequenceCounter, dynamic_core_oamd,
-    pad_constant_rate_frame, write_ajoc_frame, write_linked_dynamic_ajoc_frame,
+    AJOC_CORE_CHANNELS, AjocBands, AjocDownmix, AjocDryMatrix, AjocDryRow, AjocPrevious,
+    AjocSecondPoint, AjocWetMatrix, AjocWetRow, DynamicCore, FrameLinks, LongFrameSpectrum,
+    MAX_AJOC_OBJECTS, MdCompat, SequenceCounter, dynamic_core_oamd, pad_constant_rate_frame,
+    regroup_bands, write_ajoc_frame, write_linked_dynamic_ajoc_frame,
     write_unpadded_constant_rate_frame, writes_iframe,
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::oamd::{OamdCoding, OamdFrame, OamdHistory};
+use crate::qmf::HISTORY;
 use crate::rate::{ConstantBitRate, RateControl};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
+use crate::wet_matrix::{ENCODER_DECORRELATORS, WetModel};
 
 /// 第 i 帧参数窗的起点相对 `i × 2048` 的偏移：352 个采样的帧对齐加 6 个 QMF 历史时隙（ADR-0008 第 6 条）。
 pub const PARAMETER_WINDOW_OFFSET: i64 = -736;
 
 /// 参数窗在上一块中的起点 `2048 − 736`。
 const PREVIOUS_TAIL: usize = 1312;
+
+/// [`AjocDataPoints::Two`] 的第二个数据点的起始时隙，即参数窗 32 个时隙的中点（ADR-0014 第 2 条）。
+const SECOND_POINT_SLOT: u8 = 16;
+
+/// 一个 QMF 时隙的采样数。
+const SLOT_SAMPLES: usize = 64;
+
+/// [`AjocParameterCoding::smoothing`] 的上限（ADR-0017 第 5 条）。
+const MAX_DRY_SMOOTHING: u8 = 15;
 
 /// 每帧的输入采样数。
 const HOP: u64 = 2048;
@@ -72,6 +90,7 @@ const HOP: u64 = 2048;
 const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 
 const _: () = assert!(PREVIOUS_TAIL as i64 + PARAMETER_WINDOW_OFFSET == 576);
+const _: () = assert!(SECOND_POINT_SLOT as usize * SLOT_SAMPLES * 2 == PARAMETER_WINDOW);
 
 /// 参数带数的取法（ADR-0012 第 2 条）。一条流的所有对象、所有帧使用同一带数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,27 +114,43 @@ impl From<AjocBands> for AjocBandSelection {
     }
 }
 
-/// 自动选带的一个已验收档位：编码设置逐项相同时取 `bands` 个参数带。
+/// 自动选带的一个已验收档位：编码设置逐项相同、上混对象不多于 `max_objects` 个时取 `bands` 个参数带。
 #[derive(Debug, Clone, Copy)]
 struct AcceptedBands {
+    /// 验收场景覆盖的对象数上限（ADR-0018 第 4 条）。
+    max_objects: usize,
     bit_rate: u32,
+    /// 已登记的档位都用统一偏移（ADR-0019 第 3 条）。
+    allocation: CoreAllocation,
     aspx: bool,
     lfe: bool,
     scale_factor: u8,
     sparse: bool,
     absent_objects: bool,
+    quantization: AjocQuantization,
+    data_points: AjocDataPoints,
+    decorrelators: u8,
+    reduce_bands: bool,
+    smoothing: u8,
     dependency: FrameDependency,
     bands: usize,
 }
 
 /// ADR-0012 的首个自动选带档位，也是后续逐项比较的参照配置。
 const SIMPLE_128: AcceptedBands = AcceptedBands {
+    max_objects: MAX_AJOC_OBJECTS,
     bit_rate: 128_000,
+    allocation: CoreAllocation::Uniform,
     aspx: false,
     lfe: false,
     scale_factor: 160,
     sparse: false,
     absent_objects: false,
+    quantization: AjocQuantization::Fine,
+    data_points: AjocDataPoints::One,
+    decorrelators: 0,
+    reduce_bands: false,
+    smoothing: 0,
     dependency: FrameDependency::NONE,
     bands: 7,
 };
@@ -162,14 +197,22 @@ const ACCEPTED_BANDS: [AcceptedBands; 7] = [
 ];
 
 impl AcceptedBands {
-    /// 恒定码率 `rate` 下的编码设置是否属于本档位。动态核心由构造时的检查保证。
-    fn covers(&self, config: &M3Config, rate: ConstantBitRate) -> bool {
-        self.bit_rate == rate.bit_rate()
+    /// 恒定码率 `rate` 下上混 `objects` 个对象的编码设置是否属于本档位。动态核心由构造时的检查保证。
+    /// `md_compat` 不改变音频和参数，不参与比较（ADR-0018 第 4 条）。
+    fn covers(&self, config: &M3Config, rate: ConstantBitRate, objects: usize) -> bool {
+        objects <= self.max_objects
+            && self.bit_rate == rate.bit_rate()
+            && self.allocation == config.allocation
             && self.aspx == config.aspx
             && self.lfe == config.lfe
             && self.scale_factor == config.scale_factor
             && self.sparse == config.parameters.sparse
             && self.absent_objects == config.parameters.absent_objects
+            && self.quantization == config.parameters.quantization
+            && self.data_points == config.parameters.data_points
+            && self.decorrelators == config.parameters.decorrelators
+            && self.reduce_bands == config.parameters.reduce_bands
+            && self.smoothing == config.parameters.smoothing
             && self.dependency == config.dependency
     }
 }
@@ -205,6 +248,17 @@ impl Default for FrameDependency {
     }
 }
 
+/// 每帧 dry 参数的数据点（ADR-0014 第 2 条）。两种写法都从起始时隙起一步切换，不做斜坡插值。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AjocDataPoints {
+    /// 一个数据点，从时隙 0 起生效，按整个参数窗估计，即 ADR-0008 的写法。
+    #[default]
+    One,
+    /// 两个数据点，分别从时隙 0 和 16 起生效，各按参数窗的前后一半估计（ADR-0014 第 2、4 条）。两个数据点共用
+    /// 各对象的带数、量化方式和稀疏掩码；第二个数据点在 I 帧只用频率差分，在依赖帧可对第一个数据点做时间差分。
+    Two,
+}
+
 /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`Self::DENSE`] 即 ADR-0008 的写法。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AjocParameterCoding {
@@ -214,14 +268,38 @@ pub struct AjocParameterCoding {
     pub sparse: bool,
     /// 本帧与上一正式帧的 dry 行全为零的对象写作缺席（ADR-0012 第 3 条）。
     pub absent_objects: bool,
+    /// 所有对象、所有帧共用的 dry 量化方式（ADR-0013 第 2 条）。粗量化时 dry 估计取表 29 的最近级。
+    pub quantization: AjocQuantization,
+    /// 每帧的数据点（ADR-0014 第 2 条）。两个数据点时，稀疏矩阵只省略两个数据点都为零的行，缺席要求对象在本帧
+    /// 和上一正式帧的每个数据点都为零。
+    pub data_points: AjocDataPoints,
+    /// 每帧写出的去相关器个数 `ajoc_num_decorr`，0–3（ADR-0015 第 2、4 条）。0 时不写 wet 子矩阵，即 ADR-0014 及
+    /// 以前的写法；1–3 时按 dry 未能恢复的对象二阶矩估计各对象的 wet 参数。wet 与 dry 共用带数、量化方式、数据点、
+    /// 稀疏掩码和缺席标志：稀疏矩阵也省略 wet 零行，缺席还要求对象的 wet 行全为零。
+    pub decorrelators: u8,
+    /// 逐对象、逐帧的无损带数约简（ADR-0016 第 2 条）。参数仍按 `bands` 估计和量化；写帧器为每个存在的对象取能逐子带
+    /// 不变地表示其各行、写出位数最少的带数，解码结果不变。不能与去相关器同用。已验收的自动选带档位都不约简，所以与
+    /// [`AjocBandSelection::Automatic`] 合用时取 23 带。
+    pub reduce_bands: bool,
+    /// dry 估计的时间平滑强度 n，0–15（ADR-0017 第 2 条）。0 为不平滑，即 ADR-0016 及以前的估计。n > 0 时各参数带的
+    /// 二阶矩按每帧前值权重 n/(n + 1) 递归平均，方差相当于 2n + 1 帧的平均；元数据改变时整体重置，能量相差超过 4 倍的
+    /// 参数带单独重置。只改变估计，不改变码流语法。写去相关器时 wet 估计所用的对象二阶矩同样平滑。已验收的自动选带
+    /// 档位都不平滑，所以与 [`AjocBandSelection::Automatic`] 合用时取 23 带。
+    pub smoothing: u8,
 }
 
 impl AjocParameterCoding {
-    /// ADR-0008 的写法：23 个参数带、稠密矩阵，全部对象存在。
+    /// ADR-0008 的写法：23 个参数带、稠密矩阵、细量化，全部对象存在，每帧一个数据点，不写去相关器，不约简带数，
+    /// 估计不做时间平滑。
     pub const DENSE: Self = Self {
         bands: AjocBandSelection::Fixed(AjocBands::FULL),
         sparse: false,
         absent_objects: false,
+        quantization: AjocQuantization::Fine,
+        data_points: AjocDataPoints::One,
+        decorrelators: 0,
+        reduce_bands: false,
+        smoothing: 0,
     };
 }
 
@@ -250,12 +328,29 @@ pub struct M3Config {
     /// 码率模式：固定量化，或 ADR-0011 的恒定码率。恒定码率只能与 [`AjocDownmix::Dynamic`] 同用，
     /// 最大计划帧长不得超过 [`Self::frame_limit_bytes`]。
     pub rate: RateControl,
+    /// 恒定码率下五路核心比例因子的分配：ADR-0011 的统一偏移，或 ADR-0019 的帧内余量细化。
+    /// [`CoreAllocation::Uniform`] 以外的分配只能与 [`RateControl::Constant`] 同用。
+    pub allocation: CoreAllocation,
     /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用；[`AjocBandSelection::Automatic`] 还须选用恒定码率。
     pub parameters: AjocParameterCoding,
     /// 入口间隔、时间差分与 OAMD 复用（ADR-0012 M7-2）。[`FrameDependency::NONE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用。
     pub dependency: FrameDependency,
+    /// presentation 的 `md_compat`（ADR-0018 第 3 条）。[`MdCompat::Minimum`] 以外的写法只能与
+    /// [`AjocDownmix::Dynamic`] 同用。实际写出的值见 [`M3Record::md_compat`]。
+    pub md_compat: MdCompat,
+}
+
+/// 恒定码率下五路核心比例因子的分配（ADR-0011 第 3 条，ADR-0019 第 2 条）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum CoreAllocation {
+    /// 五路统一加最小可行偏移 `Δ_k`（ADR-0011 第 3 条）。
+    #[default]
+    Uniform,
+    /// 先求统一偏移 `Δ_k`。`Δ_k > 0` 且该帧仍有填充时，按细化一步减少的谱域平方误差占本路能量的比例从大到小逐路
+    /// 改用 `Δ_k − 1`，重算 dry 后整帧放得下才接受，每路至多一步（ADR-0019 第 2 条）。只用于恒定码率。
+    RefineWithFill,
 }
 
 /// 恒定码率下一帧的量化变化与填充（ADR-0011 第 3 条）。
@@ -263,6 +358,8 @@ pub struct M3Config {
 pub struct ConstantRateFrame {
     /// 五路核心比例因子统一加的偏移 `Δ_k`，相加时饱和到 255。
     pub scale_factor_offset: u8,
+    /// 余量细化后改用 `Δ_k − 1` 的声道，依次为 L、R、C、Ls、Rs；统一偏移时全为假（ADR-0019 第 4 条）。
+    pub refined_channels: [bool; AJOC_CORE_CHANNELS],
     /// 最后一个子流之后补齐的 `fill_area` 字节数。
     pub fill_bytes: usize,
 }
@@ -306,10 +403,19 @@ pub struct M3Record {
     /// 逐帧写出的 dry 码字位数，含依赖帧各行的 `diff_type`，不含 `ajoc_ctrl_info` 与 `ajoc_b_nodt` 等控制字段
     /// （ADR-0012 第 6 条）。
     pub dry_bits: Vec<usize>,
+    /// 逐帧写出的 wet 码字位数，口径同 [`Self::dry_bits`]，不含去相关器个数、启用标志和稀疏掩码；不写去相关器时
+    /// 各帧为 0（ADR-0015 第 5 条）。
+    pub wet_bits: Vec<usize>,
+    /// 逐帧以少于 [`Self::bands`] 的带数写出的存在对象数（ADR-0016 第 4 条）；不约简带数时各帧为 0。
+    pub reduced_objects: Vec<usize>,
+    /// 逐帧各数据点沿用前值平滑的参数带数之和，只计本段下混有能量的带（ADR-0017 第 5 条）；不平滑时各帧为 0。
+    pub smoothed_bands: Vec<usize>,
     /// 编码设置给出的跨帧依赖写法。
     pub dependency: FrameDependency,
     /// 实际写出的 I 帧的帧号，从 0 起递增。即 TOC `b_iframe_global = 1` 的帧，也是 MP4 的同步样本（ADR-0012 第 4 条）。
     pub iframes: Vec<u64>,
+    /// 各帧 TOC 和 dac4 写出的 `md_compat`，也是 MIME codecs 参数的末段（ADR-0018 第 3 条）。
+    pub md_compat: u8,
 }
 
 /// 一个节目采样在 MP4 媒体时间轴两侧的实际 I 帧，帧号从 0 起。见 [`M3Record::iframe_bounds`]。
@@ -403,6 +509,8 @@ pub struct M3Encoder {
     mdct: LongFrameMdct,
     downmix: StaticDownmix,
     estimator: DryMatrixEstimator,
+    /// 开启时间平滑时的二阶矩平滑器（ADR-0017 第 2 条）。
+    smoother: Option<MomentSmoother>,
     /// 开启 A-SPX 时的包络估计器。
     aspx: Option<AspxEnvelopeEstimator>,
     /// 开启 LFE 时的输入。
@@ -418,20 +526,34 @@ pub struct M3Encoder {
     constant_rate: Vec<ConstantRateFrame>,
     /// 实际写出的参数带数，构造时确定。
     bands: AjocBands,
-    /// 上一正式帧中各对象的 dry 行是否全为零，决定本帧能否写作缺席。首帧之前没有前帧，全为假。
+    /// 上一正式帧中各对象在每个数据点的 dry 行和 wet 行是否全为零，决定本帧能否写作缺席。首帧之前没有前帧，全为假。
     silent: Vec<bool>,
     dry_bits: Vec<usize>,
+    wet_bits: Vec<usize>,
+    /// 写去相关器时的 wet 估计模型（ADR-0015 第 4 条）。
+    wet: Option<WetModel>,
     /// 有尚未写出的入口请求（ADR-0012 第 4 条）。
     entry_pending: bool,
-    /// 解码端在上一正式帧之后的 dry 前值：存在对象为写出的索引，缺席对象为 `None`。首帧之前为空。
+    /// 解码端在上一正式帧之后的 dry 前值：存在对象为最后一个数据点按所写带数还原的索引，带外为零点；缺席对象为
+    /// `None`。首帧之前为空。
     previous_dry: Vec<Option<AjocDryRow>>,
+    /// 上一正式帧各对象写出的带数，与 `previous_dry` 同序；缺席对象取流的带数（ADR-0016 第 3、4 条）。
+    previous_bands: Vec<AjocBands>,
+    /// 逐帧以少于流带数的带数写出的对象数（ADR-0016 第 4 条）。
+    reduced_objects: Vec<usize>,
+    /// 逐帧沿用前值平滑的参数带数（ADR-0017 第 5 条）。
+    smoothed_bands: Vec<usize>,
+    /// 同 `previous_dry`，wet 行的前值（ADR-0015 第 3 条）。不写去相关器时总为空。
+    previous_wet: Vec<Option<AjocWetRow>>,
     /// 核心与上混两份 OAMD 的复用参照，首帧之前为 `None`（ADR-0012 第 5 条）。
     core_history: Option<OamdHistory>,
     upmix_history: Option<OamdHistory>,
     iframes: Vec<u64>,
+    /// 写出的 `md_compat`，构造时确定。
+    md_compat: u8,
     /// 测试用：逐帧选定的 dry 索引。
     #[cfg(test)]
-    committed_dry: Vec<Vec<AjocDryRow>>,
+    committed_dry: CommittedDry,
 }
 
 impl M3Encoder {
@@ -444,10 +566,16 @@ impl M3Encoder {
     /// - 静态核心开启 LFE：[`Error::LfeNeedsDynamicCore`]。
     /// - 静态核心选用恒定码率：[`Error::ConstantRateNeedsDynamicCore`]。
     /// - 静态核心选用 ADR-0008 以外的 dry 参数写法：[`Error::ParameterCodingNeedsDynamicCore`]。
+    /// - 去相关器多于 3 个：[`Error::UnsupportedDecorrelatorCount`]。
+    /// - 带数约简与去相关器同用：[`Error::AjocBandReductionWithDecorrelators`]。
+    /// - 时间平滑强度大于 15：[`Error::UnsupportedDrySmoothing`]。
     /// - 静态核心选用 [`FrameDependency::NONE`] 以外的跨帧写法：[`Error::FrameDependencyNeedsDynamicCore`]。
+    /// - 静态核心指定 `md_compat`：[`Error::MdCompatNeedsDynamicCore`]。
     /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
+    /// - 固定量化选用统一偏移以外的分配：[`Error::CoreAllocationNeedsConstantRate`]。
     /// - 恒定码率的最大计划帧长超过 `frame_limit_bytes`：[`Error::ConstantRateExceedsFrameLimit`]。
-    /// - 对象数不是 1–15：[`Error::UnsupportedObjectCount`]。
+    /// - 对象数超出核心的上限 [`AjocDownmix::max_objects`]：[`Error::UnsupportedObjectCount`]。
+    /// - 指定的 `md_compat` 不能标示这些对象：[`Error::UnsupportedMdCompat`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
     pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
@@ -464,30 +592,72 @@ impl M3Encoder {
         {
             return Err(Error::ParameterCodingNeedsDynamicCore);
         }
+        let decorrelators = config.parameters.decorrelators;
+        if usize::from(decorrelators) > ENCODER_DECORRELATORS {
+            return Err(Error::UnsupportedDecorrelatorCount {
+                decorrelators,
+                max: ENCODER_DECORRELATORS,
+            });
+        }
+        if config.parameters.reduce_bands && decorrelators > 0 {
+            return Err(Error::AjocBandReductionWithDecorrelators);
+        }
+        let smoothing = config.parameters.smoothing;
+        if smoothing > MAX_DRY_SMOOTHING {
+            return Err(Error::UnsupportedDrySmoothing {
+                smoothing,
+                max: MAX_DRY_SMOOTHING,
+            });
+        }
         if config.dependency != FrameDependency::NONE && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::FrameDependencyNeedsDynamicCore);
         }
-        if let RateControl::Constant(rate) = config.rate {
-            if config.downmix != AjocDownmix::Dynamic {
-                return Err(Error::ConstantRateNeedsDynamicCore);
-            }
-            if rate.max_frame_bytes() > config.frame_limit_bytes {
-                return Err(Error::ConstantRateExceedsFrameLimit {
-                    frame_bytes: rate.max_frame_bytes(),
-                    limit_bytes: config.frame_limit_bytes,
-                });
-            }
+        if config.md_compat != MdCompat::Minimum && config.downmix != AjocDownmix::Dynamic {
+            return Err(Error::MdCompatNeedsDynamicCore);
         }
-        let bands = written_bands(&config)?;
+        match config.rate {
+            RateControl::Constant(rate) => {
+                if config.downmix != AjocDownmix::Dynamic {
+                    return Err(Error::ConstantRateNeedsDynamicCore);
+                }
+                if rate.max_frame_bytes() > config.frame_limit_bytes {
+                    return Err(Error::ConstantRateExceedsFrameLimit {
+                        frame_bytes: rate.max_frame_bytes(),
+                        limit_bytes: config.frame_limit_bytes,
+                    });
+                }
+            }
+            RateControl::Fixed if config.allocation != CoreAllocation::Uniform => {
+                return Err(Error::CoreAllocationNeedsConstantRate);
+            }
+            RateControl::Fixed => {}
+        }
+        let bands = written_bands(&config, objects.len())?;
         BitWriter::new(config.frame_limit_bytes)?;
-        let schedule =
-            ObjectSchedule::with_object_limit(objects, config.gain_ramps, MAX_AJOC_OBJECTS)?;
+        let schedule = ObjectSchedule::with_object_limit(
+            objects,
+            config.gain_ramps,
+            config.downmix.max_objects(),
+        )?;
+        let md_compat = config.md_compat.resolve(config.downmix, objects.len())?;
+        let wet = (decorrelators > 0).then(|| WetModel::new(usize::from(decorrelators), bands));
+        let estimator = DryMatrixEstimator::new(objects.len(), bands);
+        let segments = match config.parameters.data_points {
+            AjocDataPoints::One => 1,
+            AjocDataPoints::Two => 2,
+        };
         Ok(Self {
             config,
             schedule,
             mdct: LongFrameMdct::new(),
             downmix: StaticDownmix::new(objects.len()),
-            estimator: DryMatrixEstimator::new(objects.len(), bands),
+            // wet 估计还需要对象之间的二阶矩（ADR-0015 第 4 条）。
+            estimator: if wet.is_some() {
+                estimator.with_object_covariance()
+            } else {
+                estimator
+            },
+            smoother: (smoothing > 0).then(|| MomentSmoother::new(smoothing, segments, bands)),
             aspx: config.aspx.then(AspxEnvelopeEstimator::new),
             lfe: config.lfe.then(|| LfeInput {
                 signal: Signal::new(),
@@ -504,11 +674,18 @@ impl M3Encoder {
             bands,
             silent: vec![false; objects.len()],
             dry_bits: Vec::new(),
+            wet_bits: Vec::new(),
+            wet,
             entry_pending: false,
             previous_dry: Vec::new(),
+            previous_bands: Vec::new(),
+            reduced_objects: Vec::new(),
+            smoothed_bands: Vec::new(),
+            previous_wet: Vec::new(),
             core_history: None,
             upmix_history: None,
             iframes: Vec::new(),
+            md_compat,
             #[cfg(test)]
             committed_dry: Vec::new(),
         })
@@ -669,8 +846,12 @@ impl M3Encoder {
             parameters: self.config.parameters,
             bands: self.bands,
             dry_bits: self.dry_bits,
+            wet_bits: self.wet_bits,
+            reduced_objects: self.reduced_objects,
+            smoothed_bands: self.smoothed_bands,
             dependency: self.config.dependency,
             iframes: self.iframes,
+            md_compat: self.md_compat,
         }
     }
 
@@ -707,9 +888,16 @@ impl M3Encoder {
                 }
             }
         }
-        let routes = exclusive_channels(
+        let parameters = self.config.parameters;
+        let bands = self.bands;
+        let second_slot = match parameters.data_points {
+            AjocDataPoints::One => None,
+            AjocDataPoints::Two => Some(usize::from(SECOND_POINT_SLOT)),
+        };
+        let routes = point_routes(
             &self.schedule,
             start.saturating_add(PARAMETER_WINDOW_OFFSET),
+            second_slot,
             self.input_samples,
         );
         let mut lines = Vec::with_capacity(AJOC_CORE_CHANNELS);
@@ -723,20 +911,33 @@ impl M3Encoder {
             }
             lines.push(spectrum);
         }
-        let parameters = self.config.parameters;
-        let bands = self.bands;
         let core = CoreLines {
             scale_factors: lines
                 .iter()
                 .map(|spectrum| block_scale_factor(spectrum, self.config.scale_factor))
                 .collect(),
             lines,
-            shared: routes.contains(&None),
+            needs_core_noise: routes
+                .iter()
+                .flatten()
+                .any(|route| matches!(route, ObjectRoute::Shared | ObjectRoute::NotInDownmix)),
             bands,
+            quantization: parameters.quantization,
+            wet: self.wet.as_ref(),
         };
         let downmix = self.core.each_ref().map(Signal::parameter_window);
         let essences: Vec<_> = self.objects.iter().map(Signal::parameter_window).collect();
-        let moments = self.estimator.analyze(&downmix, &essences);
+        let mut moments = self.estimator.analyze(&downmix, &essences, second_slot);
+        // 平滑只改变求解所用的二阶矩，路由判定和核心误差仍按本帧（ADR-0017 第 2 条）。
+        let smoothed = self.smoother.as_mut().map_or(0, |smoother| {
+            let steady = point_steadiness(
+                &self.schedule,
+                start.saturating_add(PARAMETER_WINDOW_OFFSET),
+                second_slot,
+                self.input_samples,
+            );
+            smoother.smooth(&mut moments, &steady)
+        });
         let oamd = self.schedule.frame(self.frames);
         let limit = self.config.frame_limit_bytes;
         let k = self.frames;
@@ -753,10 +954,14 @@ impl M3Encoder {
         let links = FrameLinks {
             entry: requested,
             // 每个候选都从上一正式帧之后的前值开始（ADR-0012 第 6 条）。
-            previous_dry: (dependency.time_differential
+            previous: (dependency.time_differential
                 && !independent
                 && !self.previous_dry.is_empty())
-            .then_some(self.previous_dry.as_slice()),
+            .then_some(AjocPrevious {
+                dry: self.previous_dry.as_slice(),
+                wet: self.wet.is_some().then_some(self.previous_wet.as_slice()),
+                bands: Some(self.previous_bands.as_slice()),
+            }),
             core_oamd: core_oamd.as_ref().map_or(OamdCoding::Explicit, |frame| {
                 oamd_coding(reuse, independent, self.core_history.as_ref(), frame, k)
             }),
@@ -765,11 +970,12 @@ impl M3Encoder {
         let (frame, dry) = match (self.config.downmix, self.config.rate) {
             (AjocDownmix::Static, _) => {
                 let Candidate { spectra, dry } = core.candidate(0, &moments, &routes)?;
+                // 静态核心只接受 ADR-0008 的写法，构造时已排除第二个数据点。
                 let frame = write_ajoc_frame(
                     self.counter,
                     AjocDownmix::Static,
                     &spectra,
-                    &dry,
+                    dry.first(),
                     &oamd,
                     limit,
                 )?;
@@ -788,8 +994,9 @@ impl M3Encoder {
                     })
                     .transpose()?;
                 let silent = &self.silent;
+                let md_compat = self.config.md_compat;
                 let write = |spectra: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
-                             dry: &[AjocDryRow],
+                             dry: &FrameDry,
                              constant: bool| {
                     let core = DynamicCore {
                         spectra,
@@ -798,9 +1005,16 @@ impl M3Encoder {
                     };
                     // 每个候选都按上一正式帧判断缺席（ADR-0012 第 6 条）。
                     let absent = absent_objects(parameters, silent, dry);
-                    let dry = dry_matrix(bands, parameters.sparse, dry, absent.as_deref());
+                    let dry = dry.matrix(bands, parameters, absent.as_deref());
                     if constant {
-                        write_unpadded_constant_rate_frame(self.counter, core, dry, &oamd, links)
+                        write_unpadded_constant_rate_frame(
+                            self.counter,
+                            core,
+                            dry,
+                            &oamd,
+                            links,
+                            md_compat,
+                        )
                     } else {
                         write_linked_dynamic_ajoc_frame(
                             self.counter,
@@ -809,6 +1023,7 @@ impl M3Encoder {
                             &oamd,
                             limit,
                             links,
+                            md_compat,
                         )
                     }
                 };
@@ -819,16 +1034,21 @@ impl M3Encoder {
                     }
                     RateControl::Constant(rate) => {
                         let budget = rate.frame_bytes(self.frames)?;
-                        let (frame, dry, offset) =
-                            core.constant_rate(budget, self.frames, &moments, &routes, |c| {
-                                write(&c.spectra, &c.dry, true)
-                            })?;
-                        let fill_bytes = budget.saturating_sub(frame.len());
+                        let choice = core.constant_rate(
+                            budget,
+                            self.frames,
+                            self.config.allocation,
+                            &moments,
+                            &routes,
+                            |c| write(&c.spectra, &c.dry, true),
+                        )?;
+                        let fill_bytes = budget.saturating_sub(choice.frame.len());
                         self.constant_rate.push(ConstantRateFrame {
-                            scale_factor_offset: offset,
+                            scale_factor_offset: choice.offset,
+                            refined_channels: choice.refined,
                             fill_bytes,
                         });
-                        (pad_constant_rate_frame(frame, budget)?, dry)
+                        (pad_constant_rate_frame(choice.frame, budget)?, choice.dry)
                     }
                 }
             }
@@ -837,22 +1057,47 @@ impl M3Encoder {
             self.iframes.push(k);
         }
         let absent = absent_objects(parameters, &self.silent, &dry);
-        let matrix = dry_matrix(bands, parameters.sparse, &dry, absent.as_deref());
-        self.dry_bits.push(matrix.dry_bits(links.previous_dry)?);
+        let matrix = dry.matrix(bands, parameters, absent.as_deref());
+        let bits = matrix.parameter_bits(links.previous)?;
+        self.dry_bits.push(bits.dry);
+        self.wet_bits.push(bits.wet);
         let omitted =
             [links.core_oamd, links.upmix_oamd].map(|coding| coding == OamdCoding::Omitted);
-        // 选定的帧写出后才更新跨帧状态：解码端的 dry 前值、两份 OAMD 的复用参照和入口请求。
+        // 选定的帧写出后才更新跨帧状态：解码端的 dry 与 wet 前值、两份 OAMD 的复用参照和入口请求。
+        // 伪代码 16 在每个数据点之后更新前值，所以下一帧的前值是本帧最后一个数据点（ADR-0014 第 3 条）。
+        // 解码端按各对象写出的带数还原前值，缺席对象没有前值（ADR-0016 第 3、4 条）。
+        let written = matrix.object_bands(links.previous)?;
+        self.reduced_objects.push(
+            written
+                .iter()
+                .filter(|written| written.is_some_and(|written| written != bands))
+                .count(),
+        );
+        self.smoothed_bands.push(smoothed);
         self.previous_dry = dry
+            .last()
             .iter()
-            .enumerate()
-            .map(|(object, row)| {
-                let absent = absent
-                    .as_ref()
-                    .and_then(|flags| flags.get(object))
-                    .is_some_and(|&flag| flag);
-                (!absent).then_some(*row)
+            .zip(&written)
+            .map(|(row, written)| {
+                written.map(|written| {
+                    row.map(|values| {
+                        regroup_bands(&values, bands, written, FINE_DRY_ZERO)
+                            .expect("写帧器只选能改写的带数")
+                    })
+                })
             })
             .collect();
+        self.previous_bands = written
+            .iter()
+            .map(|written| written.unwrap_or(bands))
+            .collect();
+        if let Some(rows) = dry.wet.last() {
+            self.previous_wet = rows
+                .iter()
+                .zip(&written)
+                .map(|(row, written)| written.map(|_| *row))
+                .collect();
+        }
         if reuse {
             if let (Some(frame), [false, _]) = (&core_oamd, omitted) {
                 self.core_history = Some(OamdHistory::after(frame, k));
@@ -862,19 +1107,22 @@ impl M3Encoder {
             }
         }
         self.entry_pending = requested && !independent;
-        self.silent = dry.iter().map(is_silent).collect();
-        #[cfg(test)]
-        self.committed_dry.push(dry.clone());
-        for (object, (route, row)) in routes.iter().zip(&dry).enumerate() {
-            if let Some(deviation) = route.and_then(|r| gain_deviation(r, row, object, self.frames))
-                && !self
-                    .gain_deviations
-                    .iter()
-                    .any(|d| d.object == object && d.gain_db == deviation.gain_db)
-            {
-                self.gain_deviations.push(deviation);
+        self.silent = dry.silent();
+        // 各数据点按自己的半窗路由核对固定锚点的增益（ADR-0014 第 4 条）。
+        for (routes, rows) in routes.iter().zip(&dry.points) {
+            for (object, (route, row)) in routes.iter().zip(rows).enumerate() {
+                if let Some(deviation) = gain_deviation(*route, row, object, self.frames)
+                    && !self
+                        .gain_deviations
+                        .iter()
+                        .any(|d| d.object == object && d.gain_db == deviation.gain_db)
+                {
+                    self.gain_deviations.push(deviation);
+                }
             }
         }
+        #[cfg(test)]
+        self.committed_dry.push(dry);
         let lfe = self.lfe.as_mut().map(|lfe| &mut lfe.signal);
         for signal in self.objects.iter_mut().chain(&mut self.core).chain(lfe) {
             signal.advance();
@@ -888,35 +1136,188 @@ impl M3Encoder {
 
 /// 测试用：逐帧选定的 dry 索引。
 #[cfg(test)]
-type CommittedDry = Vec<Vec<AjocDryRow>>;
+type CommittedDry = Vec<FrameDry>;
+
+/// 一帧的 dry 与 wet 行：每个数据点逐对象一行，按 `ajoc_data()` 中数据点的顺序（ADR-0014 第 2 条，ADR-0015 第 2 条）。
+#[derive(Debug, Clone, PartialEq)]
+struct FrameDry {
+    /// 一或两个数据点，各有相同的对象数。
+    points: Vec<Vec<AjocDryRow>>,
+    /// 写去相关器时与 `points` 一一对应的 wet 行，否则为空。
+    wet: Vec<Vec<AjocWetRow>>,
+}
+
+impl FrameDry {
+    /// 第一个数据点，从时隙 0 起生效。
+    fn first(&self) -> &[AjocDryRow] {
+        self.points.first().expect("至少一个数据点")
+    }
+
+    /// 最后一个数据点。
+    fn last(&self) -> &[AjocDryRow] {
+        self.points.last().expect("至少一个数据点")
+    }
+
+    /// 各对象在每个数据点的 dry 行和 wet 行是否都全为零。
+    fn silent(&self) -> Vec<bool> {
+        let mut silent = vec![true; self.first().len()];
+        for rows in &self.points {
+            for (silent, row) in silent.iter_mut().zip(rows) {
+                *silent &= is_silent(row);
+            }
+        }
+        for rows in &self.wet {
+            for (silent, row) in silent.iter_mut().zip(rows) {
+                *silent &= is_wet_silent(row);
+            }
+        }
+        silent
+    }
+
+    /// 按实际带数、稀疏开关、量化方式和去相关器个数组成写帧器所用的 A-JOC 参数。第二个数据点从时隙 16 起生效。
+    fn matrix<'a>(
+        &'a self,
+        bands: AjocBands,
+        parameters: AjocParameterCoding,
+        absent: Option<&'a [bool]>,
+    ) -> AjocDryMatrix<'a> {
+        AjocDryMatrix {
+            rows: self.first(),
+            bands,
+            sparse: parameters.sparse,
+            absent,
+            quantization: parameters.quantization,
+            second: self.points.get(1).map(|rows| AjocSecondPoint {
+                start: SECOND_POINT_SLOT,
+                rows,
+            }),
+            wet: self.wet.first().map(|rows| AjocWetMatrix {
+                decorrelators: parameters.decorrelators,
+                rows,
+                second: self.wet.get(1).map(Vec::as_slice),
+            }),
+            reduce_bands: parameters.reduce_bands,
+        }
+    }
+}
+
+/// 各数据点所估计的参数窗中，每个对象可单独恢复的核心声道（ADR-0014 第 4 条）。一个数据点时判定整窗；两个数据点时
+/// 前后两半各自判定，后一半的 QMF 历史落在前一半内。
+fn point_routes(
+    schedule: &ObjectSchedule,
+    window_start: i64,
+    second_slot: Option<usize>,
+    input_samples: u64,
+) -> Vec<Vec<ObjectRoute>> {
+    let Some(slot) = second_slot else {
+        return vec![object_routes(
+            schedule,
+            window_start,
+            PARAMETER_WINDOW,
+            input_samples,
+        )];
+    };
+    let split = slot.checked_mul(SLOT_SAMPLES).expect("帧内时隙");
+    let later = PARAMETER_WINDOW.checked_sub(split).expect("帧内时隙");
+    let second_start = window_start.saturating_add(i64::try_from(split).expect("帧内时隙"));
+    vec![
+        object_routes(schedule, window_start, split, input_samples),
+        object_routes(schedule, second_start, later, input_samples),
+    ]
+}
+
+/// 各数据点的二阶矩能否沿用上一段平滑（ADR-0017 第 3 条）：从上一段参数窗的 QMF 历史起点到本段末尾，各对象的位置和
+/// 增益都不变。本帧第一段的上一段是上一帧的最后一段。
+fn point_steadiness(
+    schedule: &ObjectSchedule,
+    window_start: i64,
+    second_slot: Option<usize>,
+    input_samples: u64,
+) -> Vec<bool> {
+    let samples = |count: usize| i64::try_from(count).expect("帧内采样");
+    let window_end = window_start
+        .saturating_add(samples(PARAMETER_WINDOW))
+        .saturating_sub(1);
+    let steady = |previous_start: i64, last: i64| {
+        metadata_steady(
+            schedule,
+            previous_start.saturating_sub(samples(HISTORY)),
+            last,
+            input_samples,
+        )
+    };
+    let Some(slot) = second_slot else {
+        return vec![steady(
+            window_start.saturating_sub(samples(PARAMETER_WINDOW)),
+            window_end,
+        )];
+    };
+    let split =
+        window_start.saturating_add(samples(slot.checked_mul(SLOT_SAMPLES).expect("帧内时隙")));
+    vec![
+        steady(
+            split.saturating_sub(samples(PARAMETER_WINDOW)),
+            split.saturating_sub(1),
+        ),
+        steady(window_start, window_end),
+    ]
+}
 
 /// 一帧五路核心的原谱和按原规则选出的比例因子 `sf_c`（ADR-0011 第 3 条）。
-struct CoreLines {
+struct CoreLines<'a> {
     lines: Vec<[f64; LONG_BLOCK_LINES]>,
     scale_factors: Vec<u8>,
-    /// 有对象共享多路核心时，dry 估计计入核心的量化误差（ADR-0008 第 6 条）。
-    shared: bool,
+    /// 共享声道时 dry 估计计入核心的量化误差。未进入下混的对象沿用原有的 dry 求解，以保留既有码流。
+    needs_core_noise: bool,
     /// 核心误差按与 dry 估计相同的参数带划分（ADR-0012 第 2 条）。
     bands: AjocBands,
+    /// dry 与 wet 估计取哪种量化的最近级（ADR-0013 第 2 条）。
+    quantization: AjocQuantization,
+    /// 写去相关器时的 wet 估计模型（ADR-0015 第 4 条）。
+    wet: Option<&'a WetModel>,
 }
 
-/// 一个比例因子偏移下的五路核心谱和 dry 参数。
+/// 一组比例因子偏移下的五路核心谱和 dry 参数。
 struct Candidate {
     spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS],
-    dry: Vec<AjocDryRow>,
+    dry: FrameDry,
 }
 
-impl CoreLines {
-    /// 五路按 `min(255, sf_c + offset)` 量化并编码，再按这次的量化误差求 dry。
+/// 恒定码率下选定的未填充帧（ADR-0011 第 3 条，ADR-0019 第 2 条）。
+struct ConstantRateChoice {
+    frame: Vec<u8>,
+    dry: FrameDry,
+    /// 统一偏移 `Δ_k`。
+    offset: u8,
+    /// 改用 `Δ_k − 1` 的声道，依次为 L、R、C、Ls、Rs。
+    refined: [bool; AJOC_CORE_CHANNELS],
+}
+
+impl CoreLines<'_> {
+    /// 五路统一按 `min(255, sf_c + offset)` 量化，见 [`Self::candidate_with_offsets`]。
     fn candidate(
         &self,
         offset: u8,
-        moments: &FrameMoments,
-        routes: &[Option<ExclusiveRoute>],
+        moments: &[FrameMoments],
+        routes: &[Vec<ObjectRoute>],
+    ) -> Result<Candidate> {
+        self.candidate_with_offsets([offset; AJOC_CORE_CHANNELS], moments, routes)
+    }
+
+    /// 第 c 路按 `min(255, sf_c + offsets[c])` 量化并编码，再按这次的量化误差逐数据点求 dry，写去相关器时再按选定的
+    /// dry 求 wet。`moments` 与 `routes` 按数据点一一对应；核心误差按整帧估计，各数据点共用（ADR-0014 第 4 条，
+    /// ADR-0015 第 4 条）。
+    fn candidate_with_offsets(
+        &self,
+        offsets: [u8; AJOC_CORE_CHANNELS],
+        moments: &[FrameMoments],
+        routes: &[Vec<ObjectRoute>],
     ) -> Result<Candidate> {
         let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
-        let mut core_lines = self.shared.then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
-        for (lines, base) in self.lines.iter().zip(&self.scale_factors) {
+        let mut core_lines = self
+            .needs_core_noise
+            .then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+        for ((lines, base), offset) in self.lines.iter().zip(&self.scale_factors).zip(offsets) {
             let scale_factor = base.saturating_add(offset);
             let quantized = quantize_lines(lines, scale_factor)?;
             if let Some(core_lines) = &mut core_lines {
@@ -929,22 +1330,116 @@ impl CoreLines {
             .map_or_else(CoreNoise::default, |lines| {
                 relative_core_noise(lines, self.bands)
             });
+        let points: Vec<Vec<AjocDryRow>> = moments
+            .iter()
+            .zip(routes)
+            .map(|(moments, routes)| moments.solve(routes, &noise, self.quantization))
+            .collect();
+        let wet = self.wet.map_or_else(Vec::new, |model| {
+            moments
+                .iter()
+                .zip(&points)
+                .zip(routes)
+                .map(|((moments, dry), routes)| {
+                    model.solve(moments, dry, routes, &noise, self.quantization)
+                })
+                .collect()
+        });
         Ok(Candidate {
             spectra: spectra.try_into().expect("核心五路"),
-            dry: moments.solve(routes, &noise),
+            dry: FrameDry { points, wet },
         })
     }
 
-    /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，返回未填充帧长不超过 `budget` 的首个候选及其偏移
-    /// （ADR-0011 第 2、3 条）。量化值不可表示、子流超限或试写时已确定超出预算的候选跳过。
+    /// 细化一步的声道顺序（ADR-0019 第 2 条）。对原谱能量 `E_c` 为正的声道求 `(e_c(Δ) − e_c(Δ − 1)) / E_c`，`e_c(δ)` 是
+    /// 按 `min(255, sf_c + δ)` 量化再重建的谱域平方误差。只保留为正的声道，从大到小排列，相等时保持 L、R、C、Ls、Rs
+    /// 的顺序。`Δ − 1` 下量化值不可表示的声道跳过。
+    fn refinement_order(&self, offset: u8) -> Result<Vec<usize>> {
+        let finer = offset.saturating_sub(1);
+        let mut ranked = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        for (channel, (lines, base)) in self.lines.iter().zip(&self.scale_factors).enumerate() {
+            let energy: f64 = lines.iter().map(|x| x * x).sum();
+            if energy == 0.0 {
+                continue;
+            }
+            let error = |delta: u8| -> Result<f64> {
+                let scale_factor = base.saturating_add(delta);
+                let quantized = quantize_lines(lines, scale_factor)?;
+                Ok(lines
+                    .iter()
+                    .zip(reconstruct_lines(&quantized, scale_factor))
+                    .map(|(source, decoded)| {
+                        let difference = source - decoded;
+                        difference * difference
+                    })
+                    .sum())
+            };
+            let refined = match error(finer) {
+                Err(Error::QuantizedLineOutOfRange { .. }) => continue,
+                result => result?,
+            };
+            let gain = (error(offset)? - refined) / energy;
+            if gain > 0.0 {
+                ranked.push((channel, gain));
+            }
+        }
+        // 稳定排序：增益相等的声道保持原顺序。
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+        Ok(ranked.into_iter().map(|(channel, _)| channel).collect())
+    }
+
+    /// 用本帧的填充逐路细化一步（ADR-0019 第 2 条）。`choice` 是统一偏移 `Δ_k > 0` 下放得下 `budget` 的未填充帧；
+    /// 按 [`Self::refinement_order`] 逐路在已接受的细化之上改用 `Δ_k − 1`，重算 dry 并实写整帧，不超过 `budget`
+    /// 时接受。子流超限或试写时已确定超出预算的试写同样不接受。
+    fn refine(
+        &self,
+        choice: &mut ConstantRateChoice,
+        budget: usize,
+        moments: &[FrameMoments],
+        routes: &[Vec<ObjectRoute>],
+        write: &mut impl FnMut(&Candidate) -> Result<Vec<u8>>,
+    ) -> Result<()> {
+        let offset = choice.offset;
+        let finer = offset.saturating_sub(1);
+        for channel in self.refinement_order(offset)? {
+            let mut refined = choice.refined;
+            *refined.get_mut(channel).expect("核心声道序号") = true;
+            let offsets = refined.map(|refined| if refined { finer } else { offset });
+            let trial = self
+                .candidate_with_offsets(offsets, moments, routes)
+                .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
+            match trial {
+                Ok((frame, dry)) if frame.len() <= budget => {
+                    *choice = ConstantRateChoice {
+                        frame,
+                        dry,
+                        offset,
+                        refined,
+                    };
+                }
+                Ok(_)
+                | Err(
+                    Error::QuantizedLineOutOfRange { .. } | Error::SubstreamPayloadTooLarge { .. },
+                ) => {}
+                Err(Error::CapacityExceeded { limit_bits, .. }) if limit_bits / 8 >= budget => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，选出未填充帧长不超过 `budget` 的首个候选及其偏移
+    /// （ADR-0011 第 2、3 条）。量化值不可表示、子流超限或试写时已确定超出预算的候选跳过。`allocation` 为
+    /// [`CoreAllocation::RefineWithFill`]、偏移大于 0 且帧未写满预算时，再用填充逐路细化（ADR-0019 第 2 条）。
     fn constant_rate(
         &self,
         budget: usize,
         frame: u64,
-        moments: &FrameMoments,
-        routes: &[Option<ExclusiveRoute>],
+        allocation: CoreAllocation,
+        moments: &[FrameMoments],
+        routes: &[Vec<ObjectRoute>],
         mut write: impl FnMut(&Candidate) -> Result<Vec<u8>>,
-    ) -> Result<(Vec<u8>, Vec<AjocDryRow>, u8)> {
+    ) -> Result<ConstantRateChoice> {
         let last = self
             .scale_factors
             .iter()
@@ -958,7 +1453,21 @@ impl CoreLines {
                 .candidate(offset, moments, routes)
                 .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
             match written {
-                Ok((bytes, dry)) if bytes.len() <= budget => return Ok((bytes, dry, offset)),
+                Ok((bytes, dry)) if bytes.len() <= budget => {
+                    let mut choice = ConstantRateChoice {
+                        frame: bytes,
+                        dry,
+                        offset,
+                        refined: [false; AJOC_CORE_CHANNELS],
+                    };
+                    if allocation == CoreAllocation::RefineWithFill
+                        && offset > 0
+                        && choice.frame.len() < budget
+                    {
+                        self.refine(&mut choice, budget, moments, routes, &mut write)?;
+                    }
+                    return Ok(choice);
+                }
                 Ok((bytes, _)) => {
                     required = Some(required.map_or(bytes.len(), |r| r.min(bytes.len())));
                 }
@@ -989,16 +1498,18 @@ impl CoreLines {
     }
 }
 
-/// 本帧 dry 行全为零、上一正式帧也全为零的对象写作缺席（ADR-0012 第 3 条）。未开启缺席时返回 `None`。
+/// 本帧 dry 行全为零、上一正式帧也全为零的对象写作缺席（ADR-0012 第 3 条）。两个数据点时，两帧的每个数据点都须
+/// 为零（ADR-0014 第 2 条）；写去相关器时 wet 行也须全为零（ADR-0015 第 2 条）。未开启缺席时返回 `None`。
 fn absent_objects(
     parameters: AjocParameterCoding,
     silent: &[bool],
-    rows: &[AjocDryRow],
+    dry: &FrameDry,
 ) -> Option<Vec<bool>> {
     parameters.absent_objects.then(|| {
-        rows.iter()
+        dry.silent()
+            .into_iter()
             .zip(silent)
-            .map(|(row, &previous)| previous && is_silent(row))
+            .map(|(now, &previous)| previous && now)
             .collect()
     })
 }
@@ -1023,24 +1534,9 @@ fn oamd_coding<'a>(
     }
 }
 
-/// 按实际带数和稀疏开关组成写帧器所用的 dry 参数。
-fn dry_matrix<'a>(
-    bands: AjocBands,
-    sparse: bool,
-    rows: &'a [AjocDryRow],
-    absent: Option<&'a [bool]>,
-) -> AjocDryMatrix<'a> {
-    AjocDryMatrix {
-        rows,
-        bands,
-        sparse,
-        absent,
-    }
-}
-
-/// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置的已验收档位，
-/// 没有这样的档位时取 23 带。
-fn written_bands(config: &M3Config) -> Result<AjocBands> {
+/// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置和对象数的已验收
+/// 档位，没有这样的档位时取 23 带。
+fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
     match config.parameters.bands {
         AjocBandSelection::Fixed(bands) => Ok(bands),
         AjocBandSelection::Automatic => {
@@ -1049,7 +1545,7 @@ fn written_bands(config: &M3Config) -> Result<AjocBands> {
             };
             ACCEPTED_BANDS
                 .iter()
-                .find(|tier| tier.covers(config, rate))
+                .find(|tier| tier.covers(config, rate, objects))
                 .map_or(Ok(AjocBands::FULL), |tier| AjocBands::new(tier.bands))
         }
     }
@@ -1060,14 +1556,19 @@ fn is_silent(row: &AjocDryRow) -> bool {
     row.iter().flatten().all(|&q| q == FINE_DRY_ZERO)
 }
 
+/// 一个对象的 wet 行全为细量化零点 20。所写去相关器和参数带之外的项本来就是 20，所以按整行判断。
+fn is_wet_silent(row: &AjocWetRow) -> bool {
+    row.iter().flatten().all(|&q| q == FINE_WET_ZERO)
+}
+
 /// 固定锚点在所有正能量带写同一索引。取实际写出的第一项，以 a × D(q) 对照目标呈现电平。
 fn gain_deviation(
-    route: ExclusiveRoute,
+    route: ObjectRoute,
     row: &crate::frame::AjocDryRow,
     object: usize,
     first_frame: u64,
 ) -> Option<M3GainDeviation> {
-    let ExclusiveRoute::Anchor {
+    let ObjectRoute::Anchor {
         channel,
         fixed_gain: Some(gain),
     } = route
@@ -1111,8 +1612,10 @@ mod tests {
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::Reject,
         rate: RateControl::Fixed,
+        allocation: CoreAllocation::Uniform,
         parameters: AjocParameterCoding::DENSE,
         dependency: FrameDependency::NONE,
+        md_compat: MdCompat::Minimum,
     };
 
     fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
@@ -1197,6 +1700,106 @@ mod tests {
         aspx: bool,
         offset: u8,
     ) -> (Vec<Parts>, Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>) {
+        let expected = expected_frames(objects, inputs, window_offset, aspx, |_, _| offset, PLAIN);
+        (expected.parts, expected.envelopes)
+    }
+
+    /// [`expected_frames`] 的估计设置：第二个数据点的起始时隙、平滑强度和去相关器个数。
+    #[derive(Debug, Clone, Copy)]
+    struct Estimation {
+        second_slot: Option<usize>,
+        smoothing: u8,
+        decorrelators: usize,
+    }
+
+    /// 每帧一个数据点，不平滑，不写去相关器。
+    const PLAIN: Estimation = Estimation {
+        second_slot: None,
+        smoothing: 0,
+        decorrelators: 0,
+    };
+
+    /// [`expected_frames`] 的结果。
+    struct ExpectedFrames {
+        /// 各帧的核心、第一个数据点的行和 OAMD。
+        parts: Vec<Parts>,
+        /// 各帧的 A-SPX 包络，不估计时为空。
+        envelopes: Vec<[AspxEnvelope; AJOC_CORE_CHANNELS]>,
+        /// 两个数据点时各帧第二个数据点的行，否则为空。
+        second_rows: Vec<Vec<AjocDryRow>>,
+        /// 开启平滑时各帧沿用前值的参数带数，否则为空。
+        smoothed_bands: Vec<usize>,
+        /// 写去相关器时各帧逐数据点的 wet 行，否则为空。
+        wet: Vec<Vec<Vec<AjocWetRow>>>,
+    }
+
+    impl ExpectedFrames {
+        /// 第 `k` 帧各数据点的 dry 行。
+        fn rows(&self, k: usize) -> Vec<Vec<AjocDryRow>> {
+            let (_, first, _) = self.parts.get(k).expect("帧");
+            core::iter::once(first.clone())
+                .chain(self.second_rows.get(k).cloned())
+                .collect()
+        }
+    }
+
+    /// 同 [`expected_parts_with`]。`estimation.second_slot` 给出时隙 s 时，参数窗按 `[0, s)` 与 `[s, 32)` 分成两段，
+    /// 各段按自己的采样区间判定路由、按同一核心误差求解（ADR-0014 第 4 条）：`parts` 中是第一段的行，第二段的行另行
+    /// 返回。
+    ///
+    /// `estimation.smoothing` 大于 0 时，各段二阶矩先送入同强度的平滑器（ADR-0017 第 2 条），逐帧返回其平滑带数。
+    /// 元数据是否平稳由场景的事件直接判定：只接受立即生效的事件，采样 t 的事件落在 `(上一段起点 − 576, 本段末尾]`
+    /// 内时该段重置。`estimation.decorrelators` 大于 0 时另累加对象之间的二阶矩，按各段平滑后的二阶矩和该段的 dry 行
+    /// 求 wet 行（ADR-0015 第 4 条）。
+    ///
+    /// 第 k 帧第 c 路的比例因子加 `offsets(k, c)`（饱和到 255），c 依次为 L、R、C、Ls、Rs；核心误差按这些偏移计算
+    /// （ADR-0019 第 2 条）。
+    fn expected_frames(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        window_offset: i64,
+        aspx: bool,
+        offsets: impl Fn(u64, usize) -> u8,
+        estimation: Estimation,
+    ) -> ExpectedFrames {
+        let Estimation {
+            second_slot,
+            smoothing,
+            decorrelators,
+        } = estimation;
+        let events: Vec<i64> = objects
+            .iter()
+            .flat_map(|object| {
+                let positions = object.position.events.iter().map(|event| event.duration);
+                let gains = object.gain_db.events.iter().map(|event| event.duration);
+                assert!(
+                    positions.chain(gains).all(|duration| duration == 0),
+                    "只接受立即生效的事件"
+                );
+                object
+                    .position
+                    .events
+                    .iter()
+                    .map(|event| event.sample)
+                    .chain(object.gain_db.events.iter().map(|event| event.sample))
+            })
+            .map(|sample| i64::try_from(sample).expect("采样"))
+            .collect();
+        let shift = |sample: i64, by: i64| sample.checked_add(by).expect("采样坐标不溢出");
+        // 参数为上一段的起点和本段的末个采样。一个数据点时每段 2048 个采样，两个数据点时前后两半各 1024 个采样。
+        let steady = |previous: i64, last: i64| {
+            !events
+                .iter()
+                .any(|&event| shift(previous, -576) < event && event <= last)
+        };
+        let mut smoother = (smoothing > 0).then(|| {
+            MomentSmoother::new(
+                smoothing,
+                if second_slot.is_some() { 2 } else { 1 },
+                AjocBands::FULL,
+            )
+        });
+        let mut smoothed_bands = Vec::new();
         let length = inputs.first().map_or(0, Vec::len);
         let frames = M1_DELAY
             .saturating_add(u64::try_from(length).expect("长度"))
@@ -1223,8 +1826,14 @@ mod tests {
         };
         let mdct = LongFrameMdct::new();
         let mut estimator = DryMatrixEstimator::new(inputs.len(), AjocBands::FULL);
+        if decorrelators > 0 {
+            estimator = estimator.with_object_covariance();
+        }
+        let wet_model = (decorrelators > 0).then(|| WetModel::new(decorrelators, AjocBands::FULL));
+        let mut wet = Vec::new();
         let mut envelopes = AspxEnvelopeEstimator::new();
         let mut aspx_frames = Vec::new();
+        let mut second_rows = Vec::new();
         let parts = (0..frames)
             .map(|k| {
                 // 输入采样 base + n，越界时 expect 报错。
@@ -1247,8 +1856,8 @@ mod tests {
                     if aspx {
                         lines.iter_mut().skip(1888).for_each(|line| *line = 0.0);
                     }
-                    let scale_factor =
-                        block_scale_factor(&lines, CONFIG.scale_factor).saturating_add(offset);
+                    let scale_factor = block_scale_factor(&lines, CONFIG.scale_factor)
+                        .saturating_add(offsets(k, channel));
                     let q = quantize_lines(&lines, scale_factor).expect("应能量化");
                     core_lines.push((lines, reconstruct_lines(&q, scale_factor)));
                     LongFrameSpectrum::quantize(&lines, scale_factor).expect("应能量化")
@@ -1269,19 +1878,79 @@ mod tests {
                 if aspx {
                     aspx_frames.push(envelopes.frame(&windows));
                 }
-                (
-                    spectra,
+                let noise = relative_core_noise(&core_lines, AjocBands::FULL);
+                let routes = |start: i64, samples: usize| {
+                    object_routes(&schedule, start, samples, length as u64)
+                };
+                // 各段的起点、采样数和上一段的起点。两个数据点时前一半的上一段是前一帧的后一半。
+                let segments: Vec<(i64, usize, i64)> = match second_slot {
+                    None => vec![(window_start, PARAMETER_WINDOW, shift(window_start, -2048))],
+                    Some(slot) => {
+                        let split = slot.checked_mul(64).expect("帧内时隙");
+                        let later = shift(window_start, i64::try_from(split).expect("帧内"));
+                        let rest = PARAMETER_WINDOW.checked_sub(split).expect("帧内");
+                        vec![
+                            (window_start, split, shift(later, -2048)),
+                            (later, rest, window_start),
+                        ]
+                    }
+                };
+                let rows = if second_slot.is_none() && smoother.is_none() && wet_model.is_none() {
                     estimator.frame(
                         &windows,
                         &essences,
-                        &exclusive_channels(&schedule, window_start, length as u64),
-                        &relative_core_noise(&core_lines, AjocBands::FULL),
-                    ),
-                    schedule.frame(k),
-                )
+                        &routes(window_start, PARAMETER_WINDOW),
+                        &noise,
+                    )
+                } else {
+                    let mut moments = estimator.analyze(&windows, &essences, second_slot);
+                    if let Some(smoother) = &mut smoother {
+                        let steadiness: Vec<bool> = segments
+                            .iter()
+                            .map(|&(start, samples, previous)| {
+                                let samples = i64::try_from(samples).expect("帧内");
+                                steady(
+                                    previous,
+                                    shift(start, samples.checked_sub(1).expect("非空")),
+                                )
+                            })
+                            .collect();
+                        smoothed_bands.push(smoother.smooth(&mut moments, &steadiness));
+                    }
+                    let mut points = Vec::with_capacity(segments.len());
+                    let mut wet_points = Vec::with_capacity(segments.len());
+                    for (moments, &(start, samples, _)) in moments.iter().zip(&segments) {
+                        let routes = routes(start, samples);
+                        let dry = moments.solve(&routes, &noise, AjocQuantization::Fine);
+                        if let Some(model) = &wet_model {
+                            wet_points.push(model.solve(
+                                moments,
+                                &dry,
+                                &routes,
+                                &noise,
+                                AjocQuantization::Fine,
+                            ));
+                        }
+                        points.push(dry);
+                    }
+                    if wet_model.is_some() {
+                        wet.push(wet_points);
+                    }
+                    let mut points = points.into_iter();
+                    let first = points.next().expect("至少一段");
+                    second_rows.extend(points);
+                    first
+                };
+                (spectra, rows, schedule.frame(k))
             })
             .collect();
-        (parts, aspx_frames)
+        ExpectedFrames {
+            parts,
+            envelopes: aspx_frames,
+            second_rows,
+            smoothed_bands,
+            wet,
+        }
     }
 
     fn write_parts(parts: &[Parts]) -> Vec<Vec<u8>> {
@@ -1371,8 +2040,12 @@ mod tests {
                 parameters: AjocParameterCoding::DENSE,
                 bands: AjocBands::FULL,
                 dry_bits,
+                wet_bits: vec![0; 5],
+                reduced_objects: vec![0; 5],
+                smoothed_bands: vec![0; 5],
                 dependency: FrameDependency::NONE,
                 iframes: vec![0, 1, 2, 3, 4],
+                md_compat: 1,
             }
         );
         let probe_row = |parts: &[Parts], frame: usize| -> AjocDryRow {
@@ -1976,6 +2649,7 @@ mod tests {
                     assert!(fill.iter().all(|&byte| byte == 0), "{context}");
                     let expected = ConstantRateFrame {
                         scale_factor_offset: 0,
+                        refined_channels: [false; AJOC_CORE_CHANNELS],
                         fill_bytes: fill.len(),
                     };
                     assert_eq!(*step, expected, "{context}");
@@ -2057,6 +2731,187 @@ mod tests {
                 (fixed(RoomPosition { x, y, z: 0.0 }, 0.0), rotated)
             })
             .unzip()
+    }
+
+    /// ADR-0018 第 6 条的 20 个粉噪对象：`pink_objects(15)` 之后，第 15 + j 个对象把同一粉噪循环左移
+    /// `6553 + j × 13107` 个采样，落在前 15 个对象的移位之间。五个位置取标准精度网格上前 15 个对象未用的点：
+    /// 后墙偏左、偏右，两侧墙偏后，以及中线上房间中央与前墙之间。
+    fn pink_objects_twenty() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        use crate::test_noise::{PINK_SAMPLES, pink_noise};
+
+        let (mut objects, mut inputs) = pink_objects(15);
+        let pink = pink_noise(PINK_SAMPLES);
+        let edge = 15.0 / 31.0;
+        let extra = [
+            (-edge, -1.0),
+            (edge, -1.0),
+            (-1.0, -edge),
+            (1.0, -edge),
+            (0.0, edge),
+        ];
+        for (j, (x, y)) in extra.into_iter().enumerate() {
+            let start = j
+                .checked_mul(13_107)
+                .and_then(|shift| shift.checked_add(6553))
+                .expect("不溢出");
+            let (head, tail) = pink.split_at(start);
+            inputs.push(tail.iter().chain(head).copied().collect());
+            objects.push(fixed(RoomPosition { x, y, z: 0.0 }, 0.0));
+        }
+        (objects, inputs)
+    }
+
+    /// 与 [`pink_objects_twenty`] 位置相同的 20 个正弦对象：第 k 个为 `375 × (k + 1)` Hz、幅度 4096 的 PCM16 正弦，在 2048 点
+    /// 窗内两两正交。粉噪是全带信号，固定量化时有帧超出 8192 字节的子流上限，所以固定量化的结构性用例改用正弦。
+    fn sine_objects_twenty() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        let (objects, _) = pink_objects_twenty();
+        let inputs = (1..=objects.len())
+            .map(|k| {
+                pcm16_sine(
+                    375.0 * f64::from(u32::try_from(k).expect("20 个")),
+                    4096.0,
+                    0.0,
+                )
+            })
+            .collect();
+        (objects, inputs)
+    }
+
+    /// 前 `count` 个对象及其前 `samples` 个输入采样。
+    fn first_objects(
+        scene: &(Vec<ObjectMetadata>, Vec<Vec<f32>>),
+        count: usize,
+        samples: usize,
+    ) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+        let (objects, inputs) = scene;
+        let inputs = inputs
+            .get(..count)
+            .expect("对象数")
+            .iter()
+            .map(|input| input.get(..samples).expect("输入长度").to_vec())
+            .collect();
+        (objects.get(..count).expect("对象数").to_vec(), inputs)
+    }
+
+    /// ADR-0018 M8-6：动态核心编 16–20 个上混对象，各帧 TOC 读回同一对象数和表 55 的最低等级，记录给出写出的值。
+    /// 静态核心仍至多 15 个对象，动态核心至多 20 个。
+    #[test]
+    fn the_dynamic_core_takes_up_to_twenty_objects() {
+        let sines = sine_objects_twenty();
+        let pink = pink_objects_twenty();
+        let dynamic = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            ..CONFIG
+        };
+        let constant = M3Config {
+            rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
+            ..dynamic
+        };
+        for (count, md_compat) in [(15, 1), (16, 3), (17, 3), (18, 7), (19, 7), (20, 7)] {
+            for (config, scene) in [(dynamic, &sines), (constant, &pink)] {
+                let (objects, inputs) = first_objects(scene, count, 4096);
+                let (frames, record) = encode_with(config, &objects, &inputs, 4096);
+                // ceil((3392 + 4096) / 2048) = 4 帧。
+                assert_eq!((frames.len(), record.frames), (4, 4));
+                assert_eq!(record.md_compat, md_compat);
+                for frame in &frames {
+                    let info = ajoc_sample_info(frame).expect("TOC 可读");
+                    assert_eq!(
+                        (info.objects, info.md_compat, info.constant_rate),
+                        (count, md_compat, config.rate != RateControl::Fixed)
+                    );
+                }
+            }
+        }
+        let (objects, _) = &sines;
+        let twenty_one: Vec<_> = objects.iter().chain(objects.first()).cloned().collect();
+        assert_eq!(
+            M3Encoder::new(dynamic, &twenty_one).map(|_| ()),
+            Err(Error::UnsupportedObjectCount {
+                objects: 21,
+                max: 20
+            })
+        );
+        assert_eq!(
+            M3Encoder::new(CONFIG, objects.get(..16).expect("16 个")).map(|_| ()),
+            Err(Error::UnsupportedObjectCount {
+                objects: 16,
+                max: 15
+            })
+        );
+    }
+
+    /// 指定的 `md_compat` 只改变各帧 TOC 中的 3 位：固定量化从第 25 位起，恒定码率多出 3 位 `wait_frames`，从第 28 位起。
+    /// 记录给出写出的值。静态核心不能指定，动态核心指定的等级须能标示对象数（ADR-0018 第 3 条）。
+    #[test]
+    fn explicit_md_compat_changes_only_the_toc_field() {
+        let sines = sine_objects_twenty();
+        let pink = pink_objects_twenty();
+        let bits =
+            |frame: &[u8]| -> String { frame.iter().map(|byte| format!("{byte:08b}")).collect() };
+        let constant = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
+        for (count, level) in [(1, 7), (15, 2), (16, 4), (17, 7), (20, 4)] {
+            for (rate, at, scene) in [(RateControl::Fixed, 25, &sines), (constant, 28, &pink)] {
+                let (objects, inputs) = first_objects(scene, count, 4096);
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    rate,
+                    ..CONFIG
+                };
+                let (reference, _) = encode_with(config, &objects, &inputs, 4096);
+                let explicit = M3Config {
+                    md_compat: MdCompat::Level(level),
+                    ..config
+                };
+                let (frames, record) = encode_with(explicit, &objects, &inputs, 4096);
+                assert_eq!(record.md_compat, level);
+                assert_eq!(frames.len(), reference.len());
+                for (frame, reference) in frames.iter().zip(&reference) {
+                    let mut expected = bits(reference);
+                    expected.replace_range(at..at + 3, &format!("{level:03b}"));
+                    assert_eq!(bits(frame), expected, "{count} 个对象，等级 {level}");
+                }
+            }
+        }
+        let (objects, _) = &sines;
+        // 与其他只用于动态核心的写法相同，先于对象数报告。
+        for count in [1, 16] {
+            assert_eq!(
+                M3Encoder::new(
+                    M3Config {
+                        md_compat: MdCompat::Level(3),
+                        ..CONFIG
+                    },
+                    objects.get(..count).expect("对象数")
+                )
+                .map(|_| ()),
+                Err(Error::MdCompatNeedsDynamicCore)
+            );
+        }
+        for (count, level, minimum) in [
+            (1, 0, 1),
+            (1, 5, 1),
+            (1, 6, 1),
+            (1, 8, 1),
+            (16, 1, 3),
+            (16, 2, 3),
+            (18, 3, 7),
+            (20, 3, 7),
+        ] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                md_compat: MdCompat::Level(level),
+                ..CONFIG
+            };
+            assert_eq!(
+                M3Encoder::new(config, objects.get(..count).expect("对象数")).map(|_| ()),
+                Err(Error::UnsupportedMdCompat {
+                    md_compat: level,
+                    objects: count,
+                    minimum
+                })
+            );
+        }
     }
 
     /// 15 个粉噪对象从零基采样 6979 起的 2048 点截片。
@@ -2266,6 +3121,503 @@ mod tests {
         );
     }
 
+    /// 余量细化只用于恒定码率（ADR-0019 第 4 条）：固定量化时无论哪种核心都报告新错误；静态核心的恒定码率仍报告
+    /// 需要动态核心。
+    #[test]
+    fn refinement_needs_a_constant_rate() {
+        let objects = [fixed(LEFT_FRONT, 0.0)];
+        let refine = M3Config {
+            allocation: CoreAllocation::RefineWithFill,
+            ..CONFIG
+        };
+        let rate = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
+        for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
+            assert_eq!(
+                M3Encoder::new(M3Config { downmix, ..refine }, &objects).err(),
+                Some(Error::CoreAllocationNeedsConstantRate)
+            );
+        }
+        assert_eq!(
+            M3Encoder::new(M3Config { rate, ..refine }, &objects).err(),
+            Some(Error::ConstantRateNeedsDynamicCore)
+        );
+        let dynamic = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate,
+            ..refine
+        };
+        assert!(M3Encoder::new(dynamic, &objects).is_ok());
+    }
+
+    /// 合成的五路核心：不共享核心、23 带、细量化、不写去相关器。
+    fn synthetic_core(
+        lines: [[f64; LONG_BLOCK_LINES]; AJOC_CORE_CHANNELS],
+        scale_factors: [u8; AJOC_CORE_CHANNELS],
+    ) -> CoreLines<'static> {
+        CoreLines {
+            lines: lines.to_vec(),
+            scale_factors: scale_factors.to_vec(),
+            needs_core_noise: false,
+            bands: AjocBands::FULL,
+            quantization: AjocQuantization::Fine,
+            wet: None,
+        }
+    }
+
+    /// 标准差为 `sigma` 的高斯谱线。
+    fn gaussian_lines(seed: u64, sigma: f64) -> [f64; LONG_BLOCK_LINES] {
+        let mut noise = crate::test_noise::Gaussian::new(seed);
+        core::array::from_fn(|_| sigma * noise.next())
+    }
+
+    /// 按定义计算的细化收益 `(e(Δ) − e(Δ − 1)) / E`：`e(δ)` 是按 `sf + δ` 量化再重建的谱域平方误差，`E` 是原谱能量。
+    fn refinement_gain(lines: &[f64; LONG_BLOCK_LINES], scale_factor: u8, offset: u8) -> f64 {
+        let error = |delta: u8| -> f64 {
+            let scale_factor = scale_factor.saturating_add(delta);
+            let quantized = quantize_lines(lines, scale_factor).expect("可量化");
+            lines
+                .iter()
+                .zip(reconstruct_lines(&quantized, scale_factor))
+                .map(|(source, decoded)| (source - decoded) * (source - decoded))
+                .sum()
+        };
+        let energy: f64 = lines.iter().map(|x| x * x).sum();
+        let finer = offset.checked_sub(1).expect("偏移大于 0");
+        (error(offset) - error(finer)) / energy
+    }
+
+    /// 细化顺序（ADR-0019 第 2 条）：按收益从大到小，收益相等时保持 L、R、C、Ls、Rs 的顺序。零能量、收益为零（两档
+    /// 都饱和到 255 或都量化为零）和 `Δ − 1` 下量化值不可表示的声道不参加。收益是平方误差的下降量与能量之比。
+    #[test]
+    fn refinement_ranks_channels_by_the_relative_error_reduction() {
+        let loud = gaussian_lines(7, 1000.0);
+        let weak = loud.map(|x| x / 16.0);
+        let silent = [0.0; LONG_BLOCK_LINES];
+        // Rs 的 254 + 4 与 254 + 3 都饱和到 255。
+        let core = synthetic_core([loud, loud, silent, weak, loud], [100, 100, 100, 100, 254]);
+        let (loud_gain, weak_gain) = (
+            refinement_gain(&loud, 100, 4),
+            refinement_gain(&weak, 100, 4),
+        );
+        assert!(
+            weak_gain > loud_gain && loud_gain > 0.0,
+            "{weak_gain} {loud_gain}"
+        );
+        assert!(refinement_gain(&loud, 254, 4).abs() < f64::MIN_POSITIVE);
+        assert_eq!(core.refinement_order(4), Ok(vec![3, 0, 1]));
+
+        // 180000 在比例因子 100 下需要大于 8191 的量化值，在 101 下可以表示。
+        let mut peak = [0.0; LONG_BLOCK_LINES];
+        *peak.first_mut().expect("谱线") = 180_000.0;
+        assert_eq!(
+            quantize_lines(&peak, 100),
+            Err(Error::QuantizedLineOutOfRange {
+                line: 0,
+                scale_factor: 100
+            })
+        );
+        assert!(quantize_lines(&peak, 101).is_ok());
+        let faint = gaussian_lines(8, 1e-3);
+        assert!(refinement_gain(&faint, 100, 1).abs() < f64::MIN_POSITIVE);
+        let core = synthetic_core(
+            [peak, faint, loud, silent, silent],
+            [100; AJOC_CORE_CHANNELS],
+        );
+        assert_eq!(core.refinement_order(1), Ok(vec![2]));
+        assert_eq!(core.refinement_order(0), Ok(Vec::new()));
+
+        // 单条谱线 A、B：按平方误差和能量计算时 A 的收益较高；改按幅度归一或按误差幅度求和时两者顺序颠倒。
+        let single = |value: f64| {
+            let mut lines = [0.0; LONG_BLOCK_LINES];
+            *lines.first_mut().expect("谱线") = value;
+            lines
+        };
+        let (a, b) = (single(189.5), single(609.25));
+        let (a_gain, b_gain) = (refinement_gain(&a, 100, 4), refinement_gain(&b, 100, 4));
+        assert!(a_gain > b_gain && b_gain > 0.0, "{a_gain} {b_gain}");
+        let core = synthetic_core([b, silent, silent, a, silent], [100; AJOC_CORE_CHANNELS]);
+        assert_eq!(core.refinement_order(4), Ok(vec![3, 0]));
+    }
+
+    /// 一个对象、参数窗全零时的二阶矩和不独占的路由，供合成核心试写。
+    fn silent_moments() -> (Vec<FrameMoments>, Vec<Vec<ObjectRoute>>) {
+        let zero = || Box::new([0.0; PARAMETER_WINDOW]);
+        let downmix = core::array::from_fn(|_| zero());
+        let moments =
+            DryMatrixEstimator::new(1, AjocBands::FULL).analyze(&downmix, &[zero()], None);
+        (moments, vec![vec![ObjectRoute::Shared]])
+    }
+
+    /// 合成核心的试写帧长：100 字节，加上第 c 路比例因子每低于 255 一级的 `weights[c]` 字节。
+    fn priced_length(
+        weights: [usize; AJOC_CORE_CHANNELS],
+        scale_factors: [u8; AJOC_CORE_CHANNELS],
+    ) -> usize {
+        scale_factors
+            .into_iter()
+            .zip(weights)
+            .map(|(scale_factor, weight)| {
+                weight
+                    .checked_mul(usize::from(u8::MAX.saturating_sub(scale_factor)))
+                    .expect("不溢出")
+            })
+            .sum::<usize>()
+            .checked_add(100)
+            .expect("不溢出")
+    }
+
+    /// 候选五路的比例因子。
+    fn candidate_scale_factors(candidate: &Candidate) -> [u8; AJOC_CORE_CHANNELS] {
+        candidate
+            .spectra
+            .each_ref()
+            .map(LongFrameSpectrum::reference_scale_factor)
+    }
+
+    /// 合成核心在偏移 `offset` 下的比例因子：五路都从 100 起。
+    fn priced_scale_factor(offset: u8) -> u8 {
+        offset.checked_add(100).expect("不溢出")
+    }
+
+    /// 五路互不相关、标准差相同的高斯谱线，比例因子都为 100，偏移 `offset` 下各路细化一步的收益都为正。按细化顺序依次
+    /// 给出每级 3、4、2、1、1 字节的代价，返回核心、细化顺序和逐路代价。统一偏移 Δ 的帧长为 `100 + 11 × (155 − Δ)`。
+    fn priced_core(offset: u8) -> (CoreLines<'static>, Vec<usize>, [usize; AJOC_CORE_CHANNELS]) {
+        let lines = [11, 12, 13, 14, 15].map(|seed| gaussian_lines(seed, 1000.0));
+        let core = synthetic_core(lines, [100; AJOC_CORE_CHANNELS]);
+        let order = core.refinement_order(offset).expect("可量化");
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [0, 1, 2, 3, 4]);
+        let mut weights = [0; AJOC_CORE_CHANNELS];
+        for (&channel, weight) in order.iter().zip([3, 4, 2, 1, 1]) {
+            *weights.get_mut(channel).expect("核心声道") = weight;
+        }
+        (core, order, weights)
+    }
+
+    /// 细化顺序中排第 `ranks` 位的声道置真。
+    fn ranked_channels(order: &[usize], ranks: &[usize]) -> [bool; AJOC_CORE_CHANNELS] {
+        let mut refined = [false; AJOC_CORE_CHANNELS];
+        for &rank in ranks {
+            let channel = *order.get(rank).expect("细化顺序含五路");
+            *refined.get_mut(channel).expect("核心声道") = true;
+        }
+        refined
+    }
+
+    /// 贪心细化（ADR-0019 第 2 条）：统一偏移 Δ 余 5 字节时，按细化顺序逐路在已接受的细化之上试写 Δ − 1。放得下
+    /// （含恰好写满）才接受，放不下的声道之后仍继续试，每路至多一步。试写序列和选定的帧由代价独立推出。
+    #[test]
+    fn refinement_accepts_each_channel_that_still_fits() {
+        let (moments, routes) = silent_moments();
+        // 预算 1799 选 Δ = 1，1777 选 Δ = 3，都余 5 字节。逐路代价 3、4、2、1、1 时接受第 0、2 位，余量依次为
+        // 2、2、0、0、0。
+        let accepted = [0, 2];
+        for (budget, offset) in [(1799, 1), (1777, 3)] {
+            let (core, order, weights) = priced_core(offset);
+            let mut trials = Vec::new();
+            let choice = core
+                .constant_rate(
+                    budget,
+                    0,
+                    CoreAllocation::RefineWithFill,
+                    &moments,
+                    &routes,
+                    |candidate| {
+                        let scale_factors = candidate_scale_factors(candidate);
+                        trials.push(scale_factors);
+                        Ok(vec![0; priced_length(weights, scale_factors)])
+                    },
+                )
+                .expect("可行");
+            let finer = offset.checked_sub(1).expect("偏移大于 0");
+            let mut expected: Vec<_> = (0..=offset)
+                .map(|delta| [priced_scale_factor(delta); AJOC_CORE_CHANNELS])
+                .collect();
+            for rank in 0..AJOC_CORE_CHANNELS {
+                // 第 rank 位的试写：排在它之前、已接受的声道，加上它自己。
+                let ranks: Vec<usize> = accepted
+                    .into_iter()
+                    .filter(|&earlier| earlier < rank)
+                    .chain([rank])
+                    .collect();
+                let trial = ranked_channels(&order, &ranks);
+                expected.push(
+                    trial.map(|refined| priced_scale_factor(if refined { finer } else { offset })),
+                );
+            }
+            assert_eq!(trials, expected, "Δ = {offset}");
+            assert_eq!(choice.offset, offset);
+            assert_eq!(choice.refined, ranked_channels(&order, &accepted));
+            assert_eq!(choice.frame.len(), budget);
+        }
+    }
+
+    /// 只按统一偏移试写的情形（ADR-0019 第 2 条）：统一偏移为 0、帧恰好写满预算，或分配为统一偏移。
+    #[test]
+    fn refinement_needs_a_raised_offset_and_fill() {
+        let (moments, routes) = silent_moments();
+        let (core, _, weights) = priced_core(3);
+        for (budget, allocation, offset) in [
+            (1810, CoreAllocation::RefineWithFill, 0),
+            (1772, CoreAllocation::RefineWithFill, 3),
+            (1777, CoreAllocation::Uniform, 3),
+        ] {
+            let mut trials = Vec::new();
+            let choice = core
+                .constant_rate(budget, 0, allocation, &moments, &routes, |candidate| {
+                    let scale_factors = candidate_scale_factors(candidate);
+                    trials.push(scale_factors);
+                    Ok(vec![0; priced_length(weights, scale_factors)])
+                })
+                .expect("可行");
+            let expected: Vec<_> = (0..=offset)
+                .map(|delta| [priced_scale_factor(delta); AJOC_CORE_CHANNELS])
+                .collect();
+            let context = format!("预算 {budget}，{allocation:?}");
+            assert_eq!(trials, expected, "{context}");
+            assert_eq!(choice.offset, offset, "{context}");
+            assert_eq!(choice.refined, [false; AJOC_CORE_CHANNELS], "{context}");
+            let uniform = [priced_scale_factor(offset); AJOC_CORE_CHANNELS];
+            assert_eq!(
+                choice.frame.len(),
+                priced_length(weights, uniform),
+                "{context}"
+            );
+        }
+    }
+
+    /// 细化试写报告子流超限、量化值不可表示，或写入器在已覆盖预算的容量内用满时，只放弃该声道；容量小于预算或其他
+    /// 错误照常返回（ADR-0019 第 2 条）。
+    #[test]
+    fn refinement_skips_only_the_rejected_trials() {
+        let (moments, routes) = silent_moments();
+        let (core, order, weights) = priced_core(3);
+        let first = *order.first().expect("细化顺序含五路");
+        // 预算 1777 选 Δ = 3；首位声道的细化试写报告 `error`，其余按代价计长。
+        let run = |error: Error| {
+            core.constant_rate(
+                1777,
+                0,
+                CoreAllocation::RefineWithFill,
+                &moments,
+                &routes,
+                |candidate| {
+                    let scale_factors = candidate_scale_factors(candidate);
+                    if scale_factors.get(first) == Some(&102) && scale_factors.contains(&103) {
+                        return Err(error);
+                    }
+                    Ok(vec![0; priced_length(weights, scale_factors)])
+                },
+            )
+        };
+        for error in [
+            Error::SubstreamPayloadTooLarge {
+                bytes: 8193,
+                limit_bytes: 8192,
+            },
+            Error::QuantizedLineOutOfRange {
+                line: 0,
+                scale_factor: 102,
+            },
+            Error::CapacityExceeded {
+                limit_bits: 14_216,
+                required_bits: 14_217,
+            },
+        ] {
+            let choice = run(error).expect("只放弃首位声道");
+            // 余下的代价 4、2、1、1 依次接受、放弃、接受、放弃。
+            assert_eq!(choice.offset, 3, "{error:?}");
+            assert_eq!(
+                choice.refined,
+                ranked_channels(&order, &[1, 3]),
+                "{error:?}"
+            );
+            assert_eq!(choice.frame.len(), 1777, "{error:?}");
+        }
+        for error in [
+            Error::CapacityExceeded {
+                limit_bits: 14_215,
+                required_bits: 14_217,
+            },
+            Error::CapacityTooLarge {
+                limit_bytes: usize::MAX,
+            },
+        ] {
+            assert_eq!(run(error).err(), Some(error));
+        }
+    }
+
+    /// 恒定码率帧 `frames` 逐帧等于按记录独立构造的帧：第 k 帧第 c 路的比例因子加 `Δ_k`，细化的声道加 `Δ_k − 1`，
+    /// dry 按这些偏移下的核心误差求解（ADR-0019 第 2 条）。返回各帧的 dry 行。
+    fn assert_refined_frames(
+        objects: &[ObjectMetadata],
+        inputs: &[Vec<f32>],
+        rate: ConstantBitRate,
+        frames: &[Vec<u8>],
+        record: &M3Record,
+    ) -> Vec<Vec<AjocDryRow>> {
+        let offsets: Vec<[u8; AJOC_CORE_CHANNELS]> = record
+            .constant_rate
+            .iter()
+            .map(|step| {
+                step.refined_channels.map(|refined| {
+                    step.scale_factor_offset
+                        .checked_sub(u8::from(refined))
+                        .expect("只在偏移大于 0 时细化")
+                })
+            })
+            .collect();
+        let expected = expected_frames(
+            objects,
+            inputs,
+            PARAMETER_WINDOW_OFFSET,
+            false,
+            |k, channel| {
+                let k = usize::try_from(k).expect("帧号");
+                *offsets
+                    .get(k)
+                    .and_then(|offsets| offsets.get(channel))
+                    .expect("逐帧逐路的偏移")
+            },
+            PLAIN,
+        );
+        assert_eq!(frames.len(), expected.parts.len());
+        let mut counter = SequenceCounter::FIRST;
+        for ((k, frame), (spectra, dry, oamd)) in (0_u64..).zip(frames).zip(&expected.parts) {
+            let core = DynamicCore {
+                spectra,
+                aspx: None,
+                lfe: None,
+            };
+            let budget = rate.frame_bytes(k).expect("预算");
+            let independent = write_constant_rate_ajoc_frame(
+                counter,
+                core,
+                AjocDryMatrix::dense(dry),
+                oamd,
+                budget,
+            )
+            .expect("放得下预算");
+            assert_eq!(*frame, independent, "第 {k} 帧");
+            counter = counter.next();
+        }
+        expected.parts.into_iter().map(|(_, dry, _)| dry).collect()
+    }
+
+    /// ADR-0019 第 5 条：五锚点粉噪按 1、1/2、1/4、1/16、1/64 排列电平，在 256 kbps 下逐帧比较两种分配。各帧的统一
+    /// 偏移相同，记录的填充等于帧尾实际的零字节数；偏移为 0 或统一偏移不留填充的帧不细化，没有接受细化的帧与统一
+    /// 偏移逐字节相同。细化后的帧可能变短，逐帧填充不一定减少；这组输入至少一帧细化，填充合计少于统一偏移，且各帧
+    /// 等于独立构造。
+    #[test]
+    fn refinement_spends_the_fill_of_raised_frames() {
+        let (objects, inputs) = pink_objects(5);
+        let inputs: Vec<Vec<f32>> = inputs
+            .iter()
+            .zip([1.0_f32, 2.0, 4.0, 16.0, 64.0])
+            .map(|(input, divisor)| {
+                let head = input.get(..8192).expect("粉噪长于 8192 个采样");
+                head.iter().map(|&sample| sample / divisor).collect()
+            })
+            .collect();
+        let rate = ConstantBitRate::new(256_000).expect("码率合法");
+        let uniform = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate: RateControl::Constant(rate),
+            ..CONFIG
+        };
+        let refine = M3Config {
+            allocation: CoreAllocation::RefineWithFill,
+            ..uniform
+        };
+        let (plain, plain_record) = encode_with(uniform, &objects, &inputs, 8192);
+        let (frames, record) = encode_with(refine, &objects, &inputs, 8192);
+        assert_eq!(frames.len(), plain.len());
+        let steps = record.constant_rate.iter().zip(&plain_record.constant_rate);
+        for (k, ((frame, plain_frame), (step, plain_step))) in
+            frames.iter().zip(&plain).zip(steps).enumerate()
+        {
+            assert_eq!(
+                step.scale_factor_offset, plain_step.scale_factor_offset,
+                "第 {k} 帧"
+            );
+            assert_eq!(plain_step.refined_channels, [false; AJOC_CORE_CHANNELS]);
+            let (_, payload) = ajoc_sample_layout(frame).expect("可读回");
+            let fill = frame.get(payload.end..).expect("帧尾");
+            assert!(fill.iter().all(|&byte| byte == 0), "第 {k} 帧");
+            assert_eq!(step.fill_bytes, fill.len(), "第 {k} 帧");
+            if step.scale_factor_offset == 0 || plain_step.fill_bytes == 0 {
+                assert_eq!(
+                    step.refined_channels, [false; AJOC_CORE_CHANNELS],
+                    "第 {k} 帧"
+                );
+            }
+            if !step.refined_channels.contains(&true) {
+                assert_eq!(frame, plain_frame, "第 {k} 帧");
+                assert_eq!(step, plain_step, "第 {k} 帧");
+            }
+        }
+        assert!(
+            record
+                .constant_rate
+                .iter()
+                .any(|step| step.refined_channels.contains(&true))
+        );
+        let total_fill = |record: &M3Record| -> usize {
+            record
+                .constant_rate
+                .iter()
+                .map(|step| step.fill_bytes)
+                .sum()
+        };
+        assert!(total_fill(&record) < total_fill(&plain_record));
+        assert_refined_frames(&objects, &inputs, rate, &frames, &record);
+    }
+
+    /// 同上，15 个粉噪对象在 128 kbps 下共享核心：dry 按细化后的核心误差重估，至少一个细化帧的 dry 与只按统一偏移
+    /// 求解时不同（ADR-0019 第 2 条）。
+    #[test]
+    fn refinement_resolves_the_shared_dry_rows() {
+        let (objects, inputs) = pink_objects(MAX_AJOC_OBJECTS);
+        let inputs: Vec<Vec<f32>> = inputs
+            .iter()
+            .map(|input| input.get(..8192).expect("粉噪长于 8192 个采样").to_vec())
+            .collect();
+        let rate = ConstantBitRate::new(128_000).expect("码率合法");
+        let config = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            rate: RateControl::Constant(rate),
+            allocation: CoreAllocation::RefineWithFill,
+            ..CONFIG
+        };
+        let (frames, record) = encode_with(config, &objects, &inputs, 8192);
+        let refined = assert_refined_frames(&objects, &inputs, rate, &frames, &record);
+        let uniform = expected_frames(
+            &objects,
+            &inputs,
+            PARAMETER_WINDOW_OFFSET,
+            false,
+            |k, _| {
+                let k = usize::try_from(k).expect("帧号");
+                record
+                    .constant_rate
+                    .get(k)
+                    .expect("逐帧记录")
+                    .scale_factor_offset
+            },
+            PLAIN,
+        );
+        let changed = refined
+            .iter()
+            .zip(&uniform.parts)
+            .zip(&record.constant_rate)
+            .filter(|((dry, (_, uniform_dry, _)), step)| {
+                step.refined_channels.contains(&true) && *dry != uniform_dry
+            })
+            .count();
+        assert!(changed > 0);
+    }
+
     /// ADR-0005 的整周期余弦，端点镜像延拓后可通过 LFE 预检。
     fn lfe_cosine_300_hz() -> Vec<f32> {
         let amplitude = libm::pow(10.0, -6.0 / 20.0);
@@ -2453,11 +3805,13 @@ mod tests {
         (prefix, read_ajoc(&mut reader, objects))
     }
 
-    /// ADR-0012 的写法只用于动态核心；缺省写法即 ADR-0008。
+    /// ADR-0012 的写法、ADR-0013 的粗量化、ADR-0014 的第二个数据点、ADR-0015 的去相关器和 ADR-0016 的带数约简只用于
+    /// 动态核心；缺省写法即 ADR-0008。编码器至多写 3 个去相关器，带数约简不能与去相关器同用。
     #[test]
     fn parameter_coding_needs_the_dynamic_core() {
         let (objects, _) = anchors();
         assert_eq!(AjocParameterCoding::default(), AjocParameterCoding::DENSE);
+        assert_eq!(AjocDataPoints::default(), AjocDataPoints::One);
         for coding in [
             AjocParameterCoding {
                 bands: AjocBands::new(7).expect("表 78 的带数").into(),
@@ -2469,6 +3823,35 @@ mod tests {
             },
             AjocParameterCoding {
                 absent_objects: true,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                quantization: AjocQuantization::Coarse,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                data_points: AjocDataPoints::Two,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                decorrelators: 1,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                decorrelators: 3,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                reduce_bands: true,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                smoothing: 1,
+                ..AjocParameterCoding::DENSE
+            },
+            AjocParameterCoding {
+                smoothing: 15,
+                data_points: AjocDataPoints::Two,
                 ..AjocParameterCoding::DENSE
             },
         ] {
@@ -2486,11 +3869,93 @@ mod tests {
             };
             assert!(M3Encoder::new(dynamic, &objects).is_ok());
         }
+        for decorrelators in [4, 7, u8::MAX] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    decorrelators,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            assert_eq!(
+                M3Encoder::new(config, &objects).map(|_| ()),
+                Err(Error::UnsupportedDecorrelatorCount {
+                    decorrelators,
+                    max: 3
+                })
+            );
+        }
+        // 带数约简不能与去相关器同用（ADR-0016 第 1 条）。
+        for decorrelators in 1..=3 {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    decorrelators,
+                    reduce_bands: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            assert_eq!(
+                M3Encoder::new(config, &objects).map(|_| ()),
+                Err(Error::AjocBandReductionWithDecorrelators)
+            );
+        }
+        // 时间平滑强度至多 15（ADR-0017 第 5 条），可与其他写法同用。
+        for smoothing in [16, 200, u8::MAX] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    smoothing,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            assert_eq!(
+                M3Encoder::new(config, &objects).map(|_| ()),
+                Err(Error::UnsupportedDrySmoothing { smoothing, max: 15 })
+            );
+        }
+        let combined = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            parameters: AjocParameterCoding {
+                smoothing: 15,
+                decorrelators: 3,
+                data_points: AjocDataPoints::Two,
+                ..AjocParameterCoding::DENSE
+            },
+            ..CONFIG
+        };
+        assert!(M3Encoder::new(combined, &objects).is_ok());
     }
 
     /// 稀疏矩阵与对象缺席只改写法：核心与核心 OAMD 逐位相同，独立读回的 dry 索引与稠密写法相同。23 带的零行省
     /// 23 位，多于 5 个存在标志，所以每个零行都省略；锚点在有信号的帧只写一路。静音对象从第 1 帧起缺席。
     /// 编码记录的 dry 位数等于读出的位数。
+    /// 缺席要求 dry 与 wet 行都为零（ADR-0015 第 2 条）：dry 全为零、第二个数据点仍有一个 wet 索引的对象不算静音。
+    #[test]
+    fn objects_with_wet_rows_are_not_silent() {
+        let zero_dry = [[FINE_DRY_ZERO; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS];
+        let zero_wet =
+            [[FINE_WET_ZERO; AJOC_PARAMETER_BANDS]; crate::frame::AJOC_MAX_DECORRELATORS];
+        let mut active = zero_wet;
+        *active
+            .first_mut()
+            .and_then(|row| row.last_mut())
+            .expect("第一路末带") = 21;
+        let without = FrameDry {
+            points: vec![vec![zero_dry; 3]],
+            wet: Vec::new(),
+        };
+        assert_eq!(without.silent(), [true; 3]);
+        let with = FrameDry {
+            points: vec![vec![zero_dry; 3]; 2],
+            wet: vec![vec![zero_wet; 3], vec![zero_wet, active, zero_wet]],
+        };
+        assert_eq!(with.silent(), [true, false, true]);
+    }
+
     #[test]
     fn sparse_rows_and_absent_objects_keep_the_dense_parameters() {
         let (objects, inputs) = anchors_with_a_silent_object();
@@ -2553,6 +4018,120 @@ mod tests {
         assert_eq!(single_rows, 4 * 5);
     }
 
+    /// 固定增益的对象只在后一半独占一路时，由第二个数据点按后一半的路由核对增益，比单数据点早一帧报告（ADR-0014
+    /// 第 4 条）。对象 0 以 12 dB 从与对象 1 共用的右前于采样 3584 跳到左后：第 2 帧参数窗的后一半 `[3808, 5407]`
+    /// 只有左后，整窗要到第 3 帧才只有左后。对象 1 的 0 dB 在独占时没有偏差。
+    #[test]
+    fn the_second_point_checks_the_gain_of_its_own_half() {
+        let right = RoomPosition {
+            x: 1.0,
+            ..LEFT_FRONT
+        };
+        let mut moving = fixed(right, 12.0);
+        moving.position.events.push(Event {
+            sample: 3584,
+            duration: 0,
+            target: RoomPosition {
+                x: -1.0,
+                y: 0.0,
+                z: 0.0,
+            },
+        });
+        let objects = [moving, fixed(right, 0.0)];
+        let inputs = [pcm(12_288, 7, 4500.0), pcm(12_288, 9, 1500.0)];
+        for (data_points, first_frame) in [(AjocDataPoints::One, 3), (AjocDataPoints::Two, 2)] {
+            let config = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                parameters: AjocParameterCoding {
+                    data_points,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            let (_, record) = encode_with(config, &objects, &inputs, 12_288);
+            let reported: Vec<_> = record
+                .gain_deviations
+                .iter()
+                .map(|deviation| (deviation.object, deviation.gain_db, deviation.first_frame))
+                .collect();
+            assert_eq!(reported, [(0, 12, first_frame)], "{data_points:?}");
+            let predicted = record.gain_deviations.first().expect("一项").predicted_db;
+            assert!((predicted - 1.550903).abs() < 1e-6, "{data_points:?}");
+        }
+    }
+
+    /// 固定锚点在前后两半都独占一路核心，增益固定，按半窗求得的两个数据点都等于整窗的单数据点解（ADR-0014 第 4 条）。
+    /// 稀疏矩阵与缺席照常生效：核心与核心 OAMD 逐位相同，两个数据点读回的索引与掩码都与单数据点相同，静音对象从第 1 帧
+    /// 起缺席。I 帧的第二个数据点逐行写 `diff_type = 0` 再写同样的频率差分码字，所以 dry 位数是单数据点的两倍加上写出
+    /// 的行数。编码记录的 dry 位数等于读出的位数。
+    #[test]
+    fn stationary_anchors_repeat_the_single_point_rows() {
+        let (objects, inputs) = anchors_with_a_silent_object();
+        let one = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            parameters: AjocParameterCoding {
+                sparse: true,
+                absent_objects: true,
+                ..AjocParameterCoding::DENSE
+            },
+            ..CONFIG
+        };
+        let two = M3Config {
+            parameters: AjocParameterCoding {
+                data_points: AjocDataPoints::Two,
+                ..one.parameters
+            },
+            ..one
+        };
+        let (single, single_record) = encode_with(one, &objects, &inputs, 6144);
+        let (double, record) = encode_with(two, &objects, &inputs, 6144);
+        assert_eq!(record.parameters, two.parameters);
+        assert_eq!(double.len(), single.len());
+        for (k, (single_frame, frame)) in single.iter().zip(&double).enumerate() {
+            let (single_core, single_read) = read_simple_frame(single_frame, 6);
+            let (core, read) = read_simple_frame(frame, 6);
+            assert_eq!(core, single_core, "第 {k} 帧的核心与核心 OAMD");
+            assert!(single_read.second.is_none());
+            let second = read.second.as_ref().expect("两个数据点");
+            assert_eq!(second.start, 16);
+            assert_eq!(
+                (&read.rows, &second.rows),
+                (&single_read.rows, &single_read.rows),
+                "第 {k} 帧"
+            );
+            assert_eq!(
+                (&read.present, &read.masks),
+                (&single_read.present, &single_read.masks),
+                "第 {k} 帧"
+            );
+            assert_eq!(read.present, [true, true, true, true, true, k == 0]);
+            let written_rows: usize = read
+                .present
+                .iter()
+                .zip(&read.masks)
+                .filter(|&(&present, _)| present)
+                .map(|(_, mask)| {
+                    mask.map_or(AJOC_CORE_CHANNELS, |mask| {
+                        mask.iter().filter(|&&present| present).count()
+                    })
+                })
+                .sum();
+            assert_eq!(
+                Some(read.dry_bits),
+                single_read
+                    .dry_bits
+                    .checked_mul(2)
+                    .and_then(|bits| bits.checked_add(written_rows)),
+                "第 {k} 帧"
+            );
+            assert_eq!(
+                (Some(&read.dry_bits), Some(&single_read.dry_bits)),
+                (record.dry_bits.get(k), single_record.dry_bits.get(k)),
+                "第 {k} 帧"
+            );
+        }
+    }
+
     /// 锚点独占一路核心且增益固定，每行在 23 个带上取同一索引。改用较少的带数后，核心逐位相同，各行在所写带内
     /// 取同一索引，其余项为 50。
     #[test]
@@ -2601,6 +4180,61 @@ mod tests {
         }
     }
 
+    /// 粗量化只改 dry 的取级（ADR-0013 第 2 条）：固定量化下核心与核心 OAMD 逐位相同。锚点独占一路核心，其系数是
+    /// 增益倒数除以 1 + λ，粗量化取表 29 的最近级：细量化最近级为偶数时相同，为奇数时取相邻的偶数级。读回的
+    /// `ajoc_quant_select` 都为 1，记录的 dry 位数等于读出的位数，且少于细量化。
+    #[test]
+    fn coarse_quantization_rounds_the_anchor_coefficients() {
+        let (mut objects, mut inputs) = anchors();
+        for (object, gain_db) in objects.iter_mut().zip([0.0, 6.0, -1.0, 3.0, -4.0]) {
+            object.gain_db = Timeline::fixed(gain_db);
+        }
+        for input in &mut inputs {
+            input.truncate(6144);
+        }
+        let fine = M3Config {
+            downmix: AjocDownmix::Dynamic,
+            ..CONFIG
+        };
+        let config = M3Config {
+            parameters: AjocParameterCoding {
+                quantization: AjocQuantization::Coarse,
+                ..AjocParameterCoding::DENSE
+            },
+            ..fine
+        };
+        let (fine_frames, fine_record) = encode_with(fine, &objects, &inputs, 6144);
+        let (frames, record) = encode_with(config, &objects, &inputs, 6144);
+        assert_eq!(record.parameters, config.parameters);
+        assert_eq!(frames.len(), fine_frames.len());
+        let mut moved = 0_usize;
+        for (k, (fine_frame, frame)) in fine_frames.iter().zip(&frames).enumerate() {
+            let (fine_core, fine_read) = read_simple_frame(fine_frame, 5);
+            let (core, read) = read_simple_frame(frame, 5);
+            assert_eq!(core, fine_core, "第 {k} 帧的核心与核心 OAMD");
+            assert!(
+                read.quantizations
+                    .iter()
+                    .all(|&q| q == Some(AjocQuantization::Coarse))
+            );
+            for (row, fine_row) in read.rows.iter().zip(&fine_read.rows) {
+                for (&q, &f) in row.iter().flatten().zip(fine_row.iter().flatten()) {
+                    let expected = if f.is_multiple_of(2) {
+                        vec![f]
+                    } else {
+                        vec![f - 1, f + 1]
+                    };
+                    assert!(expected.contains(&q), "第 {k} 帧：细量化 {f}，粗量化 {q}");
+                    moved += usize::from(q != f);
+                }
+            }
+            assert_eq!(read.dry_bits, *record.dry_bits.get(k).expect("逐帧记录"));
+        }
+        assert!(moved > 0);
+        let total = |bits: &[usize]| bits.iter().sum::<usize>();
+        assert!(total(&record.dry_bits) < total(&fine_record.dry_bits));
+    }
+
     /// 恒定码率下，每帧的缺席与否只由本帧与上一正式帧的 dry 行决定，试写候选不改变跨帧状态（ADR-0012 第 6 条）。
     #[test]
     fn constant_rate_judges_absence_from_the_committed_frames() {
@@ -2609,6 +4243,11 @@ mod tests {
             bands: AjocBands::new(7).expect("表 78 的带数").into(),
             sparse: true,
             absent_objects: true,
+            quantization: AjocQuantization::Fine,
+            data_points: AjocDataPoints::One,
+            decorrelators: 0,
+            reduce_bands: false,
+            smoothing: 0,
         };
         let config = M3Config {
             downmix: AjocDownmix::Dynamic,
@@ -2697,7 +4336,7 @@ mod tests {
                 aspx,
                 ..automatic(128_000)
             };
-            assert_eq!(written_bands(&tier), Ok(seven));
+            assert_eq!(written_bands(&tier, MAX_AJOC_OBJECTS), Ok(seven));
             let other_rates = [
                 127_999, 128_001, 96_000, 192_000, 256_000, 768_000, 1_500_000,
             ]
@@ -2707,6 +4346,10 @@ mod tests {
             });
             let other_settings = [
                 M3Config { lfe: true, ..tier },
+                M3Config {
+                    allocation: CoreAllocation::RefineWithFill,
+                    ..tier
+                },
                 M3Config {
                     scale_factor: 159,
                     ..tier
@@ -2726,9 +4369,48 @@ mod tests {
                     },
                     ..tier
                 },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        quantization: AjocQuantization::Coarse,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        data_points: AjocDataPoints::Two,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        decorrelators: 1,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        reduce_bands: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        smoothing: 1,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
             ];
             for config in other_rates.iter().chain(&other_settings) {
-                assert_eq!(written_bands(config), Ok(AjocBands::FULL), "{config:?}");
+                assert_eq!(
+                    written_bands(config, MAX_AJOC_OBJECTS),
+                    Ok(AjocBands::FULL),
+                    "{config:?}"
+                );
             }
             let sparse = AjocParameterCoding {
                 sparse: true,
@@ -2741,20 +4423,23 @@ mod tests {
                     ..tier
                 };
                 let expected = if aspx != lfe { seven } else { AjocBands::FULL };
-                assert_eq!(written_bands(&config), Ok(expected));
+                assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(expected));
                 let config = M3Config {
                     aspx,
                     lfe,
                     ..automatic(192_000)
                 };
                 let expected = if aspx && lfe { seven } else { AjocBands::FULL };
-                assert_eq!(written_bands(&config), Ok(expected));
+                assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(expected));
                 for rate in [191_999, 192_001] {
                     assert_eq!(
-                        written_bands(&M3Config {
-                            rate: automatic(rate).rate,
-                            ..config
-                        }),
+                        written_bands(
+                            &M3Config {
+                                rate: automatic(rate).rate,
+                                ..config
+                            },
+                            MAX_AJOC_OBJECTS
+                        ),
                         Ok(AjocBands::FULL)
                     );
                 }
@@ -2772,7 +4457,7 @@ mod tests {
                     oamd_reuse,
                 };
                 assert_eq!(
-                    written_bands(&M3Config { dependency, ..tier }),
+                    written_bands(&M3Config { dependency, ..tier }, MAX_AJOC_OBJECTS),
                     Ok(expected)
                 );
             }
@@ -2788,7 +4473,7 @@ mod tests {
                         parameters: fixed,
                         ..tier
                     };
-                    assert_eq!(written_bands(&config), Ok(bands));
+                    assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(bands));
                 }
             }
             let fixed_rate = M3Config {
@@ -2796,7 +4481,7 @@ mod tests {
                 ..tier
             };
             assert_eq!(
-                written_bands(&fixed_rate),
+                written_bands(&fixed_rate, MAX_AJOC_OBJECTS),
                 Err(Error::AutomaticBandsNeedConstantRate)
             );
             assert_eq!(
@@ -2817,6 +4502,23 @@ mod tests {
         }
     }
 
+    /// 编码器按实际对象数匹配档位：15 个对象取登记的 7 带，16 个起回退 23 带（ADR-0018 第 4 条）。
+    #[test]
+    fn automatic_bands_count_the_objects() {
+        let (objects, _) = pink_objects_twenty();
+        for (count, bands) in [(15, 7), (16, 23), (20, 23)] {
+            let encoder = M3Encoder::new(automatic(128_000), objects.get(..count).expect("对象数"))
+                .expect("配置合法");
+            let (frames, record) = encoder.finish().expect("空输入");
+            assert!(frames.is_empty());
+            assert_eq!(
+                record.bands,
+                AjocBands::new(bands).expect("表 78 的带数"),
+                "{count} 个对象"
+            );
+        }
+    }
+
     /// 登记的档位都是少于 23 的表 78 带数，每种配置只登记一次。23 带是回退值，自动选带写 23 带即没有覆盖该配置的
     /// 档位，`m3_encode` 的摘要据此区分。
     #[test]
@@ -2824,11 +4526,14 @@ mod tests {
         let key = |tier: &AcceptedBands| {
             (
                 tier.bit_rate,
+                tier.allocation,
                 tier.aspx,
                 tier.lfe,
                 tier.scale_factor,
                 tier.sparse,
                 tier.absent_objects,
+                tier.quantization,
+                tier.data_points,
                 tier.dependency,
             )
         };
@@ -2841,8 +4546,86 @@ mod tests {
         }
     }
 
-    /// 自动选带与显式写法逐字节相同：登记档位等于显式 7 带，码率、LFE、比例因子上限、稀疏或缺席开关不在档位内时
-    /// 等于显式 23 带。记录给出实际带数，SIMPLE 各帧读回的 `ajoc_num_bands_code` 与之相同（ADR-0012 第 7 条）。
+    /// 恰好落在档位 `tier` 上、请求自动选带的编码设置。
+    fn tier_config(tier: &AcceptedBands) -> M3Config {
+        let base = automatic(tier.bit_rate);
+        M3Config {
+            aspx: tier.aspx,
+            lfe: tier.lfe,
+            scale_factor: tier.scale_factor,
+            allocation: tier.allocation,
+            parameters: AjocParameterCoding {
+                sparse: tier.sparse,
+                absent_objects: tier.absent_objects,
+                quantization: tier.quantization,
+                data_points: tier.data_points,
+                decorrelators: tier.decorrelators,
+                reduce_bands: tier.reduce_bands,
+                smoothing: tier.smoothing,
+                ..base.parameters
+            },
+            dependency: tier.dependency,
+            ..base
+        }
+    }
+
+    /// 各档位只覆盖验收过的 1–15 个对象，16–20 个对象回退 23 带；`md_compat` 不改变音频和参数，不参与匹配
+    /// （ADR-0018 第 4 条）。
+    #[test]
+    fn automatic_bands_cover_at_most_fifteen_objects() {
+        for tier in &ACCEPTED_BANDS {
+            let config = tier_config(tier);
+            let bands = AjocBands::new(tier.bands).expect("表 78 的带数");
+            for objects in 1..=AjocDownmix::Dynamic.max_objects() {
+                let expected = if objects <= MAX_AJOC_OBJECTS {
+                    bands
+                } else {
+                    AjocBands::FULL
+                };
+                for md_compat in [
+                    MdCompat::Minimum,
+                    MdCompat::Level(3),
+                    MdCompat::Level(4),
+                    MdCompat::Level(7),
+                ] {
+                    assert_eq!(
+                        written_bands(
+                            &M3Config {
+                                md_compat,
+                                ..config
+                            },
+                            objects
+                        ),
+                        Ok(expected),
+                        "{tier:?}，{objects} 个对象"
+                    );
+                }
+            }
+        }
+    }
+
+    /// 登记的档位都按统一偏移验收，余量细化时各档位、各对象数都回退 23 带（ADR-0019 第 3 条）。
+    #[test]
+    fn refinement_falls_back_to_full_bands() {
+        for tier in &ACCEPTED_BANDS {
+            assert_eq!(tier.allocation, CoreAllocation::Uniform, "{tier:?}");
+            let refined = M3Config {
+                allocation: CoreAllocation::RefineWithFill,
+                ..tier_config(tier)
+            };
+            for objects in 1..=AjocDownmix::Dynamic.max_objects() {
+                assert_eq!(
+                    written_bands(&refined, objects),
+                    Ok(AjocBands::FULL),
+                    "{tier:?}，{objects} 个对象"
+                );
+            }
+        }
+    }
+
+    /// 自动选带与显式写法逐字节相同：登记档位等于显式 7 带，码率、LFE、比例因子上限、稀疏或缺席开关、粗量化不在
+    /// 档位内时等于显式 23 带。记录给出实际带数，SIMPLE 各帧读回的 `ajoc_num_bands_code` 与之相同（ADR-0012 第 7 条，
+    /// ADR-0013 第 3 条）。
     #[test]
     fn automatic_bands_match_the_explicit_encodings() {
         let (objects, mut inputs) = anchors();
@@ -2879,6 +4662,16 @@ mod tests {
                 M3Config {
                     parameters: AjocParameterCoding {
                         absent_objects: true,
+                        ..tier.parameters
+                    },
+                    ..tier
+                },
+                AjocBands::FULL,
+            ),
+            (
+                M3Config {
+                    parameters: AjocParameterCoding {
+                        quantization: AjocQuantization::Coarse,
                         ..tier.parameters
                     },
                     ..tier
@@ -2923,12 +4716,15 @@ mod tests {
     /// 读端只与编码器共用 ASF、A-JOC 和 A-SPX 码表，不调用写帧器。
     mod linked {
         use super::*;
+        use crate::ajoc::AjocMatrix;
         use crate::asf::tests::{
             Decoded, Reader, decode_lfe_mono_data, decode_mono_data, decode_two_channel_data,
             read_codeword,
         };
         use crate::aspx::{ASPX_HCB_ENV_LEVEL_15_F0, ASPX_HCB_NOISE_LEVEL_F0};
-        use crate::frame::tests::ajoc_parameters::{MissingPrevious, ReadAjoc, read_linked_ajoc};
+        use crate::frame::tests::ajoc_parameters::{
+            MissingPrevious, ReadAjoc, ReadPrevious, read_ajoc_parameters,
+        };
         use crate::oamd::{ObjectGain, ObjectProperties};
 
         /// 读端在帧间保留的状态，冷启时为空（ADR-0012 第 4、5 条）。
@@ -2936,6 +4732,10 @@ mod tests {
         struct ReadState {
             /// 上一帧还原的 dry 索引，缺席对象为 `None`。
             dry: Option<Vec<Option<AjocDryRow>>>,
+            /// 同上，wet 索引。没有去相关器的流始终为 `None`（ADR-0015 第 3 条）。
+            wet: Option<Vec<Option<AjocWetRow>>>,
+            /// 上一帧各对象的 `ajoc_num_bands_code`，`dry` 的行按此带数给出（ADR-0016 第 3 条）。
+            bands: Option<Vec<Option<u8>>>,
             /// 两份 OAMD 各全带对象上一个有效块的属性。
             core: Option<Vec<ObjectProperties>>,
             upmix: Option<Vec<ObjectProperties>>,
@@ -2965,6 +4765,22 @@ mod tests {
             upmix_oamd: ReadOamd,
         }
 
+        /// 读出的各数据点，与编码器选定的 [`FrameDry`] 同形。没有去相关器时 wet 为空。
+        fn read_dry(ajoc: &ReadAjoc) -> FrameDry {
+            FrameDry {
+                points: core::iter::once(ajoc.rows.clone())
+                    .chain(ajoc.second.as_ref().map(|second| second.rows.clone()))
+                    .collect(),
+                wet: if ajoc.decorrelators.is_empty() {
+                    Vec::new()
+                } else {
+                    core::iter::once(ajoc.wet_rows.clone())
+                        .chain(ajoc.second.as_ref().map(|second| second.wet_rows.clone()))
+                        .collect()
+                },
+            }
+        }
+
         /// 读端缺少的前值。
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         enum Missing {
@@ -2976,7 +4792,8 @@ mod tests {
         }
 
         /// 按 TS103190-2:v1.3.1:6.2.1.1、6.2.1.3、6.2.1.6、6.2.1.9 读取动态 A-JOC 的两子流 TOC。
-        /// presentation 独立时，全局标志须等于音频子流自己的 ndot。返回音频标志、LFE 和 audio_data。
+        /// presentation 独立时，全局标志须等于音频子流自己的 ndot。`md_compat` 须为表 55 中能标示 `objects` 个全带对象的
+        /// 最低等级：至多 15 个为 1，16、17 个为 3，更多为 7（ADR-0018 第 3 条）。返回音频标志、LFE 和 audio_data。
         fn read_audio_payload(frame: &[u8], objects: usize) -> (bool, bool, &[u8]) {
             let mut toc = Reader::new(frame);
             assert_eq!(toc.bits(2), 2, "bitstream_version");
@@ -2992,11 +4809,14 @@ mod tests {
                 0b100,
                 "单 presentation，无 payload_base、program_id"
             );
-            assert_eq!(
-                toc.bits(7),
-                0b110_0010,
-                "单组、版本 1、md_compat 1，无 presentation_id"
-            );
+            assert_eq!(toc.bits(3), 0b110, "单组、presentation 版本 1");
+            let md_compat = match objects {
+                1..=15 => 1,
+                16 | 17 => 3,
+                _ => 7,
+            };
+            assert_eq!(toc.bits(3), md_compat, "md_compat");
+            assert_eq!(toc.bits(1), 0, "无 presentation_id");
             assert_eq!(toc.bits(18), 1 << 10, "emdf_info");
             assert_eq!(
                 toc.bits(7),
@@ -3012,7 +4832,13 @@ mod tests {
             let has_lfe = toc.bits(1) == 1;
             assert_eq!(toc.bits(6), 0b001001, "动态五点核心，全部为动态对象");
             assert_eq!(toc.bits(4), 0b1100, "OAMD 公共数据");
-            assert_eq!(toc.size(4).checked_add(1), Some(objects), "上混对象数");
+            // n_fullband_upmix_signals_minus1，加 1 后为 16 时另读 variable_bits(3)。
+            let mut upmix = toc.size(4).checked_add(1).expect("不溢出");
+            if upmix == 16 {
+                let extension = usize::try_from(toc.variable_bits(3)).expect("扩展值");
+                upmix = upmix.checked_add(extension).expect("不溢出");
+            }
+            assert_eq!(upmix, objects, "上混对象数");
             assert_eq!(toc.bits(3), 0b100, "动态对象，无采样率乘数与码率信息");
             let audio_ndot = toc.bits(1) == 1;
             assert_eq!(audio_ndot, global, "b_audio_ndot 与 b_iframe_global 不一致");
@@ -3088,8 +4914,13 @@ mod tests {
             )
             .ok_or(Missing::CoreOamd)?;
             assert_eq!(reader.bits(1), 0, "b_oamd_extension_present");
-            let ajoc = read_linked_ajoc(&mut reader, objects, state.dry.as_deref())
-                .map_err(Missing::Dry)?;
+            let previous = state.dry.as_deref().map(|dry| ReadPrevious {
+                dry,
+                wet: state.wet.as_deref(),
+                bands: state.bands.as_deref(),
+            });
+            let ajoc =
+                read_ajoc_parameters(&mut reader, objects, previous).map_err(Missing::Dry)?;
             assert!(
                 !iframe || ajoc.no_time_differential,
                 "I 帧须独立建立 dry 前值"
@@ -3120,12 +4951,22 @@ mod tests {
                 "对齐位"
             );
             state.dry = Some(
-                ajoc.rows
+                ajoc.last_rows()
                     .iter()
                     .zip(&ajoc.present)
                     .map(|(row, &present)| present.then_some(*row))
                     .collect(),
             );
+            state.bands = Some(ajoc.bands_codes.clone());
+            if !ajoc.decorrelators.is_empty() {
+                state.wet = Some(
+                    ajoc.last_wet_rows()
+                        .iter()
+                        .zip(&ajoc.present)
+                        .map(|(row, &present)| present.then_some(*row))
+                        .collect(),
+                );
+            }
             for (oamd, kept) in [
                 (&core_oamd, &mut state.core),
                 (&upmix_oamd, &mut state.upmix),
@@ -3588,7 +5429,7 @@ mod tests {
                     .map(|frame| read_frame(frame, 5, &mut state).expect("连续读"))
                     .collect();
                 for (k, (read, rows)) in continuous.iter().zip(&committed).enumerate() {
-                    assert_eq!(&read.ajoc.rows, rows, "第 {k} 帧");
+                    assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
                 }
                 for (index, &entry) in record.iframes.iter().enumerate() {
                     let next = record
@@ -3630,44 +5471,1540 @@ mod tests {
             }
         }
 
-        /// 对象恢复存在后的第一帧只用频率差分（ADR-0012 第 3、4 条）：锚点 4 的输入前 8192 个采样为零，第 1–3 帧缺席，
-        /// 在依赖帧第 4 帧恢复。读端不为缺席对象保留前值，连续读回的 dry 索引仍等于编码器逐帧选定的索引。
+        /// ADR-0018 M8-6：16 和 20 个上混对象的动态核心流经独立读端逐帧可读，TOC 的扩展位和 `md_compat` 与语法表相符。
+        /// 两个数据点、稀疏矩阵、平滑和跨帧写法同时开启，固定量化另写两路去相关器；连续读回的 dry 与 wet 索引等于编码器
+        /// 逐帧选定的索引，从每个入口冷启的读端到下一入口前与连续读相同，恒定码率的帧长等于预算。恒定码率逐个偏移重估
+        /// 参数，调试构建中写去相关器时耗时约为固定量化的五倍，所以这里不写；提高偏移的 20 对象粉噪码流见
+        /// `the_dynamic_core_takes_up_to_twenty_objects`。
+        #[test]
+        fn twenty_objects_read_back_through_the_independent_reader() {
+            let scene = sine_objects_twenty();
+            let lfe_input = lfe_60_hz().get(..6144).expect("LFE 输入").to_vec();
+            let base = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                dependency: dependency(3, true, true),
+                parameters: AjocParameterCoding {
+                    sparse: true,
+                    data_points: AjocDataPoints::Two,
+                    decorrelators: 2,
+                    smoothing: 3,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            let configs = [
+                base,
+                M3Config {
+                    aspx: true,
+                    lfe: true,
+                    ..base
+                },
+                M3Config {
+                    lfe: true,
+                    rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
+                    parameters: AjocParameterCoding {
+                        decorrelators: 0,
+                        ..base.parameters
+                    },
+                    ..base
+                },
+            ];
+            // 16 个对象是扩展值为 0 的边界，只测第一种写法。
+            let cases = core::iter::once((16, base)).chain(configs.map(|config| (20, config)));
+            for (count, config) in cases {
+                let (objects, mut inputs) = first_objects(&scene, count, 6144);
+                if config.lfe {
+                    inputs.push(lfe_input.clone());
+                }
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, [0, 1, 3], "{count} 个对象");
+                let mut state = ReadState::default();
+                let continuous: Vec<_> = frames
+                    .iter()
+                    .map(|frame| read_frame(frame, count, &mut state).expect("连续读"))
+                    .collect();
+                for (k, (read, rows)) in continuous.iter().zip(&committed).enumerate() {
+                    assert_eq!(&read_dry(&read.ajoc), rows, "{count} 个对象，第 {k} 帧");
+                    assert_eq!(read.lfe.is_some(), config.lfe);
+                    assert_eq!(read.aspx.is_some(), config.aspx);
+                }
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let read = read_frame(frames.get(k).expect("帧"), count, &mut cold)
+                            .expect("从入口可读");
+                        assert_eq!(Some(&read), continuous.get(k), "第 {k} 帧");
+                    }
+                }
+                if let RateControl::Constant(rate) = config.rate {
+                    for (k, frame) in frames.iter().enumerate() {
+                        let k = u64::try_from(k).expect("帧号");
+                        assert_eq!(Ok(frame.len()), rate.frame_bytes(k));
+                    }
+                }
+            }
+        }
+        /// 粗量化只改 dry 的取级与码值（ADR-0013 第 2 条）。固定量化下 LFE、核心谱、A-SPX 包络和两份 OAMD 都与细量化
+        /// 相同；dry 各项都是偶数的细量化索引，依赖帧按粗量化码值对上一帧做时间差分。两种码率下，连续读回的索引等于
+        /// 编码器逐帧选定的索引，从每个入口冷启的读端到下一入口前与连续读相同，dry 位数少于细量化；恒定码率的帧长等于
+        /// 预算。
+        #[test]
+        fn coarse_quantization_changes_only_the_dry_levels() {
+            let (objects, inputs) = event5(true);
+            let fixed_rate = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                aspx: true,
+                lfe: true,
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let constant = M3Config {
+                aspx: false,
+                rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
+                ..fixed_rate
+            };
+            let coarse = AjocParameterCoding {
+                quantization: AjocQuantization::Coarse,
+                ..AjocParameterCoding::DENSE
+            };
+            for fine in [fixed_rate, constant] {
+                let config = M3Config {
+                    parameters: coarse,
+                    ..fine
+                };
+                let (fine_frames, fine_record) = encode_with(fine, &objects, &inputs, 16_384);
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, fine_record.iframes);
+                assert_eq!(record.parameters, coarse);
+                let mut fine_state = ReadState::default();
+                let mut state = ReadState::default();
+                let mut continuous = Vec::with_capacity(frames.len());
+                let mut time_rows = 0;
+                for (k, ((fine_frame, frame), rows)) in
+                    fine_frames.iter().zip(&frames).zip(&committed).enumerate()
+                {
+                    let reference = read_frame(fine_frame, 5, &mut fine_state).expect("连续读");
+                    let read = read_frame(frame, 5, &mut state).expect("连续读");
+                    assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                    assert!(
+                        read.ajoc
+                            .rows
+                            .iter()
+                            .flatten()
+                            .flatten()
+                            .all(|q| q.is_multiple_of(2)),
+                        "第 {k} 帧"
+                    );
+                    assert!(
+                        read.ajoc
+                            .quantizations
+                            .iter()
+                            .all(|&q| q == Some(AjocQuantization::Coarse))
+                    );
+                    assert_eq!(
+                        Some(&read.ajoc.dry_bits),
+                        record.dry_bits.get(k),
+                        "第 {k} 帧"
+                    );
+                    if config.rate == RateControl::Fixed {
+                        assert_eq!(
+                            (
+                                &read.lfe,
+                                &read.core,
+                                &read.aspx,
+                                &read.core_oamd,
+                                &read.upmix_oamd
+                            ),
+                            (
+                                &reference.lfe,
+                                &reference.core,
+                                &reference.aspx,
+                                &reference.core_oamd,
+                                &reference.upmix_oamd
+                            ),
+                            "第 {k} 帧"
+                        );
+                    }
+                    time_rows += read.ajoc.time_rows;
+                    continuous.push(read);
+                }
+                assert!(time_rows > 0);
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let read = read_frame(frames.get(k).expect("帧"), 5, &mut cold)
+                            .expect("从入口可读");
+                        assert_eq!(
+                            Some(&read),
+                            continuous.get(k),
+                            "从第 {entry} 帧起的第 {k} 帧"
+                        );
+                    }
+                }
+                let total = |bits: &[usize]| bits.iter().sum::<usize>();
+                assert!(total(&record.dry_bits) < total(&fine_record.dry_bits));
+                if let RateControl::Constant(rate) = config.rate {
+                    for (k, frame) in frames.iter().enumerate() {
+                        let k = u64::try_from(k).expect("帧号");
+                        assert_eq!(Ok(frame.len()), rate.frame_bytes(k));
+                    }
+                }
+            }
+        }
+
+        /// 对象恢复存在后的第一帧只用频率差分（ADR-0012 第 3、4 条）：锚点 4 的输入前 8192 或 9000 个采样为零，第 1–3 帧
+        /// 缺席，在依赖帧第 4 帧恢复。读端不为缺席对象保留前值，连续读回的 dry 索引仍等于编码器逐帧选定的索引。两个数据点
+        /// 时缺席与恢复的帧相同，恢复帧的第二个数据点仍可对本帧第一个数据点做时间差分（ADR-0014 第 2、3 条）。第 4 帧的
+        /// 前一半只依赖采样 8479 及以前，起点为 9000 时第一个数据点是零行，对象因第二个数据点而存在。
         #[test]
         fn returning_objects_restart_with_frequency_differences() {
-            let (objects, mut inputs) = anchors();
-            for sample in inputs.get_mut(4).expect("锚点 4").iter_mut().take(8192) {
-                *sample = 0.0;
+            for (onset, data_points) in [
+                (8192, AjocDataPoints::One),
+                (8192, AjocDataPoints::Two),
+                (9000, AjocDataPoints::One),
+                (9000, AjocDataPoints::Two),
+            ] {
+                let (objects, mut inputs) = anchors();
+                for sample in inputs.get_mut(4).expect("锚点 4").iter_mut().take(onset) {
+                    *sample = 0.0;
+                }
+                for input in &mut inputs {
+                    input.truncate(16_384);
+                }
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    parameters: AjocParameterCoding {
+                        sparse: true,
+                        absent_objects: true,
+                        data_points,
+                        ..AjocParameterCoding::DENSE
+                    },
+                    dependency: dependency(100, true, true),
+                    ..CONFIG
+                };
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, [0, 1]);
+                let label = format!("起点 {onset}、{data_points:?}");
+                let mut state = ReadState::default();
+                let mut present = Vec::new();
+                let mut time_rows = 0;
+                let mut returning = None;
+                for (k, (frame, rows)) in frames.iter().zip(&committed).enumerate() {
+                    let read = read_frame(frame, 5, &mut state)
+                        .unwrap_or_else(|missing| panic!("{label} 第 {k} 帧缺少 {missing:?}"));
+                    assert_eq!(&read_dry(&read.ajoc), rows, "{label} 第 {k} 帧");
+                    assert_eq!(
+                        read.ajoc.second.is_some(),
+                        data_points == AjocDataPoints::Two
+                    );
+                    present.push(*read.ajoc.present.get(4).expect("锚点 4"));
+                    time_rows += read.ajoc.time_rows;
+                    if k == 4 {
+                        returning = Some(read.ajoc);
+                    }
+                }
+                assert_eq!(
+                    present.get(..6),
+                    Some([true, false, false, false, true, true].as_slice()),
+                    "{label}"
+                );
+                assert!(time_rows > 0);
+                let returning = returning.expect("第 4 帧");
+                if let Some(second) = &returning.second {
+                    assert!(second.time_rows > 0, "{label}");
+                    let silent = |rows: &[AjocDryRow]| {
+                        rows.get(4)
+                            .expect("锚点 4")
+                            .iter()
+                            .flatten()
+                            .all(|&q| q == FINE_DRY_ZERO)
+                    };
+                    assert_eq!(
+                        (silent(&returning.rows), silent(&second.rows)),
+                        (onset == 9000, false),
+                        "{label}"
+                    );
+                }
             }
+        }
+
+        /// 第二个数据点只改 A-JOC 参数（ADR-0014 第 2–4 条）。固定量化下 LFE、核心谱、A-SPX 包络和两份 OAMD 都与单数据点
+        /// 相同，始终独占一路的锚点 2–4 在两个数据点都取单数据点的行。两种码率下，连续读回的两个数据点等于编码器逐帧选定
+        /// 的索引；I 帧的第二个数据点只用频率差分，依赖帧的第二个数据点对第一个数据点做时间差分。从每个入口冷启的读端到
+        /// 下一入口前与连续读相同，非入口帧冷启时缺少前值；恒定码率的帧长等于预算。
+        #[test]
+        fn two_points_change_only_the_parameters() {
+            let (objects, inputs) = event5(true);
+            let fixed_rate = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                aspx: true,
+                lfe: true,
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let constant = M3Config {
+                aspx: false,
+                rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
+                ..fixed_rate
+            };
+            let two = AjocParameterCoding {
+                data_points: AjocDataPoints::Two,
+                ..AjocParameterCoding::DENSE
+            };
+            for one in [fixed_rate, constant] {
+                let config = M3Config {
+                    parameters: two,
+                    ..one
+                };
+                let (single, single_record) = encode_with(one, &objects, &inputs, 16_384);
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.iframes, single_record.iframes);
+                assert_eq!(record.parameters, two);
+                let mut single_state = ReadState::default();
+                let mut state = ReadState::default();
+                let mut continuous = Vec::with_capacity(frames.len());
+                let mut second_time_rows = 0;
+                for (k, ((single_frame, frame), rows)) in
+                    single.iter().zip(&frames).zip(&committed).enumerate()
+                {
+                    let reference = read_frame(single_frame, 5, &mut single_state).expect("连续读");
+                    let read = read_frame(frame, 5, &mut state).expect("连续读");
+                    assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                    assert_eq!(read.independent, reference.independent, "第 {k} 帧");
+                    assert_eq!(
+                        read.ajoc.no_time_differential, read.independent,
+                        "第 {k} 帧"
+                    );
+                    assert_eq!(
+                        Some(&read.ajoc.dry_bits),
+                        record.dry_bits.get(k),
+                        "第 {k} 帧"
+                    );
+                    let second = read.ajoc.second.as_ref().expect("两个数据点");
+                    assert_eq!(second.start, 16, "第 {k} 帧");
+                    if read.independent {
+                        assert_eq!(read.ajoc.time_rows, 0, "第 {k} 帧");
+                    }
+                    second_time_rows += second.time_rows;
+                    if one.rate == RateControl::Fixed {
+                        assert_eq!(
+                            (&read.lfe, &read.core, &read.aspx),
+                            (&reference.lfe, &reference.core, &reference.aspx),
+                            "第 {k} 帧"
+                        );
+                        assert_eq!(
+                            (&read.core_oamd, &read.upmix_oamd),
+                            (&reference.core_oamd, &reference.upmix_oamd),
+                            "第 {k} 帧"
+                        );
+                        for object in 2..5 {
+                            let expected = reference.ajoc.rows.get(object);
+                            assert_eq!(
+                                (read.ajoc.rows.get(object), second.rows.get(object)),
+                                (expected, expected),
+                                "第 {k} 帧对象 {object}"
+                            );
+                        }
+                    }
+                    continuous.push(read);
+                }
+                assert!(second_time_rows > 0);
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let frame = frames.get(k).expect("帧");
+                        let read = read_frame(frame, 5, &mut cold).expect("从入口可读");
+                        assert_eq!(
+                            Some(&read),
+                            continuous.get(k),
+                            "从第 {entry} 帧起的第 {k} 帧"
+                        );
+                    }
+                }
+                for (k, frame) in frames.iter().enumerate() {
+                    let k = u64::try_from(k).expect("帧号");
+                    if !record.iframes.contains(&k) {
+                        let cold = read_frame(frame, 5, &mut ReadState::default());
+                        assert_eq!(cold.map(|_| ()), Err(Missing::CoreOamd), "第 {k} 帧");
+                    }
+                }
+                let total = |bits: &[usize]| bits.iter().sum::<usize>();
+                assert!(total(&record.dry_bits) > total(&single_record.dry_bits));
+                if let RateControl::Constant(rate) = config.rate {
+                    for (k, frame) in frames.iter().enumerate() {
+                        let k = u64::try_from(k).expect("帧号");
+                        assert_eq!(Ok(frame.len()), rate.frame_bytes(k));
+                    }
+                }
+            }
+        }
+
+        /// 对象 0 在第 3 帧参数窗的中点 6432 从左前跳到与对象 1 共用的右前（ADR-0014 第 4 条）。单数据点按整窗共享求解，
+        /// 两个对象在第 3 帧都离开锚点解；两个数据点时，前一半的路由仍各自独占，第一个数据点与第 2 帧相同，后一半按共享
+        /// 求解，对象 0 在右前一路取到非零系数。跳变前两个数据点都等于单数据点的行；核心谱与两份 OAMD 与单数据点逐帧相同。
+        #[test]
+        fn a_mid_frame_jump_gets_its_own_data_point() {
+            let right = RoomPosition {
+                x: 1.0,
+                ..LEFT_FRONT
+            };
+            let mut jumping = fixed(LEFT_FRONT, 0.0);
+            jumping.position.events.push(Event {
+                sample: 6432,
+                duration: 0,
+                target: right,
+            });
+            let objects = [jumping, fixed(right, 0.0)];
+            let inputs = [pcm(12_288, 3, 1000.0), pcm(12_288, 5, 3000.0)];
+            let one = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                ..CONFIG
+            };
+            let two = M3Config {
+                parameters: AjocParameterCoding {
+                    data_points: AjocDataPoints::Two,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..one
+            };
+            // 第 3 帧参数窗从 3 × 2048 − 736 = 5408 起，后一半从 5408 + 1024 起。
+            let schedule = ObjectSchedule::new(&objects, GainRamps::Reject).expect("合法");
+            let halves = point_routes(&schedule, 5408, Some(16), 12_288);
+            let anchor = |channel| ObjectRoute::Anchor {
+                channel,
+                fixed_gain: Some(crate::oamd::ObjectGain::UNITY),
+            };
+            assert_eq!(
+                halves,
+                [vec![anchor(0), anchor(1)], vec![ObjectRoute::Shared; 2]]
+            );
+            assert_eq!(
+                point_routes(&schedule, 5408, None, 12_288),
+                [vec![ObjectRoute::Shared; 2]]
+            );
+            let (single, _) = encode_with(one, &objects, &inputs, 12_288);
+            let (frames, _, committed) = encode_with_dry(two, &objects, &inputs);
+            // 两个数据点逐帧等于从完整输入独立排出的分段估计，后一半在第 3 帧按核心误差共享求解。
+            let expected = expected_frames(
+                &objects,
+                &inputs,
+                PARAMETER_WINDOW_OFFSET,
+                false,
+                |_, _| 0,
+                Estimation {
+                    second_slot: Some(16),
+                    ..PLAIN
+                },
+            );
+            assert_eq!(committed.len(), expected.parts.len());
+            for (k, ((dry, (_, first, _)), second)) in committed
+                .iter()
+                .zip(&expected.parts)
+                .zip(&expected.second_rows)
+                .enumerate()
+            {
+                assert_eq!(dry.points, [first.clone(), second.clone()], "第 {k} 帧");
+            }
+            let mut single_state = ReadState::default();
+            let mut state = ReadState::default();
+            let mut reads = Vec::new();
+            for (k, (single_frame, frame)) in single.iter().zip(&frames).enumerate() {
+                let reference = read_frame(single_frame, 2, &mut single_state).expect("连续读");
+                let read = read_frame(frame, 2, &mut state).expect("连续读");
+                assert_eq!(
+                    (&read.core, &read.core_oamd, &read.upmix_oamd),
+                    (&reference.core, &reference.core_oamd, &reference.upmix_oamd),
+                    "第 {k} 帧"
+                );
+                assert_eq!(Some(&read_dry(&read.ajoc)), committed.get(k), "第 {k} 帧");
+                reads.push((reference.ajoc, read.ajoc));
+            }
+            let second_rows =
+                |read: &ReadAjoc| read.second.as_ref().expect("两个数据点").rows.clone();
+            for (k, (reference, read)) in reads.iter().enumerate().take(3) {
+                assert_eq!(
+                    (&read.rows, &second_rows(read)),
+                    (&reference.rows, &reference.rows),
+                    "第 {k} 帧"
+                );
+            }
+            let (before, _) = reads.get(2).expect("第 2 帧");
+            let (reference, read) = reads.get(3).expect("第 3 帧");
+            assert_eq!(read.rows, before.rows, "第一个数据点仍是跳变前的锚点解");
+            for object in 0..2 {
+                assert_ne!(
+                    reference.rows.get(object),
+                    before.rows.get(object),
+                    "对象 {object}"
+                );
+            }
+            let zero = [FINE_DRY_ZERO; AJOC_PARAMETER_BANDS];
+            let right_row = |rows: &[AjocDryRow]| {
+                *rows
+                    .first()
+                    .and_then(|row| row.get(1))
+                    .expect("对象 0 的右前")
+            };
+            assert_eq!(right_row(&read.rows), zero);
+            assert_ne!(right_row(&second_rows(read)), zero);
+        }
+
+        /// 两个无关粉噪对象同在中置，第三个对象独占左前，各 16384 个采样（ADR-0015 第 4 条）。
+        fn shared_pair() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
+            let (_, mut inputs) = pink_objects(3);
             for input in &mut inputs {
                 input.truncate(16_384);
             }
+            let centre = RoomPosition {
+                x: 0.0,
+                ..LEFT_FRONT
+            };
+            let objects = vec![
+                fixed(centre, 0.0),
+                fixed(centre, 0.0),
+                fixed(LEFT_FRONT, 0.0),
+            ];
+            (objects, inputs)
+        }
+
+        /// 不进入下混的对象本体不应占用去相关器。保留同一份 OAMD，仅改变静音对象的源 PCM。
+        #[test]
+        fn a_muted_source_cannot_take_the_shared_pairs_decorrelator() {
+            let (mut objects, mut inputs) = shared_pair();
+            objects.last_mut().unwrap().gain_db = Timeline::fixed(f64::NEG_INFINITY);
             let config = M3Config {
                 downmix: AjocDownmix::Dynamic,
                 parameters: AjocParameterCoding {
+                    decorrelators: 1,
+                    sparse: true,
+                    bands: AjocBands::new(7).unwrap().into(),
+                    ..AjocParameterCoding::DENSE
+                },
+                ..CONFIG
+            };
+            let (_, _, noisy) = encode_with_dry(config, &objects, &inputs);
+            inputs.last_mut().unwrap().fill(0.0);
+            let (_, _, silent) = encode_with_dry(config, &objects, &inputs);
+            assert!(
+                silent
+                    .iter()
+                    .flat_map(|frame| &frame.wet)
+                    .any(|point| { point.iter().take(2).all(|row| !is_wet_silent(row)) }),
+                "对照中的两个中置对象应实际使用 wet"
+            );
+            for (with_source, without_source) in noisy.iter().zip(&silent) {
+                assert_eq!(with_source.wet, without_source.wet);
+                assert!(
+                    with_source
+                        .wet
+                        .iter()
+                        .all(|point| is_wet_silent(point.last().unwrap()))
+                );
+            }
+        }
+
+        /// ADR-0015：去相关器只改 A-JOC 参数。固定量化时核心、两份 OAMD 和 dry 行都与不写去相关器时逐帧相同；独立读回的
+        /// wet 行等于编码器选定的行，记录的 dry 与 wet 位数等于读出的位数。共用中置的两个对象在有信号的帧逐带写对象 0
+        /// 为正、对象 1 为负的第一路 wet；独占左前的对象没有 wet，稀疏矩阵省略它的全部 wet 行。依赖帧的 wet 行可对上一帧
+        /// 做时间差分：只有 dry 前值的读端在这些帧报缺 wet 前值，从入口冷启的读端与连续读的结果相同。
+        #[test]
+        fn decorrelators_change_only_the_parameters() {
+            let (objects, inputs) = shared_pair();
+            let base = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                dependency: dependency(3, true, false),
+                ..CONFIG
+            };
+            for parameters in [
+                AjocParameterCoding {
+                    decorrelators: 1,
+                    ..AjocParameterCoding::DENSE
+                },
+                AjocParameterCoding {
+                    decorrelators: 2,
                     sparse: true,
                     absent_objects: true,
                     ..AjocParameterCoding::DENSE
                 },
-                dependency: dependency(100, true, true),
+                AjocParameterCoding {
+                    decorrelators: 3,
+                    sparse: true,
+                    quantization: AjocQuantization::Coarse,
+                    data_points: AjocDataPoints::Two,
+                    ..AjocParameterCoding::DENSE
+                },
+            ] {
+                let without = M3Config {
+                    parameters: AjocParameterCoding {
+                        decorrelators: 0,
+                        ..parameters
+                    },
+                    ..base
+                };
+                let config = M3Config { parameters, ..base };
+                let (single, single_record) = encode_with(without, &objects, &inputs, 16_384);
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(record.parameters, parameters);
+                assert_eq!(record.iframes, single_record.iframes);
+                assert_eq!(frames.len(), 10);
+                assert_eq!(single_record.wet_bits, [0; 10]);
+                let decorrelators = usize::from(parameters.decorrelators);
+                let mut single_state = ReadState::default();
+                let mut state = ReadState::default();
+                let mut continuous = Vec::with_capacity(frames.len());
+                let mut missing_wet = 0;
+                for (k, ((single_frame, frame), rows)) in
+                    single.iter().zip(&frames).zip(&committed).enumerate()
+                {
+                    let reference = read_frame(single_frame, 3, &mut single_state).expect("连续读");
+                    let mut dry_only = ReadState {
+                        wet: None,
+                        ..state.clone()
+                    };
+                    let read = read_frame(frame, 3, &mut state).expect("连续读");
+                    match read_frame(frame, 3, &mut dry_only) {
+                        Ok(other) => assert_eq!(other, read, "第 {k} 帧"),
+                        Err(Missing::Dry(MissingPrevious {
+                            matrix: AjocMatrix::Wet,
+                            ..
+                        })) => missing_wet += 1,
+                        Err(other) => panic!("第 {k} 帧缺少 {other:?}"),
+                    }
+                    assert_eq!(read.ajoc.decorrelators, vec![true; decorrelators]);
+                    assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                    assert_eq!(
+                        (Some(&read.ajoc.dry_bits), Some(&read.ajoc.wet_bits)),
+                        (record.dry_bits.get(k), record.wet_bits.get(k)),
+                        "第 {k} 帧"
+                    );
+                    assert_eq!(read.independent, reference.independent, "第 {k} 帧");
+                    if read.independent {
+                        assert_eq!(read.ajoc.wet_time_rows, 0, "第 {k} 帧");
+                    }
+                    assert_eq!(
+                        (&read.core, &read.core_oamd, &read.upmix_oamd),
+                        (&reference.core, &reference.core_oamd, &reference.upmix_oamd),
+                        "第 {k} 帧"
+                    );
+                    assert_eq!(
+                        read_dry(&read.ajoc).points,
+                        read_dry(&reference.ajoc).points,
+                        "第 {k} 帧"
+                    );
+                    let silent = [[FINE_WET_ZERO; AJOC_PARAMETER_BANDS]; 7];
+                    for point in &rows.wet {
+                        assert_eq!(point.get(2), Some(&silent), "第 {k} 帧独占左前的对象");
+                        if !(1..=7).contains(&k) {
+                            continue;
+                        }
+                        let first = |object: usize| {
+                            *point
+                                .get(object)
+                                .and_then(|row| row.first())
+                                .expect("对象的第一路")
+                        };
+                        // 半窗的首个参数带只有一个 QMF 子带的 16 个时隙，dry 量化误差可让一个对象独占缺少的部分。
+                        let skipped = usize::from(rows.wet.len() == 2);
+                        for (band, (&a, &b)) in first(0)
+                            .iter()
+                            .zip(first(1).iter())
+                            .enumerate()
+                            .skip(skipped)
+                        {
+                            assert!(
+                                a > FINE_WET_ZERO && b < FINE_WET_ZERO,
+                                "第 {k} 帧第 {band} 带：{a} {b}"
+                            );
+                        }
+                    }
+                    if parameters.sparse && (1..=8).contains(&k) {
+                        assert_eq!(
+                            read.ajoc.wet_masks.get(2),
+                            Some(&Some([false; 7])),
+                            "第 {k} 帧"
+                        );
+                    }
+                    continuous.push(read);
+                }
+                assert!(missing_wet > 0, "{parameters:?}");
+                for (index, &entry) in record.iframes.iter().enumerate() {
+                    let next = record
+                        .iframes
+                        .get(index.saturating_add(1))
+                        .copied()
+                        .unwrap_or(record.frames);
+                    let mut cold = ReadState::default();
+                    for k in entry..next {
+                        let k = usize::try_from(k).expect("帧号");
+                        let read = read_frame(frames.get(k).expect("帧"), 3, &mut cold)
+                            .expect("从入口可读");
+                        assert_eq!(
+                            Some(&read),
+                            continuous.get(k),
+                            "从第 {entry} 帧起的第 {k} 帧"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// 去相关器与对象缺席、时间差分同用（ADR-0015 第 3 条）：共用中置的对象 1 前 8192 个采样静音，dry 与 wet 都为零，
+        /// 第 1–3 帧缺席，第 4 帧带着非零的第一路 wet 返回。逐帧送入时，编码器每帧之后留作时间差分前值的 dry 与 wet
+        /// 行都与连续读端持有的前值相同，缺席对象为 `None`，所以返回的对象只用频率差分；在场对象的 wet 在依赖帧可做
+        /// 时间差分。
+        #[test]
+        fn returning_shared_objects_restart_wet_with_frequency_differences() {
+            let (objects, mut inputs) = shared_pair();
+            for sample in inputs.get_mut(1).expect("对象 1").iter_mut().take(8192) {
+                *sample = 0.0;
+            }
+            for data_points in [AjocDataPoints::One, AjocDataPoints::Two] {
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    parameters: AjocParameterCoding {
+                        decorrelators: 2,
+                        sparse: true,
+                        absent_objects: true,
+                        data_points,
+                        ..AjocParameterCoding::DENSE
+                    },
+                    dependency: dependency(100, true, false),
+                    ..CONFIG
+                };
+                let mut encoder = M3Encoder::new(config, &objects).expect("配置合法");
+                let mut chunks: Vec<_> = inputs.iter().map(|input| input.chunks(2048)).collect();
+                let mut state = ReadState::default();
+                let mut present = Vec::new();
+                let mut returning = None;
+                let mut wet_time_rows = 0;
+                loop {
+                    let pieces: Vec<&[f32]> =
+                        chunks.iter_mut().filter_map(Iterator::next).collect();
+                    if pieces.is_empty() {
+                        break;
+                    }
+                    for frame in encoder.push(&pieces).expect("应能编码") {
+                        let k = present.len();
+                        let read = read_frame(&frame, 3, &mut state).unwrap_or_else(|missing| {
+                            panic!("{data_points:?} 第 {k} 帧缺少 {missing:?}")
+                        });
+                        assert_eq!(
+                            (Some(&encoder.previous_dry), Some(&encoder.previous_wet)),
+                            (state.dry.as_ref(), state.wet.as_ref()),
+                            "{data_points:?} 第 {k} 帧"
+                        );
+                        present.push(*read.ajoc.present.get(1).expect("对象 1"));
+                        wet_time_rows += read.ajoc.wet_time_rows;
+                        if k == 4 {
+                            returning = Some(read.ajoc);
+                        }
+                    }
+                }
+                assert_eq!(
+                    present.get(..6),
+                    Some([true, false, false, false, true, true].as_slice()),
+                    "{data_points:?}"
+                );
+                assert!(wet_time_rows > 0, "{data_points:?}");
+                let returning = returning.expect("第 4 帧");
+                assert!(!returning.no_time_differential, "{data_points:?}");
+                let first = returning
+                    .last_wet_rows()
+                    .get(1)
+                    .and_then(|row| row.first())
+                    .expect("对象 1 的第一路");
+                assert!(
+                    first.iter().any(|&index| index != FINE_WET_ZERO),
+                    "{data_points:?}"
+                );
+            }
+        }
+
+        /// 恒定码率的预算含 wet 码字：每帧仍补足预算，独立读回的参数等于选定的候选。wet 占用码率，五路核心的比例因子
+        /// 偏移合计不小于不写去相关器时。
+        #[test]
+        fn constant_rate_budgets_include_the_wet_rows() {
+            let (objects, inputs) = shared_pair();
+            let rate = ConstantBitRate::new(128_000).expect("码率合法");
+            let without = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                rate: RateControl::Constant(rate),
+                dependency: dependency(3, true, true),
                 ..CONFIG
             };
+            let config = M3Config {
+                parameters: AjocParameterCoding {
+                    decorrelators: 2,
+                    sparse: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                ..without
+            };
+            let (_, single_record) = encode_with(without, &objects, &inputs, 16_384);
             let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
-            assert_eq!(record.iframes, [0, 1]);
             let mut state = ReadState::default();
-            let mut present = Vec::new();
-            let mut time_rows = 0;
             for (k, (frame, rows)) in frames.iter().zip(&committed).enumerate() {
-                let read = read_frame(frame, 5, &mut state)
-                    .unwrap_or_else(|missing| panic!("第 {k} 帧缺少 {missing:?}"));
-                assert_eq!(&read.ajoc.rows, rows, "第 {k} 帧");
-                present.push(*read.ajoc.present.get(4).expect("锚点 4"));
-                time_rows += read.ajoc.time_rows;
+                assert_eq!(
+                    Ok(frame.len()),
+                    rate.frame_bytes(u64::try_from(k).expect("帧号"))
+                );
+                let read = read_frame(frame, 3, &mut state).expect("连续读");
+                assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                assert_eq!(
+                    Some(&read.ajoc.wet_bits),
+                    record.wet_bits.get(k),
+                    "第 {k} 帧"
+                );
             }
-            assert_eq!(
-                present.get(..6),
-                Some([true, false, false, false, true, true].as_slice())
-            );
-            assert!(time_rows > 0);
+            assert!(record.wet_bits.iter().any(|&bits| bits > 0));
+            let offsets = |record: &M3Record| {
+                record
+                    .constant_rate
+                    .iter()
+                    .map(|frame| u32::from(frame.scale_factor_offset))
+                    .sum::<u32>()
+            };
+            assert!(offsets(&record) >= offsets(&single_record));
+        }
+
+        /// ADR-0019：余量细化与跨帧写法、两路去相关器同用。共用中置的两个对象的 dry 与 wet 随细化后的核心误差重估，
+        /// 统一偏移相同的细化帧中至少一帧与统一偏移时不同。连续读回的索引等于编码器逐帧选定的索引，记录的位数等于
+        /// 读出的位数，帧长等于预算；从每个入口冷启的读端到下一入口前与连续读相同。
+        #[test]
+        fn refinement_commits_the_accepted_parameters() {
+            let (objects, inputs) = shared_pair();
+            let rate = ConstantBitRate::new(128_000).expect("码率合法");
+            let uniform = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                rate: RateControl::Constant(rate),
+                parameters: AjocParameterCoding {
+                    decorrelators: 2,
+                    sparse: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let config = M3Config {
+                allocation: CoreAllocation::RefineWithFill,
+                ..uniform
+            };
+            let (_, uniform_record, uniform_dry) = encode_with_dry(uniform, &objects, &inputs);
+            let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+            assert_eq!(record.iframes, uniform_record.iframes);
+            let changed = committed
+                .iter()
+                .zip(&uniform_dry)
+                .zip(
+                    record
+                        .constant_rate
+                        .iter()
+                        .zip(&uniform_record.constant_rate),
+                )
+                .filter(|((ours, theirs), (step, uniform_step))| {
+                    step.scale_factor_offset == uniform_step.scale_factor_offset
+                        && step.refined_channels.contains(&true)
+                        && ours != theirs
+                })
+                .count();
+            assert!(changed > 0);
+            let mut state = ReadState::default();
+            let continuous: Vec<_> = frames
+                .iter()
+                .map(|frame| read_frame(frame, 3, &mut state).expect("连续读"))
+                .collect();
+            for (k, ((frame, read), rows)) in
+                frames.iter().zip(&continuous).zip(&committed).enumerate()
+            {
+                assert_eq!(
+                    Ok(frame.len()),
+                    rate.frame_bytes(u64::try_from(k).expect("帧号"))
+                );
+                assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                assert_eq!(
+                    Some(&read.ajoc.dry_bits),
+                    record.dry_bits.get(k),
+                    "第 {k} 帧"
+                );
+                assert_eq!(
+                    Some(&read.ajoc.wet_bits),
+                    record.wet_bits.get(k),
+                    "第 {k} 帧"
+                );
+            }
+            for (index, &entry) in record.iframes.iter().enumerate() {
+                let next = record
+                    .iframes
+                    .get(index.saturating_add(1))
+                    .copied()
+                    .unwrap_or(record.frames);
+                let mut cold = ReadState::default();
+                for k in entry..next {
+                    let k = usize::try_from(k).expect("帧号");
+                    let frame = frames.get(k).expect("帧");
+                    let read = read_frame(frame, 3, &mut cold).expect("从入口可读");
+                    assert_eq!(
+                        Some(&read),
+                        continuous.get(k),
+                        "从第 {entry} 帧起的第 {k} 帧"
+                    );
+                }
+            }
+        }
+
+        /// 五个对象各自独占一个锚点时 dry 已完整，任何去相关器都不写 wet：稀疏矩阵省略全部 wet 行，wet 位数为零；
+        /// 稠密矩阵每个对象每路写一个 23 位的零行。核心、OAMD 与 dry 行与不写去相关器时相同。
+        #[test]
+        fn exclusive_anchors_need_no_wet() {
+            let (objects, inputs) = anchors();
+            let without = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                ..CONFIG
+            };
+            let (single, _) = encode_with(without, &objects, &inputs, 48_000);
+            for sparse in [false, true] {
+                let config = M3Config {
+                    parameters: AjocParameterCoding {
+                        decorrelators: 2,
+                        sparse,
+                        ..AjocParameterCoding::DENSE
+                    },
+                    ..without
+                };
+                let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(frames.len(), single.len());
+                let expected = if sparse { 0 } else { 5 * 2 * 23 };
+                assert!(record.wet_bits.iter().all(|&bits| bits == expected));
+                let mut single_state = ReadState::default();
+                let mut state = ReadState::default();
+                for (k, ((single_frame, frame), rows)) in
+                    single.iter().zip(&frames).zip(&committed).enumerate()
+                {
+                    let reference = read_frame(single_frame, 5, &mut single_state).expect("连续读");
+                    let read = read_frame(frame, 5, &mut state).expect("连续读");
+                    assert!(rows.wet.iter().flatten().all(is_wet_silent), "第 {k} 帧");
+                    assert_eq!(&read_dry(&read.ajoc), rows, "第 {k} 帧");
+                    assert_eq!(
+                        (
+                            &read.core,
+                            &read.core_oamd,
+                            &read.upmix_oamd,
+                            &read.ajoc.rows
+                        ),
+                        (
+                            &reference.core,
+                            &reference.core_oamd,
+                            &reference.upmix_oamd,
+                            &reference.ajoc.rows
+                        ),
+                        "第 {k} 帧"
+                    );
+                    let masks = if sparse { Some([false; 7]) } else { None };
+                    assert!(read.ajoc.wet_masks.iter().all(|&mask| mask == masks));
+                }
+            }
+        }
+
+        /// 读出的一个数据点按各对象的 `ajoc_num_bands_code` 展开到 64 个 QMF 子带，缺席对象为 `None`（ADR-0016 第 2 条）。
+        fn subband_rows(
+            rows: &[AjocDryRow],
+            codes: &[Option<u8>],
+        ) -> Vec<Option<[[u8; 64]; AJOC_CORE_CHANNELS]>> {
+            rows.iter()
+                .zip(codes)
+                .map(|(row, code)| {
+                    code.map(|code| {
+                        let count = AJOC_NUM_BANDS.get(usize::from(code)).expect("表 78 的码值");
+                        let map = AjocBands::new(*count)
+                            .expect("表 78 的带数")
+                            .subband_bands();
+                        row.map(|values| {
+                            map.map(|band| *values.get(usize::from(band)).expect("参数带"))
+                        })
+                    })
+                })
+                .collect()
+        }
+
+        /// 带数约简只改写法（ADR-0016 第 2–4 条）。固定量化下 LFE、核心谱、A-SPX 包络、两份 OAMD、存在标志都与不约简
+        /// 相同，读出的各行展开到 64 个 QMF 子带后也相同，dry 位数合计更少。两种码率下，连续读回的各数据点展开后等于
+        /// 编码器选定的行；对象 0 跳到右前时与锚点 1 共用一路，两者在单带与多带之间切换，读端断言带数改变的对象不对
+        /// 上一帧做时间差分，带数不变的对象仍做时间差分。记录的约简对象数与 dry 位数都等于读出的值；从每个入口冷启的
+        /// 读端到下一入口前与连续读相同，恒定码率的帧长等于预算。
+        #[test]
+        fn band_reduction_changes_only_the_writing() {
+            let (objects, inputs) = event5(true);
+            let fixed_rate = M3Config {
+                downmix: AjocDownmix::Dynamic,
+                aspx: true,
+                lfe: true,
+                dependency: dependency(3, true, true),
+                ..CONFIG
+            };
+            let constant = M3Config {
+                aspx: false,
+                rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
+                ..fixed_rate
+            };
+            let codings = [
+                AjocParameterCoding {
+                    sparse: true,
+                    absent_objects: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                AjocParameterCoding {
+                    quantization: AjocQuantization::Coarse,
+                    data_points: AjocDataPoints::Two,
+                    ..AjocParameterCoding::DENSE
+                },
+            ];
+            for base in [fixed_rate, constant] {
+                for coding in codings {
+                    let label = format!("{:?}、{coding:?}", base.rate);
+                    let plain = M3Config {
+                        parameters: coding,
+                        ..base
+                    };
+                    let config = M3Config {
+                        parameters: AjocParameterCoding {
+                            reduce_bands: true,
+                            ..coding
+                        },
+                        ..base
+                    };
+                    let (plain_frames, plain_record) =
+                        encode_with(plain, &objects, &inputs, 16_384);
+                    let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
+                    assert_eq!(record.iframes, plain_record.iframes, "{label}");
+                    assert_eq!(record.parameters, config.parameters, "{label}");
+                    assert_eq!(
+                        plain_record.reduced_objects,
+                        vec![0; frames.len()],
+                        "{label}"
+                    );
+                    let mut plain_state = ReadState::default();
+                    let mut state = ReadState::default();
+                    let mut continuous: Vec<ReadFrame> = Vec::with_capacity(frames.len());
+                    let (mut changes, mut time_rows) = (0, 0);
+                    for (k, ((plain_frame, frame), rows)) in
+                        plain_frames.iter().zip(&frames).zip(&committed).enumerate()
+                    {
+                        let reference =
+                            read_frame(plain_frame, 5, &mut plain_state).expect("连续读");
+                        let read = read_frame(frame, 5, &mut state).expect("连续读");
+                        let codes = &read.ajoc.bands_codes;
+                        let stream: Vec<_> = read
+                            .ajoc
+                            .present
+                            .iter()
+                            .map(|&present| present.then_some(AjocBands::FULL.code()))
+                            .collect();
+                        let points = read_dry(&read.ajoc).points;
+                        assert_eq!(points.len(), rows.points.len(), "{label} 第 {k} 帧");
+                        for (ours, chosen) in points.iter().zip(&rows.points) {
+                            assert_eq!(
+                                subband_rows(ours, codes),
+                                subband_rows(chosen, &stream),
+                                "{label} 第 {k} 帧"
+                            );
+                        }
+                        let reduced = codes
+                            .iter()
+                            .flatten()
+                            .filter(|&&code| code != AjocBands::FULL.code())
+                            .count();
+                        assert_eq!(
+                            record.reduced_objects.get(k),
+                            Some(&reduced),
+                            "{label} 第 {k} 帧"
+                        );
+                        assert_eq!(
+                            Some(&read.ajoc.dry_bits),
+                            record.dry_bits.get(k),
+                            "{label} 第 {k} 帧"
+                        );
+                        if base.rate == RateControl::Fixed {
+                            assert_eq!(
+                                (
+                                    &read.lfe,
+                                    &read.core,
+                                    &read.aspx,
+                                    &read.core_oamd,
+                                    &read.upmix_oamd,
+                                    &read.ajoc.present
+                                ),
+                                (
+                                    &reference.lfe,
+                                    &reference.core,
+                                    &reference.aspx,
+                                    &reference.core_oamd,
+                                    &reference.upmix_oamd,
+                                    &reference.ajoc.present
+                                ),
+                                "{label} 第 {k} 帧"
+                            );
+                            for (ours, theirs) in
+                                points.iter().zip(read_dry(&reference.ajoc).points)
+                            {
+                                assert_eq!(
+                                    subband_rows(ours, codes),
+                                    subband_rows(&theirs, &reference.ajoc.bands_codes),
+                                    "{label} 第 {k} 帧"
+                                );
+                            }
+                        }
+                        if let Some(earlier) = continuous.last()
+                            && !read.independent
+                        {
+                            changes += codes
+                                .iter()
+                                .zip(&earlier.ajoc.bands_codes)
+                                .filter(|&(now, before)| {
+                                    now.is_some() && before.is_some() && now != before
+                                })
+                                .count();
+                        }
+                        time_rows += read.ajoc.time_rows;
+                        continuous.push(read);
+                    }
+                    assert!(
+                        changes > 0 && time_rows > 0,
+                        "{label}：{changes}、{time_rows}"
+                    );
+                    for (index, &entry) in record.iframes.iter().enumerate() {
+                        let next = record
+                            .iframes
+                            .get(index.saturating_add(1))
+                            .copied()
+                            .unwrap_or(record.frames);
+                        let mut cold = ReadState::default();
+                        for k in entry..next {
+                            let k = usize::try_from(k).expect("帧号");
+                            let read = read_frame(frames.get(k).expect("帧"), 5, &mut cold)
+                                .expect("从入口可读");
+                            assert_eq!(
+                                Some(&read),
+                                continuous.get(k),
+                                "{label} 从第 {entry} 帧起的第 {k} 帧"
+                            );
+                        }
+                    }
+                    let total = |bits: &[usize]| bits.iter().sum::<usize>();
+                    match base.rate {
+                        RateControl::Fixed => {
+                            assert!(
+                                total(&record.dry_bits) < total(&plain_record.dry_bits),
+                                "{label}"
+                            );
+                        }
+                        RateControl::Constant(rate) => {
+                            for (k, frame) in frames.iter().enumerate() {
+                                let k = u64::try_from(k).expect("帧号");
+                                assert_eq!(Ok(frame.len()), rate.frame_bytes(k), "{label}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /// 平滑的元数据区间从上一段参数窗的 QMF 历史起点到本段末尾（ADR-0017 第 3 条），区间内的事件指
+        /// `first < t ≤ last`。一个数据点时第 k 帧的区间为 `[2048k − 3360, 2048k + 1311]`；两个数据点时前一半为
+        /// `[2048k − 2336, 2048k + 287]`，后一半为 `[2048k − 1312, 2048k + 1311]`。对象 0 在采样 t 跳到右前，t 取
+        /// 各区间两端及其外侧一个采样。
+        #[test]
+        fn smoothing_spans_reach_back_to_the_previous_segment_history() {
+            let at = |k: i64, offset: i64| {
+                k.checked_mul(2048)
+                    .and_then(|start| start.checked_add(offset))
+                    .expect("采样坐标很小")
+            };
+            for t in [7904_u64, 7905, 8479, 8480, 8928, 8929, 9503, 9504] {
+                let mut objects = vec![fixed(LEFT_FRONT, 0.0), fixed(RIGHT_REAR, 0.0)];
+                objects
+                    .first_mut()
+                    .expect("两个对象")
+                    .position
+                    .events
+                    .push(Event {
+                        sample: t,
+                        duration: 0,
+                        target: RoomPosition {
+                            x: 1.0,
+                            ..LEFT_FRONT
+                        },
+                    });
+                let schedule = ObjectSchedule::new(&objects, GainRamps::Reject).expect("合法");
+                let event = i64::try_from(t).expect("采样");
+                for k in 3..=6 {
+                    let one = [(at(k, -3360), at(k, 1311))];
+                    let two = [(at(k, -2336), at(k, 287)), (at(k, -1312), at(k, 1311))];
+                    for (second_slot, spans) in [(None, &one[..]), (Some(16), &two[..])] {
+                        let expected: Vec<bool> = spans
+                            .iter()
+                            .map(|&(first, last)| !(first < event && event <= last))
+                            .collect();
+                        assert_eq!(
+                            point_steadiness(&schedule, at(k, -736), second_slot, 20_000),
+                            expected,
+                            "t = {t}，第 {k} 帧，{second_slot:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// 时间平滑后的 dry 逐帧等于独立估计（ADR-0017 第 2、3 条）：从完整输入排出的各段二阶矩按场景事件判定的平稳性
+        /// 送入同强度的平滑器，再按同一核心误差求解。对象 0 在左前与中置之间、对象 1 在中置，两者共用中置；对象 2 在
+        /// 右后，于采样 5000 跳到右前。一个数据点取 n = 3，两个数据点取 n = 7。记录的平滑带数与独立估计相同；整帧没有
+        /// 沿用前值时 dry 与不平滑时相同，有沿用的帧中至少一帧不同。恒定码率下，偏移为 0 和首个提高偏移的帧按该偏移的
+        /// 独立估计核对，平滑状态与试写的候选无关。
+        #[test]
+        fn smoothed_rows_follow_an_independent_estimate() {
+            let (objects, inputs) = shared_and_jumping();
+            for (smoothing, data_points, second_slot) in [
+                (3, AjocDataPoints::One, None),
+                (7, AjocDataPoints::Two, Some(16)),
+            ] {
+                let parameters = AjocParameterCoding {
+                    data_points,
+                    smoothing,
+                    ..AjocParameterCoding::DENSE
+                };
+                let fixed_rate = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    parameters,
+                    ..CONFIG
+                };
+                let estimate = |offset: u8| {
+                    expected_frames(
+                        &objects,
+                        &inputs,
+                        PARAMETER_WINDOW_OFFSET,
+                        false,
+                        |_, _| offset,
+                        Estimation {
+                            second_slot,
+                            smoothing,
+                            ..PLAIN
+                        },
+                    )
+                };
+                let base = estimate(0);
+                let counts = &base.smoothed_bands;
+                let (_, record, committed) = encode_with_dry(fixed_rate, &objects, &inputs);
+                assert_eq!(&record.smoothed_bands, counts, "n = {smoothing}");
+                let plain = M3Config {
+                    parameters: AjocParameterCoding {
+                        smoothing: 0,
+                        ..parameters
+                    },
+                    ..fixed_rate
+                };
+                let (_, plain_record, plain_dry) = encode_with_dry(plain, &objects, &inputs);
+                assert!(plain_record.smoothed_bands.iter().all(|&count| count == 0));
+                let mut differs = 0;
+                for (k, ((dry, plain), &count)) in committed
+                    .iter()
+                    .zip(&plain_dry)
+                    .zip(&record.smoothed_bands)
+                    .enumerate()
+                {
+                    assert_eq!(dry.points, base.rows(k), "n = {smoothing}，第 {k} 帧");
+                    if count == 0 {
+                        assert_eq!(dry, plain, "n = {smoothing}，第 {k} 帧");
+                    } else if dry != plain {
+                        differs += 1;
+                    }
+                }
+                assert!(differs > 0, "n = {smoothing}");
+                // 跨跳变的段只用本段（见上一个测试的区间）：一个数据点的第 2–4 帧整帧重置；两个数据点时第 2 帧后一半、
+                // 第 3 帧两段重置，第 4 帧前一半的区间从 5856 起，照常平滑。
+                let reset: &[usize] = if second_slot.is_some() {
+                    &[3]
+                } else {
+                    &[2, 3, 4]
+                };
+                for &k in reset {
+                    assert_eq!(
+                        record.smoothed_bands.get(k),
+                        Some(&0),
+                        "n = {smoothing}，第 {k} 帧"
+                    );
+                }
+                if second_slot.is_some() {
+                    let count = |k: usize| *record.smoothed_bands.get(k).expect("帧");
+                    assert!((1..=23).contains(&count(2)), "第 2 帧只有前一半平滑");
+                    assert!(count(4) > 23, "第 4 帧两段都平滑");
+                }
+                // 768 kbps 下首帧和第 2、3 帧提高偏移，试写多个候选；之后偏移为 0 的帧仍等于固定量化的独立估计。
+                let constant = M3Config {
+                    rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("合法码率")),
+                    ..fixed_rate
+                };
+                let (_, cbr_record, cbr_dry) = encode_with_dry(constant, &objects, &inputs);
+                assert_eq!(&cbr_record.smoothed_bands, counts, "n = {smoothing}");
+                let offsets: Vec<u8> = cbr_record
+                    .constant_rate
+                    .iter()
+                    .map(|frame| frame.scale_factor_offset)
+                    .collect();
+                let raised = *offsets
+                    .iter()
+                    .find(|&&offset| offset > 0)
+                    .expect("有帧提高偏移");
+                let raised_frames = estimate(raised);
+                let mut checked = Vec::new();
+                for (k, (dry, &offset)) in cbr_dry.iter().zip(&offsets).enumerate() {
+                    let reference = match offset {
+                        0 => &base,
+                        offset if offset == raised => &raised_frames,
+                        _ => continue,
+                    };
+                    assert_eq!(dry.points, reference.rows(k), "n = {smoothing}，第 {k} 帧");
+                    checked.push(offset);
+                }
+                assert!(
+                    checked.contains(&0) && checked.contains(&raised),
+                    "{offsets:?}"
+                );
+                assert!(
+                    offsets
+                        .iter()
+                        .skip_while(|&&offset| offset == 0)
+                        .any(|&offset| offset == 0),
+                    "提高偏移之后仍有偏移为 0 的帧：{offsets:?}"
+                );
+            }
+        }
+
+        /// 写去相关器时，wet 估计所用的对象二阶矩与 dry 一样先经平滑（ADR-0017 第 1、2 条）。沿用上一个测试的场景，
+        /// 写一路去相关器，一个数据点取 n = 3，两个数据点取 n = 7。固定量化下逐帧的 dry、wet 行和记录的平滑带数都等于
+        /// 独立估计；共用中置的两个对象有非零的 wet，且至少一帧的 wet 不同于不平滑时。
+        #[test]
+        fn smoothed_wet_rows_follow_the_smoothed_moments() {
+            let (objects, inputs) = shared_and_jumping();
+            for (smoothing, data_points, second_slot) in [
+                (3, AjocDataPoints::One, None),
+                (7, AjocDataPoints::Two, Some(16)),
+            ] {
+                let parameters = AjocParameterCoding {
+                    data_points,
+                    decorrelators: 1,
+                    smoothing,
+                    ..AjocParameterCoding::DENSE
+                };
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    parameters,
+                    ..CONFIG
+                };
+                let expected = expected_frames(
+                    &objects,
+                    &inputs,
+                    PARAMETER_WINDOW_OFFSET,
+                    false,
+                    |_, _| 0,
+                    Estimation {
+                        second_slot,
+                        smoothing,
+                        decorrelators: 1,
+                    },
+                );
+                let (_, record, committed) = encode_with_dry(config, &objects, &inputs);
+                assert_eq!(
+                    record.smoothed_bands, expected.smoothed_bands,
+                    "n = {smoothing}"
+                );
+                let plain = M3Config {
+                    parameters: AjocParameterCoding {
+                        smoothing: 0,
+                        ..parameters
+                    },
+                    ..config
+                };
+                let (_, _, plain_dry) = encode_with_dry(plain, &objects, &inputs);
+                assert_eq!(committed.len(), expected.parts.len());
+                let mut differs = 0;
+                for (k, (dry, plain)) in committed.iter().zip(&plain_dry).enumerate() {
+                    assert_eq!(dry.points, expected.rows(k), "n = {smoothing}，第 {k} 帧");
+                    assert_eq!(
+                        Some(&dry.wet),
+                        expected.wet.get(k),
+                        "n = {smoothing}，第 {k} 帧"
+                    );
+                    if dry.wet != plain.wet {
+                        differs += 1;
+                    }
+                }
+                assert!(differs > 0, "n = {smoothing}");
+                assert!(
+                    committed
+                        .iter()
+                        .flat_map(|dry| dry.wet.iter().flatten())
+                        .any(|row| !is_wet_silent(row)),
+                    "n = {smoothing}"
+                );
+            }
+        }
+
+        /// 对象 0 在左前与中置之间、对象 1 在中置，两者共用中置；对象 2 在右后，于采样 5000 跳到右前。各 12000 个采样。
+        fn shared_and_jumping() -> ([ObjectMetadata; 3], [Vec<f32>; 3]) {
+            let mut jumping = fixed(RIGHT_REAR, 0.0);
+            jumping.position.events.push(Event {
+                sample: 5000,
+                duration: 0,
+                target: RoomPosition {
+                    x: 1.0,
+                    ..LEFT_FRONT
+                },
+            });
+            let objects = [
+                fixed(
+                    RoomPosition {
+                        x: -15.0 / 31.0,
+                        ..LEFT_FRONT
+                    },
+                    0.0,
+                ),
+                fixed(
+                    RoomPosition {
+                        x: 0.0,
+                        ..LEFT_FRONT
+                    },
+                    -3.0,
+                ),
+                jumping,
+            ];
+            let length = 12_000;
+            let inputs = [
+                pcm(length, 11, 997.0),
+                pcm(length, 12, 1500.0),
+                pcm(length, 13, 4500.0),
+            ];
+            (objects, inputs)
+        }
+
+        /// 固定增益的独占锚点按增益取值、不读二阶矩（ADR-0017 第 4 条）。五锚点开启平滑后，固定量化和 256 kbps CBR 的
+        /// 码流与不平滑时逐字节相同，记录中仍有沿用前值的带。
+        #[test]
+        fn smoothing_leaves_fixed_anchors_unchanged() {
+            let (objects, mut inputs) = anchors();
+            for input in &mut inputs {
+                input.truncate(10_240);
+            }
+            for rate in [
+                RateControl::Fixed,
+                RateControl::Constant(ConstantBitRate::new(256_000).expect("合法码率")),
+            ] {
+                for (smoothing, data_points) in
+                    [(1, AjocDataPoints::One), (15, AjocDataPoints::Two)]
+                {
+                    let plain = M3Config {
+                        downmix: AjocDownmix::Dynamic,
+                        rate,
+                        parameters: AjocParameterCoding {
+                            data_points,
+                            ..AjocParameterCoding::DENSE
+                        },
+                        ..CONFIG
+                    };
+                    let smoothed = M3Config {
+                        parameters: AjocParameterCoding {
+                            smoothing,
+                            ..plain.parameters
+                        },
+                        ..plain
+                    };
+                    let (frames, record) = encode_with(smoothed, &objects, &inputs, 4096);
+                    let (plain_frames, _) = encode_with(plain, &objects, &inputs, 4096);
+                    assert_eq!(frames, plain_frames, "n = {smoothing}");
+                    assert!(record.smoothed_bands.iter().any(|&count| count > 0));
+                }
+            }
+        }
+
+        /// 带数约简时，编码器每帧之后留作时间差分前值的 dry 行和带数，都与连续读端按各对象写出的带数还原的前值相同
+        /// （ADR-0016 第 3、4 条）：约简的行按所选带数存放，带外为零点，缺席对象为 `None`。锚点写单带时，前值只有
+        /// 第 0 带取原值，与按流的带数给出的行不同。
+        #[test]
+        fn reduced_previous_rows_follow_the_written_bands() {
+            let (objects, inputs) = event5(true);
+            for parameters in [
+                AjocParameterCoding {
+                    sparse: true,
+                    absent_objects: true,
+                    reduce_bands: true,
+                    ..AjocParameterCoding::DENSE
+                },
+                AjocParameterCoding {
+                    quantization: AjocQuantization::Coarse,
+                    data_points: AjocDataPoints::Two,
+                    reduce_bands: true,
+                    ..AjocParameterCoding::DENSE
+                },
+            ] {
+                let config = M3Config {
+                    downmix: AjocDownmix::Dynamic,
+                    aspx: true,
+                    lfe: true,
+                    parameters,
+                    dependency: dependency(3, true, true),
+                    ..CONFIG
+                };
+                let mut encoder = M3Encoder::new(config, &objects).expect("配置合法");
+                let mut chunks: Vec<_> = inputs.iter().map(|input| input.chunks(2048)).collect();
+                let mut state = ReadState::default();
+                let (mut frames, mut reduced) = (0_usize, 0_usize);
+                loop {
+                    let pieces: Vec<&[f32]> =
+                        chunks.iter_mut().filter_map(Iterator::next).collect();
+                    if pieces.is_empty() {
+                        break;
+                    }
+                    for frame in encoder.push(&pieces).expect("应能编码") {
+                        let read = read_frame(&frame, 5, &mut state).expect("连续读");
+                        let codes: Vec<Option<u8>> = encoder
+                            .previous_dry
+                            .iter()
+                            .zip(&encoder.previous_bands)
+                            .map(|(row, bands)| row.as_ref().map(|_| bands.code()))
+                            .collect();
+                        assert_eq!(
+                            (Some(&encoder.previous_dry), Some(&codes)),
+                            (state.dry.as_ref(), state.bands.as_ref()),
+                            "{parameters:?} 第 {frames} 帧"
+                        );
+                        reduced += read
+                            .ajoc
+                            .bands_codes
+                            .iter()
+                            .flatten()
+                            .filter(|&&code| code != AjocBands::FULL.code())
+                            .count();
+                        frames += 1;
+                    }
+                }
+                assert!(frames > 1 && reduced > 0, "{parameters:?}");
+            }
         }
 
         /// 跨帧写法只用于动态核心；自动选带的登记档位要求逐帧入口，其余跨帧写法回退 23 带。
@@ -3699,7 +7036,11 @@ mod tests {
                         dependency: coding,
                         ..automatic(128_000)
                     };
-                    assert_eq!(written_bands(&tier), Ok(AjocBands::FULL), "{tier:?}");
+                    assert_eq!(
+                        written_bands(&tier, MAX_AJOC_OBJECTS),
+                        Ok(AjocBands::FULL),
+                        "{tier:?}"
+                    );
                 }
             }
         }
