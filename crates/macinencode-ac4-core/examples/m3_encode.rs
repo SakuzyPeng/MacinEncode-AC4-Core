@@ -39,7 +39,7 @@
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
 //! TOC、dac4 和 MIME codecs 的 `md_compat` 缺省取 ADR-0018 第 3 条的最低等级：1–15 个对象为 1，16、17 个为 3，
 //! 18–20 个为 7。`--md-compat N` 只用于动态核心，指定不低于缺省值的 1、2、3 或 7，或观测到的 Dolby 写法 4；
-//! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。
+//! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。对 18–20 个对象另提示 DRP 4.3 的播放限制。
 
 use std::ffi::OsString;
 use std::num::NonZeroU32;
@@ -247,6 +247,20 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let sync_path = with_suffix(&out_dir, stem, ".ac4");
     let mp4_path = with_suffix(&out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
+    if metadata.len() >= 18 {
+        match record.md_compat {
+            7 => eprintln!(
+                "warning: md_compat 7 is the standard minimum for this object count. Dolby Reference Player \
+                 4.3.0.19350 rendered silence with this level in default, core and object modes. \
+                 For a DRP comparison, use experimental --md-compat 4 and select explicit core or object output."
+            ),
+            4 => eprintln!(
+                "warning: md_compat 4 is reserved in TS 103 190-2 v1.3.1. For this object count, \
+                 Dolby Reference Player 4.3.0.19350 needs explicit core or object output for audible playback."
+            ),
+            _ => {}
+        }
+    }
     for diagnostic in &record.gain_deviations {
         eprintln!(
             "warning: object {} at gain {:+} dB, first frame {}: predicted level deviation {:+.3} dB exceeds ±0.10 dB",

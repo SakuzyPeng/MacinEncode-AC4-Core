@@ -87,7 +87,7 @@ const OBSERVED_DOLBY_MD_COMPAT: u8 = 4;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum MdCompat {
     /// 表 55 中容得下本 presentation 的最低等级：五点核心有 5 个 track，独立 LFE 不计入；上混 1–15 个全带对象取 1，
-    /// 16、17 个取 3，18–20 个取 7。
+    /// 16、17 个取 3，18–20 个取 7。DRP 4.3.0.19350 对等级 7 的 18–20 对象有声探针输出静音（ADR-0018）。
     #[default]
     Minimum,
     /// 指定等级，只用于动态核心。1、2、3、7 须不低于 [`Self::Minimum`] 的取值；4 在 v1.3.1 中为保留值，按 Dolby 码流的
