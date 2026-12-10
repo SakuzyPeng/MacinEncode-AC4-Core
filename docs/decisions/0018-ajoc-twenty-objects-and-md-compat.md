@@ -7,7 +7,7 @@
 
 [ADR-0001](0001-independent-encoder-boundary.md) 第 4 条的目标预算是 L3 15 个、L4 20 个全带信号，另加可选的一路 LFE，并要求预算与 presentation 兼容性分开验证。[ADR-0008](0008-restricted-ajoc-subset.md) 第 1 条把上混对象数限为 1–15，TOC 不用扩展位，`md_compat = 1`。[ADR-0009](0009-mainstream-ajoc-route.md) 依据 6 指出，20.1 个对象超出表 55 中 0–3 各档的上限，本版规范下只能写 7；Dolby 的 20.1 码流却写保留值 4。该决定把 L4 采用哪个值列为未决问题。[ADR-0012](0012-ajoc-parameter-side-rate.md) 第 8 条把 L4 的 20 个对象及相应的 `md_compat` 列为之后的工作。
 
-本决定为动态五点核心放开 16–20 个上混对象，规定 `md_compat` 的缺省取值和可选写法。本仓库不能运行参考解码器，各解码器遇到不同 `md_compat` 时是否选择该 presentation，留待第 6 条的实解验收。
+本决定为动态五点核心放开 16–20 个上混对象，规定 `md_compat` 的缺省取值和可选写法。实现环境当时未运行参考解码器。不同等级的 presentation 选择结果见下文实解验收。
 
 ## 依据
 
@@ -75,7 +75,7 @@
 
 以下项公开：`MAX_DYNAMIC_AJOC_OBJECTS`、`MdCompat`、`M3Config::md_compat`、`M3Record::md_compat`，以及 `Error::UnsupportedMdCompat`、`Error::MdCompatNeedsDynamicCore` 和 `Error::AjocTrackMdCompatMismatch`。`AjocDownmix::max_objects` 给出各核心的对象上限：静态核心 15 个，动态核心 20 个。公开写帧器取缺省等级。`write_ajoc_mp4` 按核心检查对象数，从首样本读出 `md_compat` 写入 dac4。
 
-以下为编码器的结构性自查。实解与跨平台比较留待第 6 条的验收。
+以下为实现时的结构性自查。独立解码与跨平台结果见下文实解验收。
 
 - **回归。** 1–15 个对象、缺省 `md_compat` 时，原有测试登记的全部 AC41、MP4、dry 和 wet 哈希不变。缺省、仅 ASF、仅 A-JOC 和两者同时开启的测试数分别为 149、240、203 和 445。
 - **对象数字段。** 公开写帧器按动态核心逐一写 1–20 个对象，TOC 中从第 74 位起的对象数字段与按语法表写出的位串相同。
@@ -127,3 +127,9 @@
 - 18–20 个对象缺省写 7，符合 v1.3.1，但等级低于 7 的解码器不得选择。DRP 4.3.0.19350 对 18–20 个对象的等级 7 探针输出静音；等级 4 在显式核心和对象模式下有声，常规模式仍静音。ICLForge 在相同对象数下对两种等级给出相同的逐对象 PCM。[复跑及逐项读数](../verification/m8-review-fixes/README.md)。需要与 Dolby 码流相同的写法时须显式指定 4，并承担保留值的风险。
 - dry 码字和 OAMD 随对象数增加。自动选带在 16–20 个对象时回退 23 带，低码率下须显式指定带数：粉噪场景在 128 kbps 下，23 带从 18 个对象起放不下首帧，加 LFE 时从 17 个起。
 - 静态核心的上限仍为 15 个对象。
+
+## 实解验收
+
+36 条配置核对了 MediaInfo 的布局和等级、GPAC 的 dac4 对象数和完整 codecs，并与登记过的 Dolby 256 kbps 20.1 样本对照。DRP 4.3.0.19350 在等级 7 上输出静音。等级 4 的显式核心与对象模式有声，常规模式静音。23 带有声配置的 135 次 DRP 逐对象单听都识别到正确标记。7 带拥挤标记中每条有 1–3 个对象的最强频率落在其他输入上，分开同一核心内的标记后，20 对象的两条 7 带对照均能逐一识别。此次不改规范缺省等级。
+
+[完整输入、逐流读数、预算边界与复跑方法](../verification/m8-acceptance-ee91e76/README.md)
