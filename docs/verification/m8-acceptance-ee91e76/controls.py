@@ -193,6 +193,24 @@ def main():
     with ThreadPoolExecutor(a.jobs) as pool:
         list(pool.map(run, jobs))
 
+    grouped, digests = {}, {}
+    for group in GROUPS:
+        vectors = json.loads((a.work / f"{group}.json").read_text())
+        grouped[group] = {}
+        for vec in vectors:
+            target = 2 if vec["time"] else 6
+            modes = {}
+            for mode in ("simple", "aspx"):
+                record = json.loads((out / f"{vec['name']}-{mode}.json").read_text())
+                assert "failure" not in record and record.get("target", 2) == target, record
+                record["target"] = target
+                if "iframe_time" in record:
+                    record["alternative_changes_bits"] = vec["iframe_time"] != vec["current"]
+                modes[mode] = record
+            grouped[group][vec["name"]] = modes
+        digests[group] = sha("".join(f"{v['name']}:{v['current']}\n" for v in vectors).encode())
+    save(a.work / "controls.json", dict(vector_hashes=digests, groups=grouped))
+
 
 if __name__ == "__main__":
     main()

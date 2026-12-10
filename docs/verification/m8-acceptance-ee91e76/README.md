@@ -10,8 +10,15 @@
 
 ```sh
 V=docs/verification/m8-acceptance-ee91e76
+TARGET="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+python3 tools/gen_spec_tables.py --tables all --out "$TARGET/spec-tables"
+export MACINENCODE_SPEC_TABLES="$TARGET/spec-tables"
+cargo build --locked --release --all-features --lib --example m3_encode --example m2_encode
+MAC_ENCODER="$TARGET/release/examples/m3_encode"
 mkdir -p artifacts
 WORK="$(mktemp -d "$PWD/artifacts/m8-acceptance.XXXXXX")"
+ln -s "$MAC_ENCODER" "$WORK/m3-mac"
+ln -s "$LINUX_ENCODER" "$WORK/linux-encoder"
 python3 "$V/streams.py" prepare "$WORK" "$M7_INPUTS"
 python3 "$V/streams.py" mac "$WORK" "$MAC_ENCODER"
 python3 "$V/streams.py" linux "$WORK" "$LINUX_ENCODER"
@@ -19,7 +26,7 @@ python3 "$V/streams.py" linux "$WORK" "$LINUX_ENCODER"
 
 ## 参数写入、增益与时序
 
-[39 个原型向量在两种核心下的结果](controls.json)。粗量化 7 个、两个数据点 9 个、wet 14 个、逐对象约简 9 个。先独立写出一段参数，再替换有声 SIMPLE 和 A-SPX 的对应字段。无跨帧前值的用例在真正的第 6 帧入口测试，有前值的用例在第 2 帧依赖帧测试。[读回器](readback.py) 按码表还原每个数据点，不调用 Rust 编解码逻辑。粗量化行与同级细量化对照相差恰好一倍的索引，约简行按表 28 展开后与原行相同。78 条测试流的两种封装在 DRP 核心和对象模式下均与各自的绝对对照逐样本相同；ICLForge 对象和混音 PCM 也相同。各入口另独立冷启。I 帧第二点允许时间差分的实验写法单独登记，正式例程保持原写法。
+[39 个原型向量在两种核心下的结果](controls.json)。粗量化 7 个、两个数据点 9 个、wet 14 个、逐对象约简 9 个。先独立写出一段参数，再替换有声 SIMPLE 和 A-SPX 的对应字段。无跨帧前值的用例在真正的第 6 帧入口测试，有前值的用例在第 2 帧依赖帧测试。[读回器](readback.py) 按码表还原每个数据点，不调用 Rust 编解码逻辑。粗量化行与同级细量化对照相差恰好一倍的索引，约简行按表 28 展开后与原行相同。78 条测试流的两种封装在 DRP 核心和对象模式下均与各自的绝对对照逐样本相同；ICLForge 对象和混音 PCM 也相同。各入口另独立冷启。I 帧第二点允许时间差分的 8 组实验对照都实际改变了位串。在当前两台解码器中均可解，输出与频率差分相同。正式例程保持原写法。
 
 [中置对象的 65 个整数增益](gains.json)。测试读取稳态 4500 Hz 参数带，核对表 29 的五列索引。保留原增益的核心及 dry，把上混 OAMD 改为中置、0 dB，DRP 稳态幅度与同一输入的 M2 相比。全部 65 档实测值与预测的差都在 ±0.10 dB 内，最大绝对差 0.0545 dB。这里检查预测准确度；粗量化自身只有 10 档能把相对本体的电平误差控制在 ±0.10 dB 内。文件另列原始 OAMD 呈现的 PCM16 读数，弱信号会受输出精度影响。
 
@@ -71,13 +78,13 @@ python3 "$V/signals.py" decorr "$WORK" "$MAC_ENCODER" "$SEEK" "$FORGE_PROBE"
 
 补测保留原始音频。完整 noise15 的固定量化用 A-SPX、3 带完成单点/双点约简及平滑对照，SIMPLE 另取原输入的 `[2048, 8192)`、7 带截片。完整 jump15 在固定 A-SPX、3 带和 SIMPLE 256 kbps、7 带下完成单点/双点对照。原配置的拒绝与补测正例分别登记。
 
-## 17–20 对象与等级选择
+## 15–20 对象与等级选择
 
 [MediaInfo、GPAC 和 DRP 逐项读数](presentations.json) 也含 15、16 对象。36 条正式流逐一核对 MediaInfo 的 presentation 等级、对象配置，以及 GPAC 从 dac4 读出的核心与上混数、mdcompat 和 PID 的完整 codecs。Dolby 256 kbps 样本 SHA-256 与 ADR-0009 的登记相同，两个工具都读到 20 个全带对象、5 个全带核心及等级 4。MediaInfo 报告独立 LFE，GPAC 报告 `ac-4.02.01.04`。
 
 在 23 带固定量化标记上，DRP 4.3.0.19350 对 15 对象等级 1、3 和 16、17 对象等级 3 的常规、显式核心、显式对象模式都有声。等级 4 在常规模式静音，两个显式模式有声。等级 7 的三个模式均静音。AC41 与 MP4 的选择结果一致。对显式对象模式有声的配置逐对象改为中置单听，135 次测量都识别到正确的频率。ICLForge 在相同对象数的 23 带样本中，各等级均识别出全部对象。
 
-另测的 24 条 7 带 A-SPX 标记流仍有同一核心、同一参数带内的串扰。每条有 1–3 个对象的最强频率来自其他输入。不能将 23 带的身份结论推广到这组拥挤标记。
+另测的 24 条 7 带 A-SPX 标记流仍有共用核心声道的相邻标记串扰。每条有 1–3 个对象的最强频率来自其他输入。在同样的 20 对象路由、独立 LFE 和 7 带下，仅将共用核心声道的四组标记频率分开，固定量化与 768 kbps 两条跨平台对照都识别出全部 20 个对象。[分带标记对照](separated.json)。
 
 ## 复跑正式矩阵
 
@@ -90,7 +97,26 @@ python3 "$V/production.py" "$WORK" "$SEEK" "$FORGE_PROBE" "$COLD" --supplement
 python3 "$V/indices.py" "$WORK" "$SEEK"
 cc -Wall -Wextra -Werror "$V/gpac_fields.c" $(pkg-config --cflags --libs gpac) -o "$WORK/gpac-fields"
 python3 "$V/presentations.py" "$WORK" "$WORK/gpac-fields" "$SEEK" "$DOLBY_256_MP4"
+python3 "$V/separated.py" "$WORK" "$MAC_ENCODER" "$LINUX_ENCODER" "$FORGE_PROBE"
 python3 "$V/report.py" "$WORK" "$WORK"
+python3 "$V/edited.py" "$WORK"
 ```
 
 `DOLBY_256_MP4` 为本地已有的对照媒体，脚本核对哈希，不复制或分发该媒体。MediaInfo、GPAC 及其开发头文件均需在比较机可用。生产矩阵的原始输入和临时 PCM 均不提交。
+
+## 历史回归与 M8-7 探针
+
+[逐阶段例程回归](previous.json) 把 317 组配置分别交给能表达该配置的最早一版正式命令行例程，从 M7 最终主线到 M8-7 共八版。292 组成功输出的两个文件哈希均与本次编码器相同，25 个拒绝的错误文本相同。整条码流逐字节相同也涵盖其中的 dry/wet 码字。
+
+M7-2 的历史驱动另外核对 M3–M6 的输入与已登记结果，包括 22 个静态核心输入、38 个 M5 正例、42 个 M6 完整码流及截片，604 字节边界保持不变。M7-1 的 269 组显式配置与历史登记相同。自动选带按合并前最终主线核对，81 组旧自动矩阵和 272 组 M7-2 矩阵中，分别有 1 组及 6 组与早期登记不同，均由随后已验收的自动档位解释。
+
+M8-7 重新运行了 [历史核心分配探针](../m8-7-replay-fca8756/README.md) 的 42 组输入，每组各编统一偏移和细化。全部 84 个 AC41、32 个有登记值的 MP4 均复现，整份 JSON 与历史登记一致。[Linux 线程 CPU 时间](linux-timing.csv) 为本次基线另行实测，Debian 12 x86_64、12 个工作线程，时钟分辨率 10 ms。192 组统一偏移合计 1,812.7 线程秒，细化为 2,207.9 线程秒，比值 1.218。128、256、768、1500 kbps 分组的比值依次为 1.110、1.153、1.462、1.610。耗时仅反映本机环境，不作跨平台性能门限。
+
+历史回归需要 [M6 工作目录以及 M7-1 的静态输入、独立工具](../m7-1-b07e7f2/README.md)。`previous.py` 将对应提交的跟踪源码临时导出，编译时复用现有 libm 和规范表。M6 旧记录器缺少两个后来加入的配置字段，`regression.py` 仅在临时文件补上缺省值，再与当前库链接。
+
+```sh
+cargo build --locked --release -p libm
+python3 "$V/previous.py" "$WORK" "$TARGET"
+python3 "$V/regression.py" "$WORK" "$M7_INPUTS" "$MAC_ENCODER" \
+    "$WORK/previous/encoder-76b6cd9" "$TARGET" "$M6_WORK" "$STATIC_INPUTS" "$FORGE_PROBE"
+```

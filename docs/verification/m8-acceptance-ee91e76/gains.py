@@ -124,6 +124,8 @@ def main():
         rows = list(pool.map(one, range(-49, 16)))
     save(a.work / "gains.json", rows)
     print(sum(r["passes"] for r in rows), "of", len(rows))
+    if not all(r["passes"] for r in rows):
+        raise SystemExit("实际电平与预测之差超过 ADR-0013 的门限")
 
 
 if __name__ == "__main__":

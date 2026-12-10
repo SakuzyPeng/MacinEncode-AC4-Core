@@ -1,0 +1,42 @@
+{
+ "76b6cd9": {
+  "configurations": 81,
+  "hash_pairs": 76,
+  "rejections": 5
+ },
+ "9b355d9": {
+  "configurations": 21,
+  "hash_pairs": 21,
+  "rejections": 0
+ },
+ "e3f167f": {
+  "configurations": 30,
+  "hash_pairs": 23,
+  "rejections": 7
+ },
+ "7ce2fc1": {
+  "configurations": 25,
+  "hash_pairs": 25,
+  "rejections": 0
+ },
+ "63244c1": {
+  "configurations": 37,
+  "hash_pairs": 28,
+  "rejections": 9
+ },
+ "e664da7": {
+  "configurations": 54,
+  "hash_pairs": 50,
+  "rejections": 4
+ },
+ "2af9260": {
+  "configurations": 40,
+  "hash_pairs": 40,
+  "rejections": 0
+ },
+ "fca8756": {
+  "configurations": 29,
+  "hash_pairs": 29,
+  "rejections": 0
+ }
+}

@@ -246,7 +246,7 @@ def measure(c, args, tmp):
 
 def worker(c, args):
     dest = args.work / "production" / (c.key + ".json")
-    if dest.exists():
+    if dest.exists() and "failure" not in json.loads(dest.read_text()):
         return
     try:
         with TemporaryDirectory(dir=args.work) as wd:
@@ -265,5 +265,10 @@ if __name__ == "__main__":
     p.add_argument("--supplement", action="store_true")
     args = p.parse_args()
     (args.work / "production").mkdir(exist_ok=True)
+    cases = supplements() if args.supplement else matrix()
     with ProcessPoolExecutor(args.jobs) as pool:
-        list(pool.map(partial(worker, args=args), supplements() if args.supplement else matrix()))
+        list(pool.map(partial(worker, args=args), cases))
+    for c in cases:
+        result = json.loads((args.work / "production" / f"{c.key}.json").read_text())
+        if "failure" in result:
+            raise SystemExit(f"{c.key}: {result['failure']}")
