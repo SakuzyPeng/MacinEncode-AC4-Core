@@ -1,0 +1,86 @@
+[
+ {
+  "decoder": "DRP",
+  "decorrelator": 0,
+  "models_D0_D1_D2": [
+   0.9978579515819569,
+   0.3453777476219552,
+   0.1191656714772649
+  ],
+  "strongest": 0,
+  "expected": 0,
+  "raw_wet_dry_correlation": -0.0038576514669835223,
+  "residual_to_dry_power": 0.23511488949233922,
+  "unducked_prediction": 0.24103926538288079
+ },
+ {
+  "decoder": "ICLForge",
+  "decorrelator": 0,
+  "models_D0_D1_D2": [
+   0.9996883923047745,
+   0.39191750768705247,
+   0.12176534795020631
+  ],
+  "strongest": 0,
+  "expected": 0,
+  "raw_wet_dry_correlation": -0.005941761133288158,
+  "residual_to_dry_power": 0.23957915455376594,
+  "unducked_prediction": 0.24103926538288079
+ },
+ {
+  "decoder": "DRP",
+  "decorrelator": 1,
+  "models_D0_D1_D2": [
+   0.11912442949228537,
+   0.18102896893806422,
+   0.9978746173185843
+  ],
+  "strongest": 2,
+  "expected": 2,
+  "raw_wet_dry_correlation": -0.01073314800093108,
+  "residual_to_dry_power": 0.2343107982853774,
+  "unducked_prediction": 0.24103926538288079
+ },
+ {
+  "decoder": "ICLForge",
+  "decorrelator": 1,
+  "models_D0_D1_D2": [
+   0.12148429803529102,
+   0.1878578906425877,
+   0.9997105504074684
+  ],
+  "strongest": 2,
+  "expected": 2,
+  "raw_wet_dry_correlation": -0.005738221357731586,
+  "residual_to_dry_power": 0.23884048999357674,
+  "unducked_prediction": 0.24103926538288079
+ },
+ {
+  "decoder": "DRP",
+  "decorrelator": 2,
+  "models_D0_D1_D2": [
+   0.3453851168564104,
+   0.9977817240866809,
+   0.18108094217478402
+  ],
+  "strongest": 1,
+  "expected": 1,
+  "raw_wet_dry_correlation": 0.0007609852941684349,
+  "residual_to_dry_power": 0.2336359950243477,
+  "unducked_prediction": 0.24103926538288079
+ },
+ {
+  "decoder": "ICLForge",
+  "decorrelator": 2,
+  "models_D0_D1_D2": [
+   0.39188913519840485,
+   0.9996938363124027,
+   0.18787933500802545
+  ],
+  "strongest": 1,
+  "expected": 1,
+  "raw_wet_dry_correlation": -0.0005482365287560618,
+  "residual_to_dry_power": 0.23837430130545673,
+  "unducked_prediction": 0.24103926538288079
+ }
+]
