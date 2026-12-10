@@ -9,7 +9,7 @@
 //!   所以这些对象的 wet 行为零。以下各矩阵都只含参与的对象。
 //! - 目标为对象之间的二阶矩 `S = R_ss / T`；选定的 dry 行反量化为 C̃，重建的 dry 部分为 `P = C̃ A C̃ᵀ`，
 //!   `A = (R_xx + N) / T` 与求 dry 时相同。缺少的部分为 `ΔR = S − P`。
-//! - 对 ΔR 做特征分解，按特征值从大到小取至多 K 个正特征值 λ_k 与单位特征向量 v_k。第 k 路去相关器输入的能量为
+//! - 对 ΔR 做特征分解，按特征值从大到小取至多 K 个有输入的正特征方向，使用其特征值 λ_k 与单位特征向量 v_k。第 k 路去相关器输入的能量为
 //!   `|w_k|ᵀ P |w_k|`，wet 列取 `w_k = (λ_k / |v_k|ᵀ P |v_k|)^{1/4} v_k`，使 `w_k` 的输出恰好补上 `λ_k v_k v_kᵀ`。
 //!   超出表 32 两端的值取端点，再取最近级。
 //! - 整列反号不改变去相关器的输入和补上的二阶矩，但相邻参数带或前后帧的符号不一致会使频率差分与时间差分变长，
@@ -177,16 +177,16 @@ impl WetModel {
         let mut missing = target.clone();
         missing.subtract(power);
         let mut columns: Vec<Vec<u8>> = Vec::with_capacity(self.decorrelators);
-        for (lambda, vector) in missing.eigen().into_iter().take(self.decorrelators) {
-            if lambda <= 0.0 {
+        for (lambda, vector) in missing.eigen() {
+            if columns.len() == self.decorrelators || lambda <= 0.0 {
                 break;
             }
             let magnitude: Vec<f64> = vector.iter().map(|value| libm::fabs(*value)).collect();
             let feed = power.quadratic(&magnitude, &magnitude);
             let ratio = lambda / feed;
             if feed <= 0.0 || !ratio.is_finite() {
-                // 这些对象的 dry 部分没有能量，去相关器没有输入。
-                break;
+                // 当前方向无法由下混驱动，其后的方向仍可能有能量。
+                continue;
             }
             let scale = libm::sqrt(libm::sqrt(ratio));
             columns.push(
@@ -691,6 +691,33 @@ mod tests {
             AjocQuantization::Fine,
         );
         assert_eq!(columns, [[20; 3]; 2]);
+    }
+
+    /// 第一对反相对象在下混中相消。第二对对象共享另一声道，仍可占用第一路去相关器。
+    #[test]
+    fn an_unfed_direction_leaves_the_decorrelator_for_the_next_pair() {
+        let mut target = Square::zero(4);
+        for (i, j, power) in [
+            (0, 0, 4.0),
+            (0, 1, -4.0),
+            (1, 0, -4.0),
+            (1, 1, 4.0),
+            (2, 2, 0.5),
+            (3, 3, 0.5),
+        ] {
+            target.set(i, j, power);
+        }
+        let mut dry = Square::zero(4);
+        for i in 2..4 {
+            for j in 2..4 {
+                dry.set(i, j, 0.25);
+            }
+        }
+        for count in [1, 2] {
+            let columns =
+                model(count).band_columns(&target, &dry, &INDEPENDENT, AjocQuantization::Fine);
+            assert_eq!(columns, [[20; 3], [20; 3], [27, 20, 20], [13, 20, 20]]);
+        }
     }
 
     /// 经 QMF 二阶矩的整条路径：两个无关的白噪声对象都在中置声道，第三个独占左前。dry 给共用中置的两个对象各取约
