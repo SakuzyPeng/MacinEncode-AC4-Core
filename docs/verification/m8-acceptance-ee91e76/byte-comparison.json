@@ -1,0 +1,44 @@
+{
+ "1": {
+  "rows": 40,
+  "core_readbacks": 32,
+  "sha256": "051e9e0dc492482a9e1ad91e6f0851c2b1762ac1db8a148715937a83c6d53958",
+  "differences": []
+ },
+ "2": {
+  "rows": 240,
+  "core_readbacks": 180,
+  "sha256": "0b747c8584ba4945b84411fefbbb1fb1d3abd1ed307f36c9d2b0cfbb4451ddd6",
+  "differences": []
+ },
+ "3": {
+  "rows": 640,
+  "core_readbacks": 492,
+  "sha256": "d34b34101ed6a6fee2d78300cdc008053c09d928912931b6e6037c74e7f71432",
+  "differences": []
+ },
+ "4": {
+  "rows": 512,
+  "core_readbacks": 488,
+  "sha256": "dd5fd4c0944ed0f621c956594961dfd867e0b11b3eaed0ace28385f000e7888e",
+  "differences": []
+ },
+ "5": {
+  "rows": 960,
+  "core_readbacks": 928,
+  "sha256": "565e42e1cd887f014cd1674a99e38438d56d99278f33b2cef3edc619e7722128",
+  "differences": []
+ },
+ "6": {
+  "rows": 192,
+  "core_readbacks": 178,
+  "sha256": "6538b47de648cb19401be3823853fbff4e9222b15c7522c5dae2f954882e36f0",
+  "differences": []
+ },
+ "7": {
+  "rows": 384,
+  "core_readbacks": 368,
+  "sha256": "b8c59e24d058fcc1a960b966c1955b8007ee8ef8965e806a11fba3c22820bc19",
+  "differences": []
+ }
+}
