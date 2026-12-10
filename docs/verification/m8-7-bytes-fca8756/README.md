@@ -99,7 +99,9 @@ rustc --edition 2024 -O --crate-type rlib --crate-name macinencode_ac4_core \
     "$WORK/source/crates/macinencode-ac4-core/src/lib.rs" -o "$WORK/libmacinencode_ac4_core.rlib"
 rustc --edition 2024 -O docs/verification/m8-7-bytes-fca8756/measure.rs \
     --extern macinencode_ac4_core="$WORK/libmacinencode_ac4_core.rlib" -L dependency="$M8_TARGET/release/deps" -o "$WORK/measure"
-"$WORK/measure" "$WORK/inputs" --timing "$WORK/timing.csv" ${SEEK_DRIVER:+"$SEEK_DRIVER"} > "$WORK/results.csv"
+"$WORK/measure" "$WORK/inputs" ${SEEK_DRIVER:+"$SEEK_DRIVER"} > "$WORK/results.csv"
 ```
+
+Linux 上如需同时记录线程 CPU 时间，可在最后一条命令的 `"$WORK/inputs"` 后加 `--timing "$WORK/timing.csv"`。计时读取 `/proc/thread-self/stat`，macOS 上省略该选项即可复跑字节统计。
 
 不给 `SEEK_DRIVER` 时，`results.csv` 的 SHA-256 为 `27524c15af22c48e07939ccadb5d5887f6c1dd7da8777a77238982a93a7555cf`，不随 `--timing` 改变。在 4 核上运行约 10 分钟。

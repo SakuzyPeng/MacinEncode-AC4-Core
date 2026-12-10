@@ -395,6 +395,10 @@ fn main() {
     let mut seek = None;
     while let Some(arg) = args.next() {
         if arg == "--timing" {
+            if !cfg!(target_os = "linux") {
+                eprintln!("--timing 需要 Linux 的 /proc/thread-self/stat；省略该选项可运行字节统计");
+                std::process::exit(2);
+            }
             timing_path = Some(PathBuf::from(args.next().expect("耗时文件")));
         } else {
             assert!(seek.replace(PathBuf::from(arg)).is_none());
