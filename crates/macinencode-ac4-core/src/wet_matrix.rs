@@ -39,7 +39,8 @@ pub(crate) const ENCODER_DECORRELATORS: usize = 3;
 pub(crate) type WetRow = crate::frame::AjocWetRow;
 
 /// 第 de 路去相关器所用的系数组：按 0、2、1、0、2、1、0 循环（`TS103190-2:v1.3.1:5.7.3.5`）。
-const DECORRELATOR_CYCLE: [usize; crate::frame::AJOC_MAX_DECORRELATORS] = [0, 2, 1, 0, 2, 1, 0];
+pub(crate) const DECORRELATOR_CYCLE: [usize; crate::frame::AJOC_MAX_DECORRELATORS] =
+    [0, 2, 1, 0, 2, 1, 0];
 
 /// 求冲激响应内积所截取的长度。各去相关器的极点都在单位圆内，1024 个时隙后的能量小于 10⁻¹⁵。
 const IMPULSE_LENGTH: usize = 1024;
@@ -285,7 +286,7 @@ fn region_correlations() -> [[[f64; ENCODER_DECORRELATORS]; ENCODER_DECORRELATOR
 }
 
 /// 第 `subband` 个 QMF 子带所在的去相关器区域（`TS103190-1:v1.4.1:5.7.7.4.1` 表 198）。
-fn subband_region(subband: usize) -> usize {
+pub(crate) fn subband_region(subband: usize) -> usize {
     DECORRELATOR_REGIONS
         .iter()
         .rposition(|&(first, _, _)| usize::from(first) <= subband)

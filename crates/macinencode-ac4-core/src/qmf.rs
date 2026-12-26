@@ -196,3 +196,132 @@ mod tests {
         }
     }
 }
+
+/// 编码端试编评分使用的 QMF 合成（TS103190-1:v1.4.1:5.7.4 伪代码 66）。
+/// 所有对象共用变换，重叠历史则逐对象独立保存。无外部解码器依赖。
+#[derive(Debug)]
+pub(crate) struct Synthesis {
+    fft: Fft<FOLDED>,
+    pre: Vec<Complex>,
+    post: Vec<Complex>,
+}
+
+/// 一个对象尚未合并的十个时隙。
+#[derive(Debug)]
+pub(crate) struct SynthesisHistory(Box<[f64; WINDOW]>);
+
+impl SynthesisHistory {
+    pub(crate) fn new() -> Self {
+        Self(Box::new([0.0; WINDOW]))
+    }
+}
+
+impl Synthesis {
+    pub(crate) fn new() -> Self {
+        let angle = |n: f64| Complex::from_angle(-PI * n / FOLDED as f64);
+        Self {
+            fft: Fft::new(),
+            pre: (0..QMF_SUBBANDS).map(|sb| angle(sb as f64 + 0.5)).collect(),
+            post: (0..FOLDED).map(|n| angle(n as f64)).collect(),
+        }
+    }
+
+    pub(crate) fn slot(
+        &self,
+        history: &mut SynthesisHistory,
+        input: &[Complex; QMF_SUBBANDS],
+    ) -> [f64; QMF_SUBBANDS] {
+        // exp(jπ(sb+1/2)(2n-255)/128) 的常数相位为 -exp(jπ(sb+1/2)/128)。
+        // 取共轭后实部不变，补零至 128 个点即可复用正向 FFT。
+        let mut spectrum = vec![Complex::ZERO; FOLDED];
+        for ((bin, &x), &phase) in spectrum.iter_mut().zip(input).zip(&self.pre) {
+            *bin = x.conj().times(phase);
+        }
+        let mut folded = [0.0; FOLDED];
+        for ((y, bin), &phase) in folded
+            .iter_mut()
+            .zip(self.fft.transform(spectrum))
+            .zip(&self.post)
+        {
+            *y = -bin.times(phase).re / QMF_SUBBANDS as f64;
+        }
+        let (even, odd) = folded.split_at(QMF_SUBBANDS);
+        // 将本时隙对当前及后九个时隙的贡献累加进未来输出。
+        for ((row, weights), section) in history
+            .0
+            .as_chunks_mut::<QMF_SUBBANDS>()
+            .0
+            .iter_mut()
+            .zip(QWIN.as_chunks::<QMF_SUBBANDS>().0)
+            .zip([even, odd].into_iter().cycle())
+        {
+            for ((target, &x), &weight) in row.iter_mut().zip(section).zip(weights) {
+                *target += x * weight;
+            }
+        }
+        let samples = *history
+            .0
+            .first_chunk::<QMF_SUBBANDS>()
+            .expect("至少一个时隙");
+        history.0.copy_within(QMF_SUBBANDS.., 0);
+        history.0.get_mut(HISTORY..).expect("一个新时隙").fill(0.0);
+        samples
+    }
+}
+
+#[cfg(test)]
+mod synthesis_tests {
+    use super::*;
+
+    #[test]
+    fn modulation_and_overlap_match_direct_sum() {
+        let synthesis = Synthesis::new();
+        let mut history = SynthesisHistory::new();
+        let mut reference = vec![[0.0; FOLDED]; 10];
+        for t in 0..13 {
+            let input = core::array::from_fn(|k| {
+                Complex::from_angle((t * QMF_SUBBANDS + k) as f64 * 0.3125)
+            });
+            reference.rotate_right(1);
+            for (n, v) in reference.first_mut().unwrap().iter_mut().enumerate() {
+                *v = input
+                    .iter()
+                    .enumerate()
+                    .map(|(sb, z)| {
+                        let phase = PI / 128.0 * (sb as f64 + 0.5) * (2.0 * n as f64 - 255.0);
+                        z.times(Complex::from_angle(phase)).re / 64.0
+                    })
+                    .sum();
+            }
+            for (i, actual) in synthesis.slot(&mut history, &input).iter().enumerate() {
+                let expected: f64 = reference
+                    .iter()
+                    .enumerate()
+                    .map(|(m, section)| {
+                        section.get(i + 64 * (m % 2)).unwrap() * QWIN.get(64 * m + i).unwrap()
+                    })
+                    .sum();
+                assert!((expected - actual).abs() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn analysis_and_synthesis_delay_is_577_samples() {
+        let mut analysis = QmfAnalysis::new();
+        let syn = Synthesis::new();
+        let mut state = SynthesisHistory::new();
+        let mut result = Vec::new();
+        for t in 0..20 {
+            let input = core::array::from_fn(|i| f64::from(t == 0 && i == 0));
+            result.extend(syn.slot(&mut state, &analysis.slot(&input)));
+        }
+        let (i, x) = result
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .unwrap();
+        assert_eq!(i, 577);
+        assert!((x - 1.0).abs() < 1e-3);
+    }
+}

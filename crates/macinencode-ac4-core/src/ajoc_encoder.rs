@@ -41,8 +41,11 @@
 //! [`GainRamps::RPlusOneSteps`]。
 
 mod routing;
+mod score;
 use routing::Router;
 pub use routing::{AjocRouting, RoutingReport};
+pub use score::QualityEstimate;
+use score::{Scorer, TrialFrame};
 
 use core::num::NonZeroU32;
 
@@ -316,7 +319,7 @@ impl Default for AjocParameterCoding {
 /// M3 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M3Config {
-    /// 核心的写法：ADR-0008 的静态 5.0 核心，或 ADR-0009 M4-1 的动态五点核心。两者的核心谱和 dry 索引相同。
+    /// 核心的写法：ADR-0008 的静态 5.0 核心，或 ADR-0009 M4-1 及 ADR-0020 的动态核心。
     pub downmix: AjocDownmix,
     /// 动态核心改用 ADR-0009 M4-2 的最小 A-SPX。只能与 [`AjocDownmix::Dynamic`] 同用。
     pub aspx: bool,
@@ -503,6 +506,20 @@ struct LfeInput {
     check: LfeBandCheck,
 }
 
+/// 不改变原有 `M3Config` 布局的整片选项。默认使用固定声像，不额外回放候选。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AjocOptions {
+    pub routing: AjocRouting,
+    pub estimate_quality: bool,
+}
+
+/// [`AjocEncoder::finish_analyzed`] 返回的附加记录。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AjocAnalysis {
+    pub routing: Option<RoutingReport>,
+    pub quality: Option<QualityEstimate>,
+}
+
 /// A-JOC 对象编码器。N 是整个节目使用的全带核心列数。
 /// 静态核心只接受 5，动态核心接受 5、7、9、11。列序见 [`AjocCoreLayout::positions`]。
 /// 用 [`Self::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`Self::finish`]。
@@ -515,6 +532,7 @@ pub struct AjocEncoder<const N: usize> {
     mdct: LongFrameMdct,
     downmix: StaticDownmix<N>,
     router: Option<Router<N>>,
+    scorer: Option<Scorer<N>>,
     layout: AjocCoreLayout,
     estimator: DryMatrixEstimator<N>,
     /// 开启时间平滑时的二阶矩平滑器（ADR-0017 第 2 条）。
@@ -604,6 +622,27 @@ impl<const N: usize> AjocEncoder<N> {
         objects: &[ObjectMetadata],
         routing: AjocRouting,
     ) -> Result<Self> {
+        Self::with_options(
+            config,
+            objects,
+            AjocOptions {
+                routing,
+                ..AjocOptions::default()
+            },
+        )
+    }
+
+    /// 按显式分配和评分选项创建编码器。评分不改变码流，使用最终选定的量化谱和矩阵。
+    ///
+    /// # Errors
+    ///
+    /// 与 [`Self::with_routing`] 相同。
+    pub fn with_options(
+        config: M3Config,
+        objects: &[ObjectMetadata],
+        options: AjocOptions,
+    ) -> Result<Self> {
+        let routing = options.routing;
         if routing == AjocRouting::Adaptive && config.downmix != AjocDownmix::Dynamic {
             return Err(Error::AdaptiveRoutingNeedsDynamicCore);
         }
@@ -685,6 +724,9 @@ impl<const N: usize> AjocEncoder<N> {
             schedule,
             mdct: LongFrameMdct::new(),
             downmix: StaticDownmix::new(objects.len()),
+            scorer: options
+                .estimate_quality
+                .then(|| Scorer::new(objects.len(), bands, decorrelators)),
             router: (routing == AjocRouting::Adaptive)
                 .then(|| Router::new(objects.len(), config.rate)),
             layout,
@@ -858,12 +900,28 @@ impl<const N: usize> AjocEncoder<N> {
     ///
     /// 同 [`Self::finish_into`]。
     pub fn finish_with_routing(
-        mut self,
+        self,
         frames: &mut Vec<Vec<u8>>,
     ) -> Result<(M3Record<N>, Option<RoutingReport>)> {
+        let (record, analysis) = self.finish_analyzed(frames)?;
+        Ok((record, analysis.routing))
+    }
+
+    /// 写入所有排空帧，返回完整节目记录及请求的附加分析。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::finish_into`]。
+    pub fn finish_analyzed(
+        mut self,
+        frames: &mut Vec<Vec<u8>>,
+    ) -> Result<(M3Record<N>, AjocAnalysis)> {
         self.write_tail(frames)?;
-        let report = self.routing_report();
-        Ok((self.into_record(), report))
+        let analysis = AjocAnalysis {
+            routing: self.routing_report(),
+            quality: self.scorer.as_ref().map(Scorer::result),
+        };
+        Ok((self.into_record(), analysis))
     }
 
     /// 校验事件范围和 LFE 尾窗，补零写出剩余的帧。
@@ -1066,6 +1124,10 @@ impl<const N: usize> AjocEncoder<N> {
             }),
             upmix_oamd: oamd_coding(reuse, independent, self.upmix_history.as_ref(), &oamd, k),
         };
+        let envelopes = self
+            .aspx
+            .as_mut()
+            .map(|estimator| estimator.frame(&downmix));
         let (frame, dry) = match (self.config.downmix, self.config.rate) {
             (AjocDownmix::Static, _) => {
                 let Candidate { spectra, dry } = core.candidate(0, &moments, &routes)?;
@@ -1081,10 +1143,6 @@ impl<const N: usize> AjocEncoder<N> {
                 (frame, dry)
             }
             (AjocDownmix::Dynamic, rate) => {
-                let envelopes = self
-                    .aspx
-                    .as_mut()
-                    .map(|estimator| estimator.frame(&downmix));
                 let lfe = self
                     .lfe
                     .as_ref()
@@ -1151,6 +1209,20 @@ impl<const N: usize> AjocEncoder<N> {
                 }
             }
         };
+        if let Some(scorer) = &mut self.scorer {
+            scorer.score(
+                &self.mdct,
+                &self.objects,
+                self.input_samples,
+                TrialFrame {
+                    core: &core,
+                    schedule: &self.schedule,
+                    dry: &dry,
+                    envelopes,
+                    rate: self.constant_rate.last(),
+                },
+            )?;
+        }
         if independent {
             self.iframes.push(k);
         }
@@ -1711,6 +1783,7 @@ mod tests {
     use crate::scene::{Event, RoomPosition, Timeline};
 
     mod layouts;
+    mod quality;
     mod routing;
 
     fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {

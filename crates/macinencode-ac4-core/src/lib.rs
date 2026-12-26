@@ -76,9 +76,9 @@ mod test_noise;
 pub use ajoc::AjocQuantization;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 pub use ajoc_encoder::{
-    AjocBandSelection, AjocDataPoints, AjocEncoder, AjocParameterCoding, AjocRouting,
-    ConstantRateFrame, CoreAllocation, FrameDependency, IFrameBounds, M3Config, M3Encoder,
-    M3GainDeviation, M3Record, RoutingReport,
+    AjocAnalysis, AjocBandSelection, AjocDataPoints, AjocEncoder, AjocOptions, AjocParameterCoding,
+    AjocRouting, ConstantRateFrame, CoreAllocation, FrameDependency, IFrameBounds, M3Config,
+    M3Encoder, M3GainDeviation, M3Record, QualityEstimate, RoutingReport,
 };
 #[cfg(feature = "ajoc-tables")]
 pub use aspx::{AspxEnvelope, MAX_ASPX_NOISE_INDEX, MAX_ASPX_SIGNAL_INDEX};
