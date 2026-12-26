@@ -25,7 +25,7 @@ class Voice:
     gain: int | str = 0
 
 
-def scenes(group, n):
+def scenes(group, n, *, overflow=False):
     """每个对象有独立源。包含跨层、同位置和水平声场，时间线在采样网格上离散跳变。"""
     seed = SPLITS[group]
     rng = np.random.Generator(np.random.PCG64([seed, n]))
@@ -74,6 +74,9 @@ def scenes(group, n):
         if n > 15 and i % 3 == 1:
             # 跳变时刻在同一帧内相隔整倍数个时隙。
             at = 32 * int(rng.integers(273, 316))
+            # 每帧的初始块之后至多再写六个时刻。第七个对象的位置跳变移至下一帧。
+            if i == 19 and not overflow:
+                at += 2048
             events = ((at, (-p[0], -p[1], 1 - p[2])), (at + 12288, p))
         voices.append(Voice(signal.astype("<f4"), p, events))
     return voices
@@ -104,6 +107,14 @@ def materialize(folder, voices, low=None):
     return path
 
 
+def block_count(voices):
+    slots = {}
+    for voice in voices:
+        for t, _ in voice.events:
+            slots.setdefault(t // 2048, {0}).add(t % 2048)
+    return max(map(len, slots.values()), default=1)
+
+
 def manifest():
     out = {}
     sources = set()
@@ -111,6 +122,7 @@ def manifest():
         out[group] = {"seed": seed, "scenes": {}}
         for n in COUNTS:
             voices = scenes(group, n)
+            assert block_count(voices) <= 7
             raw = [v.signal.tobytes() for v in voices]
             for signal in raw:
                 sha = hashlib.sha256(signal).hexdigest()
@@ -121,6 +133,13 @@ def manifest():
                 "pcm_sha256": hashlib.sha256(b"".join(raw)).hexdigest(),
                 "metadata_sha256": hashlib.sha256(scene_text(voices).encode()).hexdigest(),
             }
+            if n == 20:
+                negative = scenes(group, n, overflow=True)
+                assert block_count(negative) == 8
+                assert [v.signal.tobytes() for v in negative] == raw
+                out[group]["scenes"][str(n)]["overflow_metadata_sha256"] = hashlib.sha256(
+                    scene_text(negative).encode()
+                ).hexdigest()
     return out
 
 
