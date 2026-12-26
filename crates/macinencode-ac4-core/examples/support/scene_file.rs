@@ -63,8 +63,16 @@ impl ObjectInputs {
 
     /// 按块读出全部采样，每块按对象顺序交给 `push`，有 LFE 时最后一段是 LFE，最后跳过 `data` 块的填充字节。
     pub fn stream(
-        mut self,
+        self,
         mut push: impl FnMut(&[&[f32]]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.stream_until(|block| push(block).map(|()| true))
+    }
+
+    /// 试编候选超限后可以提前结束本遍，下一候选会重新打开所有 WAV。
+    pub fn stream_until(
+        mut self,
+        mut push: impl FnMut(&[&[f32]]) -> Result<bool, String>,
     ) -> Result<(), String> {
         let total = self.samples();
         let mut done = 0_u64;
@@ -80,7 +88,9 @@ impl ObjectInputs {
                 pieces.push(wav.encoding.decode(&chunk, |sample| sample as f32));
             }
             let slices: Vec<&[f32]> = pieces.iter().map(Vec::as_slice).collect();
-            push(&slices)?;
+            if !push(&slices)? {
+                return Ok(());
+            }
             done = done.saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
         }
         for (wav, reader, path) in &mut self.inputs {

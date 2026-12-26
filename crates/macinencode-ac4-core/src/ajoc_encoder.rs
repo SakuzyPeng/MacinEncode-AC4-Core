@@ -1709,7 +1709,7 @@ fn oamd_coding<'a>(
 
 /// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置和对象数的已验收
 /// 档位，没有这样的档位时取 23 带。
-fn written_bands_for(
+pub(crate) fn written_bands_for(
     config: &M3Config,
     objects: usize,
     layout: AjocCoreLayout,

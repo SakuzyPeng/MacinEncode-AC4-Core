@@ -1,0 +1,135 @@
+//! m3_encode 的多遍输入与重放清单。候选选择本身在核心库内。
+
+use super::{EncodeRequest, ObjectInputs, Scene};
+use macinencode_ac4_core::program::{AjocPcmSource, AjocSelection, AjocTrial, ParameterLocks};
+use macinencode_ac4_core::{
+    AjocBandSelection, AjocDataPoints, AjocQuantization, AjocRouting, CoreAllocation, MdCompat,
+    RateControl,
+};
+use std::fmt::Write;
+use std::path::Path;
+
+pub(super) struct Files<'a> {
+    pub scene_path: &'a Path,
+    pub scene: &'a Scene,
+}
+
+impl AjocPcmSource for Files<'_> {
+    type Error = String;
+
+    fn replay(&mut self, feed: &mut dyn FnMut(&[&[f32]]) -> bool) -> Result<(), String> {
+        ObjectInputs::open(self.scene_path, self.scene)?.stream_until(|chunk| Ok(feed(chunk)))
+    }
+}
+
+/// 比如 --keep sparse 明确要求使用未开启稀疏矩阵的缺省设置。
+pub(super) fn locks(text: &str) -> Result<ParameterLocks, String> {
+    let mut locks = ParameterLocks::default();
+    for option in text.split(',') {
+        let field = match option {
+            "bands" => &mut locks.bands,
+            "sparse" => &mut locks.sparse,
+            "absent" => &mut locks.absent_objects,
+            "coarse" => &mut locks.quantization,
+            "two-points" => &mut locks.data_points,
+            "decorrelators" => &mut locks.decorrelators,
+            "reduce-bands" => &mut locks.reduce_bands,
+            "smoothing" => &mut locks.smoothing,
+            "refine-with-fill" => &mut locks.allocation,
+            _ => return Err(format!("unknown --keep parameter {option:?}")),
+        };
+        if *field {
+            return Err(format!("duplicate --keep parameter {option}"));
+        }
+        *field = true;
+    }
+    Ok(locks)
+}
+
+fn replay_flags(t: &AjocTrial, routing: AjocRouting) -> String {
+    let c = t.config;
+    let p = c.parameters;
+    let mut args = format!("--core-channels {}", t.layout.channels());
+    if c.aspx {
+        args.push_str(" --aspx");
+    }
+    if let RateControl::Constant(rate) = c.rate {
+        write!(&mut args, " --cbr {}", rate.bit_rate() / 1000).unwrap();
+    }
+    if let MdCompat::Level(level) = c.md_compat {
+        write!(&mut args, " --md-compat {level}").unwrap();
+    }
+    match p.bands {
+        AjocBandSelection::Automatic => args.push_str(" --bands auto"),
+        AjocBandSelection::Fixed(b) => write!(&mut args, " --bands {}", b.count()).unwrap(),
+    }
+    if p.decorrelators > 0 {
+        write!(&mut args, " --decorrelators {}", p.decorrelators).unwrap();
+    }
+    if p.smoothing > 0 {
+        write!(&mut args, " --smoothing {}", p.smoothing).unwrap();
+    }
+    if c.dependency.iframe_interval.get() > 1 {
+        write!(
+            &mut args,
+            " --iframe-interval {}",
+            c.dependency.iframe_interval
+        )
+        .unwrap();
+    }
+    for (enabled, flag) in [
+        (routing == AjocRouting::Adaptive, " --adaptive-downmix"),
+        (p.sparse, " --sparse"),
+        (p.absent_objects, " --absent"),
+        (p.quantization == AjocQuantization::Coarse, " --coarse"),
+        (p.data_points == AjocDataPoints::Two, " --two-points"),
+        (p.reduce_bands, " --reduce-bands"),
+        (
+            c.allocation == CoreAllocation::RefineWithFill,
+            " --refine-with-fill",
+        ),
+        (c.dependency.time_differential, " --time-diff"),
+        (c.dependency.oamd_reuse, " --oamd-reuse"),
+    ] {
+        if enabled {
+            args.push_str(flag);
+        }
+    }
+    args
+}
+
+pub(super) fn report(choice: &AjocSelection, request: &EncodeRequest<'_>, verbose: bool) {
+    let routing = request.options.routing;
+    if verbose {
+        for (index, trial) in choice.trials().iter().enumerate() {
+            let flags = replay_flags(trial, routing);
+            match &trial.result {
+                Ok(summary) => {
+                    let show = |x: Option<f64>| {
+                        x.map_or_else(|| "silent".to_owned(), |v| format!("{v:.12}"))
+                    };
+                    eprintln!(
+                        "trial {index} ok minimum={} mean={} bytes={} | {flags}",
+                        show(summary.quality.minimum_snr_db),
+                        show(summary.quality.mean_snr_db),
+                        summary.bytes
+                    );
+                }
+                Err(failure) => eprintln!(
+                    "trial {index} rejected frame={} {} | {flags}",
+                    failure
+                        .frame
+                        .map_or_else(|| "setup".to_owned(), |n| n.to_string()),
+                    failure.error
+                ),
+            }
+        }
+    }
+    eprintln!(
+        "selected trial {} of {} (zero-based), scale factor {} | {}",
+        choice.selected_index(),
+        choice.trials().len(),
+        request.config.scale_factor,
+        replay_flags(choice.selected(), routing)
+    );
+}

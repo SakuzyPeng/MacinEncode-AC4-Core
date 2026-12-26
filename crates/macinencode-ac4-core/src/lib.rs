@@ -56,6 +56,8 @@ pub mod oamd;
 #[cfg(feature = "spec-tables")]
 pub mod object_encoder;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+pub mod program;
+#[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 mod qmf;
 pub mod rate;
 #[cfg(feature = "spec-tables")]
