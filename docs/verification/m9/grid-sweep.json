@@ -1,0 +1,546 @@
+{
+ "5/simple": {
+  "hashes": {
+   ".ac4": "196c8bc855962a9baf08367b052dc835d1ff21d1f9e3998b764a1800d04fa364",
+   ".mp4": "858fc92c0923e35acd85e15d119ff0345fa11cc1c46818486d1d100895fbfacc"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 26519,
+  "wet_bits": 0,
+  "core_sha256": "11ff584de3a20f790a59f6ddf88f550acd7e21bb6022689119435d48cb14f64b",
+  "objects_sha256": "a1e733741dc148dd32e15f3409300e62c305c6fd6f5f39d74b3eaa8c64e3265b",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 5 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6",
+  "predicted": [
+   35.057426716,
+   50.255151066,
+   34.536597963,
+   44.632215159,
+   35.810383228
+  ],
+  "measured": [
+   35.057427277835835,
+   50.25514820493237,
+   34.536598362069846,
+   44.63221580731246,
+   35.81038359227761
+  ],
+  "max_error_db": 2.861067635251402e-06,
+  "lost": [],
+  "minimum": 34.536598362069846,
+  "mean": 40.058354648885626,
+  "worst": 2,
+  "metrics": {
+   "direction": 0.00014724940221195375,
+   "leak": 0.00029449446779219015,
+   "level_db": 0.06912907620614799,
+   "step": 0.00043203751930905444
+  },
+  "swapped_direction": 0.9999999957214719,
+  "missing_level_db": 85.65693056310919,
+  "unique_positions": 28,
+  "object_windows": 320
+ },
+ "5/aspx": {
+  "hashes": {
+   ".ac4": "37cb96ab209df8517987179fc2a37c6edebec33435b4963b865303c6890139b2",
+   ".mp4": "3731cc38db325ac96c84f8c8f5419ab85535fbbcee92c7d2f9d7a77305441241"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 26475,
+  "wet_bits": 0,
+  "core_sha256": "79a2cd73023bc2469f969799244c1b9917023719c50ea29d53122ef0f5f268c5",
+  "objects_sha256": "4d4042cd3918572329f673b78269b916eccefa04bff7d1eccfa621a398fc8d08",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 5 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6 --aspx",
+  "predicted": [
+   35.057423828,
+   50.255071526,
+   34.536594053,
+   44.632124028,
+   35.810382745
+  ],
+  "measured": [
+   35.05742428122103,
+   50.25506871960498,
+   34.53659444103386,
+   44.63212475367068,
+   35.810382974364884
+  ],
+  "max_error_db": 2.806395023924324e-06,
+  "lost": [],
+  "minimum": 34.53659444103386,
+  "mean": 40.05831903397909,
+  "worst": 2,
+  "metrics": {
+   "direction": 0.0001472494009431728,
+   "leak": 0.00029449446559271517,
+   "level_db": 0.0691290367095231,
+   "step": 0.00043203747532916386
+  },
+  "swapped_direction": 0.9999999957202549,
+  "missing_level_db": 85.65702464135146,
+  "unique_positions": 28,
+  "object_windows": 320
+ },
+ "7/simple": {
+  "hashes": {
+   ".ac4": "47042bba10af8b7e4b33666ef423842be620c8e3ea3a942f0c1eb1ab33b04221",
+   ".mp4": "1cf91e80afa5dac4a0a2f2bad1fe1a5d16e41c54922febf0e2b8094aa7d79bad"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 59617,
+  "wet_bits": 0,
+  "core_sha256": "9147544fb541d0a93f2b2bb260a0921715097c0141b7027bc295143c90351692",
+  "objects_sha256": "726ae57beb38d3f9f2cb53e4166056206a1f2cc85d1168d2152e01dd5196f0e6",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 7 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6",
+  "predicted": [
+   33.841033096,
+   48.46105511,
+   33.958402828,
+   43.87090371,
+   34.232074125,
+   45.748864641,
+   33.909828111
+  ],
+  "measured": [
+   33.84103357633576,
+   48.46105196341588,
+   33.958403118025274,
+   43.87090388538435,
+   34.23207467323156,
+   45.748864973904695,
+   33.90982842927125
+  ],
+  "max_error_db": 3.1465841132671812e-06,
+  "lost": [],
+  "minimum": 33.84103357633576,
+  "mean": 39.14602294565268,
+  "worst": 0,
+  "metrics": {
+   "direction": 0.001215113462035712,
+   "leak": 0.0010606557497104695,
+   "level_db": 0.06912906742638929,
+   "step": 0.0009162708243253509
+  },
+  "swapped_direction": 0.5000000009572881,
+  "missing_level_db": 82.43118877596986,
+  "unique_positions": 40,
+  "object_windows": 448
+ },
+ "7/aspx": {
+  "hashes": {
+   ".ac4": "80102a231881b38406243ccd54b4534ef11fb233ec1d32f1c622c92edca75466",
+   ".mp4": "5a6b8c11fdb8e9b82d50b3d8edc8fbc2e88843d2193b7a3512b0f6b92d405a91"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 59570,
+  "wet_bits": 0,
+  "core_sha256": "56607af1596782232387cb274e7c97228849e81ba7967cfae9d46f0f30475319",
+  "objects_sha256": "e2375490dbc021b2cf0a36857cfcd370e48164a37108e697cc77656f189b5cff",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 7 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6 --aspx",
+  "predicted": [
+   33.841030444,
+   48.461003877,
+   33.958399273,
+   43.870832501,
+   34.232075361,
+   45.748912535,
+   33.909827535
+  ],
+  "measured": [
+   33.84103093346007,
+   48.46100061451402,
+   33.95839962873853,
+   43.87083292568675,
+   34.2320758780441,
+   45.74891271663097,
+   33.90982788183816
+  ],
+  "max_error_db": 3.262485982702401e-06,
+  "lost": [],
+  "minimum": 33.84103093346007,
+  "mean": 39.14601151127323,
+  "worst": 0,
+  "metrics": {
+   "direction": 0.0012151132548574805,
+   "leak": 0.0010606555696197778,
+   "level_db": 0.06912902385268681,
+   "step": 0.0009162696664585825
+  },
+  "swapped_direction": 0.500000000957004,
+  "missing_level_db": 82.42811972468525,
+  "unique_positions": 40,
+  "object_windows": 448
+ },
+ "9/simple": {
+  "hashes": {
+   ".ac4": "bf60cf0d1c3a537b8ab3835ef53d7f585ac7c8952d3dd140f4b457af402c0518",
+   ".mp4": "02227080c619d1ec178703bea145b0dc387366df91165aada0b651422567549e"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 111602,
+  "wet_bits": 0,
+  "core_sha256": "c5296e2843870f27abc4b8d3ee8258581d382de82c89257eabd59feaf223d63e",
+  "objects_sha256": "cfc9cb1b5da309aa60451bdc3bbfd681668f081e3e7af449418c41157789f559",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 9 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6",
+  "predicted": [
+   33.114253218,
+   48.442762593,
+   33.257866827,
+   43.055439814,
+   34.287115146,
+   43.384513206,
+   32.664253678,
+   43.636682352,
+   46.156046332
+  ],
+  "measured": [
+   33.11425368501463,
+   48.44275974631648,
+   33.257867159569386,
+   43.0554400912567,
+   34.28711572448237,
+   43.38451263377899,
+   32.6642539610891,
+   43.636682561674796,
+   46.15604595166737
+  ],
+  "max_error_db": 2.846683514690085e-06,
+  "lost": [],
+  "minimum": 32.6642539610891,
+  "mean": 39.77765905720553,
+  "worst": 6,
+  "metrics": {
+   "direction": 0.0011238558292599617,
+   "leak": 0.0010595976540717384,
+   "level_db": 0.06912905446497787,
+   "step": 0.0009173214349437031
+  },
+  "swapped_direction": 0.49999999863466943,
+  "missing_level_db": 81.16678836527386,
+  "unique_positions": 52,
+  "object_windows": 576
+ },
+ "9/aspx": {
+  "hashes": {
+   ".ac4": "194da1ad544b91824bb509c4f06dd34b185a4dcc2d79a3b1d9d9ae1fcf9ca0cd",
+   ".mp4": "be4526fb5b78ee375573eafee8d428ff2ceb420d812503de6e4e9a049690e62c"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 111533,
+  "wet_bits": 0,
+  "core_sha256": "b51b81cd0c3dcd9267baa04957d452794fb3f52129326418cd212acabef48a31",
+  "objects_sha256": "702f5b459b3aa2be274328a4bcd5ce8a4cd5bf54e9f6c515e9c8345c176dac76",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 9 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6 --aspx",
+  "predicted": [
+   33.114250627,
+   48.442705726,
+   33.257863253,
+   43.055373563,
+   34.287116702,
+   43.384553011,
+   32.66425442,
+   43.621344106,
+   46.088148278
+  ],
+  "measured": [
+   33.11425104634772,
+   48.442702683508195,
+   33.257863648744475,
+   43.055373917327884,
+   34.287117220818054,
+   43.38455233232621,
+   32.66425468412509,
+   43.62134429061511,
+   46.088147672113415
+  ],
+  "max_error_db": 3.0424918051608074e-06,
+  "lost": [],
+  "minimum": 32.66425468412509,
+  "mean": 39.76840083288069,
+  "worst": 6,
+  "metrics": {
+   "direction": 0.0011238558338784994,
+   "leak": 0.0010595976591091347,
+   "level_db": 0.06912901086866516,
+   "step": 0.000917320407817041
+  },
+  "swapped_direction": 0.4999999986347908,
+  "missing_level_db": 81.16683644883551,
+  "unique_positions": 52,
+  "object_windows": 576
+ },
+ "11/simple": {
+  "hashes": {
+   ".ac4": "8214b2412bd33bdb1abb0e5d4c200595bcbe89d2632c7e1336493167e15ca677",
+   ".mp4": "7f5c3e8822bff164a2bb86550fb322ff0fd409239cdabfa692d6bdd765c0f483"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 159386,
+  "wet_bits": 0,
+  "core_sha256": "82a33e8a381abd30bbf4c30b02f8e2b5c91e3bfb373feb4154bedb8cce7abe73",
+  "objects_sha256": "4892d8873987759770b041280d0e80e279cd2afd29033e22045d97fa71750fbf",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 11 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6",
+  "predicted": [
+   33.112563321,
+   48.437241689,
+   33.265271308,
+   43.025150076,
+   34.584745917,
+   43.380690876,
+   32.687684425,
+   42.161362175,
+   45.87255499,
+   43.651082747,
+   45.00836568
+  ],
+  "measured": [
+   33.11256380359439,
+   48.43723853380923,
+   33.26527162244509,
+   43.025150223814244,
+   34.58474648343027,
+   43.38069031723458,
+   32.68768491056428,
+   42.161362357996296,
+   45.87255457371802,
+   43.651082657305466,
+   45.008365749001584
+  ],
+  "max_error_db": 3.155190768211469e-06,
+  "lost": [],
+  "minimum": 32.68768491056428,
+  "mean": 40.471519202992134,
+  "worst": 6,
+  "metrics": {
+   "direction": 0.0011238566400671693,
+   "leak": 0.0010595985074460883,
+   "level_db": 0.06898009519762714,
+   "step": 0.000917322070233985
+  },
+  "swapped_direction": 0.4999999981271478,
+  "missing_level_db": 78.96924676979462,
+  "unique_positions": 62,
+  "object_windows": 704
+ },
+ "11/aspx": {
+  "hashes": {
+   ".ac4": "b0df10ae7ebd1a8229b82db91e2f45a1b87d638e808b3ffeb9b50dc4993e8929",
+   ".mp4": "5a0fbc787424ba1078e5a2428ec00f74c7b419b0ffef8c4c7dddb424de103c8e"
+  },
+  "frames": 50,
+  "entries": [
+   0,
+   1,
+   6,
+   12,
+   18,
+   24,
+   30,
+   36,
+   42,
+   48
+  ],
+  "dry_bits": 159396,
+  "wet_bits": 0,
+  "core_sha256": "ba7c4a847f703636c5c1cc429bd02870a85a78aab022a470843f3cd186a38666",
+  "objects_sha256": "6fda43c5abeef332efe7131bae7b790592f923efa957ad781bba584d4e21f0ca",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 11 --cbr 1500 --bands 23 --adaptive-downmix --sparse --absent --oamd-reuse --time-diff --iframe-interval 6 --aspx",
+  "predicted": [
+   33.112559335,
+   48.437165144,
+   33.265266117,
+   43.025071406,
+   34.584747849,
+   43.3807358,
+   32.687685285,
+   42.150442918,
+   45.808934648,
+   43.60888505,
+   44.932406045
+  ],
+  "measured": [
+   33.11255976424975,
+   48.43716217056337,
+   33.26526639001351,
+   43.02507153146319,
+   34.58474841234275,
+   43.38073499391322,
+   32.68768566784706,
+   42.15044287788828,
+   45.80893409795625,
+   43.60888497411167,
+   44.9324063718296
+  ],
+  "max_error_db": 2.9734366293610037e-06,
+  "lost": [],
+  "minimum": 32.68768566784706,
+  "mean": 40.45399065928897,
+  "worst": 6,
+  "metrics": {
+   "direction": 0.0011238566445163102,
+   "leak": 0.001059598512405361,
+   "level_db": 0.06898005070408128,
+   "step": 0.0009173210387191672
+  },
+  "swapped_direction": 0.49999999812705115,
+  "missing_level_db": 78.96937894994922,
+  "unique_positions": 62,
+  "object_windows": 704
+ }
+}

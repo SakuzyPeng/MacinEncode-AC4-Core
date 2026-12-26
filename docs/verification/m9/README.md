@@ -92,6 +92,25 @@ python3 "$V/playback.py" "$PLAYBACK_ENCODER" "$WORK/probe" "$FIELDS" "$WORK" "$W
 python3 "$V/targets.py" "$ENC" "$CARGO_TARGET_DIR/release/libmacinencode_ac4_core.rlib" "$WORK/probe" "$WORK" "$WORK/playback.json.gz" "$WORK/targets.json.gz"
 ```
 
+### 显式对象模式的短片边界
+
+在首轮整片验收 `0947d95` 的定位补测中，DRP 显式对象模式从最后一个独立入口播放余下五帧时全静音。为区分等级、片长和入口日程的影响，另用幅度 0.035、750 Hz 的单对象余弦交叉测量。以采样 1、2049 的位置跳变分别控制第 1、2 帧是否需要前值。十一路使用手工指定的保留值 4，以便测量其显式模式，其余布局使用最低适用等级。
+
+- [起播与时长](startup.json.gz)覆盖 57 组。ffprobe 读回的时基、编辑长度及总帧数均正确。DRP 显式对象模式的 MP4 实际输出长度为 32 × ⌊N / 32⌋。非整倍数的 13 组均损失末尾一个采样。常规和显式核心模式在受测八组中均按编辑长度输出。常规模式下的十一路等级 4 保留静音结果。
+- [入口边界](startup-edges.json.gz)和[顺延后的细分测量](startup-late.json.gz)各有 38、46 组。三个记录共含 140 条不同码流。逐个检查 AC41 与 MP4 节目窗的 PCM16 峰值，以输入幅度的 1% 区分可辨标记和仅有极小残余的情况。第二个入口在第 1 帧时，1,056 采样的 MP4 静音，1,088 采样的两种封装峰值均为 150。顺延到第 2 帧时，从该入口对应的节目采样起余下 960 个采样，两种封装峰值均只有 4。余下 992 个采样时，峰值分别为 108、104。四种核心和两种编码方式的临界读数相同。
+- [修正后的双平台复核](timing-verify.json)覆盖上述所有不同码流。未指定目标时两个文件的哈希均不变。显式要求 `--playback drp-objects` 时 65 条通过，62 条因起播条件被拒绝，13 条因时长被拒绝。另把第二个入口推迟至第 3 帧，16 组中 960 与 992 采样分别在全部布局被拒绝和通过。另 8 组将编辑长度改为 2063 或 2079 个采样，DRP 输出 2048 个采样，指定该目标时均被拒绝。详见 [ADR-0024](../../decisions/0024-ajoc-playback-targets.md)。
+
+以上只判断整片能否在受测条件下启动并保留长度。即使通过，播放器也可能丢失片首的一部分声音。这些限制不改变其他播放器目标、原始帧、节目时长或入口日程。定位起播的预卷另列。
+
+原始短片测量使用 `0947d95` 的两平台例程。以下 `FIRST`、`FIRST_LINUX`、`FIRST_BIN` 分别指该提交的本机例程、Linux 转发命令和 Linux 实际二进制。最后一条用当前实现复核已登记的测量结果。
+
+```sh
+python3 "$V/startup_checks.py" "$FIRST" "$FIRST_LINUX" "$FIRST_BIN" "$WORK/probe" "$WORK" "$WORK/startup.json.gz"
+python3 "$V/startup_edges.py" "$FIRST" "$FIRST_LINUX" "$FIRST_BIN" "$WORK/probe" "$WORK" "$WORK/startup-edges.json.gz"
+python3 "$V/startup_late.py" "$FIRST" "$FIRST_LINUX" "$FIRST_BIN" "$WORK/probe" "$WORK" "$WORK/startup-late.json.gz"
+python3 "$V/timing_verify.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/timing-verify.json"
+```
+
 ## M9-9　核心对象空间标定
 
 [calibrate.py](calibrate.py) 在固定分配基线 `0a9492a` 上使用独立标定信号。每种布局分别测试 SIMPLE 和 A-SPX，各 6 组。48 组的两种封装逐字节跨平台一致。按 ICLForge 核心对象输出衡量，坐标采用各自全带声像目标，未经过 5.1 扬声器折叠。[全部读数和冻结限值](calibration.json)。
@@ -117,6 +136,16 @@ python3 "$V/targets.py" "$ENC" "$CARGO_TARGET_DIR/release/libmacinencode_ac4_cor
 ```sh
 python3 "$V/calibrate.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/calibration.json"
 cmp "$V/calibration.json" "$WORK/calibration.json"
+```
+
+### 邻格与跨层补测
+
+最终基线 `161405b` 的[邻格对照](grid-sweep.json)使用不同于标定组的正弦标记。每列从自身的可编码锚点起，在三个坐标轴分别移动正负一个网格步长，边界处钳位，然后返回初值。每段 12,288 采样，在中间 4,096 采样中按 512 点投影到各列。参考功率取自独立点声源插值。依次比较位置误差、功率份额、电平及相邻测量窗之间的变化残差，保留段间切换前后的稳态读数。
+
+四种路数的 SIMPLE、A-SPX 共 8 组，400 帧、80 个入口，4,096 个对象测量窗。最大方向偏差 0.001216、泄漏 0.001061、电平偏差 0.06913 dB、变化残差 0.000918，均为向上取整。各轨迹包含的分立坐标数按对象累加，五、七、九、十一路分别为 28、40、52、62。独立交换左右前方、左右顶中、同侧顶前与顶后、同侧侧方与后角，方向误差均超过 0.49。删除末列后各组电平偏差都超过 78 dB。负例均越过原有门限。
+
+```sh
+python3 "$V/grid_sweep.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/grid-sweep.json"
 ```
 
 ## M9-10　自适应对象分配
