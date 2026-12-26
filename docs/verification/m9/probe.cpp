@@ -76,6 +76,7 @@ int main(int argc, char **argv) {
                                                    "reference_scale_factor",
                                                    "b_snf_data_exists",
                                                    "aspx_start_freq",
+                                                   "aspx_interpolation",
                                                    "aspx_xover_subband_offset",
                                                    "aspx_int_class",
                                                    "aspx_balance",

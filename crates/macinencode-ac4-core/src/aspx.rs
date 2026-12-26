@@ -85,9 +85,18 @@ impl AspxEnvelope {
     }
 }
 
+/// M9 的七至十一路共享一个包络组，逐组估计能避免窄带复制源只占一条子带时损失能量。
+/// 解码含义见 TS103190-1:v1.4.1:5.7.6.4.2.1，选用哪一种是工程决策（ADR-0020）。
+pub(crate) const WIDE_ASPX_SETTINGS: AspxSettings = AspxSettings {
+    interpolation: false,
+    ..M4_2_ASPX_SETTINGS
+};
+
 /// `aspx_config()` 中本子集不受语法约束的字段，以及压扩的关闭写法。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AspxSettings {
+    /// `aspx_interpolation`，逐子带或按包络组估计复制信号功率。
+    pub(crate) interpolation: bool,
     /// `aspx_quant_mode_env`。FIXFIX 单包络时解码端改用 1.5 dB，本字段不影响包络编码。
     pub(crate) quant_mode_env: u8,
     /// `aspx_noise_sbg`。`sbz / sbx = 62 / 59` 时任何取值都只得到一个噪声子带组（伪代码 70）。
@@ -109,6 +118,7 @@ pub(crate) struct AspxSettings {
 /// `aspx_freq_res`），压扩写 `sync_flag = 1`、`b_compand_on = 0`、`b_compand_avg = 0`。复测记录没有列出这几项，
 /// 由六条对照码流的 SHA-256 唯一确定。
 pub(crate) const M4_2_ASPX_SETTINGS: AspxSettings = AspxSettings {
+    interpolation: true,
     quant_mode_env: 0,
     noise_sbg: 0,
     num_env_bits_fixfix: 0,
@@ -119,13 +129,13 @@ pub(crate) const M4_2_ASPX_SETTINGS: AspxSettings = AspxSettings {
 };
 
 /// `aspx_config()`（`TS103190-1:v1.4.1:4.2.12.1` 表 50），I 帧写在 `var_channel_element()` 中。
-/// 插值、预平坦化和限幅器分别取 1、0、0（ADR-0009 第 3 条）。
+/// 五路沿用 ADR-0009 的逐子带插值。预平坦化和限幅器均关闭。
 pub(crate) fn write_aspx_config(w: &mut BitWriter, settings: &AspxSettings) -> Result<()> {
     w.write_bits(u64::from(settings.quant_mode_env), 1)?; // aspx_quant_mode_env
     w.write_bits(START_FREQ, 3)?; // aspx_start_freq
     w.write_bits(STOP_FREQ, 2)?; // aspx_stop_freq
     w.write_bits(MASTER_FREQ_SCALE, 1)?; // aspx_master_freq_scale
-    w.write_bool(true)?; // aspx_interpolation（表 120）
+    w.write_bool(settings.interpolation)?; // aspx_interpolation（表 120）
     w.write_bool(false)?; // aspx_preflat（表 121）
     w.write_bool(false)?; // aspx_limiter（表 122）
     w.write_bits(u64::from(settings.noise_sbg), 2)?; // aspx_noise_sbg
@@ -262,6 +272,10 @@ mod tests {
         assert_eq!(
             bits(|w| write_aspx_config(w, &settings)),
             "0".to_owned() + "111" + "00" + "1" + "1" + "0" + "0" + "00" + "0" + "11"
+        );
+        assert_eq!(
+            bits(|w| write_aspx_config(w, &WIDE_ASPX_SETTINGS)),
+            "011100100000011"
         );
         assert_eq!(bits(|w| write_companding_off(w, &settings)), "100");
         let per_channel = AspxSettings {

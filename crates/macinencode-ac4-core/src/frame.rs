@@ -1462,7 +1462,11 @@ impl<'a, const N: usize> DynamicCore<'a, N> {
             spectra: self.spectra,
             aspx: self.aspx.map(|envelopes| AspxCore {
                 envelopes,
-                settings: &M4_2_ASPX_SETTINGS,
+                settings: if N == AJOC_CORE_CHANNELS {
+                    &M4_2_ASPX_SETTINGS
+                } else {
+                    &crate::aspx::WIDE_ASPX_SETTINGS
+                },
             }),
             lfe: self.lfe,
         }

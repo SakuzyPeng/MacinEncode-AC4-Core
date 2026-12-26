@@ -105,6 +105,8 @@ class Trace:
         assert start < pairs[0][0] < config and pairs[-1][0] == config + 1
         assert len(self.get("b_compand_on")) == int(aspx and n <= 5)
         assert len(self.get("aspx_start_freq")) == int(aspx and self.entry)
+        if aspx and self.entry:
+            assert self.one("aspx_interpolation")[1] == int(n == 5)
         assert len(self.get("aspx_xover_subband_offset")) == aspx * self.entry * (n // 2 + 1)
         assert len(self.get("aspx_balance")) == aspx * (n // 2)
         assert len(self.get("aspx_int_class")) == aspx * n
