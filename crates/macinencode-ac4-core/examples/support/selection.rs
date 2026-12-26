@@ -3,11 +3,31 @@
 use super::{EncodeRequest, ObjectInputs, Scene};
 use macinencode_ac4_core::program::{AjocPcmSource, AjocSelection, AjocTrial, ParameterLocks};
 use macinencode_ac4_core::{
-    AjocBandSelection, AjocDataPoints, AjocQuantization, AjocRouting, CoreAllocation, MdCompat,
-    RateControl,
+    AjocBandSelection, AjocDataPoints, AjocOptions, AjocQuantization, AjocRouting, CoreAllocation,
+    MdCompat, PlaybackTarget, RateControl,
 };
 use std::fmt::Write;
 use std::path::Path;
+
+const TARGETS: [(&str, PlaybackTarget); 5] = [
+    ("drp-default", PlaybackTarget::Drp43Default),
+    ("drp-core", PlaybackTarget::Drp43Core),
+    ("drp-objects", PlaybackTarget::Drp43Objects),
+    ("iclforge-core", PlaybackTarget::IclForgeCore),
+    ("iclforge-objects", PlaybackTarget::IclForgeObjects),
+];
+
+pub(super) fn playback(label: &str) -> Result<PlaybackTarget, String> {
+    TARGETS
+        .into_iter()
+        .find_map(|(key, target)| (key == label).then_some(target))
+        .ok_or_else(|| {
+            format!(
+                "unknown --playback target {label:?}, expected one of {}",
+                TARGETS.map(|(key, _)| key).join(", ")
+            )
+        })
+}
 
 pub(super) struct Files<'a> {
     pub scene_path: &'a Path,
@@ -46,7 +66,7 @@ pub(super) fn locks(text: &str) -> Result<ParameterLocks, String> {
     Ok(locks)
 }
 
-fn replay_flags(t: &AjocTrial, routing: AjocRouting) -> String {
+fn replay_flags(t: &AjocTrial, options: AjocOptions) -> String {
     let c = t.config;
     let p = c.parameters;
     let mut args = format!("--core-channels {}", t.layout.channels());
@@ -58,6 +78,13 @@ fn replay_flags(t: &AjocTrial, routing: AjocRouting) -> String {
     }
     if let MdCompat::Level(level) = c.md_compat {
         write!(&mut args, " --md-compat {level}").unwrap();
+    }
+    if let Some(target) = options.playback {
+        let label = TARGETS
+            .into_iter()
+            .find_map(|(name, t)| (t == target).then_some(name))
+            .expect("解析时只接受已知目标");
+        write!(&mut args, " --playback {label}").unwrap();
     }
     match p.bands {
         AjocBandSelection::Automatic => args.push_str(" --bands auto"),
@@ -78,7 +105,10 @@ fn replay_flags(t: &AjocTrial, routing: AjocRouting) -> String {
         .unwrap();
     }
     for (enabled, flag) in [
-        (routing == AjocRouting::Adaptive, " --adaptive-downmix"),
+        (
+            options.routing == AjocRouting::Adaptive,
+            " --adaptive-downmix",
+        ),
         (p.sparse, " --sparse"),
         (p.absent_objects, " --absent"),
         (p.quantization == AjocQuantization::Coarse, " --coarse"),
@@ -98,9 +128,9 @@ fn replay_flags(t: &AjocTrial, routing: AjocRouting) -> String {
     args
 }
 
-pub(super) fn trials(rows: &[AjocTrial], routing: AjocRouting) {
+pub(super) fn trials(rows: &[AjocTrial], options: AjocOptions) {
     for (index, trial) in rows.iter().enumerate() {
-        let flags = replay_flags(trial, routing);
+        let flags = replay_flags(trial, options);
         match &trial.result {
             Ok(summary) => {
                 let show =
@@ -124,7 +154,7 @@ pub(super) fn trials(rows: &[AjocTrial], routing: AjocRouting) {
 }
 
 pub(super) fn report(choice: &AjocSelection, request: &EncodeRequest<'_>, verbose: bool) {
-    let routing = request.options.routing;
+    let options = request.options;
     if verbose {
         for rank in choice.ranking() {
             eprintln!(
@@ -135,7 +165,7 @@ pub(super) fn report(choice: &AjocSelection, request: &EncodeRequest<'_>, verbos
                 rank.extra_cost
             );
         }
-        trials(choice.trials(), routing);
+        trials(choice.trials(), options);
         if let Some(reference) = choice.reference_index() {
             eprintln!("reference trial {reference}");
         }
@@ -145,6 +175,6 @@ pub(super) fn report(choice: &AjocSelection, request: &EncodeRequest<'_>, verbos
         choice.selected_index(),
         choice.trials().len(),
         request.config.scale_factor,
-        replay_flags(choice.selected(), routing)
+        replay_flags(choice.selected(), options)
     );
 }

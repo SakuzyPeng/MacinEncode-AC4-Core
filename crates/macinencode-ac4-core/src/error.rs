@@ -277,7 +277,7 @@ pub enum Error {
         expected: u8,
         found: u8,
     },
-    /// `md_compat` 不能标示上混 `objects` 个全带对象的五点核心 presentation：须为 1、2、3 或 7 且不低于表 55 的最低等级
+    /// `md_compat` 不能标示上混 `objects` 个全带对象的当前核心 presentation：须为 1、2、3 或 7 且不低于表 55 的最低等级
     /// `minimum`，或为 Dolby 码流实测的 4；静态核心只写最低等级（`TS103190-2:v1.3.1:6.3.2.2.3`，ADR-0018 第 3 条）。
     UnsupportedMdCompat {
         md_compat: u8,
@@ -288,6 +288,12 @@ pub enum Error {
     MdCompatNeedsDynamicCore,
     /// 自适应对象分配只能用于动态核心。
     AdaptiveRoutingNeedsDynamicCore,
+    /// 调用方指定了播放目标，当前组合未验证、静音、丢失标记或解码失败。
+    PlaybackUnavailable {
+        target: crate::PlaybackTarget,
+        profile: crate::AjocPlayback,
+        status: crate::PlaybackStatus,
+    },
 }
 
 /// 预检报告的功率值。按位保存和比较，使 [`Error`] 保持 `Eq`。
@@ -770,6 +776,20 @@ impl fmt::Display for Error {
                 f,
                 "md_compat {md_compat} cannot signal an upmix object count of {objects}: use 1, 2, 3 or 7 \
                  no lower than {minimum}, or the observed 4 with the dynamic core"
+            ),
+            Self::PlaybackUnavailable {
+                target,
+                profile,
+                status,
+            } => write!(
+                f,
+                "{target}: {status} for {:?} {}-channel {} core{}, {} objects, md_compat {}",
+                profile.downmix,
+                profile.layout.channels(),
+                if profile.aspx { "A-SPX" } else { "SIMPLE" },
+                if profile.lfe { " with LFE" } else { "" },
+                profile.objects,
+                profile.md_compat,
             ),
             Self::AdaptiveRoutingNeedsDynamicCore => f.write_str("adaptive routing requires a dynamic A-JOC core"),
             Self::MdCompatNeedsDynamicCore => f.write_str(

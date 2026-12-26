@@ -554,3 +554,112 @@ fn only_the_last_drain_frame_exceeds_the_preferred_layout_budget() {
         })
     )));
 }
+
+#[test]
+fn strict_playback_preserves_counts_modes_and_explicit_experimental_levels() {
+    use crate::{PlaybackStatus, PlaybackTarget};
+    let meta = vec![fixed(-1.0, 1.0, 0.0); 20];
+    let options = |target| AjocOptions {
+        playback: Some(target),
+        ..Default::default()
+    };
+    let default = options(PlaybackTarget::Drp43Default);
+    let explicit = options(PlaybackTarget::Drp43Objects);
+    let experiment = M3Config {
+        md_compat: MdCompat::Level(4),
+        ..CONFIG
+    };
+    let unavailable = AjocEncoder::<5>::with_options(CONFIG, &meta, default).unwrap_err();
+    assert!(matches!(
+        unavailable,
+        Error::PlaybackUnavailable {
+            target: PlaybackTarget::Drp43Default,
+            profile: crate::AjocPlayback {
+                objects: 20,
+                md_compat: 7,
+                ..
+            },
+            status: PlaybackStatus::Silent
+        }
+    ));
+    assert!(AjocEncoder::<11>::with_options(experiment, &meta, explicit).is_ok());
+    assert!(matches!(
+        AjocEncoder::<9>::with_options(experiment, &meta, default),
+        Err(Error::PlaybackUnavailable {
+            status: PlaybackStatus::Silent,
+            ..
+        })
+    ));
+    assert!(
+        AjocEncoder::<11>::with_options(CONFIG, &meta, options(PlaybackTarget::IclForgeObjects))
+            .is_ok()
+    );
+    // 即使输入源本身不可读，全部布局已确认静音时也不应打开它或更改对象数。
+    let mut unread = Replay {
+        data: vec![],
+        pass: 0,
+        mutate: false,
+        fail: true,
+    };
+    for mode in [SelectionMode::Balanced, SelectionMode::HighestQuality] {
+        for tune in [None, Some(ParameterLocks::default())] {
+            let err = select_ajoc(&mut unread, &meta, mode, CONFIG, explicit, tune).unwrap_err();
+            let SelectionError::NoCandidate(rows) = err else {
+                panic!("不能读取输入或改写为等级 4")
+            };
+            assert_eq!(rows.len(), 4);
+            for trial in rows {
+                assert_eq!(trial.config.md_compat, MdCompat::Minimum);
+                assert!(matches!(
+                    trial.result,
+                    Err(TrialFailure {
+                        frame: None,
+                        error: Error::PlaybackUnavailable {
+                            profile: crate::AjocPlayback {
+                                objects: 20,
+                                md_compat: 7,
+                                ..
+                            },
+                            status: PlaybackStatus::Silent,
+                            ..
+                        }
+                    })
+                ));
+            }
+        }
+    }
+    let one = meta.get(..1).unwrap();
+    let old = M3Config {
+        downmix: AjocDownmix::Static,
+        ..CONFIG
+    };
+    assert!(matches!(
+        AjocEncoder::<5>::with_options(old, one, default),
+        Err(Error::PlaybackUnavailable {
+            status: PlaybackStatus::Unverified,
+            ..
+        })
+    ));
+    for mode in [SelectionMode::Balanced, SelectionMode::HighestQuality] {
+        let mut input: &[&[f32]] = &[&[0.1; 200]];
+        let selection = select_ajoc(&mut input, one, mode, CONFIG, default, None).unwrap();
+        assert_eq!(selection.ranking().len(), 3);
+        assert!(selection.selected().layout.channels() <= 9);
+        assert!(
+            selection
+                .trials()
+                .iter()
+                .any(|t| t.layout == AjocCoreLayout::Eleven
+                    && matches!(
+                        t.result,
+                        Err(TrialFailure {
+                            frame: None,
+                            error: Error::PlaybackUnavailable {
+                                status: PlaybackStatus::Silent,
+                                ..
+                            }
+                        })
+                    ))
+        );
+    }
+}

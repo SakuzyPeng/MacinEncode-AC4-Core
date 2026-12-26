@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
@@ -42,7 +42,8 @@
 //! 自动选路默认动态分配。手动路数可显式开启，自动路数用 --fixed-downmix 关闭。
 //! --auto-tune 独立开启未锁定参数的比较。--report-candidates 向标准错误写出重放参数和失败原因。
 //! TOC、dac4 和 MIME codecs 的 `md_compat` 缺省按 ADR-0020 同时核对布局与对象数。`--md-compat N` 只用于动态核心，指定不低于缺省值的 1、2、3 或 7，或观测到的 Dolby 写法 4；
-//! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。对 18–20 个对象另提示 DRP 4.3 的播放限制。
+//! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。对等级 4 和 7 另提示 DRP 4.3 的播放限制。
+//! --playback 对动态核心按 ADR-0024 限定目标。无已验证的可播配置时不输出。
 
 use macinencode_ac4_core::program::{
     AjocSelection, SelectionError, SelectionMode, select_ajoc, tune_ajoc,
@@ -73,7 +74,7 @@ use scene_file::{ObjectInputs, Scene, parse_scene};
 const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] \
                      [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
                      [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
-                     [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]";
+                     [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限，与其他例程相同。写帧器另按 ADR-0008 第 7 条限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -113,6 +114,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut interval = None;
     let mut dependency = FrameDependency::NONE;
     let mut md_compat = MdCompat::Minimum;
+    let mut playback = None;
     let scene_path = loop {
         let arg = args.next().ok_or(USAGE)?;
         match arg.to_str() {
@@ -205,7 +207,11 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                 dependency.time_differential = true;
             }
             Some("--oamd-reuse") if !dependency.oamd_reuse => dependency.oamd_reuse = true,
-            // 等级是否可用由编码器按核心和对象数判断（ADR-0018 第 3 条）。
+            Some("--playback") if playback.is_none() => {
+                let arg = args.next().ok_or(USAGE)?;
+                playback = Some(selection::playback(arg.to_str().ok_or(USAGE)?)?);
+            }
+            // 等级是否可用由编码器按核心和对象数判断（ADR-0020）。
             Some("--md-compat") if md_compat == MdCompat::Minimum => {
                 md_compat = args
                     .next()
@@ -275,6 +281,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         options: AjocOptions {
             routing,
             estimate_quality,
+            playback,
         },
         show_bands: bands.is_some(),
         show_interval: interval.is_some(),
@@ -308,7 +315,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         }
         .map_err(|error| {
             if verbose && let SelectionError::NoCandidate(trials) = &error {
-                selection::trials(trials, routing);
+                selection::trials(trials, request.options);
             }
             error.to_string()
         })?;
@@ -411,24 +418,14 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
     let sync_path = with_suffix(out_dir, stem, ".ac4");
     let mp4_path = with_suffix(out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
-    if N != 5 && matches!(record.md_compat, 4 | 7) {
-        eprintln!(
-            "warning: md_compat {} with {N} core signals needs separate playback verification",
-            record.md_compat
-        );
-    } else if metadata.len() >= 18 {
-        match record.md_compat {
-            7 => eprintln!(
-                "warning: md_compat 7 is the standard minimum for this object count. Dolby Reference Player \
-                 4.3.0.19350 rendered silence with this level in default, core and object modes. \
-                 For a DRP comparison, use experimental --md-compat 4 and select explicit core or object output."
-            ),
-            4 => eprintln!(
-                "warning: md_compat 4 is reserved in TS 103 190-2 v1.3.1. For this object count, \
-                 Dolby Reference Player 4.3.0.19350 needs explicit core or object output for audible playback."
-            ),
-            _ => {}
-        }
+    match record.md_compat {
+        7 => eprintln!(
+            "warning: Dolby Reference Player 4.3.0.19350 rendered silence for md_compat 7 in default, core and object modes (5.1 output)."
+        ),
+        4 => eprintln!(
+            "warning: md_compat 4 is reserved in TS 103 190-2 v1.3.1. Dolby Reference Player 4.3.0.19350 rendered silence in default mode and audible output in explicit core and object modes (5.1 output)."
+        ),
+        _ => {}
     }
     for diagnostic in &record.gain_deviations {
         eprintln!(
@@ -720,6 +717,93 @@ mod tests {
                 assert!(!dir.join(format!("reject.{ext}")).exists());
             }
         }
+    }
+
+    #[test]
+    fn playback_constraint_never_changes_an_explicit_level_or_layout() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let scene = "object test.wav\nposition -1 1 0\n";
+        write_wavs(dir, &["test.wav"], 1200);
+        for (i, (flags, why)) in [
+            (
+                &["--core-channels", "11", "--playback", "drp-core"][..],
+                "silent",
+            ),
+            (
+                &[
+                    "--core-channels",
+                    "7",
+                    "--md-compat",
+                    "4",
+                    "--playback",
+                    "drp-default",
+                ],
+                "silent",
+            ),
+            (&["--playback", "drp-default"], "unverified"),
+            (&["--playback", "drp-unknown"], "unknown --playback"),
+            (
+                &["--playback", "drp-core", "--playback", "drp-objects"],
+                "unexpected option",
+            ),
+            (
+                &[
+                    "--core-channels",
+                    "balanced",
+                    "--md-compat",
+                    "7",
+                    "--playback",
+                    "drp-objects",
+                ],
+                "4 attempted",
+            ),
+            (
+                &[
+                    "--core-channels",
+                    "quality",
+                    "--md-compat",
+                    "7",
+                    "--playback",
+                    "drp-objects",
+                    "--auto-tune",
+                    "--report-candidates",
+                ],
+                "4 attempted",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let e = encode_scene_with(dir, &format!("reject{i}.txt"), scene, flags).unwrap_err();
+            assert!(e.contains(why), "{e}");
+            for ext in ["ac4", "mp4"] {
+                assert!(!dir.join(format!("reject{i}.{ext}")).exists());
+            }
+        }
+        let ok = encode_scene_with(
+            dir,
+            "exp.txt",
+            scene,
+            &[
+                "--playback",
+                "drp-core",
+                "--md-compat",
+                "4",
+                "--core-channels",
+                "11",
+            ],
+        )
+        .unwrap();
+        assert!(ok.contains("eleven-point") && ok.contains("ac-4.02.01.04"));
+        let ok = encode_scene_with(
+            dir,
+            "icc.txt",
+            scene,
+            &["--core-channels", "11", "--playback", "iclforge-objects"],
+        )
+        .unwrap();
+        assert!(ok.contains("eleven-point") && ok.contains("ac-4.02.01.07"));
     }
 
     #[test]

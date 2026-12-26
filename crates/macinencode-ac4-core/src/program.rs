@@ -192,6 +192,7 @@ fn recoverable(error: Error) -> bool {
             | Error::CapacityExceeded { .. }
             | Error::QuantizedLineOutOfRange { .. }
             | Error::UnsupportedMdCompat { .. }
+            | Error::PlaybackUnavailable { .. }
     )
 }
 
@@ -451,9 +452,8 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
         let mut available = Vec::new();
         for layout in analyze::LAYOUTS {
             match self
-                .config
-                .md_compat
-                .resolve(self.config.downmix, layout, self.objects.len())
+                .options
+                .resolve_level(&self.config, layout, self.objects.len())
             {
                 Ok(_) => available.push(layout),
                 Err(error) if recoverable(error) => {

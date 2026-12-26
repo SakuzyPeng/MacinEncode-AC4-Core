@@ -55,6 +55,7 @@ pub mod mp4;
 pub mod oamd;
 #[cfg(feature = "spec-tables")]
 pub mod object_encoder;
+pub mod playback;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 pub mod program;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
@@ -110,6 +111,7 @@ pub use mp4::{
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 #[cfg(feature = "spec-tables")]
 pub use object_encoder::{M2Config, M2Encoder, M2Record};
+pub use playback::{AjocPlayback, PlaybackStatus, PlaybackTarget};
 pub use rate::{ConstantBitRate, MAX_CONSTANT_BIT_RATE, RateControl};
 pub use scene::{
     Event, FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule, RoomPosition, Timeline,

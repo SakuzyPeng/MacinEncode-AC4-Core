@@ -67,6 +67,31 @@ python3 "$V/layouts.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/lay
 python3 "$V/extensions.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/extensions.json"
 ```
 
+## M9-8　按指定播放模式筛选
+
+[实测记录](playback.json.gz)使用 `0a9492a` 的编码器。对 5、7、9、11 路各取 1–20 个全带对象，覆盖所有适用的等级和显式保留值 4。每种配置再交叉 SIMPLE、A-SPX、有无独立 LFE。[playback.py](playback.py) 共编码 1,024 组，每组各播放两种封装、三种模式。每个全带对象有独立的正弦标记，频率从 187.5 Hz 开始，每次递增 375 Hz。LFE 取 93.75 Hz。信号长 16,384 采样。
+
+| 实际等级 | 编码配置 | DRP 常规 | DRP 显式核心 | DRP 显式对象 |
+| --- | ---: | --- | --- | --- |
+| 1 | 60 | 有声 | 有声 | 有声 |
+| 2 | 120 | 有声 | 有声 | 有声 |
+| 3 | 204 | 有声 | 有声 | 有声 |
+| 4，保留值 | 320 | 静音 | 有声 | 有声 |
+| 7 | 320 | 静音 | 静音 | 静音 |
+
+DRP 4.3.0.19350 使用 5.1 输出。共 6,144 次播放，3,584 次检出所有标记，2,560 次为数字静音。AC41 和 MP4 逐项一致。分别检查到达流尾、CRC、错误日志、总长度及中部 8,192 采样。各标记在五个全带声道中的最大投影须达到输入幅度的 1%。这只用于识别有声输出，没有将 DRP 的 5.1 当作高度定位证据。
+
+[独立查表和逐对象 SNR](targets.json.gz)由 [targets.py](targets.py) 生成。它调用仅链接发布库的 [查询驱动](targets.rs)，对 2,816 组查询和五个目标逐项比较结果。已测的 1,024 组与记录一致，余下的 1,792 组均返回未验证。包括未测的对象数、保留值及等级不足的组合。编码时另行检查输入和等级。
+
+开启指定播放目标后重写全部 1,024 组，逐一复现原 AC41、MP4 以及 ICLForge 核心和上混 PCM 的 SHA-256。GPAC 读出的核心路数、全带对象数与等级均吻合。ICLForge `5b4d9cd` 解码时按 3361 个采样对齐，9,996 个全带对象的原始标记均归属正确，整段最低 SNR 为 44.40 dB。此项使用固定量化标记信号，复杂场景和低码率见其余验收。筛选范围见 [ADR-0024](../../decisions/0024-ajoc-playback-targets.md)。
+
+`FIELDS` 按 [M8 的 GPAC 驱动](../m8-acceptance-ee91e76/gpac_fields.c) 构建。首条命令的输入为原始编码器，第二条命令的输入为当前发布版。中途可用相同脚本与工具继续相同的输出文件名。完整证据只保存压缩 JSON。
+
+```sh
+python3 "$V/playback.py" "$PLAYBACK_ENCODER" "$WORK/probe" "$FIELDS" "$WORK" "$WORK/playback.json.gz"
+python3 "$V/targets.py" "$ENC" "$CARGO_TARGET_DIR/release/libmacinencode_ac4_core.rlib" "$WORK/probe" "$WORK" "$WORK/playback.json.gz" "$WORK/targets.json.gz"
+```
+
 ## M9-9　核心对象空间标定
 
 [calibrate.py](calibrate.py) 在固定分配基线 `0a9492a` 上使用独立标定信号。每种布局分别测试 SIMPLE 和 A-SPX，各 6 组。48 组的两种封装逐字节跨平台一致。按 ICLForge 核心对象输出衡量，坐标采用各自全带声像目标，未经过 5.1 扬声器折叠。[全部读数和冻结限值](calibration.json)。

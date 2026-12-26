@@ -187,6 +187,10 @@ Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将
 `--estimate-quality` 额外回放候选，报告原始全带对象的最低、平均和逐对象预测信噪比，不计 LFE。静音项显示为 `silent`。[计算口径和 Rust 接口](docs/decisions/0022-ajoc-candidate-scoring.md)。
 在动态布局下可用 `--adaptive-downmix` 启用 [ADR-0021 受限自适应分配](docs/decisions/0021-constrained-adaptive-routing.md)。同层有空闲列时，方向接近的同带对象可以借用相邻列改善分离。编码器报告启用的块数、对象块数以及最大预期位移与功率份额。Rust 调用使用 `AjocEncoder::<N>::with_routing(config, objects, AjocRouting::Adaptive)`，通过 `finish_with_routing` 取得片尾在内的统计。
 
+可用 `--playback drp-default|drp-core|drp-objects|iclforge-core|iclforge-objects` 对动态布局施加[已实测的播放约束](docs/decisions/0024-ajoc-playback-targets.md)。
+DRP 4.3.0.19350 的 5.1 输出在等级 7 下三种模式均静音。等级 4 在常规模式静音，仅在两种显式模式有声，属于需要手动指定的实验保留值。
+例如 15 个对象使用 `--core-channels quality --playback drp-default` 时，只比较 5、7、9 路。20 个对象指定同一目标时会被拒绝。省略播放目标时按规范选择最低适用等级，保留已知播放限制的提示。
+
 也可用 `--core-channels balanced` 或 `--core-channels quality` 为整片选择一种布局。两种模式的例程默认使用动态分配，可用 `--fixed-downmix` 保持固定声像分配。
 均衡模式按整片活动、位置、频带重叠和预计开销排序，逐项试编并保护可用的手动五路参照。最高质量模式比较所有合格路数，保护参照中最差对象的预测信噪比，再选平均值最高的一项。
 库调用使用 `program::select_ajoc` 与 `program::SelectionMode`，按传入的 `AjocOptions::routing` 分配对象。传入 `None` 关闭调参，传入 `Some(ParameterLocks::default())` 开启。[选择、同分和重放规则](docs/decisions/0023-program-selection.md)。

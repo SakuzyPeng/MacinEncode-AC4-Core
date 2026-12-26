@@ -511,6 +511,39 @@ struct LfeInput {
 pub struct AjocOptions {
     pub routing: AjocRouting,
     pub estimate_quality: bool,
+    /// 未指定时只按编码能力和请求的等级校验。指定后只允许有完整播放证据的布局。
+    pub playback: Option<crate::PlaybackTarget>,
+}
+
+impl AjocOptions {
+    /// 先执行 TS103190-2:v1.3.1:6.3.2.2.3 的等级检查，再执行可选实解约束。
+    pub(crate) fn resolve_level(
+        self,
+        config: &M3Config,
+        layout: AjocCoreLayout,
+        objects: usize,
+    ) -> Result<u8> {
+        let md_compat = config.md_compat.resolve(config.downmix, layout, objects)?;
+        if let Some(target) = self.playback {
+            let profile = crate::AjocPlayback {
+                downmix: config.downmix,
+                layout,
+                objects,
+                md_compat,
+                aspx: config.aspx,
+                lfe: config.lfe,
+            };
+            let status = profile.status(target);
+            if status != crate::PlaybackStatus::Audible {
+                return Err(Error::PlaybackUnavailable {
+                    target,
+                    profile,
+                    status,
+                });
+            }
+        }
+        Ok(md_compat)
+    }
 }
 
 /// [`AjocEncoder::finish_analyzed`] 返回的附加记录。
@@ -710,9 +743,7 @@ impl<const N: usize> AjocEncoder<N> {
             config.gain_ramps,
             config.downmix.max_objects(),
         )?;
-        let md_compat = config
-            .md_compat
-            .resolve(config.downmix, layout, objects.len())?;
+        let md_compat = options.resolve_level(&config, layout, objects.len())?;
         let wet = (decorrelators > 0).then(|| WetModel::new(usize::from(decorrelators), bands));
         let estimator = DryMatrixEstimator::new(objects.len(), bands);
         let segments = match config.parameters.data_points {

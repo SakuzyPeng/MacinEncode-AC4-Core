@@ -17,6 +17,7 @@ fn score<const N: usize>(
         AjocOptions {
             routing: AjocRouting::Fixed,
             estimate_quality: true,
+            ..Default::default()
         },
     )
     .unwrap();
