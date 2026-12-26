@@ -1,0 +1,20 @@
+{
+ "baseline": "ee91e76",
+ "inputs": 272,
+ "tools": {
+  "batch.py": "ece79b87e42fab5ba02a1ac5ab764d2c5e9fbaf077b10e26290a1ccd099f874b",
+  "audit.py": "634f13e71e5a4381657b5176105a54e29c45d04d18fcd6370e55ffc6b636944d",
+  "measure.py": "d25d193d09a6cfd28237fee05b7dac8036262ddf37b48b5b7394bf1f1e68286f",
+  "materials.py": "5d3d94e711d366d81d000a5d16ed2d04be7941814cb4df2ee205e6fcb9ed7156",
+  "m8_regression.py": "0edf36f63697067ec8aeb6a31443af965d45881c08dec8e03ac98358b42428fd",
+  "mac-bin": "5c64ef4c296a3ca1d4f810056c1bc6bd7563a58551672a7def384ff05ba8105b",
+  "linux-bin": "bc17ef8f259aba986fb01ab7171b8bc7e0c9bfd6ba2c7c681684ef336573d04d",
+  "production.json.gz": "07322a9c63dc559dab2c6bb4c015135f9ee3eca5906791c77f9ffc37b9c1e05c",
+  "manifest.json": "7baf236c2d16c8560dbf25baab6615840e035227d7a3ec4c54cf2c4202c6c956",
+  "streams.py": "86d220f688fdacfeb496a685fe0f8f3478b0be8e43f5ad3ab9f64e9354725a92"
+ },
+ "cases": 317,
+ "identical_both_files": 292,
+ "identical_errors": 25,
+ "result_sha256": "c29fd86b5515805d93ff9abd52c43ec94da64d95736a34af865fad1d0375510b"
+}

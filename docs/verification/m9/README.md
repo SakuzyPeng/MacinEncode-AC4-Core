@@ -271,3 +271,15 @@ python3 "$V/crowding.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$M8_INPUTS" "$WO
 ```
 
 仓库内压缩的 JSON 保留未舍入读数。用 Python 读取 `gzip.decompress(path.read_bytes())` 后按 JSON 比较，忽略压缩层和空白格式差异。
+
+## M9-15　冻结基线与历史回归
+
+最终验收提交为 `161405b8c36c8d59f94d9d0adb4e68a7222ec468`。使用 [freeze.py](freeze.py) 在编码前保存[基线、工具、输入和判定规则](manifest.json)。清单含 104 个文件的 SHA-256、两种可执行文件、ICLForge、GPAC、DRP 和宿主环境版本。全部验收从同一仓库构建，macOS arm64 原生执行，Linux x86_64 在关闭网络的 Debian 12 amd64 容器中执行。材料、规范和二进制都留在本地。
+
+首轮提交 `0947d95` 之后，短片对照暴露出 DRP 显式对象模式的时长和起播边界。根据 M9-8 补测修正显式播放目标的检查。没有调整模型、声像门限、选路规则或输入，沿用原来的独立保留集。对应的短片测试及诊断独立于基础矩阵。
+
+### M8 历史回归
+
+[m8_regression.py](m8_regression.py) 先核对 [M8 清单](../m8-acceptance-ee91e76/manifest.json) 中的 272 份场景和 WAV 输入，再合并两组历史请求并用新例程逐组重编。逐文件比较两平台输出，按 [M8 正式结果](../m8-acceptance-ee91e76/production.json.gz) 对照历史哈希或完整错误文本。首次与修正后的两次回归逐项一致。
+
+[最终摘要](m8-regression.json)共 317 组。292 组的 AC41、MP4 全部复现，25 组拒绝的错误文本及帧号均保持。结果摘要中的 `result_sha256` 对按请求键排序、只保留两份哈希或拒绝原因的紧凑 JSON 取 SHA-256，可从历史记录独立重算。
