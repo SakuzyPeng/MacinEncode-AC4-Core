@@ -952,7 +952,7 @@ impl M3Encoder {
         let independent = writes_iframe(requested, &oamd);
         let core_oamd = match self.config.downmix {
             AjocDownmix::Static => None,
-            AjocDownmix::Dynamic => Some(dynamic_core_oamd()?),
+            AjocDownmix::Dynamic => Some(dynamic_core_oamd(crate::frame::AjocCoreLayout::Five)?),
         };
         let reuse = dependency.oamd_reuse;
         let links = FrameLinks {

@@ -75,7 +75,7 @@ fn historical_frame(
     upmix: &OamdFrame,
     start_slot: u8,
 ) -> Result<Vec<u8>> {
-    let downmix = dynamic_core_oamd()?;
+    let downmix = dynamic_core_oamd(crate::frame::AjocCoreLayout::Five)?;
     let content = AjocContent {
         core: core.spectra,
         core_oamd: Some(&downmix),

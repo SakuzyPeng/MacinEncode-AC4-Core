@@ -274,3 +274,115 @@ mod signaling_tests {
         assert_eq!(dynamic_core_uses_aspx(&[0x80], false, layout), None);
     }
 }
+
+#[cfg(all(test, feature = "ajoc-tables"))]
+mod writer_tests {
+    use super::super::*;
+
+    fn verify_order<const N: usize>(order: &[[usize; 2]]) {
+        // 以零谱的比例因子标记列号。不能靠读端复用写入次序来检查置换。
+        let core: [LongFrameSpectrum; N] =
+            core::array::from_fn(|q| LongFrameSpectrum::zero(q.try_into().unwrap()));
+        let mut w = BitWriter::new(512).unwrap();
+        write_dynamic_core(&mut w, &core, true, None, None).unwrap();
+        let written = w.bit_len();
+        w.byte_align();
+        let data = w.finish().unwrap();
+        let mut r = TocReader::new(&data);
+        assert_eq!(r.read(1), Some(0));
+        for [left, right] in order {
+            assert_eq!(r.read(1), Some(0));
+            assert_eq!(r.read(7), Some(64));
+            assert_eq!(r.read(7), Some(64));
+            for &channel in [left, right] {
+                assert_eq!(r.read(8), Some(channel));
+                assert_eq!(r.read(1), Some(0));
+            }
+        }
+        assert_eq!(r.read(1), Some(0)); // var_coding_config
+        assert_eq!(r.read(1), Some(0));
+        assert_eq!(r.read(7), Some(64));
+        assert_eq!(r.read(7), Some(64));
+        assert_eq!(r.read(9), Some(0));
+        assert_eq!(r.read(9), Some(2));
+        assert_eq!(r.read(8), Some(64)); // spec_frontend + C
+        assert_eq!(r.read(9), Some(4));
+        assert_eq!(r.position, written);
+    }
+
+    #[test]
+    fn core_element_order_matches_the_independent_markers() {
+        verify_order::<5>(&[[3, 4]]);
+        verify_order::<7>(&[[3, 4], [5, 6]]);
+        verify_order::<9>(&[[3, 4], [5, 6], [7, 8]]);
+        verify_order::<11>(&[[3, 4], [5, 6], [7, 8], [9, 10]]);
+    }
+
+    #[test]
+    fn reject_unimplemented_widths_and_static_expansion() {
+        let oamd = dynamic_core_oamd(AjocCoreLayout::Five).unwrap();
+        let core = |_| LongFrameSpectrum::zero(126);
+        for mode in [AjocDownmix::Dynamic, AjocDownmix::Static] {
+            let result = write_ajoc_frame(
+                SequenceCounter::FIRST,
+                mode,
+                &core::array::from_fn(core),
+                &[[[50; 23]; 6]; 5],
+                &oamd,
+                1024,
+            );
+            assert_eq!(
+                result,
+                Err(Error::UnsupportedAjocCoreChannels { channels: 6 })
+            );
+        }
+        assert_eq!(
+            write_ajoc_frame(
+                SequenceCounter::FIRST,
+                AjocDownmix::Static,
+                &core::array::from_fn(core),
+                &[[[50; 23]; 7]; 5],
+                &oamd,
+                1024
+            ),
+            Err(Error::UnsupportedAjocCoreChannels { channels: 7 })
+        );
+    }
+
+    #[test]
+    fn last_dry_column_is_checked_in_both_points_and_the_sparse_mask() {
+        let first = [[[50; 23]; 11]];
+        let mut last = first;
+        *last
+            .first_mut()
+            .unwrap()
+            .last_mut()
+            .unwrap()
+            .first_mut()
+            .unwrap() = 60;
+        let mut dry = AjocDryMatrix::dense(&first);
+        dry.sparse = true;
+        dry.second = Some(AjocSecondPoint {
+            start: 16,
+            rows: &last,
+        });
+        let plan = dry.plan(None).unwrap();
+        let [
+            ObjectCoding::Present {
+                mask: Some(mask), ..
+            },
+        ] = plan.as_slice()
+        else {
+            panic!("应有稀疏掩码")
+        };
+        assert_eq!(mask.dry, core::array::from_fn(|i| i == 10));
+        dry.absent = Some(&[true]);
+        assert_eq!(
+            dry.plan(None),
+            Err(Error::AjocAbsentObjectNotSilent {
+                point: 1,
+                object: 0
+            })
+        );
+    }
+}

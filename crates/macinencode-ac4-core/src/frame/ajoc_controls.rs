@@ -531,7 +531,7 @@ impl M4Control {
                     audio.write_bool(false)?; // b_some_signals_inactive
                     write_dynamic_core(&mut audio, &core, !dependent, aspx, None)?;
                     audio.write_bool(true)?; // b_dmx_timing
-                    let core_oamd = dynamic_core_oamd()?;
+                    let core_oamd = dynamic_core_oamd(crate::frame::AjocCoreLayout::Five)?;
                     write_timing_data(&mut audio, &core_oamd)?;
                     let no_delta = !dependent || self.frame12 == Frame12::CoreLocal;
                     for block in core_oamd.blocks() {
