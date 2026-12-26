@@ -1191,7 +1191,7 @@ impl<const N: usize> AjocEncoder<N> {
                     RateControl::Constant(rate) => {
                         let budget = rate.frame_bytes(self.frames)?;
                         let choice = core.constant_rate(
-                            budget,
+                            TrialBudget::encoded(budget),
                             self.frames,
                             self.config.allocation,
                             &moments,
@@ -1469,6 +1469,22 @@ struct ConstantRateChoice<const N: usize = AJOC_CORE_CHANNELS> {
     refined: [bool; N],
 }
 
+/// 试写总长与谱位数的独立约束。只有实际打包 ASF 的写入器能用已写的谱位数作为总长下界。
+#[derive(Clone, Copy)]
+struct TrialBudget {
+    bytes: usize,
+    max_spectrum_bits: usize,
+}
+
+impl TrialBudget {
+    fn encoded(bytes: usize) -> Self {
+        Self {
+            bytes,
+            max_spectrum_bits: bytes.saturating_mul(8),
+        }
+    }
+}
+
 impl CoreLines<'_> {
     /// 各路统一按 `min(255, sf_c + offset)` 量化，见 [`Self::candidate_with_offsets`]。
     fn candidate<const N: usize>(
@@ -1489,15 +1505,34 @@ impl CoreLines<'_> {
         moments: &[FrameMoments<N>],
         routes: &[Vec<ObjectRoute<N>>],
     ) -> Result<Candidate<N>> {
+        Ok(self
+            .candidate_with_limit(offsets, moments, routes, usize::MAX)?
+            .expect("无限制时不跳过候选"))
+    }
+
+    /// 已有列的实际 ASF 位数是整帧位数的下界。仅据此提前终止，不假设帧长随偏移单调。
+    fn candidate_with_limit<const N: usize>(
+        &self,
+        offsets: [u8; N],
+        moments: &[FrameMoments<N>],
+        routes: &[Vec<ObjectRoute<N>>],
+        limit_bits: usize,
+    ) -> Result<Option<Candidate<N>>> {
         let mut spectra = Vec::with_capacity(N);
+        let mut payload_bits = 0_usize;
         let mut core_lines = self.needs_core_noise.then(|| Vec::with_capacity(N));
         for ((lines, base), offset) in self.lines.iter().zip(&self.scale_factors).zip(offsets) {
             let scale_factor = base.saturating_add(offset);
             let quantized = quantize_lines(lines, scale_factor)?;
+            let spectrum = encode(&quantized, scale_factor)?;
+            payload_bits = payload_bits.saturating_add(spectrum.fullband_bits());
+            if payload_bits > limit_bits {
+                return Ok(None);
+            }
             if let Some(core_lines) = &mut core_lines {
                 core_lines.push((*lines, reconstruct_lines(&quantized, scale_factor)));
             }
-            spectra.push(encode(&quantized, scale_factor)?);
+            spectra.push(spectrum);
         }
         let noise = core_lines.as_deref().map_or_else(
             || [[[0.0; N]; N]; crate::frame::AJOC_PARAMETER_BANDS],
@@ -1518,10 +1553,10 @@ impl CoreLines<'_> {
                 })
                 .collect()
         });
-        Ok(Candidate {
+        Ok(Some(Candidate {
             spectra: spectra.try_into().expect("核心路数与布局一致"),
             dry: FrameDry { points, wet },
-        })
+        }))
     }
 
     /// 细化一步的声道顺序（ADR-0019 第 2 条）。对原谱能量 `E_c` 为正的声道求 `(e_c(Δ) − e_c(Δ − 1)) / E_c`，`e_c(δ)` 是
@@ -1606,13 +1641,14 @@ impl CoreLines<'_> {
     /// [`CoreAllocation::RefineWithFill`]、偏移大于 0 且帧未写满预算时，再用填充逐路细化（ADR-0019 第 2 条）。
     fn constant_rate<const N: usize>(
         &self,
-        budget: usize,
+        limit: TrialBudget,
         frame: u64,
         allocation: CoreAllocation,
         moments: &[FrameMoments<N>],
         routes: &[Vec<ObjectRoute<N>>],
         mut write: impl FnMut(&Candidate<N>) -> Result<Vec<u8>>,
     ) -> Result<ConstantRateChoice<N>> {
+        let budget = limit.bytes;
         let last = self
             .scale_factors
             .iter()
@@ -1620,11 +1656,31 @@ impl CoreLines<'_> {
             .max()
             .unwrap_or(0);
         let mut required: Option<usize> = None;
-        let mut skipped = None;
-        for offset in 0..=last {
-            let written = self
-                .candidate(offset, moments, routes)
-                .and_then(|candidate| Ok((write(&candidate)?, candidate.dry)));
+        let mut skipped: Option<(u8, Error)> = None;
+        let mut deferred = Vec::new();
+        let mut offsets = 0..=last;
+        loop {
+            let (offset, limit) = if let Some(k) = offsets.next() {
+                (k, limit.max_spectrum_bits)
+            } else if let Some(k) = deferred.pop() {
+                // 只在整帧无解时补测，保留既有的最小字节数和首个错误。
+                (k, usize::MAX)
+            } else {
+                break;
+            };
+            let written = match self.candidate_with_limit([offset; N], moments, routes, limit) {
+                Ok(None) => {
+                    deferred.push(offset);
+                    continue;
+                }
+                Ok(Some(candidate)) => write(&candidate).map(|bytes| (bytes, candidate.dry)),
+                Err(e) => Err(e),
+            };
+            let mut remember = |error| {
+                if skipped.is_none_or(|(k, _)| offset < k) {
+                    skipped = Some((offset, error));
+                }
+            };
             match written {
                 Ok((bytes, dry)) if bytes.len() <= budget => {
                     let mut choice = ConstantRateChoice {
@@ -1648,13 +1704,13 @@ impl CoreLines<'_> {
                     error @ (Error::QuantizedLineOutOfRange { .. }
                     | Error::SubstreamPayloadTooLarge { .. }),
                 ) => {
-                    skipped.get_or_insert(error);
+                    remember(error);
                 }
                 // 写入器可能在统计子流总长前就用满容量。其容量已覆盖预算时，这个候选必然放不下。
                 Err(error @ Error::CapacityExceeded { limit_bits, .. })
                     if limit_bits / 8 >= budget =>
                 {
-                    skipped.get_or_insert(error);
+                    remember(error);
                 }
                 Err(error) => return Err(error),
             }
@@ -1665,7 +1721,7 @@ impl CoreLines<'_> {
                 budget_bytes: budget,
                 required_bytes,
             },
-            (None, Some(error)) => error,
+            (None, Some((_, error))) => error,
             (None, None) => unreachable!("偏移区间至少含 0"),
         })
     }
@@ -3434,6 +3490,14 @@ mod tests {
         (moments, vec![vec![ObjectRoute::Shared]])
     }
 
+    fn priced_budget(bytes: usize) -> TrialBudget {
+        // priced_length 只看比例因子和权重，不把 ASF 写入合成帧。
+        TrialBudget {
+            bytes,
+            max_spectrum_bits: usize::MAX,
+        }
+    }
+
     /// 合成核心的试写帧长：100 字节，加上第 c 路比例因子每低于 255 一级的 `weights[c]` 字节。
     fn priced_length(
         weights: [usize; AJOC_CORE_CHANNELS],
@@ -3504,7 +3568,7 @@ mod tests {
             let mut trials = Vec::new();
             let choice = core
                 .constant_rate(
-                    budget,
+                    priced_budget(budget),
                     0,
                     CoreAllocation::RefineWithFill,
                     &moments,
@@ -3551,11 +3615,18 @@ mod tests {
         ] {
             let mut trials = Vec::new();
             let choice = core
-                .constant_rate(budget, 0, allocation, &moments, &routes, |candidate| {
-                    let scale_factors = candidate_scale_factors(candidate);
-                    trials.push(scale_factors);
-                    Ok(vec![0; priced_length(weights, scale_factors)])
-                })
+                .constant_rate(
+                    priced_budget(budget),
+                    0,
+                    allocation,
+                    &moments,
+                    &routes,
+                    |candidate| {
+                        let scale_factors = candidate_scale_factors(candidate);
+                        trials.push(scale_factors);
+                        Ok(vec![0; priced_length(weights, scale_factors)])
+                    },
+                )
                 .expect("可行");
             let expected: Vec<_> = (0..=offset)
                 .map(|delta| [priced_scale_factor(delta); AJOC_CORE_CHANNELS])
@@ -3583,7 +3654,7 @@ mod tests {
         // 预算 1777 选 Δ = 3；首位声道的细化试写报告 `error`，其余按代价计长。
         let run = |error: Error| {
             core.constant_rate(
-                1777,
+                priced_budget(1777),
                 0,
                 CoreAllocation::RefineWithFill,
                 &moments,

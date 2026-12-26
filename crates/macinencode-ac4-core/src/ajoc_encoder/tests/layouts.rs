@@ -162,3 +162,43 @@ fn silent_essence_does_not_spend_bits_in_the_extended_core() {
     check::<9>();
     check::<11>();
 }
+
+#[test]
+fn spectral_lower_bound_never_hides_the_minimum_rejected_size() {
+    let (moments, routes) = silent_moments();
+    let core = synthetic_core([[0.0; LONG_BLOCK_LINES]; 5], [252; 5]);
+    assert!(
+        core.candidate_with_limit([0; 5], &moments, &routes, 79)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        core.candidate_with_limit([0; 5], &moments, &routes, 80)
+            .unwrap()
+            .is_some()
+    );
+    let mut tried = Vec::new();
+    // 五路谱本身已需 10 字节。无解时仍核对所有偏移，最小长度未必出现在最后。
+    let rejected = core.constant_rate(
+        TrialBudget::encoded(9),
+        42,
+        CoreAllocation::Uniform,
+        &moments,
+        &routes,
+        |candidate| {
+            let sf = candidate.spectra.first().unwrap().reference_scale_factor();
+            tried.push(sf);
+            Ok(vec![0; if sf == 253 { 20 } else { 22 }])
+        },
+    );
+    assert!(matches!(
+        rejected,
+        Err(Error::ConstantRateBudgetExceeded {
+            frame: 42,
+            budget_bytes: 9,
+            required_bytes: 20
+        })
+    ));
+    tried.sort_unstable();
+    assert_eq!(tried, [252, 253, 254, 255]);
+}

@@ -1047,6 +1047,15 @@ pub struct LongFrameSpectrum {
 }
 
 impl LongFrameSpectrum {
+    /// 全带 ASF 的 sf_info 与 sf_data 位数。长块与 max_sfb 占 7 位，
+    /// reference_scale_factor 与 b_snf_data_exists 占 9 位，见 write_sf_info 和 write_sf_data。
+    #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
+    pub(crate) fn fullband_bits(&self) -> usize {
+        16_usize
+            .saturating_add(self.sections_and_lines.bit_len())
+            .saturating_add(self.scale_factor_deltas.bit_len())
+    }
+
     /// 全零谱。`reference_scale_factor` 照常写出 8 位（`TS103190-1:v1.4.1:4.2.8.5`），但没有频带会用到它。
     #[must_use]
     pub const fn zero(reference_scale_factor: u8) -> Self {
