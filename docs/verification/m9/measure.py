@@ -33,12 +33,16 @@ def encode_both(tools, scene, work, flags):
             assert r.returncode == 1 and not list(folder.iterdir()), (cmd, r.returncode, r.stderr)
             results.append((r.stderr.strip(), None))
         else:
-            results.append((r.stdout, files))
+            results.append((r.stdout + r.stderr, files))
     (mac, files), (linux, other) = results
     if files is None:
         assert other is None and mac == linux, (mac, linux)
         return mac, None
     assert other is not None, (mac, linux)
+    assert mac.replace(str(work / "mac"), "OUTPUT") == linux.replace(str(work / "linux"), "OUTPUT"), (
+        mac,
+        linux,
+    )
     for ext, f in files.items():
         assert f.read_bytes() == other[ext].read_bytes(), (ext, mac, linux)
     return mac, files

@@ -110,3 +110,15 @@ cmp "$V/calibration.json" "$WORK/calibration.json"
 ```sh
 python3 "$V/routing.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/routing.json" --play
 ```
+
+## M9-11　内置评分校准
+
+[测试脚本](estimates.py)以 `537ca58` 编码，独立测量 ICLForge 对象输出。[72 组的预测与实测明细](estimates.json)共 1168 帧、1148 个入口、476 个对象。两平台的两种封装、按 9 位小数打印的评分以及全部设置一致。输入从开发集和定向探针生成，未动用冻结的正式输入。
+
+- 四种核心路数各自覆盖 15 个混合对象、位置跳变以及强弱宽带噪声。五种写法含 SIMPLE、A-SPX、三路去相关加双点与平滑、去相关叠加 A-SPX，以及动态分配叠加余量细化和等价约简。统一 256 kbps。
+- 1500 kbps 另测三种高频源。修正全通滤波后的能量测量和补偿增益常数后，最大的逐对象预测误差为 0.000000077 dB 以内。这个精度只描述本组固定输入与独立工具版本。
+- 复跑时以 0.0001 dB 核对预测差异，另对实际候选选择执行独立音质验收。运行时不把外部播放器接入评分。计算口径见 [ADR-0022](../../decisions/0022-ajoc-candidate-scoring.md)。
+
+```sh
+python3 "$V/estimates.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/estimates.json"
+```
