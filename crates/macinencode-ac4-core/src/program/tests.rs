@@ -663,3 +663,64 @@ fn strict_playback_preserves_counts_modes_and_explicit_experimental_levels() {
         );
     }
 }
+
+#[test]
+fn timing_preflight_agrees_with_real_frames_and_does_not_extend_the_program() {
+    let mut high = fixed(0., 1., 0.);
+    high.position.events.push(crate::Event {
+        sample: 1,
+        duration: 0,
+        target: RoomPosition {
+            x: 1.,
+            y: 1.,
+            z: 0.,
+        },
+    });
+    let meta = [high];
+    let opts = AjocOptions {
+        playback: Some(crate::PlaybackTarget::Drp43Objects),
+        ..Default::default()
+    };
+    for (n, pass) in [
+        (512, false),
+        (2048, false),
+        (3008, false),
+        (3040, true),
+        (3041, false),
+        (4096, true),
+    ] {
+        let data = vec![0.01; n];
+        let mut encoder = AjocEncoder::<7>::with_options(CONFIG, &meta, opts).unwrap();
+        let checked = encoder.check_program_length(n as u64);
+        let mut frames = encoder.push(&[&data]).unwrap();
+        let actual = encoder.finish_into(&mut frames);
+        assert_eq!(checked, actual.as_ref().map(|_| ()).map_err(|&e| e));
+        assert_eq!(actual.is_ok(), pass);
+        if let Ok(report) = actual {
+            assert_eq!(report.iframes.get(1), Some(&2));
+            assert_eq!(report.input_samples, n as u64);
+        }
+        let mut source: &[&[f32]] = &[&data];
+        let balanced = select_ajoc(
+            &mut source,
+            &meta,
+            SelectionMode::Balanced,
+            CONFIG,
+            opts,
+            None,
+        );
+        if pass {
+            assert!(balanced.is_ok());
+        } else {
+            let Err(SelectionError::NoCandidate(trials)) = balanced else {
+                panic!("不应通过不能按目标时序播放的候选")
+            };
+            assert_eq!(trials.len(), 4);
+            assert!(
+                trials
+                    .iter()
+                    .all(|t| matches!(t.result, Err(TrialFailure { frame: None, .. })))
+            );
+        }
+    }
+}

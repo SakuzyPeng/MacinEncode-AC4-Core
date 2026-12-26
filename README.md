@@ -189,6 +189,7 @@ Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将
 
 可用 `--playback drp-default|drp-core|drp-objects|iclforge-core|iclforge-objects` 对动态布局施加[已实测的播放约束](docs/decisions/0024-ajoc-playback-targets.md)。
 DRP 4.3.0.19350 的 5.1 输出在等级 7 下三种模式均静音。等级 4 在常规模式静音，仅在两种显式模式有声，属于需要手动指定的实验保留值。
+显式指定 `drp-objects` 时还会核对短片起播和精确呈现时长。输入采样数须为 32 的倍数，第二个独立入口位于第 1 帧时至少需要 1,088 个节目采样，顺延后从该入口的节目起点计至少 992 个。满足条件也可能丢失起播段。详见 [DRP 短片实测边界](docs/decisions/0024-ajoc-playback-targets.md#drp-显式对象模式的短片与时长)。
 例如 15 个对象使用 `--core-channels quality --playback drp-default` 时，只比较 5、7、9 路。20 个对象指定同一目标时会被拒绝。省略播放目标时按规范选择最低适用等级，保留已知播放限制的提示。
 
 也可用 `--core-channels balanced` 或 `--core-channels quality` 为整片选择一种布局。两种模式的例程默认使用动态分配，可用 `--fixed-downmix` 保持固定声像分配。

@@ -16,6 +16,44 @@ pub enum PlaybackTarget {
     IclForgeObjects,
 }
 
+impl PlaybackTarget {
+    /// 拓扑检查以外，按整片采样数和第二个独立帧的零基序号检查直接起播。
+    /// 只对 DRP 4.3 的显式对象模式使用实测的编辑长度与起播限制，见 ADR-0024。
+    /// 无第二个入口时传入 None。其他目标保持原来的时间线。
+    ///
+    /// # Errors
+    ///
+    /// DRP 显式对象模式可能截短 MP4 时返回 [`DrpObjectDuration`](crate::Error::DrpObjectDuration) 错误。
+    /// 缺少第二个入口或可供起播的区间短于已验证的标记下限时返回
+    /// [`DrpObjectStartup`](crate::Error::DrpObjectStartup) 错误。
+    pub fn check_timing(self, input_samples: u64, second_entry: Option<u64>) -> crate::Result<()> {
+        if self != Self::Drp43Objects || input_samples == 0 {
+            return Ok(());
+        }
+        if !input_samples.is_multiple_of(32) {
+            return Err(crate::Error::DrpObjectDuration {
+                input_samples,
+                rendered_samples: input_samples.saturating_sub(input_samples % 32),
+            });
+        }
+        // 对象元数据的节目原点在第 1 帧。入口顺延后，DRP 直接渲染的第一个可识别标记也顺延。
+        let remaining = second_entry
+            .and_then(|k| k.checked_sub(1))
+            .and_then(|blocks| blocks.checked_mul(crate::FRAME_LENGTH as u64))
+            .map_or(0, |start| input_samples.saturating_sub(start));
+        let required = if second_entry == Some(1) { 1088 } else { 992 };
+        if remaining < required {
+            return Err(crate::Error::DrpObjectStartup {
+                input_samples,
+                second_entry,
+                remaining,
+                required,
+            });
+        }
+        Ok(())
+    }
+}
+
 /// 播放证据的状态。只有完整保留测试标记的有声输出允许作为显式目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaybackStatus {
@@ -93,6 +131,38 @@ impl AjocPlayback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_objects_check_edit_duration_and_early_access_points() {
+        use crate::Error;
+        let objects = PlaybackTarget::Drp43Objects;
+        for target in [
+            PlaybackTarget::Drp43Default,
+            PlaybackTarget::Drp43Core,
+            PlaybackTarget::IclForgeCore,
+            PlaybackTarget::IclForgeObjects,
+        ] {
+            assert_eq!(target.check_timing(705, None), Ok(()));
+        }
+        for n in [705, 1057, 2049, 2079, 2753, u64::MAX] {
+            assert!(
+                matches!(objects.check_timing(n,Some(1)),Err(Error::DrpObjectDuration{input_samples,rendered_samples}) if input_samples==n && rendered_samples==n & !31)
+            );
+        }
+        for (second, good) in [(1, 1088_u64), (2, 3040), (3, 5088)] {
+            assert_eq!(objects.check_timing(good, Some(second)), Ok(()));
+            assert!(matches!(
+                objects.check_timing(good.saturating_sub(32), Some(second)),
+                Err(Error::DrpObjectStartup { .. })
+            ));
+        }
+        for invalid in [None, Some(0), Some(8), Some(u64::MAX)] {
+            assert!(matches!(
+                objects.check_timing(4096, invalid),
+                Err(Error::DrpObjectStartup { remaining: 0, .. })
+            ));
+        }
+    }
+
     #[test]
     fn measured_topologies_and_unknown_cases_are_separate() {
         use PlaybackStatus::{Audible, Silent, Unverified};

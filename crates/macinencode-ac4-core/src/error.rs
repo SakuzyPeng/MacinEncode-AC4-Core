@@ -290,6 +290,18 @@ pub enum Error {
     AdaptiveRoutingNeedsDynamicCore,
     /// 写核心前的分配使对象声像超出该布局的冻结限值，见 ADR-0021。
     RoutingLimitExceeded { object: usize, metric: &'static str },
+    /// DRP 4.3 显式对象模式截短了同长度对照的 MP4 输出，见 ADR-0024。
+    DrpObjectDuration {
+        input_samples: u64,
+        rendered_samples: u64,
+    },
+    /// DRP 4.3 显式对象模式需要第二个入口和足够的后续节目长度。
+    DrpObjectStartup {
+        input_samples: u64,
+        second_entry: Option<u64>,
+        remaining: u64,
+        required: u64,
+    },
     /// 调用方指定了播放目标，当前组合未验证、静音、丢失标记或解码失败。
     PlaybackUnavailable {
         target: crate::PlaybackTarget,
@@ -778,6 +790,17 @@ impl fmt::Display for Error {
                 f,
                 "md_compat {md_compat} cannot signal an upmix object count of {objects}: use 1, 2, 3 or 7 \
                  no lower than {minimum}, or the observed 4 with the dynamic core"
+            ),
+            Self::DrpObjectDuration { input_samples, rendered_samples } => write!(
+                f,
+                "DRP 4.3.0.19350 objects (5.1) truncates the MP4 duration to {rendered_samples} of {input_samples} samples"
+            ),
+            Self::DrpObjectStartup { second_entry: None, .. } => f.write_str(
+                "DRP 4.3.0.19350 objects (5.1) needs a second independent frame for startup"
+            ),
+            Self::DrpObjectStartup { second_entry: Some(frame), remaining, required, .. } => write!(
+                f,
+                "DRP 4.3.0.19350 objects (5.1) has only {remaining} programme samples from the second independent frame {frame}, verified startup requires at least {required}"
             ),
             Self::PlaybackUnavailable {
                 target,

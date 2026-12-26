@@ -608,6 +608,7 @@ pub struct AjocEncoder<const N: usize> {
     core_history: Option<OamdHistory>,
     upmix_history: Option<OamdHistory>,
     iframes: Vec<u64>,
+    playback: Option<crate::PlaybackTarget>,
     /// 写出的 `md_compat`，构造时确定。
     md_compat: u8,
     /// 测试用：逐帧选定的 dry 索引。
@@ -795,6 +796,7 @@ impl<const N: usize> AjocEncoder<N> {
             core_history: None,
             upmix_history: None,
             iframes: Vec::new(),
+            playback: options.playback,
             md_compat,
             #[cfg(test)]
             committed_dry: Vec::new(),
@@ -826,6 +828,23 @@ impl<const N: usize> AjocEncoder<N> {
     /// 事件起点超出输入范围时返回 [`Error::Metadata`]，详见 [`ObjectSchedule::check_events_within`]。
     pub fn check_events_within(&self, input_samples: u64) -> Result<()> {
         self.schedule.check_events_within(input_samples)
+    }
+
+    /// 在已知节目长度时，提前校验事件范围和可选播放目标的整片时序。
+    /// 例程在读取音频前调用。排空时还会按真正写出的入口复核。
+    ///
+    /// # Errors
+    ///
+    /// 包括事件越界、DRP 显式对象模式无法保留完整的 MP4 时长或起播区间不足。
+    pub fn check_program_length(&self, input_samples: u64) -> Result<()> {
+        self.check_events_within(input_samples)?;
+        if let Some(target @ crate::PlaybackTarget::Drp43Objects) = self.playback {
+            // 第 1 帧一定请求入口。只要尚未得到入口，后续每帧继续请求，和间隔设置无关。
+            let needed = M1_DELAY.saturating_add(input_samples).div_ceil(HOP);
+            let second = (1..needed).find(|k| writes_iframe(true, &self.schedule.frame(*k)));
+            target.check_timing(input_samples, second)?;
+        }
+        Ok(())
     }
 
     /// 送入一段归一化 PCM（1.0 为数字满幅），每个对象一段，开启 LFE 时最后再接一段 LFE，长度相同。
@@ -905,6 +924,7 @@ impl<const N: usize> AjocEncoder<N> {
     ///
     /// # Errors
     ///
+    /// - 指定播放目标时，节目长度或实际入口不满足起播约束。
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
     /// - LFE 预检不通过：[`Error::LfeOutOfBand`]。剩余的分析窗在追加尾帧前检查。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
@@ -974,6 +994,9 @@ impl<const N: usize> AjocEncoder<N> {
                 }
             }
             frames.push(self.encode_frame()?);
+        }
+        if let Some(target) = self.playback {
+            target.check_timing(self.input_samples, self.iframes.get(1).copied())?;
         }
         Ok(())
     }

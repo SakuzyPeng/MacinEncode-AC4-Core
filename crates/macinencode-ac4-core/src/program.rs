@@ -193,6 +193,8 @@ fn recoverable(error: Error) -> bool {
             | Error::QuantizedLineOutOfRange { .. }
             | Error::UnsupportedMdCompat { .. }
             | Error::PlaybackUnavailable { .. }
+            | Error::DrpObjectDuration { .. }
+            | Error::DrpObjectStartup { .. }
             | Error::RoutingLimitExceeded { .. }
     )
 }
@@ -276,6 +278,11 @@ fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
 ) -> std::result::Result<TrialSummary, SelectionError<S::Error>> {
     let mut encoder = AjocEncoder::<N>::with_options(config, objects, options)
         .map_err(SelectionError::Invalid)?;
+    if let Some(prior) = identity.as_ref() {
+        encoder
+            .check_program_length(prior.samples)
+            .map_err(SelectionError::Invalid)?;
+    }
     let mut output = DefaultHasher::new();
     let mut bytes = 0_u64;
     let mut note = |frames: Vec<Vec<u8>>| {
@@ -298,7 +305,12 @@ fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
     let mut tail = Vec::new();
     let before = encoder.frames_written();
     let (record, analysis) = encoder.finish_analyzed(&mut tail).map_err(|error| {
-        *at = Some(before.saturating_add(tail.len() as u64));
+        if !matches!(
+            error,
+            Error::DrpObjectDuration { .. } | Error::DrpObjectStartup { .. }
+        ) {
+            *at = Some(before.saturating_add(tail.len() as u64));
+        }
         SelectionError::Invalid(error)
     })?;
     note(tail);
@@ -410,7 +422,7 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
                 self.trials.get(index).map(|t| &t.result),
                 Some(Err(TrialFailure { frame: None, .. }))
             ) {
-                break; // 参数选择不能降低给定路数的最低兼容等级。
+                break; // 调参不能改变给定路数的等级下限和播放时序。
             }
         }
         Ok(indices)

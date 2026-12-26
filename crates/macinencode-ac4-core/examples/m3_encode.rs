@@ -375,7 +375,7 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         AjocEncoder::<N>::with_options(config, &metadata, options).map_err(|e| e.to_string())?;
     let inputs = ObjectInputs::open(scene_path, scene)?;
     encoder
-        .check_events_within(inputs.samples())
+        .check_program_length(inputs.samples())
         .map_err(|e| e.to_string())?;
     let mut raw_frames = Vec::new();
     inputs.stream(|slices| {
@@ -426,6 +426,14 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
             "warning: md_compat 4 is reserved in TS 103 190-2 v1.3.1. Dolby Reference Player 4.3.0.19350 rendered silence in default mode and audible output in explicit core and object modes (5.1 output)."
         ),
         _ => {}
+    }
+    if options.playback.is_none()
+        && downmix == AjocDownmix::Dynamic
+        && record.md_compat != 7
+        && let Err(e) = macinencode_ac4_core::PlaybackTarget::Drp43Objects
+            .check_timing(record.input_samples, record.iframes.get(1).copied())
+    {
+        eprintln!("warning: {e}");
     }
     for diagnostic in &record.gain_deviations {
         eprintln!(
@@ -620,6 +628,8 @@ fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     match error {
         Error::Metadata { .. }
         | Error::LfeOutOfBand { .. }
+        | Error::DrpObjectDuration { .. }
+        | Error::DrpObjectStartup { .. }
         | Error::ConstantRateBudgetExceeded { .. } => error.to_string(),
         _ => format!("frame {next_frame}: {error}"),
     }
@@ -807,6 +817,52 @@ mod tests {
         )
         .unwrap();
         assert!(ok.contains("eleven-point") && ok.contains("ac-4.02.01.07"));
+    }
+
+    #[test]
+    fn strict_drp_objects_checks_edited_length_and_actual_entry_before_output() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let plain = "object in.wav\nposition 0 1 0\n";
+        let moved = "object in.wav\nposition 0 1 0\nevent 1 0 position 1 1 0\n";
+        for (index, (mode, samples, scene, why)) in [
+            ("7", 1056, plain, "1088"),
+            ("balanced", 2048, moved, "second independent frame 2"),
+            ("quality", 3041, moved, "3040 of 3041"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            write_wavs(dir, &["in.wav"], samples);
+            let error = encode_scene_with(
+                dir,
+                &format!("bad{index}.txt"),
+                scene,
+                &["--core-channels", mode, "--playback", "drp-objects"],
+            )
+            .unwrap_err();
+            assert!(error.contains(why), "{error}");
+            for ext in ["ac4", "mp4"] {
+                assert!(!dir.join(format!("bad{index}.{ext}")).exists());
+            }
+            // 可选播放器约束不改变用户未指定该目标时写出的时长。
+            let result = encode_scene_with(
+                dir,
+                &format!("plain{index}.txt"),
+                scene,
+                &["--core-channels", "7"],
+            )
+            .unwrap();
+            assert!(result.contains(&format!("for {samples} samples")));
+        }
+        write_wavs(dir, &["in.wav"], 3040);
+        encode_scene_with(
+            dir,
+            "ok.txt",
+            moved,
+            &["--core-channels", "9", "--playback", "drp-objects"],
+        )
+        .unwrap();
     }
 
     #[test]
