@@ -286,6 +286,8 @@ pub enum Error {
     },
     /// 指定 `md_compat` 只用于动态核心，编码设置却选了静态核心（ADR-0018 第 3 条）。
     MdCompatNeedsDynamicCore,
+    /// 自适应对象分配只能用于动态核心。
+    AdaptiveRoutingNeedsDynamicCore,
 }
 
 /// 预检报告的功率值。按位保存和比较，使 [`Error`] 保持 `Eq`。
@@ -769,6 +771,7 @@ impl fmt::Display for Error {
                 "md_compat {md_compat} cannot signal an upmix object count of {objects}: use 1, 2, 3 or 7 \
                  no lower than {minimum}, or the observed 4 with the dynamic core"
             ),
+            Self::AdaptiveRoutingNeedsDynamicCore => f.write_str("adaptive routing requires a dynamic A-JOC core"),
             Self::MdCompatNeedsDynamicCore => f.write_str(
                 "an explicit md_compat is only supported with the dynamic five-point core",
             ),

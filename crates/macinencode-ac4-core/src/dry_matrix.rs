@@ -116,11 +116,12 @@ pub(crate) enum ObjectRoute<const N: usize = CORE_CHANNELS> {
 
 /// 计算每个对象在从 `window_start` 起 `window_len` 个采样的参数窗中的下混路由。位置跳变前的 QMF 历史
 /// 也参与判定。每帧两个数据点时，各数据点按自己的半窗判定（ADR-0014 第 4 条）。
-pub(crate) fn object_routes<const N: usize>(
+pub(crate) fn routed_objects<const N: usize>(
     schedule: &ObjectSchedule,
     window_start: i64,
     window_len: usize,
     input_samples: u64,
+    extend: impl Fn(usize, i64, i64, &mut [bool; N]),
 ) -> Vec<ObjectRoute<N>> {
     // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
     let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
@@ -132,7 +133,8 @@ pub(crate) fn object_routes<const N: usize>(
     let mut contributors = [0_usize; N];
     let candidates: Vec<_> = schedule
         .window_properties(first, last)
-        .map(|(positions, gain)| {
+        .enumerate()
+        .map(|(object, (positions, gain))| {
             if gain == Some(ObjectGain::SILENT) {
                 return None;
             }
@@ -142,6 +144,7 @@ pub(crate) fn object_routes<const N: usize>(
                     *active |= pan != 0.0;
                 }
             }
+            extend(object, first, last, &mut used);
             for (count, active) in contributors.iter_mut().zip(used) {
                 if active {
                     *count = count.saturating_add(1);
@@ -179,8 +182,24 @@ pub(crate) fn object_routes<const N: usize>(
         .collect()
 }
 
+#[cfg(test)]
+pub(crate) fn object_routes<const N: usize>(
+    schedule: &ObjectSchedule,
+    window_start: i64,
+    window_len: usize,
+    input_samples: u64,
+) -> Vec<ObjectRoute<N>> {
+    routed_objects(
+        schedule,
+        window_start,
+        window_len,
+        input_samples,
+        |_, _, _, _| {},
+    )
+}
+
 /// 闭区间 `[first, last]` 内各对象的位置和增益都不变：没有改变位置的更新，也没有增益更新或渐变（ADR-0017 第 3 条）。
-/// 区间与 [`object_routes`] 一样截到输入采样内，首尾补零不影响判定。
+/// 区间与 [`routed_objects`] 一样截到输入采样内，首尾补零不影响判定。
 pub(crate) fn metadata_steady(
     schedule: &ObjectSchedule,
     first: i64,

@@ -40,6 +40,10 @@
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
 
+mod routing;
+use routing::Router;
+pub use routing::{AjocRouting, RoutingReport};
+
 use core::num::NonZeroU32;
 
 use crate::ajoc::{AjocQuantization, FINE_DRY_ZERO, FINE_WET_ZERO, fine_dry_value};
@@ -49,7 +53,7 @@ use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
     DryMatrixEstimator, FrameMoments, MomentSmoother, ObjectRoute, PARAMETER_WINDOW,
-    metadata_steady, object_routes, relative_core_noise,
+    metadata_steady, relative_core_noise, routed_objects,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
@@ -510,6 +514,7 @@ pub struct AjocEncoder<const N: usize> {
     schedule: ObjectSchedule,
     mdct: LongFrameMdct,
     downmix: StaticDownmix<N>,
+    router: Option<Router<N>>,
     layout: AjocCoreLayout,
     estimator: DryMatrixEstimator<N>,
     /// 开启时间平滑时的二阶矩平滑器（ADR-0017 第 2 条）。
@@ -586,6 +591,22 @@ impl<const N: usize> AjocEncoder<N> {
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
     pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
+        Self::with_routing(config, objects, AjocRouting::Fixed)
+    }
+
+    /// 保持全片布局不变，允许使用 M9 的自适应对象分配。
+    ///
+    /// # Errors
+    ///
+    /// 静态核心请求自适应分配时返回 [`Error::AdaptiveRoutingNeedsDynamicCore`]。其他错误同 [`Self::new`]。
+    pub fn with_routing(
+        config: M3Config,
+        objects: &[ObjectMetadata],
+        routing: AjocRouting,
+    ) -> Result<Self> {
+        if routing == AjocRouting::Adaptive && config.downmix != AjocDownmix::Dynamic {
+            return Err(Error::AdaptiveRoutingNeedsDynamicCore);
+        }
         let layout = AjocCoreLayout::new(N)?;
         if config.downmix == AjocDownmix::Static && layout != AjocCoreLayout::Five {
             return Err(Error::UnsupportedAjocCoreChannels { channels: N });
@@ -664,6 +685,8 @@ impl<const N: usize> AjocEncoder<N> {
             schedule,
             mdct: LongFrameMdct::new(),
             downmix: StaticDownmix::new(objects.len()),
+            router: (routing == AjocRouting::Adaptive)
+                .then(|| Router::new(objects.len(), config.rate)),
             layout,
             // wet 估计还需要对象之间的二阶矩（ADR-0015 第 4 条）。
             estimator: if wet.is_some() {
@@ -703,6 +726,12 @@ impl<const N: usize> AjocEncoder<N> {
             #[cfg(test)]
             committed_dry: Vec::new(),
         })
+    }
+
+    /// 已完成块的分配统计。固定声像模式返回 `None`。
+    #[must_use]
+    pub fn routing_report(&self) -> Option<RoutingReport> {
+        self.router.as_ref().map(|r| r.report)
     }
 
     /// 对象数。
@@ -823,6 +852,20 @@ impl<const N: usize> AjocEncoder<N> {
         Ok(self.into_record())
     }
 
+    /// 追加尾帧，返回包括不足一块的尾部在内的实际对象分配统计。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::finish_into`]。
+    pub fn finish_with_routing(
+        mut self,
+        frames: &mut Vec<Vec<u8>>,
+    ) -> Result<(M3Record<N>, Option<RoutingReport>)> {
+        self.write_tail(frames)?;
+        let report = self.routing_report();
+        Ok((self.into_record(), report))
+    }
+
     /// 校验事件范围和 LFE 尾窗，补零写出剩余的帧。
     fn write_tail(&mut self, frames: &mut Vec<Vec<u8>>) -> Result<()> {
         self.check_events_within(self.input_samples)?;
@@ -884,27 +927,55 @@ impl<const N: usize> AjocEncoder<N> {
             .ok()
             .and_then(|k| k.checked_mul(2048))
             .expect("帧数远小于 2^52");
-        for (object, signal) in self.objects.iter_mut().enumerate() {
-            for (offset, value) in signal.current.iter_mut().enumerate() {
-                if *value == 0.0 {
+        // 先清除静音区间再估计频带占用，防止未进入下混的输入消耗码率或改变其他对象分配。
+        // 旧五路固定模式保持 M8 码字。
+        if N != AJOC_CORE_CHANNELS || self.router.is_some() {
+            let last = start.saturating_add((LONG_BLOCK_LINES - 1) as i64);
+            for (id, (signal, (_, gain))) in self
+                .objects
+                .iter_mut()
+                .zip(self.schedule.window_properties(start, last))
+                .enumerate()
+            {
+                match gain {
+                    Some(crate::ObjectGain::SILENT) => signal.current.fill(0.0),
+                    None => {
+                        for (i, x) in signal.current.iter_mut().enumerate() {
+                            let at = start.saturating_add(i64::try_from(i).expect("块内采样"));
+                            if self
+                                .schedule
+                                .trajectory(id, at)
+                                .is_some_and(|(g, _)| g == 0.0)
+                            {
+                                *x = 0.0;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(router) = &mut self.router {
+            router.assign(&self.schedule, &self.objects, start, &self.mdct, self.bands);
+        }
+        for (object, signal) in self.objects.iter().enumerate() {
+            for (offset, &value) in signal.current.iter().enumerate() {
+                if value == 0.0 {
                     continue;
                 }
                 let sample = i64::try_from(offset)
                     .ok()
                     .and_then(|offset| start.checked_add(offset))
                     .expect("帧内采样不溢出");
-                let gains = self
+                let mut gains = self
                     .downmix
                     .gains(&self.schedule, object, sample)
                     .expect("对象序号在范围内");
-                // M9：增益为零的采样不参与对象的 QMF 历史。否则互相关会给完全静音的对象
-                // 分配 dry 码字，并影响有声对象的预算。既有五路固定分配保留 M8 的写法。
-                if N != AJOC_CORE_CHANNELS && gains.iter().all(|&g| g == 0.0) {
-                    *value = 0.0;
-                    continue;
+                if let Some(router) = &self.router {
+                    router.distribute(object, offset, &mut gains);
                 }
                 for (channel, gain) in self.core.iter_mut().zip(gains) {
-                    *channel.current.get_mut(offset).expect("块长 2048") += gain * *value;
+                    *channel.current.get_mut(offset).expect("块长 2048") += gain * value;
                 }
             }
         }
@@ -916,6 +987,7 @@ impl<const N: usize> AjocEncoder<N> {
         };
         let routes = point_routes(
             &self.schedule,
+            self.router.as_ref(),
             start.saturating_add(PARAMETER_WINDOW_OFFSET),
             second_slot,
             self.input_samples,
@@ -950,12 +1022,19 @@ impl<const N: usize> AjocEncoder<N> {
         let mut moments = self.estimator.analyze(&downmix, &essences, second_slot);
         // 平滑只改变求解所用的二阶矩，路由判定和核心误差仍按本帧（ADR-0017 第 2 条）。
         let smoothed = self.smoother.as_mut().map_or(0, |smoother| {
-            let steady = point_steadiness(
+            let mut steady = point_steadiness(
                 &self.schedule,
                 start.saturating_add(PARAMETER_WINDOW_OFFSET),
                 second_slot,
                 self.input_samples,
             );
+            // 上一参数窗起点到当前窗末尾的分配发生变化时，不能沿用原分配的二阶矩。
+            let first = start
+                .saturating_add(PARAMETER_WINDOW_OFFSET)
+                .saturating_sub((PARAMETER_WINDOW + HISTORY) as i64);
+            if self.router.as_ref().is_some_and(|r| !r.steady(first)) {
+                steady.fill(false);
+            }
             smoother.smooth(&mut moments, &steady)
         });
         let oamd = self.schedule.frame(self.frames);
@@ -1224,25 +1303,31 @@ impl<const N: usize> FrameDry<N> {
 /// 前后两半各自判定，后一半的 QMF 历史落在前一半内。
 fn point_routes<const N: usize>(
     schedule: &ObjectSchedule,
+    router: Option<&Router<N>>,
     window_start: i64,
     second_slot: Option<usize>,
     input_samples: u64,
 ) -> Vec<Vec<ObjectRoute<N>>> {
-    let Some(slot) = second_slot else {
-        return vec![object_routes(
+    let routes = |start, len| {
+        routed_objects(
             schedule,
-            window_start,
-            PARAMETER_WINDOW,
+            start,
+            len,
             input_samples,
-        )];
+            |o, first, last, mask| {
+                if let Some(r) = router {
+                    r.include(o, first, last, mask);
+                }
+            },
+        )
+    };
+    let Some(slot) = second_slot else {
+        return vec![routes(window_start, PARAMETER_WINDOW)];
     };
     let split = slot.checked_mul(SLOT_SAMPLES).expect("帧内时隙");
     let later = PARAMETER_WINDOW.checked_sub(split).expect("帧内时隙");
     let second_start = window_start.saturating_add(i64::try_from(split).expect("帧内时隙"));
-    vec![
-        object_routes(schedule, window_start, split, input_samples),
-        object_routes(schedule, second_start, later, input_samples),
-    ]
+    vec![routes(window_start, split), routes(second_start, later)]
 }
 
 /// 各数据点的二阶矩能否沿用上一段平滑（ADR-0017 第 3 条）：从上一段参数窗的 QMF 历史起点到本段末尾，各对象的位置和
@@ -1616,6 +1701,7 @@ mod tests {
     use crate::ajoc::AJOC_NUM_BANDS;
     use crate::aspx::AspxEnvelope;
     use crate::downmix::pan_5_0;
+    use crate::dry_matrix::object_routes;
     use crate::frame::{
         AJOC_PARAMETER_BANDS, AjocSampleInfo, ajoc_sample_info, ajoc_sample_layout,
         write_aspx_ajoc_frame, write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
@@ -1625,6 +1711,7 @@ mod tests {
     use crate::scene::{Event, RoomPosition, Timeline};
 
     mod layouts;
+    mod routing;
 
     fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
         written_bands_for(config, objects, AjocCoreLayout::Five)
@@ -5913,7 +6000,8 @@ mod tests {
             };
             // 第 3 帧参数窗从 3 × 2048 − 736 = 5408 起，后一半从 5408 + 1024 起。
             let schedule = ObjectSchedule::new(&objects, GainRamps::Reject).expect("合法");
-            let halves = point_routes::<AJOC_CORE_CHANNELS>(&schedule, 5408, Some(16), 12_288);
+            let halves =
+                point_routes::<AJOC_CORE_CHANNELS>(&schedule, None, 5408, Some(16), 12_288);
             let anchor = |channel| ObjectRoute::Anchor {
                 channel,
                 fixed_gain: Some(crate::oamd::ObjectGain::UNITY),
@@ -5923,7 +6011,7 @@ mod tests {
                 [vec![anchor(0), anchor(1)], vec![ObjectRoute::Shared; 2]]
             );
             assert_eq!(
-                point_routes::<AJOC_CORE_CHANNELS>(&schedule, 5408, None, 12_288),
+                point_routes::<AJOC_CORE_CHANNELS>(&schedule, None, 5408, None, 12_288),
                 [vec![ObjectRoute::Shared; 2]]
             );
             let (single, _) = encode_with(one, &objects, &inputs, 12_288);

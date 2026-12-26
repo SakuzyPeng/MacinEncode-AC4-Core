@@ -184,6 +184,7 @@ MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release -
 Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将 `config.downmix` 设为 `AjocDownmix::Dynamic`。
 `M3Encoder` 保留五路入口。组轨使用 `write_dynamic_ajoc_mp4`，用 `AjocCoreLayout::new(n)` 指定同一布局。核心列序、等级和限制见 [ADR-0020](docs/decisions/0020-multichannel-ajoc-core.md)。
 旧的 `--bands auto` 档位只覆盖五路。新增布局需要重新生成本地 A-JOC 码表。
+在动态布局下可用 `--adaptive-downmix` 启用 [ADR-0021 受限自适应分配](docs/decisions/0021-constrained-adaptive-routing.md)。同层有空闲列时，方向接近的同带对象可以借用相邻列改善分离。编码器报告启用的块数、对象块数以及最大预期位移与功率份额。Rust 调用使用 `AjocEncoder::<N>::with_routing(config, objects, AjocRouting::Adaptive)`，通过 `finish_with_routing` 取得片尾在内的统计。
 `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX，对应另设 `M3Config::aspx = true`：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE，对应 `M3Config::lfe = true`。LFE 须为单声道 48 kHz、采样数与对象相同，按 ADR-0005 第 4 条预检，只传前 7 个比例因子带。
 `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率，对应 `M3Config::rate = RateControl::Constant(...)`，至多 1500 kbps。每帧补齐到目标码率分配的字节数，摘要给出比例因子偏移的范围、放粗的帧数和填充字节数，`M3Record::constant_rate` 逐帧记录偏移与填充。
@@ -213,7 +214,7 @@ Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将
 分段或剪辑可用 `M3Record::iframe_bounds(sample)` 按原始节目采样取前后实际 I 帧。恰好命中时两者相同，末个入口之后只有前一个。逐采样剪辑所需的预卷随解码器和核心而变。[DASH 分段与编辑点实测](docs/decisions/0012-ajoc-parameter-side-rate.md#分段和编辑点)
 
 ```bash
-MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--adaptive-downmix] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 ```
 
 M1 音频验收使用块自适应的 `--adaptive 160` 和 `--adaptive 136`，库入口为 `M1Encoder::new_block_adaptive(config)`。实测包含相近码率的固定量化对照。

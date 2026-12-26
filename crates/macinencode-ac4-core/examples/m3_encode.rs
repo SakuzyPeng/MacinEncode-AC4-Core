@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--adaptive-downmix] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
@@ -48,9 +48,9 @@ use std::process::ExitCode;
 
 use macinencode_ac4_core::{
     AjocBandSelection, AjocBands, AjocCoreLayout, AjocDataPoints, AjocDownmix, AjocEncoder,
-    AjocParameterCoding, AjocQuantization, ConstantBitRate, CoreAllocation, EditWindow, Error,
-    FrameDependency, M3Config, MdCompat, RateControl, write_ajoc_mp4, write_dynamic_ajoc_mp4,
-    write_sync_frame,
+    AjocParameterCoding, AjocQuantization, AjocRouting, ConstantBitRate, CoreAllocation,
+    EditWindow, Error, FrameDependency, M3Config, MdCompat, RateControl, write_ajoc_mp4,
+    write_dynamic_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -62,7 +62,7 @@ mod wav;
 
 use scene_file::{ObjectInputs, Scene, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--cbr KBPS] [--refine-with-fill] \
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--adaptive-downmix] [--cbr KBPS] [--refine-with-fill] \
                      [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
                      [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
                      [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]";
@@ -91,6 +91,7 @@ fn main() -> ExitCode {
 fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut downmix = AjocDownmix::Static;
     let mut layout = None;
+    let mut routing = AjocRouting::Fixed;
     let mut aspx = false;
     let mut rate = RateControl::Fixed;
     let mut allocation = CoreAllocation::Uniform;
@@ -105,6 +106,9 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             Some("--dynamic-core" | "--aspx") if downmix == AjocDownmix::Static => {
                 downmix = AjocDownmix::Dynamic;
                 aspx = arg == "--aspx";
+            }
+            Some("--adaptive-downmix") if routing == AjocRouting::Fixed => {
+                routing = AjocRouting::Adaptive;
             }
             Some("--core-channels") if layout.is_none() => {
                 layout = Some(
@@ -228,6 +232,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         scene: &scene,
         out_dir: &out_dir,
         config,
+        routing,
         show_bands: bands.is_some(),
         show_interval: interval.is_some(),
     };
@@ -244,6 +249,7 @@ struct EncodeRequest<'a> {
     scene: &'a Scene,
     out_dir: &'a Path,
     config: M3Config,
+    routing: AjocRouting,
     show_bands: bool,
     show_interval: bool,
 }
@@ -254,6 +260,7 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         scene,
         out_dir,
         config,
+        routing,
         show_bands,
         show_interval,
     } = request;
@@ -273,7 +280,8 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         .file_stem()
         .ok_or_else(|| format!("{}: no file name", scene_path.display()))?;
     let metadata = scene.metadata();
-    let mut encoder = AjocEncoder::<N>::new(config, &metadata).map_err(|e| e.to_string())?;
+    let mut encoder =
+        AjocEncoder::<N>::with_routing(config, &metadata, routing).map_err(|e| e.to_string())?;
     let inputs = ObjectInputs::open(scene_path, scene)?;
     encoder
         .check_events_within(inputs.samples())
@@ -286,8 +294,8 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         raw_frames.extend(frames);
         Ok(())
     })?;
-    let record = encoder
-        .finish_into(&mut raw_frames)
+    let (record, routing_report) = encoder
+        .finish_with_routing(&mut raw_frames)
         .map_err(|e| frame_error(e, raw_frames.len()))?;
     if record.input_samples == 0 {
         return Err(format!("{}: no samples to encode", scene_path.display()));
@@ -355,6 +363,9 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         };
         format!("a dynamic {name}-point core{tools}")
     };
+    let routing = routing_report.map_or_else(String::new, |r|format!(
+        ", adaptive routing ({} blocks, {} object-blocks, peak displacement {:.6}, peak diverted power {:.6})",
+        r.blocks,r.object_blocks,r.peak_shift,r.peak_leakage));
     let rate = match rate {
         RateControl::Fixed => String::new(),
         RateControl::Constant(rate) => {
@@ -482,7 +493,7 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
          parameter window at {}, block-adaptive scale factor ceiling \
-         {scale_factor}{rate}{parameters}{dependency}, codecs {}): {} ({} bytes), {} ({} bytes)",
+         {scale_factor}{rate}{parameters}{dependency}{routing}, codecs {}): {} ({} bytes), {} ({} bytes)",
         record.frames,
         metadata.len(),
         record.input_samples,
