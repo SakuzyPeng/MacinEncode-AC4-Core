@@ -263,3 +263,294 @@ fn config_refusals_do_not_hide_bad_audio() {
         })
     ));
 }
+
+#[test]
+fn analysis_only_weights_audible_trajectories_and_includes_the_last_sample() {
+    let front = fixed(0.0, 1.0, 0.0);
+    let mut high = fixed(-1.0, 1.0, 1.0);
+    let horizontal = [0.001; 4097];
+    let mut height = [0.0; 4097];
+    let rank = |v: &ObjectMetadata, data: &[f32]| {
+        let mut pcm: &[&[f32]] = &[&horizontal, data];
+        analyze::preference(&mut pcm, &[front.clone(), v.clone()], CONFIG)
+            .unwrap()
+            .0
+    };
+    let silent = rank(&high, &height);
+    assert_eq!(silent.first().unwrap().layout, AjocCoreLayout::Five);
+    *height.last_mut().unwrap() = 0.2;
+    let sounding = rank(&high, &height);
+    assert_eq!(sounding.first().unwrap().layout, AjocCoreLayout::Nine);
+    high.gain_db = Timeline::fixed(f64::NEG_INFINITY);
+    assert_eq!(rank(&high, &height), silent);
+    high.gain_db.events.push(crate::Event {
+        sample: 4096,
+        duration: 0,
+        target: 0.0,
+    });
+    assert_eq!(rank(&high, &height), sounding);
+}
+
+#[test]
+fn shared_energy_is_measured_per_band_and_time_window() {
+    let p = fixed(0.0, 1.0, 0.0);
+    let data = [0.01; 4096];
+    let overlap = |other: &[f32]| {
+        let mut pcm: &[&[f32]] = &[&data, other];
+        analyze::preference(&mut pcm, &[p.clone(), p.clone()], CONFIG)
+            .unwrap()
+            .0
+            .first()
+            .unwrap()
+            .overlap
+    };
+    assert!((overlap(&data) - 0.5).abs() < 1e-12);
+    let high: Vec<_> = data
+        .into_iter()
+        .zip([1.0, -1.0].into_iter().cycle())
+        .map(|(a, b)| a * b)
+        .collect();
+    assert!(overlap(&high) < 0.01);
+    assert_eq!(overlap(&[0.0; 4096]), 0.0);
+}
+
+#[test]
+fn highest_replays_balanced_and_skips_unsupported_widths_before_reading() {
+    let meta = [fixed(-1.0, 1.0, 1.0)];
+    let config = M3Config {
+        md_compat: MdCompat::Level(3),
+        ..CONFIG
+    };
+    let mut src = Replay {
+        data: vec![0.01; 2331],
+        pass: 0,
+        mutate: false,
+        fail: false,
+    };
+    let opts = AjocOptions::default();
+    let highest = select_ajoc(
+        &mut src,
+        &meta,
+        SelectionMode::HighestQuality,
+        config,
+        opts,
+        None,
+    )
+    .unwrap();
+    assert_eq!(src.pass, 4); // 一遍预分析、三个允许的路数各一遍
+    assert_eq!(highest.trials().len(), 4);
+    assert_eq!(highest.ranking().len(), 3);
+    assert!(highest.trials().iter().all(|t| t.config == config));
+    assert!(
+        highest
+            .trials()
+            .iter()
+            .any(|t| t.layout == AjocCoreLayout::Eleven
+                && matches!(
+                    t.result,
+                    Err(TrialFailure {
+                        frame: None,
+                        error: Error::UnsupportedMdCompat { minimum: 7, .. }
+                    })
+                ))
+    );
+    let mut plain: &[&[f32]] = &[&src.data];
+    let balanced = select_ajoc(
+        &mut plain,
+        &meta,
+        SelectionMode::Balanced,
+        config,
+        opts,
+        None,
+    )
+    .unwrap();
+    assert_eq!(highest.ranking(), balanced.ranking());
+    assert_eq!(
+        highest.trials().get(highest.reference_index().unwrap()),
+        Some(balanced.selected())
+    );
+    assert!(highest.summary().quality.minimum_snr_db >= balanced.summary().quality.minimum_snr_db);
+    assert!(highest.summary().quality.mean_snr_db >= balanced.summary().quality.mean_snr_db);
+    // 在新的搜索中倒序试编后再做选择，已完成的候选不能重读或继承历史。
+    let mut reversed = Search::new(&mut plain, &meta, config, opts, None).unwrap();
+    reversed.analyze().unwrap();
+    for layout in analyze::LAYOUTS.into_iter().rev() {
+        reversed.attempt(layout, config).unwrap();
+    }
+    let first = reversed.balanced().unwrap();
+    let selected = reversed.highest(first).unwrap();
+    let choice = reversed.finish(selected).unwrap();
+    assert_eq!(choice.selected(), highest.selected());
+    for t in highest.trials() {
+        assert!(choice.trials().contains(t));
+    }
+}
+
+#[test]
+fn automatic_modes_preserve_common_input_errors_and_reject_all_incompatible_layouts() {
+    let mut src = Replay {
+        data: vec![0.0; 2100],
+        pass: 0,
+        mutate: true,
+        fail: false,
+    };
+    let mut meta = [fixed(0.0, 1.0, 0.0)];
+    let choose = |s: &mut Replay, objects: &[ObjectMetadata], config| {
+        select_ajoc(
+            s,
+            objects,
+            SelectionMode::Balanced,
+            config,
+            AjocOptions::default(),
+            None,
+        )
+    };
+    assert!(matches!(
+        choose(&mut src, &meta, CONFIG),
+        Err(SelectionError::ChangedInput)
+    ));
+    *src.data.last_mut().unwrap() = f32::INFINITY;
+    assert!(matches!(
+        choose(&mut src, &meta, CONFIG),
+        Err(SelectionError::Invalid(Error::NonFiniteObjectSample {
+            object: 0,
+            sample: 2099
+        }))
+    ));
+    let before = src.pass;
+    let rejected = choose(
+        &mut src,
+        &meta,
+        M3Config {
+            md_compat: MdCompat::Level(6),
+            ..CONFIG
+        },
+    );
+    assert!(
+        matches!(rejected,Err(SelectionError::NoCandidate(v)) if v.len()==4 && v.iter().all(|t|t.result.as_ref().unwrap_err().frame.is_none()))
+    );
+    assert_eq!(before, src.pass);
+    *src.data.last_mut().unwrap() = 0.0;
+    meta[0].gain_db.events.push(crate::Event {
+        sample: 2100,
+        duration: 0,
+        target: -6.0,
+    });
+    assert!(matches!(
+        choose(&mut src, &meta, CONFIG),
+        Err(SelectionError::Invalid(Error::Metadata {
+            sample: 2100,
+            issue: crate::MetadataIssue::EventAfterInput,
+            ..
+        }))
+    ));
+}
+
+#[test]
+fn silence_uses_a_stable_reference_and_does_not_invent_scores() {
+    let meta = [fixed(-1.0, -1.0, 1.0)];
+    let mut pcm: &[&[f32]] = &[&[0.0; 250]];
+    for mode in [SelectionMode::Balanced, SelectionMode::HighestQuality] {
+        let result =
+            select_ajoc(&mut pcm, &meta, mode, CONFIG, AjocOptions::default(), None).unwrap();
+        assert_eq!(result.selected().layout, AjocCoreLayout::Five);
+        assert_eq!(result.summary().quality.object_snr_db, [None]);
+        assert_eq!(result.summary().quality.mean_snr_db, None);
+        assert_eq!(
+            result.trials().len(),
+            if mode == SelectionMode::Balanced {
+                1
+            } else {
+                4
+            }
+        );
+    }
+}
+
+#[test]
+fn only_the_last_drain_frame_exceeds_the_preferred_layout_budget() {
+    let mut object = fixed(-1.0, 1.0, 1.0);
+    for i in 1_u64..=6 {
+        let z = f64::from(i % 2 == 1);
+        let x = 1.0 - 2.0 * z;
+        object.position.events.push(crate::Event {
+            sample: 2048_u64.saturating_add(32_u64.saturating_mul(i)),
+            duration: 0,
+            target: RoomPosition { x, y: -x, z },
+        });
+    }
+    let meta = vec![object; 6];
+    let mut data = vec![0.0_f32; 2688];
+    for (i, sample) in data.iter_mut().take(2048).enumerate() {
+        *sample = (0.01 * libm::sin(core::f64::consts::TAU * i as f64 / 64.0)) as f32;
+    }
+    let silence = [0.0; 2688];
+    let slices: &[&[f32]] = &[&data, &silence, &silence, &silence, &silence, &silence];
+    let mut source = slices;
+    let config = M3Config {
+        parameters: AjocParameterCoding {
+            bands: AjocBands::new(7).unwrap().into(),
+            sparse: true,
+            absent_objects: true,
+            ..AjocParameterCoding::DENSE
+        },
+        rate: RateControl::Constant(ConstantBitRate::new(45000).unwrap()),
+        ..CONFIG
+    };
+    let selection = select_ajoc(
+        &mut source,
+        &meta,
+        SelectionMode::Balanced,
+        config,
+        AjocOptions::default(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        selection.ranking().first().unwrap().layout,
+        AjocCoreLayout::Nine
+    );
+    let nine = selection
+        .trials()
+        .iter()
+        .find(|t| t.layout == AjocCoreLayout::Nine)
+        .unwrap();
+    assert!(matches!(
+        nine.result,
+        Err(TrialFailure {
+            frame: Some(2),
+            error: Error::ConstantRateBudgetExceeded {
+                frame: 2,
+                budget_bytes: 240,
+                required_bytes: 261
+            }
+        })
+    ));
+    assert_eq!(selection.selected().layout, AjocCoreLayout::Five);
+    let mut encoder = AjocEncoder::<5>::new(config, &meta).unwrap();
+    let mut frames = encoder.push(slices).unwrap();
+    encoder.finish_into(&mut frames).unwrap();
+    assert_eq!(frames.len(), 3);
+    assert!(selection.summary().matches_frames(&frames));
+    let Err(SelectionError::NoCandidate(trials)) = select_ajoc(
+        &mut source,
+        &meta,
+        SelectionMode::HighestQuality,
+        M3Config {
+            rate: RateControl::Constant(ConstantBitRate::new(40000).unwrap()),
+            ..config
+        },
+        AjocOptions::default(),
+        None,
+    ) else {
+        panic!("所有候选均应在末帧超预算")
+    };
+    assert_eq!(trials.len(), 4);
+    assert!(trials.iter().all(|row| matches!(
+        row.result,
+        Err(TrialFailure {
+            frame: Some(2),
+            error: Error::ConstantRateBudgetExceeded { frame: 2, .. }
+        })
+    )));
+}

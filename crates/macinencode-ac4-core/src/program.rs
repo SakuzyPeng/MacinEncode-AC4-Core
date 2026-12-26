@@ -1,10 +1,12 @@
 //! 可重读的整片 A-JOC 选择。每个候选从独立初态开始，完整写至尾帧后才可进入评分。
 //! 原始帧只在调用者提交最终方案时输出。见 ADR-0002、ADR-0021、ADR-0022。
+mod analyze;
 mod parameters;
 use crate::{
     AjocCoreLayout, AjocDownmix, AjocEncoder, AjocOptions, Error, M3Config, ObjectMetadata,
     QualityEstimate, RoutingReport,
 };
+pub use analyze::LayoutEstimate;
 pub use parameters::ParameterLocks;
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -20,6 +22,15 @@ pub trait AjocPcmSource {
         &mut self,
         feed: &mut dyn FnMut(&[&[f32]]) -> bool,
     ) -> std::result::Result<(), Self::Error>;
+}
+
+/// 整片选择始终只输出一个布局。两种模式都可独立决定是否自动调整未锁定的参数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionMode {
+    /// 按整片预分析次序试编，选择首个通过预算及参照质量约束的布局。
+    Balanced,
+    /// 覆盖全部可用布局，保护参照中最差对象的信噪比，再最大化各有效对象的平均信噪比。
+    HighestQuality,
 }
 
 /// 已经在内存中的平面 PCM 可直接作为可重读输入。
@@ -80,9 +91,23 @@ pub struct AjocTrial {
 pub struct AjocSelection {
     trials: Vec<AjocTrial>,
     selected: usize,
+    ranking: Vec<LayoutEstimate>,
+    reference: Option<usize>,
 }
 
 impl AjocSelection {
+    /// 均衡模式的整片预分析次序。手动选路时为空。
+    #[must_use]
+    pub fn ranking(&self) -> &[LayoutEstimate] {
+        &self.ranking
+    }
+
+    /// 本次选择用来保护最差对象的参照在试编清单中的位置。参照不合格时为空。
+    #[must_use]
+    pub const fn reference_index(&self) -> Option<usize> {
+        self.reference
+    }
+
     #[must_use]
     pub fn trials(&self) -> &[AjocTrial] {
         &self.trials
@@ -112,6 +137,7 @@ pub enum SelectionError<E> {
     Input(E),
     Invalid(Error),
     Empty,
+    InputTooLong,
     ChangedInput,
     RequiresDynamicCore,
     NoCandidate(Vec<AjocTrial>),
@@ -123,6 +149,7 @@ impl<E: fmt::Display> fmt::Display for SelectionError<E> {
             Self::Input(e) => write!(f, "error reading object PCM: {e}"),
             Self::Invalid(e) => e.fmt(f),
             Self::Empty => f.write_str("cannot select an A-JOC configuration for empty input"),
+            Self::InputTooLong => f.write_str("object PCM exceeds the supported sampling timeline"),
             Self::ChangedInput => f.write_str("object PCM changed between encoding passes"),
             Self::RequiresDynamicCore => {
                 f.write_str("program selection requires a dynamic A-JOC core")
@@ -168,26 +195,14 @@ fn recoverable(error: Error) -> bool {
     )
 }
 
-fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
+fn visit<S: AjocPcmSource + ?Sized>(
     source: &mut S,
-    objects: &[ObjectMetadata],
-    config: M3Config,
-    options: AjocOptions,
-    identity: &mut Option<Fingerprint>,
-    at: &mut Option<u64>,
-) -> std::result::Result<TrialSummary, SelectionError<S::Error>> {
-    let mut encoder = AjocEncoder::<N>::with_options(config, objects, options)
-        .map_err(SelectionError::Invalid)?;
-    let mut hashes =
-        vec![DefaultHasher::new(); objects.len().saturating_add(usize::from(config.lfe))];
-    let mut output = DefaultHasher::new();
-    let mut bytes = 0_u64;
-    let mut note = |frames: Vec<Vec<u8>>| {
-        for frame in frames {
-            frame.hash(&mut output);
-            bytes = bytes.saturating_add(frame.len() as u64);
-        }
-    };
+    objects: usize,
+    lfe: bool,
+    mut consume: impl FnMut(&[&[f32]]) -> crate::Result<()>,
+) -> std::result::Result<Fingerprint, SelectionError<S::Error>> {
+    let mut hashes = vec![DefaultHasher::new(); objects.saturating_add(usize::from(lfe))];
+    let mut samples = 0_u64;
     let mut failed = None;
     source
         .replay(&mut |chunk| {
@@ -197,32 +212,36 @@ fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
             // 即使源一次提交整部节目，也只在试编时短暂保留几帧。
             let length = chunk.first().map_or(0, |s| s.len());
             if chunk.len() != hashes.len() || chunk.iter().any(|x| x.len() != length) {
-                failed = Some(if config.lfe {
+                failed = Some(SelectionError::Invalid(if lfe {
                     Error::LfeInputMismatch {
-                        objects: objects.len(),
+                        objects,
                         slices: chunk.len(),
                     }
                 } else {
                     Error::ObjectInputMismatch {
-                        objects: objects.len(),
+                        objects,
                         slices: chunk.len(),
                     }
-                });
+                }));
                 return false;
             }
+            let Some(total) = samples
+                .checked_add(length as u64)
+                .filter(|&n| i64::try_from(n).is_ok())
+            else {
+                failed = Some(SelectionError::InputTooLong);
+                return false;
+            };
+            samples = total;
             for begin in (0..length).step_by(8192) {
                 let end = length.min(begin.saturating_add(8192));
                 let slices: Vec<_> = chunk
                     .iter()
                     .map(|c| c.get(begin..end).expect("已核对各路长度"))
                     .collect();
-                match encoder.push(&slices) {
-                    Ok(frames) => note(frames),
-                    Err(error) => {
-                        *at = Some(encoder.frames_written());
-                        failed = Some(error);
-                        return false;
-                    }
+                if let Err(e) = consume(&slices) {
+                    failed = Some(SelectionError::Invalid(e));
+                    return false;
                 }
             }
             for (hash, pcm) in hashes.iter_mut().zip(chunk) {
@@ -234,8 +253,46 @@ fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
         })
         .map_err(SelectionError::Input)?;
     if let Some(e) = failed {
-        return Err(SelectionError::Invalid(e));
+        return Err(e);
     }
+    if samples == 0 {
+        return Err(SelectionError::Empty);
+    }
+    Ok(Fingerprint {
+        samples,
+        channels: hashes.iter().map(Hasher::finish).collect(),
+    })
+}
+
+fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
+    source: &mut S,
+    objects: &[ObjectMetadata],
+    config: M3Config,
+    options: AjocOptions,
+    identity: &mut Option<Fingerprint>,
+    at: &mut Option<u64>,
+) -> std::result::Result<TrialSummary, SelectionError<S::Error>> {
+    let mut encoder = AjocEncoder::<N>::with_options(config, objects, options)
+        .map_err(SelectionError::Invalid)?;
+    let mut output = DefaultHasher::new();
+    let mut bytes = 0_u64;
+    let mut note = |frames: Vec<Vec<u8>>| {
+        for frame in frames {
+            frame.hash(&mut output);
+            bytes = bytes.saturating_add(frame.len() as u64);
+        }
+    };
+    let check = visit(source, objects.len(), config.lfe, |pieces| {
+        let frames = encoder
+            .push(pieces)
+            .inspect_err(|_| *at = Some(encoder.frames_written()))?;
+        note(frames);
+        Ok(())
+    })?;
+    if identity.as_ref().is_some_and(|prior| *prior != check) {
+        return Err(SelectionError::ChangedInput);
+    }
+    *identity = Some(check);
     let mut tail = Vec::new();
     let before = encoder.frames_written();
     let (record, analysis) = encoder.finish_analyzed(&mut tail).map_err(|error| {
@@ -243,17 +300,6 @@ fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
         SelectionError::Invalid(error)
     })?;
     note(tail);
-    if record.input_samples == 0 {
-        return Err(SelectionError::Empty);
-    }
-    let check = Fingerprint {
-        samples: record.input_samples,
-        channels: hashes.iter().map(Hasher::finish).collect(),
-    };
-    if identity.as_ref().is_some_and(|prior| *prior != check) {
-        return Err(SelectionError::ChangedInput);
-    }
-    *identity = Some(check);
     Ok(TrialSummary {
         quality: analysis.quality.expect("整片试编始终请求质量估计"),
         routing: analysis.routing,
@@ -273,6 +319,8 @@ struct Search<'a, S: AjocPcmSource + ?Sized> {
     options: AjocOptions,
     tuning: Option<ParameterLocks>,
     identity: Option<Fingerprint>,
+    ranking: Vec<LayoutEstimate>,
+    reference: Option<usize>,
     trials: Vec<AjocTrial>,
 }
 
@@ -295,6 +343,8 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
             options,
             tuning,
             identity: None,
+            ranking: Vec::new(),
+            reference: None,
             trials: Vec::new(),
         })
     }
@@ -346,11 +396,10 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
         Ok(index)
     }
 
-    /// 手动布局下以给定参数为参照。若原配置被拒绝，不能把拒绝当作低分。
-    fn best_layout(
+    fn layout_trials(
         &mut self,
         layout: AjocCoreLayout,
-    ) -> std::result::Result<Option<usize>, SelectionError<S::Error>> {
+    ) -> std::result::Result<Vec<usize>, SelectionError<S::Error>> {
         let mut indices = Vec::new();
         for config in parameters::candidates(self.config, layout, self.objects.len(), self.tuning) {
             let index = self.attempt(layout, config)?;
@@ -362,11 +411,110 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
                 break; // 参数选择不能降低给定路数的最低兼容等级。
             }
         }
+        Ok(indices)
+    }
+
+    /// 在同一路数内，以试编首项即原始参数作为调参的参照。
+    fn best_layout(
+        &mut self,
+        layout: AjocCoreLayout,
+        floor: Option<usize>,
+    ) -> std::result::Result<Option<usize>, SelectionError<S::Error>> {
+        let indices = self.layout_trials(layout)?;
         let baseline = indices
             .first()
             .copied()
-            .filter(|&k| self.quality(k).is_some());
-        Ok(self.best(indices, baseline))
+            .filter(|&i| self.quality(i).is_some());
+        if self.ranking.is_empty() {
+            self.reference = baseline;
+        }
+        let Some(reference) = floor.and_then(|i| self.quality(i)) else {
+            return Ok(self.best(indices, baseline));
+        };
+        // 同一路数原参数若达不到五路参照，仍需检查该路数的其他参数。
+        let eligible = |i: &usize| {
+            self.quality(*i).is_some_and(|q| {
+                q.minimum_snr_db >= reference.minimum_snr_db
+                    && q.mean_snr_db >= reference.mean_snr_db
+                    && baseline.and_then(|j| self.quality(j)).is_none_or(|base| {
+                        q.minimum_snr_db >= base.minimum_snr_db && q.mean_snr_db >= base.mean_snr_db
+                    })
+            })
+        };
+        Ok(self.best(
+            indices.into_iter().filter(eligible),
+            baseline.filter(eligible),
+        ))
+    }
+
+    fn analyze(&mut self) -> std::result::Result<(), SelectionError<S::Error>> {
+        let mut available = Vec::new();
+        for layout in analyze::LAYOUTS {
+            match self
+                .config
+                .md_compat
+                .resolve(self.config.downmix, layout, self.objects.len())
+            {
+                Ok(_) => available.push(layout),
+                Err(error) if recoverable(error) => {
+                    self.attempt(layout, self.config)?;
+                }
+                Err(error) => return Err(SelectionError::Invalid(error)),
+            }
+        }
+        if !available.is_empty() {
+            let (mut ranking, identity) =
+                analyze::preference(self.source, self.objects, self.config)?;
+            ranking.retain(|r| available.contains(&r.layout));
+            self.ranking = ranking;
+            self.identity = Some(identity);
+        }
+        Ok(())
+    }
+
+    fn balanced(&mut self) -> std::result::Result<Option<usize>, SelectionError<S::Error>> {
+        let reference = if self
+            .ranking
+            .iter()
+            .any(|r| r.layout == AjocCoreLayout::Five)
+        {
+            self.best_layout(AjocCoreLayout::Five, None)?
+        } else {
+            None
+        };
+        self.reference = reference;
+        for rank in self.ranking.clone() {
+            let result = if rank.layout == AjocCoreLayout::Five {
+                reference
+            } else {
+                self.best_layout(rank.layout, reference)?
+            };
+            if result.is_some() {
+                return Ok(result);
+            }
+        }
+        Ok(None)
+    }
+
+    fn highest(
+        &mut self,
+        balanced: Option<usize>,
+    ) -> std::result::Result<Option<usize>, SelectionError<S::Error>> {
+        // 均衡模式已要求最低值和平均值都不低于可用的手动五路。沿用其完整候选作参照。
+        self.reference = balanced.or(self.reference);
+        for rank in self.ranking.clone() {
+            self.layout_trials(rank.layout)?;
+        }
+        Ok(self.best(0..self.trials.len(), self.reference))
+    }
+
+    fn priority(&self, index: usize) -> (usize, usize) {
+        let t = self.trials.get(index).expect("有效候选");
+        let rank = parameters::candidates(self.config, t.layout, self.objects.len(), self.tuning)
+            .iter()
+            .position(|&c| c == t.config)
+            .expect("候选来自参数表");
+        (t.layout.channels(), rank)
     }
 
     fn quality(&self, index: usize) -> Option<&QualityEstimate> {
@@ -393,7 +541,9 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
             if best.is_none_or(|k| {
                 let current = self.quality(k).expect("有效候选");
                 q.mean_snr_db > current.mean_snr_db
-                    || (q.mean_snr_db == current.mean_snr_db && Some(k) != baseline && index < k)
+                    || (q.mean_snr_db == current.mean_snr_db
+                        && Some(k) != baseline
+                        && self.priority(index) < self.priority(k))
             }) {
                 best = Some(index);
             }
@@ -409,6 +559,8 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
             Ok(AjocSelection {
                 trials: self.trials,
                 selected,
+                ranking: self.ranking,
+                reference: self.reference,
             })
         } else {
             Err(SelectionError::NoCandidate(self.trials))
@@ -433,7 +585,33 @@ pub fn tune_ajoc<S: AjocPcmSource + ?Sized>(
     locks: ParameterLocks,
 ) -> std::result::Result<AjocSelection, SelectionError<S::Error>> {
     let mut search = Search::new(source, objects, config, options, Some(locks))?;
-    let selected = search.best_layout(layout)?;
+    let selected = search.best_layout(layout, None)?;
+    search.finish(selected)
+}
+
+/// 按整片元数据及分块 PCM 选择一个动态核心布局。返回的所有路数均为全带路数，LFE 独立传输。
+/// 每个候选都从采样 0 编码到尾帧，输入只需支持顺序重读。传入 `None` 保持全部原始参数。
+/// 可以按 [`AjocSelection::selected`] 重放最终方案，输出前用 [`TrialSummary::matches_frames`] 核对。
+///
+/// # Errors
+///
+/// 读取失败、非法输入和多遍内容不一致会立即终止。所有路数均无法满足约束时返回
+/// [`SelectionError::NoCandidate`]，列明各配置未能完成编码的原因。
+pub fn select_ajoc<S: AjocPcmSource + ?Sized>(
+    source: &mut S,
+    objects: &[ObjectMetadata],
+    mode: SelectionMode,
+    config: M3Config,
+    options: AjocOptions,
+    tuning: Option<ParameterLocks>,
+) -> std::result::Result<AjocSelection, SelectionError<S::Error>> {
+    let mut search = Search::new(source, objects, config, options, tuning)?;
+    search.analyze()?;
+    let balanced = search.balanced()?;
+    let selected = match mode {
+        SelectionMode::Balanced => balanced,
+        SelectionMode::HighestQuality => search.highest(balanced)?,
+    };
     search.finish(selected)
 }
 

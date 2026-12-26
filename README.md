@@ -187,7 +187,11 @@ Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将
 `--estimate-quality` 额外回放候选，报告原始全带对象的最低、平均和逐对象预测信噪比，不计 LFE。静音项显示为 `silent`。[计算口径和 Rust 接口](docs/decisions/0022-ajoc-candidate-scoring.md)。
 在动态布局下可用 `--adaptive-downmix` 启用 [ADR-0021 受限自适应分配](docs/decisions/0021-constrained-adaptive-routing.md)。同层有空闲列时，方向接近的同带对象可以借用相邻列改善分离。编码器报告启用的块数、对象块数以及最大预期位移与功率份额。Rust 调用使用 `AjocEncoder::<N>::with_routing(config, objects, AjocRouting::Adaptive)`，通过 `finish_with_routing` 取得片尾在内的统计。
 
-`--auto-tune` 在指定路数内比较有限的参数组合。原方案总会先尝试。只启用这个选项时使用五路动态核心。指定的 `--bands`（包括 23 和 auto）、码率、LFE、SIMPLE/A-SPX、比例因子、入口日程等保持不变。
+也可用 `--core-channels balanced` 或 `--core-channels quality` 为整片选择一种布局。两种模式的例程默认使用动态分配，可用 `--fixed-downmix` 保持固定声像分配。
+均衡模式按整片活动、位置、频带重叠和预计开销排序，逐项试编并保护可用的手动五路参照。最高质量模式比较所有合格路数，保护参照中最差对象的预测信噪比，再选平均值最高的一项。
+库调用使用 `program::select_ajoc` 与 `program::SelectionMode`，按传入的 `AjocOptions::routing` 分配对象。传入 `None` 关闭调参，传入 `Some(ParameterLocks::default())` 开启。[选择、同分和重放规则](docs/decisions/0023-program-selection.md)。
+
+`--auto-tune` 在手动布局或自动选路的每种布局内比较有限的参数组合。原方案总会先尝试。只启用这个选项时使用五路动态核心。指定的 `--bands`（包括 23 和 auto）、码率、LFE、SIMPLE/A-SPX、比例因子、入口日程等保持不变。
 `--keep` 可用逗号分隔的参数名锁定默认值，包括明确关闭某项功能。接受 `bands,sparse,absent,coarse,two-points,decorrelators,reduce-bands,smoothing,refine-with-fill`。
 例如 `--core-channels 7 --cbr 256 --auto-tune --keep coarse,decorrelators` 保留细量化和零路去相关。加 `--report-candidates` 输出每个候选的重放选项、预测评分或拒绝原因。
 

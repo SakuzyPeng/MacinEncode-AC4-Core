@@ -2,7 +2,7 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--adaptive-downmix] [--estimate-quality] [--auto-tune [--keep LIST] [--report-candidates]] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
@@ -38,10 +38,15 @@
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
 //! `--core-channels N` 选择 5、7、9、11 路动态布局，默认 SIMPLE，也可与 `--aspx` 同用。
+//! balanced 按预分析次序试编，quality 在保护最差对象的前提下选平均信噪比最高的合格候选。
+//! 自动选路默认动态分配。手动路数可显式开启，自动路数用 --fixed-downmix 关闭。
+//! --auto-tune 独立开启未锁定参数的比较。--report-candidates 向标准错误写出重放参数和失败原因。
 //! TOC、dac4 和 MIME codecs 的 `md_compat` 缺省按 ADR-0020 同时核对布局与对象数。`--md-compat N` 只用于动态核心，指定不低于缺省值的 1、2、3 或 7，或观测到的 Dolby 写法 4；
 //! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。对 18–20 个对象另提示 DRP 4.3 的播放限制。
 
-use macinencode_ac4_core::program::{AjocSelection, tune_ajoc};
+use macinencode_ac4_core::program::{
+    AjocSelection, SelectionError, SelectionMode, select_ajoc, tune_ajoc,
+};
 use std::ffi::OsString;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -65,7 +70,7 @@ mod wav;
 
 use scene_file::{ObjectInputs, Scene, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--adaptive-downmix] [--estimate-quality] [--auto-tune [--keep LIST] [--report-candidates]] [--cbr KBPS] [--refine-with-fill] \
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] \
                      [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
                      [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
                      [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]";
@@ -94,7 +99,8 @@ fn main() -> ExitCode {
 fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut downmix = AjocDownmix::Static;
     let mut layout = None;
-    let mut routing = AjocRouting::Fixed;
+    let mut mode = None;
+    let mut routing = None;
     let mut estimate_quality = false;
     let mut tune = false;
     let mut keep = None;
@@ -121,16 +127,24 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                 let arg = args.next().ok_or(USAGE)?;
                 keep = Some(selection::locks(arg.to_str().ok_or(USAGE)?)?);
             }
-            Some("--adaptive-downmix") if routing == AjocRouting::Fixed => {
-                routing = AjocRouting::Adaptive;
+            Some("--adaptive-downmix") if routing.is_none() => {
+                routing = Some(AjocRouting::Adaptive)
             }
-            Some("--core-channels") if layout.is_none() => {
-                layout = Some(
-                    args.next()
-                        .and_then(|v| v.to_str()?.parse::<usize>().ok())
-                        .and_then(|n| AjocCoreLayout::new(n).ok())
-                        .ok_or("--core-channels takes 5, 7, 9 or 11")?,
-                );
+            Some("--fixed-downmix") if routing.is_none() => routing = Some(AjocRouting::Fixed),
+            Some("--core-channels") if layout.is_none() && mode.is_none() => {
+                let value = args.next().ok_or(USAGE)?;
+                match value.to_str() {
+                    Some("balanced") => mode = Some(SelectionMode::Balanced),
+                    Some("quality") => mode = Some(SelectionMode::HighestQuality),
+                    other => {
+                        layout = Some(
+                            other
+                                .and_then(|v| v.parse::<usize>().ok())
+                                .and_then(|n| AjocCoreLayout::new(n).ok())
+                                .ok_or("--core-channels takes 5, 7, 9, 11, balanced or quality")?,
+                        )
+                    }
+                }
             }
             Some("--cbr") if rate == RateControl::Fixed => {
                 let bps = args
@@ -206,10 +220,18 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             _ => break PathBuf::from(arg),
         }
     };
-    if !tune && (keep.is_some() || verbose) {
-        return Err("--keep and --report-candidates require --auto-tune".to_owned());
+    if !tune && keep.is_some() {
+        return Err("--keep requires --auto-tune".to_owned());
     }
-    if layout.is_some() || tune {
+    if !tune && mode.is_none() && verbose {
+        return Err("--report-candidates requires automatic selection or tuning".to_owned());
+    }
+    let routing = routing.unwrap_or(if mode.is_some() {
+        AjocRouting::Adaptive
+    } else {
+        AjocRouting::Fixed
+    });
+    if layout.is_some() || mode.is_some() || tune {
         downmix = AjocDownmix::Dynamic;
     }
     parameters.bands = bands.unwrap_or_default();
@@ -257,24 +279,41 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         show_bands: bands.is_some(),
         show_interval: interval.is_some(),
     };
-    let layout = layout.unwrap_or_default();
-    if tune {
+    let mut layout = layout.unwrap_or_default();
+    if tune || mode.is_some() {
         let mut source = selection::Files {
             scene_path: &scene_path,
             scene: &scene,
         };
         let mut locks = keep.unwrap_or_default();
         locks.bands |= bands.is_some();
-        let result = tune_ajoc(
-            &mut source,
-            &scene.metadata(),
-            layout,
-            config,
-            request.options,
-            locks,
-        )
-        .map_err(|e| e.to_string())?;
+        let metadata = scene.metadata();
+        let result = match mode {
+            Some(mode) => select_ajoc(
+                &mut source,
+                &metadata,
+                mode,
+                config,
+                request.options,
+                tune.then_some(locks),
+            ),
+            None => tune_ajoc(
+                &mut source,
+                &metadata,
+                layout,
+                config,
+                request.options,
+                locks,
+            ),
+        }
+        .map_err(|error| {
+            if verbose && let SelectionError::NoCandidate(trials) = &error {
+                selection::trials(trials, routing);
+            }
+            error.to_string()
+        })?;
         selection::report(&result, &request, verbose);
+        layout = result.selected().layout;
         request.config = result.selected().config;
         request.show_bands = true;
         request.selection = Some(result);
@@ -706,6 +745,76 @@ mod tests {
             &["--auto-tune", "--keep", "sparse,sparse"],
         ] {
             encode_scene_with(path, "invalid.txt", scene, invalid).unwrap_err();
+        }
+    }
+
+    #[test]
+    fn automatic_layout_respects_compatibility_and_outputs_only_the_winner() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path();
+        write_wavs(path, &["a.wav"], 2222);
+        let scene = "object a.wav\nposition -1 1 1\n";
+        let base = ["--core-channels", "5", "--md-compat", "1", "--bands", "7"];
+        encode_scene_with(path, "manual.txt", scene, &base).unwrap();
+        for mode in ["balanced", "quality"] {
+            let log = encode_scene_with(
+                path,
+                &format!("{mode}.txt"),
+                scene,
+                &[
+                    "--core-channels",
+                    mode,
+                    "--md-compat",
+                    "1",
+                    "--fixed-downmix",
+                    "--bands",
+                    "7",
+                    "--report-candidates",
+                ],
+            )
+            .unwrap();
+            assert!(
+                log.contains("dynamic five-point core") && log.contains("dry parameter bands 7")
+            );
+            for ext in ["ac4", "mp4"] {
+                assert_eq!(
+                    std::fs::read(path.join(format!("manual.{ext}"))).unwrap(),
+                    std::fs::read(path.join(format!("{mode}.{ext}"))).unwrap()
+                );
+            }
+        }
+        let rejected = encode_scene_with(
+            path,
+            "reject.txt",
+            scene,
+            &[
+                "--core-channels",
+                "quality",
+                "--cbr",
+                "1",
+                "--report-candidates",
+            ],
+        )
+        .unwrap_err();
+        assert!(
+            rejected.contains("4 attempted") && rejected.contains("frame 0"),
+            "{rejected}"
+        );
+        for ext in ["ac4", "mp4"] {
+            assert!(!path.join(format!("reject.{ext}")).exists());
+        }
+        for flags in [
+            &["--core-channels", "balanced", "--core-channels", "11"][..],
+            &[
+                "--core-channels",
+                "quality",
+                "--fixed-downmix",
+                "--adaptive-downmix",
+            ],
+            &["--core-channels", "balanced", "--keep", "bands"],
+            &["--core-channels", "5", "--report-candidates"],
+        ] {
+            encode_scene_with(path, "invalid.txt", scene, flags).unwrap_err();
         }
     }
 

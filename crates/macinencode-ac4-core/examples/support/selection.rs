@@ -98,31 +98,46 @@ fn replay_flags(t: &AjocTrial, routing: AjocRouting) -> String {
     args
 }
 
+pub(super) fn trials(rows: &[AjocTrial], routing: AjocRouting) {
+    for (index, trial) in rows.iter().enumerate() {
+        let flags = replay_flags(trial, routing);
+        match &trial.result {
+            Ok(summary) => {
+                let show =
+                    |x: Option<f64>| x.map_or_else(|| "silent".to_owned(), |v| format!("{v:.12}"));
+                eprintln!(
+                    "trial {index} ok minimum={} mean={} bytes={} | {flags}",
+                    show(summary.quality.minimum_snr_db),
+                    show(summary.quality.mean_snr_db),
+                    summary.bytes
+                );
+            }
+            Err(failure) => eprintln!(
+                "trial {index} rejected frame={} {} | {flags}",
+                failure
+                    .frame
+                    .map_or_else(|| "setup".to_owned(), |n| n.to_string()),
+                failure.error
+            ),
+        }
+    }
+}
+
 pub(super) fn report(choice: &AjocSelection, request: &EncodeRequest<'_>, verbose: bool) {
     let routing = request.options.routing;
     if verbose {
-        for (index, trial) in choice.trials().iter().enumerate() {
-            let flags = replay_flags(trial, routing);
-            match &trial.result {
-                Ok(summary) => {
-                    let show = |x: Option<f64>| {
-                        x.map_or_else(|| "silent".to_owned(), |v| format!("{v:.12}"))
-                    };
-                    eprintln!(
-                        "trial {index} ok minimum={} mean={} bytes={} | {flags}",
-                        show(summary.quality.minimum_snr_db),
-                        show(summary.quality.mean_snr_db),
-                        summary.bytes
-                    );
-                }
-                Err(failure) => eprintln!(
-                    "trial {index} rejected frame={} {} | {flags}",
-                    failure
-                        .frame
-                        .map_or_else(|| "setup".to_owned(), |n| n.to_string()),
-                    failure.error
-                ),
-            }
+        for rank in choice.ranking() {
+            eprintln!(
+                "layout {} overlap={:.12} position={:.12} extra={:.12}",
+                rank.layout.channels(),
+                rank.overlap,
+                rank.position_error,
+                rank.extra_cost
+            );
+        }
+        trials(choice.trials(), routing);
+        if let Some(reference) = choice.reference_index() {
+            eprintln!("reference trial {reference}");
         }
     }
     eprintln!(
