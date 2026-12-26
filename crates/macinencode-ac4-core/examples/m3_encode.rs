@@ -450,9 +450,12 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         };
         format!("a dynamic {name}-point core{tools}")
     };
-    let routing = analysis.routing.map_or_else(String::new, |r|format!(
-        ", adaptive routing ({} blocks, {} object-blocks, peak displacement {:.6}, peak diverted power {:.6})",
-        r.blocks,r.object_blocks,r.peak_shift,r.peak_leakage));
+    let routing = analysis.routing.map_or_else(String::new, |r| {
+        format!(
+            ", adaptive routing ({} blocks, {} object-blocks, peak displacement {:.9}, peak diverted power {:.9}, level error {:.9} dB, motion {:.9})",
+            r.blocks, r.object_blocks, r.peak_shift, r.peak_leakage, r.peak_level_error_db, r.peak_step
+        )
+    });
     if let Some(quality) = analysis.quality {
         let value = |db: Option<f64>| db.map_or_else(|| "silent".to_owned(), |v| format!("{v:.9}"));
         let objects = quality
