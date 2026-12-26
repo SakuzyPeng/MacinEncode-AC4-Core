@@ -1,0 +1,1025 @@
+{
+ "accepted": {
+  "5-columns-minimum": {
+   "hashes": {
+    ".ac4": "885e2b2a01f237f2ba32a885b76a0dffdbe078cb5b32282ae4509c694c4d8258",
+    ".mp4": "10f9f99a2803ed2b3f7c20d1932e234970e53b9644d80638b7e5fbc8957e04c1"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 8375,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 136442,
+    "ac4/core": 136442,
+    "ac4/objects": 124072,
+    "mp4/default": 122536,
+    "mp4/core": 122536,
+    "mp4/objects": 117279
+   },
+   "core_sha256": "b648e7c3f5dc7c6d4c189a5a3ea834c99b869b3452372d290691b376cfdfa7f3",
+   "objects_sha256": "362b780fb0d0742a6751ee59d400035a88544a9d7d77ad3d14d14baccecea424",
+   "level": 1,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.034919340163469315,
+    "max_leak_db": -90.36705017089844
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.038191940635442734,
+    "max_leak_db": -90.35833740234375
+   }
+  },
+  "5-impulses-minimum": {
+   "hashes": {
+    ".ac4": "c4aeeca45a38ed6bb51034cb3abcd630713791bfaf1d8cb536acbfb69939936e",
+    ".mp4": "5c9185f5b9d7553a4b3a79eea3b985e1c22e36fed829b9e1729f210bb2ae85c5"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 8075,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 2505,
+    "ac4/core": 2505,
+    "ac4/objects": 2515,
+    "mp4/default": 2505,
+    "mp4/core": 2505,
+    "mp4/objects": 2515
+   },
+   "core_sha256": "ce69f6823d60d0cf4af6ab38d3c514cdd66fbb02161c40ba46f06fe42fa07ca6",
+   "objects_sha256": "67c18e7c67da0e4d888946c651696da9539eca7f8d69902a5ee4a5d7018ea094",
+   "level": 1,
+   "peaks": [
+    2048,
+    6144,
+    10240,
+    14336,
+    18432
+   ]
+  },
+  "5-motion-minimum": {
+   "hashes": {
+    ".ac4": "77fc7bd2dc4d4679cd4395577ab74fa1dd5e92bd693cf456fd2f69f6e4c1f3fc",
+    ".mp4": "994e0de02545fe95523d64e6d90a547407b40ba8c054f7f3f273206dbd55dbd9"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 1993,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 34249,
+    "ac4/core": 34249,
+    "ac4/objects": 24828,
+    "mp4/default": 31486,
+    "mp4/core": 31486,
+    "mp4/objects": 23473
+   },
+   "core_sha256": "97f42501293fdfc65952b91c862f0fd37781afca35c3e1f3f41f238f5ee0b443",
+   "objects_sha256": "f7b6b0ba6d018c42b9c74e63187c340c45c4dfa77dbd710973149af8391342b9",
+   "level": 1,
+   "moving_columns": [
+    0,
+    3,
+    0
+   ]
+  },
+  "5-height-minimum": {
+   "hashes": {
+    ".ac4": "d2ca7a1857a975382545a894066580bf6f2d5463a4a5f46bc3563c204def2136",
+    ".mp4": "b0cb9f765d438d5d27f6e4cdb6594eab3d75bc4be4f9aa1603f8ff60407b101a"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 4799,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 27124,
+    "ac4/core": 27124,
+    "ac4/objects": 25032,
+    "mp4/default": 24563,
+    "mp4/core": 24563,
+    "mp4/objects": 23508
+   },
+   "core_sha256": "de8059fe9300b3d7c1a37452e164aba731cf72df8a667c00884dbb8694ed5c52",
+   "objects_sha256": "faf1a6162dc824f01f9e73c13e696b1ecdc5c6f6e3184658cf619fdfbab939cb",
+   "level": 1,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 3.7243154048919678,
+    "max_leak_db": -9.10152816772461
+   }
+  },
+  "5-coincident-minimum": {
+   "hashes": {
+    ".ac4": "d51e697954f25b9337032bbe7d443adba08ffae8fd007e078f4e2742ad76960d",
+    ".mp4": "e461f90ae173614352a09d4e716d3a688327fd2ab52f0790087914a44c8fa9b6"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 4799,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 27124,
+    "ac4/core": 27124,
+    "ac4/objects": 25032,
+    "mp4/default": 24563,
+    "mp4/core": 24563,
+    "mp4/objects": 23508
+   },
+   "core_sha256": "de8059fe9300b3d7c1a37452e164aba731cf72df8a667c00884dbb8694ed5c52",
+   "objects_sha256": "faf1a6162dc824f01f9e73c13e696b1ecdc5c6f6e3184658cf619fdfbab939cb",
+   "level": 1,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 3.7243154048919678,
+    "max_leak_db": -9.10152816772461
+   }
+  },
+  "7-columns-minimum": {
+   "hashes": {
+    ".ac4": "2c9800e1c03056231eb301a70d837eeae0430244a76d73e135f742fe459e875f",
+    ".mp4": "3f9170a6fb9162061c3391d5af275e2a0b088ba08d3b03133e6faadc7e2a4b77"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 16233,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 136585,
+    "ac4/core": 136585,
+    "ac4/objects": 124420,
+    "mp4/default": 122474,
+    "mp4/core": 122474,
+    "mp4/objects": 117310
+   },
+   "core_sha256": "08ed8576828dee3ba17135fb136d84868829b5c2c4c904bf56e1ad95547a915d",
+   "objects_sha256": "870c73e7490865a53483be97390fa06ce56220384eae3f4aac5980338475f0f7",
+   "level": 2,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.034919340163469315,
+    "max_leak_db": -90.0345687866211
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.038191940635442734,
+    "max_leak_db": -90.02595520019531
+   }
+  },
+  "7-impulses-minimum": {
+   "hashes": {
+    ".ac4": "bd232957532f55d4c87f342c969c1a9c69397328030832130ee63b4da7e1a905",
+    ".mp4": "944b759466da80dc40011128476ee2b0fcba5635c961500b72174516f45442d8"
+   },
+   "frames": 18,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+   ],
+   "dry_bits": 20321,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 3507,
+    "ac4/core": 3507,
+    "ac4/objects": 4127,
+    "mp4/default": 3507,
+    "mp4/core": 3507,
+    "mp4/objects": 4127
+   },
+   "core_sha256": "5ca903c210b5344c9ee0580368ac5134f74725a3076a6d9a859c02049e2a65ba",
+   "objects_sha256": "18e7741e0484b64f626a492ebc959fb5f9235fac18eedf34af638248daca99a6",
+   "level": 2,
+   "peaks": [
+    2048,
+    6144,
+    10240,
+    14336,
+    18432,
+    22528,
+    26624
+   ]
+  },
+  "7-motion-minimum": {
+   "hashes": {
+    ".ac4": "7c8e6f61017f41fc67d486805c01fce06b4bf50ac61207b10b32b7b9799200be",
+    ".mp4": "ced08f9cc83601ab737dcca2869a9c86f97956a05781f36e88389a99c14f6f6b"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 2637,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 27287,
+    "ac4/core": 27287,
+    "ac4/objects": 32976,
+    "mp4/default": 24524,
+    "mp4/core": 24524,
+    "mp4/objects": 31621
+   },
+   "core_sha256": "631daa89ffc5a2fe200c2d6d3f28fae6a7b5e9deac8e2dd2f1ac607f7df8787f",
+   "objects_sha256": "f7b6b0ba6d018c42b9c74e63187c340c45c4dfa77dbd710973149af8391342b9",
+   "level": 2,
+   "moving_columns": [
+    3,
+    5,
+    3
+   ]
+  },
+  "7-height-minimum": {
+   "hashes": {
+    ".ac4": "46f85a28c68be04f408a1c79642b2a92935310bb523bf316d0bec8a54a19cd54",
+    ".mp4": "0122361280926f5e1ce016203d4fb8f4cfd037092f543cd74a5d53016ddb5f32"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 4638,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 27094,
+    "ac4/core": 27094,
+    "ac4/objects": 25058,
+    "mp4/default": 24564,
+    "mp4/core": 24564,
+    "mp4/objects": 23510
+   },
+   "core_sha256": "db51551efa042a4fb98276ab072119ab0b25ba64ecc1f09df711b13f726468c4",
+   "objects_sha256": "feee5143d508d8da692a8f8d753f4b90d381b6337d54b3cf76de950867a5af6d",
+   "level": 2,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.02582062967121601,
+    "max_leak_db": -88.76220703125
+   }
+  },
+  "7-coincident-minimum": {
+   "hashes": {
+    ".ac4": "f16e140adcbf8ac516513072cefb9861cdb3674ba0ea0484b550804c23bf15c1",
+    ".mp4": "f8fcfbd782f67f66b7bec94ab58df2070b6fc1ebf14de18e3e2f77c11f322a4d"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 6087,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 27124,
+    "ac4/core": 27124,
+    "ac4/objects": 25032,
+    "mp4/default": 24563,
+    "mp4/core": 24563,
+    "mp4/objects": 23508
+   },
+   "core_sha256": "e44f4baaf66ee10a2e405efa3105724c18b06e36c17116e549c4175e175f4cb8",
+   "objects_sha256": "faf1a6162dc824f01f9e73c13e696b1ecdc5c6f6e3184658cf619fdfbab939cb",
+   "level": 2,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 3.7243154048919678,
+    "max_leak_db": -9.10152816772461
+   }
+  },
+  "9-columns-minimum": {
+   "hashes": {
+    ".ac4": "9d44d7296f3f9062d8507bf15d1ac95b15b3527f07a50c941ed00f1ebc7f27ae",
+    ".mp4": "7afe78cec0b2778d1a7c7cc894763668b46573cc20dafba709bc6943c41e8043"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 26667,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 136905,
+    "ac4/core": 136905,
+    "ac4/objects": 124639,
+    "mp4/default": 122542,
+    "mp4/core": 122542,
+    "mp4/objects": 117499
+   },
+   "core_sha256": "2b421318a6b6e73c5c5907b58477fcee125586870bc977bb533f23fc139eaa37",
+   "objects_sha256": "bfb297fe7441aace37335b5027d6bd9468aba598dd8a358ff55933a25d25ee54",
+   "level": 3,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.037674225866794586,
+    "max_leak_db": -89.79603576660156
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.043292343616485596,
+    "max_leak_db": -89.7874755859375
+   }
+  },
+  "9-impulses-minimum": {
+   "hashes": {
+    ".ac4": "82c95c7f070a6698c9576861d32153e744dbf35049d0a72df5a187880c41a188",
+    ".mp4": "74c1a67fef9fcf544b73c87b9ad104484ab4330a5d89500e2b5d8e19e6d445b5"
+   },
+   "frames": 22,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21
+   ],
+   "dry_bits": 41031,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 4509,
+    "ac4/core": 4509,
+    "ac4/objects": 6905,
+    "mp4/default": 4509,
+    "mp4/core": 4509,
+    "mp4/objects": 6905
+   },
+   "core_sha256": "d9e8b4caf65b24e82b28d7ded1aa1b87aa58000c11d28879e260f106d54c14d3",
+   "objects_sha256": "732cb7f122588c86a37828534856d8a138c19fb4ecd806e2628b7cc659546729",
+   "level": 3,
+   "peaks": [
+    2048,
+    6144,
+    10240,
+    14336,
+    18432,
+    22528,
+    26624,
+    30720,
+    34816
+   ]
+  },
+  "9-motion-minimum": {
+   "hashes": {
+    ".ac4": "9c1161d7e9047a06275b3dbf7f755d96b7d16186bae31e727aaffb59683057a2",
+    ".mp4": "b0ce2d01901dcb5ba63a55ec904d714bb93c59e196e36dc7633a718a82c1cd2a"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 3281,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 34249,
+    "ac4/core": 34249,
+    "ac4/objects": 81638,
+    "mp4/default": 31486,
+    "mp4/core": 31486,
+    "mp4/objects": 77380
+   },
+   "core_sha256": "9fd5b04e6814e67a04b05a913a8273e787afed550de095b674ce31940a37fca2",
+   "objects_sha256": "f7b6b0ba6d018c42b9c74e63187c340c45c4dfa77dbd710973149af8391342b9",
+   "level": 3,
+   "moving_columns": [
+    5,
+    7,
+    5
+   ]
+  },
+  "9-height-minimum": {
+   "hashes": {
+    ".ac4": "aad025151965cb4f076ace8b405218b1e43b5582c676ac642485b6e182b3d104",
+    ".mp4": "9c36364907198a315c76f988991c88f2565eb89a7b79bbb5867b9980046f59c4"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 6017,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 53869,
+    "ac4/core": 53869,
+    "ac4/objects": 25054,
+    "mp4/default": 49089,
+    "mp4/core": 49089,
+    "mp4/objects": 23509
+   },
+   "core_sha256": "e5e69d17b84606eb3981fedcab3d12a68be63e90878183112fc11e9efb221274",
+   "objects_sha256": "1c3070f9bd48807fc1ef97f1fd6e7945e2f88b279242f47ba2f325aee5c8cc29",
+   "level": 3,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.06191782280802727,
+    "max_leak_db": -88.84971618652344
+   }
+  },
+  "9-coincident-minimum": {
+   "hashes": {
+    ".ac4": "bc917d33b2bb093121530affde080774605b31f305382beb9345d443b6e7e162",
+    ".mp4": "0270716230a9bc3d39f9e3dfc684f8d3ee66ac8d767558ad673c8d67c67cffeb"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 7375,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 27124,
+    "ac4/core": 27124,
+    "ac4/objects": 25032,
+    "mp4/default": 24563,
+    "mp4/core": 24563,
+    "mp4/objects": 23508
+   },
+   "core_sha256": "c9721917c6d614ee539ab33ce0d163f40f509c02cac8684c08dd6798b09b46a4",
+   "objects_sha256": "faf1a6162dc824f01f9e73c13e696b1ecdc5c6f6e3184658cf619fdfbab939cb",
+   "level": 3,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 3.7243154048919678,
+    "max_leak_db": -9.10152816772461
+   }
+  },
+  "11-columns-minimum": {
+   "hashes": {
+    ".ac4": "fca39369094051536aff6522caac59118485f65ef8b7b59840cb02ca294193b9",
+    ".mp4": "5eae29f0310d5ba00f8f2659109973b5a4faae783ce28e5cd3286a654eb731b9"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 39677,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 0,
+    "ac4/core": 0,
+    "ac4/objects": 0,
+    "mp4/default": 0,
+    "mp4/core": 0,
+    "mp4/objects": 0
+   },
+   "core_sha256": "952af9e048e5e7ecacf0513f468d19b2701534198f4983669c14e90bef5183c9",
+   "objects_sha256": "60879b6587f7faddbcfe83ea766ce2c8d72d6bfa69aab714de21ce210d896400",
+   "level": 7,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.037674225866794586,
+    "max_leak_db": -89.54903411865234
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.043292343616485596,
+    "max_leak_db": -89.54039001464844
+   }
+  },
+  "11-impulses-minimum": {
+   "hashes": {
+    ".ac4": "16fe1fd1c80c4d2fe88932ab963c331234ffc3f1bb09aaa61ea3293adeefedde",
+    ".mp4": "953b0d631e2d0c7de6552e52fe6a270dd8bb0909ff19deb9e4478a7673abc25c"
+   },
+   "frames": 26,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+   ],
+   "dry_bits": 72413,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 0,
+    "ac4/core": 0,
+    "ac4/objects": 0,
+    "mp4/default": 0,
+    "mp4/core": 0,
+    "mp4/objects": 0
+   },
+   "core_sha256": "86acf7ba93895a549d568795f3631622e43b8816855118d3a2c729f8244e59e3",
+   "objects_sha256": "d463a445bfc61ade595eae428d38b337a39e95e29e1c76837adfb0827eb7196e",
+   "level": 7,
+   "peaks": [
+    2048,
+    6144,
+    10240,
+    14336,
+    18432,
+    22528,
+    26624,
+    30720,
+    34816,
+    38912,
+    43008
+   ]
+  },
+  "11-motion-minimum": {
+   "hashes": {
+    ".ac4": "a9d64aaa6f4c81eb80dae957ea0ef57cc18ee4b729b823251332ed229fee90e5",
+    ".mp4": "e34ef71b8b85a826b9f6b6bb504bc45bc36edf51743f47695313237c7f957f54"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 3925,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 0,
+    "ac4/core": 0,
+    "ac4/objects": 0,
+    "mp4/default": 0,
+    "mp4/core": 0,
+    "mp4/objects": 0
+   },
+   "core_sha256": "11b34c679b63cd712527e64564e85893a521d80d84e346560271de6e3f261de9",
+   "objects_sha256": "f7b6b0ba6d018c42b9c74e63187c340c45c4dfa77dbd710973149af8391342b9",
+   "level": 7,
+   "moving_columns": [
+    3,
+    9,
+    3
+   ]
+  },
+  "11-height-minimum": {
+   "hashes": {
+    ".ac4": "0c839469a5e14b88ddceffbc6273fd800b2a8a6124f090da1ce81146cc439cc1",
+    ".mp4": "2a6305a5c6cd525cc1b95206a1b160523b4bb1c9995ed89f8b967751744c17ba"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 7305,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 0,
+    "ac4/core": 0,
+    "ac4/objects": 0,
+    "mp4/default": 0,
+    "mp4/core": 0,
+    "mp4/objects": 0
+   },
+   "core_sha256": "3ad9eb8615eeb95062068a3bec8f211aac2b01af24f3ad56df811562478cdef6",
+   "objects_sha256": "1c3070f9bd48807fc1ef97f1fd6e7945e2f88b279242f47ba2f325aee5c8cc29",
+   "level": 7,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.06191782280802727,
+    "max_leak_db": -88.84971618652344
+   }
+  },
+  "11-coincident-minimum": {
+   "hashes": {
+    ".ac4": "0c63adcd3871036e136941349ff9a8de45aa065b439ab97a9b89ba1b738e9c8a",
+    ".mp4": "922a490dd0fb77265d1117151d177750e4dec271be4757984997d5b6342e27b6"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 8663,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 0,
+    "ac4/core": 0,
+    "ac4/objects": 0,
+    "mp4/default": 0,
+    "mp4/core": 0,
+    "mp4/objects": 0
+   },
+   "core_sha256": "dd4ba45efb46103d3b43bedb53ab83fd967efca195d60a58e4bfbe884eb3a0f8",
+   "objects_sha256": "faf1a6162dc824f01f9e73c13e696b1ecdc5c6f6e3184658cf619fdfbab939cb",
+   "level": 7,
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 3.7243154048919678,
+    "max_leak_db": -9.10152816772461
+   }
+  },
+  "5-columns-3": {
+   "hashes": {
+    ".ac4": "1e2b19473f5c404b4251cccabb081b4845fa2e83062fce87ecfc33e57c235b03",
+    ".mp4": "e2f9dd038965b3fabce7d00e8f4605a71bff6fe5883cb192cb494dec3b10b76d"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 8375,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 136442,
+    "ac4/core": 136442,
+    "ac4/objects": 124072,
+    "mp4/default": 122536,
+    "mp4/core": 122536,
+    "mp4/objects": 117279
+   },
+   "core_sha256": "b648e7c3f5dc7c6d4c189a5a3ea834c99b869b3452372d290691b376cfdfa7f3",
+   "objects_sha256": "362b780fb0d0742a6751ee59d400035a88544a9d7d77ad3d14d14baccecea424",
+   "level": 3,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.034919340163469315,
+    "max_leak_db": -90.36705017089844
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.038191940635442734,
+    "max_leak_db": -90.35833740234375
+   }
+  },
+  "7-columns-3": {
+   "hashes": {
+    ".ac4": "50e117fd472a27cc55990a7d0574538114fb4a521cb951cc5ef6ea9810ebbcad",
+    ".mp4": "4319bbdf51116f19322d187e9261cccf92c99419d355d0d6c77b7f18ea946cbf"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 16233,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 136585,
+    "ac4/core": 136585,
+    "ac4/objects": 124420,
+    "mp4/default": 122474,
+    "mp4/core": 122474,
+    "mp4/objects": 117310
+   },
+   "core_sha256": "08ed8576828dee3ba17135fb136d84868829b5c2c4c904bf56e1ad95547a915d",
+   "objects_sha256": "870c73e7490865a53483be97390fa06ce56220384eae3f4aac5980338475f0f7",
+   "level": 3,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.034919340163469315,
+    "max_leak_db": -90.0345687866211
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.038191940635442734,
+    "max_leak_db": -90.02595520019531
+   }
+  },
+  "11-columns-4": {
+   "hashes": {
+    ".ac4": "b4e067854c880a3c326be6cd3be3404f507170232b0bac77a85ac5005280d320",
+    ".mp4": "3e3f16561168c2948119540732027e1953867cb7229bf6459e8b0c2b4bc1214d"
+   },
+   "frames": 14,
+   "entries": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "dry_bits": 39677,
+   "wet_bits": 0,
+   "drp_nonzero": {
+    "ac4/default": 0,
+    "ac4/core": 137195,
+    "ac4/objects": 124658,
+    "mp4/default": 0,
+    "mp4/core": 122751,
+    "mp4/objects": 117486
+   },
+   "core_sha256": "952af9e048e5e7ecacf0513f468d19b2701534198f4983669c14e90bef5183c9",
+   "objects_sha256": "60879b6587f7faddbcfe83ea766ce2c8d72d6bfa69aab714de21ce210d896400",
+   "level": 4,
+   "core": {
+    "wrong": [],
+    "max_level_error_db": 0.037674225866794586,
+    "max_leak_db": -89.54903411865234
+   },
+   "objects": {
+    "wrong": [],
+    "max_level_error_db": 0.043292343616485596,
+    "max_leak_db": -89.54039001464844
+   }
+  }
+ },
+ "rejected": {
+  "7-overlapping-impulses": "frame 4: substreams total 9208 bytes, exceeding the compatibility limit of 8192 bytes"
+ }
+}
