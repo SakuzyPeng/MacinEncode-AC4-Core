@@ -172,6 +172,8 @@ LFE 高斯脉冲的首峰随脉冲宽度变化，σ 为 127 个采样时提前 3
 MACINENCODE_SPEC_TABLES="$PWD/target/spec-tables" cargo run --locked --release --features spec-tables --example five_one_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
 ```
 
+### A-JOC 场景编码
+
 以下命令按 `m2_encode` 的场景格式把 1 到 15 路 48 kHz 单声道 WAV 编成 ADR-0008 的受限 A-JOC 码流（动态核心至多 20 路，见下文 M8-6），在已有目录 `OUT_DIR` 下写出
 与场景文件同名的 `.ac4` 和 `.mp4`，需要两部分码表（`--tables all`）。默认将各对象按输入轨迹渲染到静态 5.0 下混，各路核心沿用 M1 的块自适应量化，
 `SCALE_FACTOR` 为上限，缺省为 160。dry 矩阵由下混和增益前的对象本体在 `[k × 2048 − 736, (k + 1) × 2048 − 736)` 上的 QMF 二阶矩估计。
@@ -185,6 +187,9 @@ Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将
 `M3Encoder` 保留五路入口。组轨使用 `write_dynamic_ajoc_mp4`，用 `AjocCoreLayout::new(n)` 指定同一布局。核心列序、等级和限制见 [ADR-0020](docs/decisions/0020-multichannel-ajoc-core.md)。
 旧的 `--bands auto` 档位只覆盖五路。新增布局和评分需要用当前生成器重新生成本地码表。
 `--estimate-quality` 额外回放候选，报告原始全带对象的最低、平均和逐对象预测信噪比，不计 LFE。静音项显示为 `silent`。[计算口径和 Rust 接口](docs/decisions/0022-ajoc-candidate-scoring.md)。
+
+#### 选择路数、分配和播放目标
+
 在动态布局下可用 `--adaptive-downmix` 启用 [ADR-0021 受限自适应分配](docs/decisions/0021-constrained-adaptive-routing.md)。同层有空闲列时，方向接近的同带对象可以借用相邻列改善分离。编码器报告启用的块数、对象块数以及混音前的最大位移、泄漏份额、电平偏差与移动幅度。Rust 调用使用 `AjocEncoder::<N>::with_routing(config, objects, AjocRouting::Adaptive)`，通过 `finish_with_routing` 取得片尾在内的统计。
 
 可用 `--playback drp-default|drp-core|drp-objects|iclforge-core|iclforge-objects` 对动态布局施加[已实测的播放约束](docs/decisions/0024-ajoc-playback-targets.md)。
@@ -196,8 +201,30 @@ DRP 4.3.0.19350 的 5.1 输出在等级 7 下三种模式均静音。等级 4 �
 均衡模式按整片活动、位置、频带重叠和预计开销排序，逐项试编并保护可用的手动五路参照。最高质量模式比较所有合格路数，保护参照中最差对象的预测信噪比，再选平均值最高的一项。
 库调用使用 `program::select_ajoc` 与 `program::SelectionMode`，按传入的 `AjocOptions::routing` 分配对象。传入 `None` 关闭调参，传入 `Some(ParameterLocks::default())` 开启。[选择、同分和重放规则](docs/decisions/0023-program-selection.md)。
 
+#### 保留显式参数
+
 `--auto-tune` 在手动布局或自动选路的每种布局内比较有限的参数组合。原方案总会先尝试。只启用这个选项时使用五路动态核心。指定的 `--bands`（包括 23 和 auto）、码率、LFE、SIMPLE/A-SPX、比例因子、入口日程等保持不变。
 `--keep` 可用逗号分隔的参数名锁定默认值，包括明确关闭某项功能。接受 `bands,sparse,absent,coarse,two-points,decorrelators,reduce-bands,smoothing,refine-with-fill`。
 例如 `--core-channels 7 --cbr 256 --auto-tune --keep coarse,decorrelators` 保留细量化和零路去相关。加 `--report-candidates` 输出每个候选的重放选项、预测评分或拒绝原因。
 
 库调用使用 `program::tune_ajoc`、`program::AjocPcmSource` 与 `program::ParameterLocks`。每次从头重读同一份输入，试编到尾帧。选定后再完整编码一次并核对重放摘要，全部候选均被拒绝时不写文件。
+
+#### 命令行示例
+
+准备好两套码表并设置 `MACINENCODE_SPEC_TABLES` 后，以下示例从同一个 15 对象场景生成三份独立输出。把 `scene.txt` 换成实际的场景文件。已存在的同名文件不会被覆盖。
+
+```bash
+mkdir -p artifacts/m9-example/manual artifacts/m9-example/balanced artifacts/m9-example/quality
+cargo build --locked --release --features spec-tables,ajoc-tables --example m3_encode
+ENC="${CARGO_TARGET_DIR:-target}/release/examples/m3_encode"
+
+"$ENC" --core-channels 7 --adaptive-downmix --cbr 256 --bands 23 \
+  --auto-tune --keep coarse,decorrelators scene.txt artifacts/m9-example/manual
+
+"$ENC" --core-channels balanced --cbr 768 scene.txt artifacts/m9-example/balanced
+
+"$ENC" --core-channels quality --cbr 256 --md-compat 3 --playback drp-default \
+  --auto-tune --report-candidates --estimate-quality scene.txt artifacts/m9-example/quality
+```
+
+第一条编码命令锁定 7 路、23 个参数带、细量化和零路去相关。第二条使用原始参数进行整片均衡选路，按实际布局选择最低适用等级。第三条把等级固定为 3，并在 DRP 常规模式可用的布局内搜索。重放时用标准错误输出中 `selected trial` 行竖线后的选项替换编码开关，保留原场景和比例因子上限，另选空目录。入选参数会直接重现整片结果。
