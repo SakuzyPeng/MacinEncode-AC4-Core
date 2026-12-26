@@ -78,7 +78,7 @@ class Parameters:
     wire: str
 
 
-def parameters(b, objects, stream_bands, default_coarse, previous):
+def parameters(b, objects, stream_bands, default_coarse, previous, core_channels=5):
     start = b.pos
     decor = b.take(3)
     b.expect(*[(1, 1)] * decor)
@@ -92,7 +92,7 @@ def parameters(b, objects, stream_bands, default_coarse, previous):
     for active in present:
         bands.append(BANDS[b.take(3)] if active else stream_bands)
         coarse.append(bool(b.take(1)) if active else default_coarse)
-        masks.append(tuple(bool(b.take(1)) for _ in range(5 + decor)) if active and b.take(1) else None)
+        masks.append(tuple(bool(b.take(1)) for _ in range(core_channels + decor)) if active and b.take(1) else None)
     nodt = bool(b.take(1))
     words, rows = [], []
     nt = [0, 0]
@@ -102,8 +102,8 @@ def parameters(b, objects, stream_bands, default_coarse, previous):
         obj = []
         for p in range(points):
             dpoint = []
-            for ch in range(5 + decor):
-                wet = int(ch >= 5)
+            for ch in range(core_channels + decor):
+                wet = int(ch >= core_channels)
                 kind = "WET" if wet else "DRY"
                 q = coarse[o]
                 nb = bands[o]
@@ -167,9 +167,9 @@ def parameters(b, objects, stream_bands, default_coarse, previous):
     )
 
 
-def split(raw, k, c, entry):
+def split(raw, k, c, entry, core_channels=5):
     b = Bits(raw[:24])
-    b.expect((2, 2), (10, k), (1, bool(c.rate)))
+    b.expect((2, 2), (10, k % 1024), (1, bool(c.rate)))
     if c.rate:
         b.expect((3, 0))
     b.expect((1, 1), (4, 13), (1, entry))
@@ -178,7 +178,7 @@ def split(raw, k, c, entry):
     b.pos = 25 + off
     b.expect((3, md))
     b.pos = 63 + off
-    b.expect((1, c.lfe), (1, 0), (4, 4), (1, 1))
+    b.expect((1, c.lfe), (1, 0), (4, core_channels - 1), (1, 1))
     b.pos = 74 + off
     b.expect((4, min(c.objects - 1, 15)))
     if c.objects >= 16:
@@ -207,8 +207,8 @@ def split(raw, k, c, entry):
     return prefix, raw[a : a + sizes[0]], raw[a + sizes[0] : end], a
 
 
-def parse(raw, fields, k, c, state, entry):
-    prefix, audio, pres, a = split(raw, k, c, entry)
+def parse(raw, fields, k, c, state, entry, *, core_channels=5):
+    prefix, audio, pres, a = split(raw, k, c, entry, core_channels)
     assert pres == bytes.fromhex("7c0400")
     size = int.from_bytes(audio[:2], "big")
     end = 2 + size // 2
@@ -221,10 +221,10 @@ def parse(raw, fields, k, c, state, entry):
     assert fields["b_dmx_timing"][1] == 1
     b.pos = fields["b_dmx_timing"][0] - start
     core = b.text[: b.pos]
-    dmx = read_oamd(b, k, entry, 5, c.lfe, c.linked, state.get("dmx"))
+    dmx = read_oamd(b, k, entry, core_channels, c.lfe, c.linked, state.get("dmx"))
     assert fields["b_oamd_extension_present"] == (start + b.pos, 0)
     b.expect((1, 0))
-    params = parameters(b, c.objects, c.bands, "q" in c.options, state.get("params"))
+    params = parameters(b, c.objects, c.bands, "q" in c.options, state.get("params"), core_channels)
     begin = b.pos
     b.expect((4, 8), (c.objects, 0))
     dialogue = b.text[begin : b.pos]

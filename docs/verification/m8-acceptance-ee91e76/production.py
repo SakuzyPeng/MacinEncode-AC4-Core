@@ -30,7 +30,7 @@ from readback import (
 from quality import references, snr, band_errors
 
 
-def dsi(data, c):
+def dsi(data, c, *, core_channels=5):
     b = Bits(data)
     md = c.level or (1 if c.objects <= 15 else 3 if c.objects <= 17 else 7)
     rate = c.rate * 1000
@@ -57,7 +57,7 @@ def dsi(data, c):
         (3, 0),
         (1, 1),
         (1, 0),
-        (4, 4),
+        (4, core_channels - 1),
         (6, c.objects - 1),
         (4, 4),
         (3, 0),
