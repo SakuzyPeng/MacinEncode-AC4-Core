@@ -2,12 +2,12 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
 //! 在 `OUT_DIR` 下写出与场景文件同名的
-//! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的五路下混，
+//! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的下混，
 //! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
 //! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，核心谱和 dry 索引不变。
 //! `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
@@ -37,8 +37,8 @@
 //! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
-//! TOC、dac4 和 MIME codecs 的 `md_compat` 缺省取 ADR-0018 第 3 条的最低等级：1–15 个对象为 1，16、17 个为 3，
-//! 18–20 个为 7。`--md-compat N` 只用于动态核心，指定不低于缺省值的 1、2、3 或 7，或观测到的 Dolby 写法 4；
+//! `--core-channels N` 选择 5、7、9、11 路动态布局，默认 SIMPLE，也可与 `--aspx` 同用。
+//! TOC、dac4 和 MIME codecs 的 `md_compat` 缺省按 ADR-0020 同时核对布局与对象数。`--md-compat N` 只用于动态核心，指定不低于缺省值的 1、2、3 或 7，或观测到的 Dolby 写法 4；
 //! 摘要按 `TS103190-2:v1.3.1:E.13` 报告写出的 codecs。对 18–20 个对象另提示 DRP 4.3 的播放限制。
 
 use std::ffi::OsString;
@@ -47,9 +47,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocBandSelection, AjocBands, AjocDataPoints, AjocDownmix, AjocParameterCoding,
-    AjocQuantization, ConstantBitRate, CoreAllocation, EditWindow, Error, FrameDependency,
-    M3Config, M3Encoder, MdCompat, RateControl, write_ajoc_mp4, write_sync_frame,
+    AjocBandSelection, AjocBands, AjocCoreLayout, AjocDataPoints, AjocDownmix, AjocEncoder,
+    AjocParameterCoding, AjocQuantization, ConstantBitRate, CoreAllocation, EditWindow, Error,
+    FrameDependency, M3Config, MdCompat, RateControl, write_ajoc_mp4, write_dynamic_ajoc_mp4,
+    write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -59,9 +60,9 @@ mod scene_file;
 #[path = "support/wav.rs"]
 mod wav;
 
-use scene_file::{ObjectInputs, parse_scene};
+use scene_file::{ObjectInputs, Scene, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--cbr KBPS] [--refine-with-fill] \
+const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11] [--cbr KBPS] [--refine-with-fill] \
                      [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
                      [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
                      [--md-compat N] SCENE.txt OUT_DIR [SCALE_FACTOR]";
@@ -89,6 +90,7 @@ fn main() -> ExitCode {
 
 fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut downmix = AjocDownmix::Static;
+    let mut layout = None;
     let mut aspx = false;
     let mut rate = RateControl::Fixed;
     let mut allocation = CoreAllocation::Uniform;
@@ -103,6 +105,14 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             Some("--dynamic-core" | "--aspx") if downmix == AjocDownmix::Static => {
                 downmix = AjocDownmix::Dynamic;
                 aspx = arg == "--aspx";
+            }
+            Some("--core-channels") if layout.is_none() => {
+                layout = Some(
+                    args.next()
+                        .and_then(|v| v.to_str()?.parse::<usize>().ok())
+                        .and_then(|n| AjocCoreLayout::new(n).ok())
+                        .ok_or("--core-channels takes 5, 7, 9 or 11")?,
+                );
             }
             Some("--cbr") if rate == RateControl::Fixed => {
                 let bps = args
@@ -178,6 +188,9 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             _ => break PathBuf::from(arg),
         }
     };
+    if layout.is_some() {
+        downmix = AjocDownmix::Dynamic;
+    }
     parameters.bands = bands.unwrap_or_default();
     if let Some(frames) = interval {
         dependency.iframe_interval = frames;
@@ -193,9 +206,6 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     if args.next().is_some() {
         return Err(USAGE.to_owned());
     }
-    let stem = scene_path
-        .file_stem()
-        .ok_or_else(|| format!("{}: no file name", scene_path.display()))?;
     let text = std::fs::read_to_string(&scene_path)
         .map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
@@ -213,9 +223,58 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         dependency,
         md_compat,
     };
+    let request = EncodeRequest {
+        scene_path: &scene_path,
+        scene: &scene,
+        out_dir: &out_dir,
+        config,
+        show_bands: bands.is_some(),
+        show_interval: interval.is_some(),
+    };
+    match layout.unwrap_or_default() {
+        AjocCoreLayout::Five => encode::<5>(request),
+        AjocCoreLayout::Seven => encode::<7>(request),
+        AjocCoreLayout::Nine => encode::<9>(request),
+        AjocCoreLayout::Eleven => encode::<11>(request),
+    }
+}
+
+struct EncodeRequest<'a> {
+    scene_path: &'a Path,
+    scene: &'a Scene,
+    out_dir: &'a Path,
+    config: M3Config,
+    show_bands: bool,
+    show_interval: bool,
+}
+
+fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> {
+    let EncodeRequest {
+        scene_path,
+        scene,
+        out_dir,
+        config,
+        show_bands,
+        show_interval,
+    } = request;
+    let M3Config {
+        downmix,
+        aspx,
+        lfe,
+        scale_factor,
+        rate,
+        allocation,
+        parameters,
+        dependency,
+        ..
+    } = config;
+    let layout = AjocCoreLayout::new(N).map_err(|e| e.to_string())?;
+    let stem = scene_path
+        .file_stem()
+        .ok_or_else(|| format!("{}: no file name", scene_path.display()))?;
     let metadata = scene.metadata();
-    let mut encoder = M3Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
-    let inputs = ObjectInputs::open(&scene_path, &scene)?;
+    let mut encoder = AjocEncoder::<N>::new(config, &metadata).map_err(|e| e.to_string())?;
+    let inputs = ObjectInputs::open(scene_path, scene)?;
     encoder
         .check_events_within(inputs.samples())
         .map_err(|e| e.to_string())?;
@@ -242,12 +301,24 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), lfe, rate)
-        .map_err(|e| e.to_string())?;
-    let sync_path = with_suffix(&out_dir, stem, ".ac4");
-    let mp4_path = with_suffix(&out_dir, stem, ".mp4");
+    let mp4 = match downmix {
+        AjocDownmix::Static => {
+            write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), lfe, rate)
+        }
+        AjocDownmix::Dynamic => {
+            write_dynamic_ajoc_mp4(&raw_frames, edit, layout, metadata.len(), lfe, rate)
+        }
+    }
+    .map_err(|e| e.to_string())?;
+    let sync_path = with_suffix(out_dir, stem, ".ac4");
+    let mp4_path = with_suffix(out_dir, stem, ".mp4");
     outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
-    if metadata.len() >= 18 {
+    if N != 5 && matches!(record.md_compat, 4 | 7) {
+        eprintln!(
+            "warning: md_compat {} with {N} core signals needs separate playback verification",
+            record.md_compat
+        );
+    } else if metadata.len() >= 18 {
         match record.md_compat {
             7 => eprintln!(
                 "warning: md_compat 7 is the standard minimum for this object count. Dolby Reference Player \
@@ -267,12 +338,22 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
             diagnostic.object, diagnostic.gain_db, diagnostic.first_frame, diagnostic.predicted_db
         );
     }
-    let core = match (downmix, aspx, lfe) {
-        (AjocDownmix::Static, _, _) => "a static 5.0 core",
-        (AjocDownmix::Dynamic, false, false) => "a dynamic five-point core",
-        (AjocDownmix::Dynamic, true, false) => "a dynamic five-point core with A-SPX",
-        (AjocDownmix::Dynamic, false, true) => "a dynamic five-point core with an LFE",
-        (AjocDownmix::Dynamic, true, true) => "a dynamic five-point core with A-SPX and an LFE",
+    let core = if downmix == AjocDownmix::Static {
+        "a static 5.0 core".to_owned()
+    } else {
+        let name = match layout {
+            AjocCoreLayout::Five => "five",
+            AjocCoreLayout::Seven => "seven",
+            AjocCoreLayout::Nine => "nine",
+            AjocCoreLayout::Eleven => "eleven",
+        };
+        let tools = match (aspx, lfe) {
+            (false, false) => "",
+            (true, false) => " with A-SPX",
+            (false, true) => " with an LFE",
+            (true, true) => " with A-SPX and an LFE",
+        };
+        format!("a dynamic {name}-point core{tools}")
     };
     let rate = match rate {
         RateControl::Fixed => String::new(),
@@ -311,76 +392,75 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         }
     };
     // 时间差分改变 dry 的码长，所以同样报告 dry 码字总量；写去相关器时另报 wet 码字总量。
-    let parameters = if bands.is_none()
-        && parameters == AjocParameterCoding::DENSE
-        && !dependency.time_differential
-    {
-        String::new()
-    } else {
-        let dry_bits: u128 = record.dry_bits.iter().map(|&n| n as u128).sum();
-        let codewords = match parameters.decorrelators {
-            0 => format!("{} bytes of dry codewords", dry_bits.div_ceil(8)),
-            _ => {
-                let wet_bits: u128 = record.wet_bits.iter().map(|&n| n as u128).sum();
-                format!(
-                    "{} bytes of dry codewords, {} bytes of wet codewords",
-                    dry_bits.div_ceil(8),
-                    wet_bits.div_ceil(8)
-                )
-            }
-        };
-        // 已验收档位只登记少于 23 的带数，所以自动选带写 23 带即没有覆盖本配置的档位。
-        let selection = match parameters.bands {
-            AjocBandSelection::Fixed(_) => "",
-            AjocBandSelection::Automatic if record.bands == AjocBands::FULL => {
-                " (automatic, no accepted tier)"
-            }
-            AjocBandSelection::Automatic => " (automatic, accepted tier)",
-        };
-        format!(
-            ", dry parameter bands {}{selection}{}{}{}{}{}{}{} ({codewords})",
-            record.bands.count(),
-            if parameters.sparse {
-                ", sparse rows enabled"
-            } else {
-                ""
-            },
-            if parameters.absent_objects {
-                ", object omission enabled"
-            } else {
-                ""
-            },
-            if parameters.quantization == AjocQuantization::Coarse {
-                ", coarse quantization"
-            } else {
-                ""
-            },
-            if parameters.data_points == AjocDataPoints::Two {
-                ", two data points"
-            } else {
-                ""
-            },
-            match parameters.decorrelators {
-                0 => String::new(),
-                1 => ", 1 decorrelator".to_owned(),
-                count => format!(", {count} decorrelators"),
-            },
-            if parameters.reduce_bands {
-                let reduced: usize = record.reduced_objects.iter().sum();
-                format!(", bands reduced in {reduced} object-frames")
-            } else {
-                String::new()
-            },
-            match parameters.smoothing {
-                0 => String::new(),
-                strength => {
-                    let smoothed: usize = record.smoothed_bands.iter().sum();
-                    format!(", dry smoothing {strength} over {smoothed} band-points")
+    let parameters =
+        if !show_bands && parameters == AjocParameterCoding::DENSE && !dependency.time_differential
+        {
+            String::new()
+        } else {
+            let dry_bits: u128 = record.dry_bits.iter().map(|&n| n as u128).sum();
+            let codewords = match parameters.decorrelators {
+                0 => format!("{} bytes of dry codewords", dry_bits.div_ceil(8)),
+                _ => {
+                    let wet_bits: u128 = record.wet_bits.iter().map(|&n| n as u128).sum();
+                    format!(
+                        "{} bytes of dry codewords, {} bytes of wet codewords",
+                        dry_bits.div_ceil(8),
+                        wet_bits.div_ceil(8)
+                    )
                 }
-            }
-        )
-    };
-    let dependency = if interval.is_none() && dependency == FrameDependency::NONE {
+            };
+            // 已验收档位只登记少于 23 的带数，所以自动选带写 23 带即没有覆盖本配置的档位。
+            let selection = match parameters.bands {
+                AjocBandSelection::Fixed(_) => "",
+                AjocBandSelection::Automatic if record.bands == AjocBands::FULL => {
+                    " (automatic, no accepted tier)"
+                }
+                AjocBandSelection::Automatic => " (automatic, accepted tier)",
+            };
+            format!(
+                ", dry parameter bands {}{selection}{}{}{}{}{}{}{} ({codewords})",
+                record.bands.count(),
+                if parameters.sparse {
+                    ", sparse rows enabled"
+                } else {
+                    ""
+                },
+                if parameters.absent_objects {
+                    ", object omission enabled"
+                } else {
+                    ""
+                },
+                if parameters.quantization == AjocQuantization::Coarse {
+                    ", coarse quantization"
+                } else {
+                    ""
+                },
+                if parameters.data_points == AjocDataPoints::Two {
+                    ", two data points"
+                } else {
+                    ""
+                },
+                match parameters.decorrelators {
+                    0 => String::new(),
+                    1 => ", 1 decorrelator".to_owned(),
+                    count => format!(", {count} decorrelators"),
+                },
+                if parameters.reduce_bands {
+                    let reduced: usize = record.reduced_objects.iter().sum();
+                    format!(", bands reduced in {reduced} object-frames")
+                } else {
+                    String::new()
+                },
+                match parameters.smoothing {
+                    0 => String::new(),
+                    strength => {
+                        let smoothed: usize = record.smoothed_bands.iter().sum();
+                        format!(", dry smoothing {strength} over {smoothed} band-points")
+                    }
+                }
+            )
+        };
+    let dependency = if !show_interval && dependency == FrameDependency::NONE {
         String::new()
     } else {
         format!(
@@ -482,6 +562,46 @@ mod tests {
             .map(OsString::from)
             .chain([scene_path.into_os_string(), dir.as_os_str().to_owned()]);
         run(args)
+    }
+
+    #[test]
+    fn selects_core_channels_and_preserves_five_channel_calls() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        write_wavs(dir, &["test.wav"], 2300);
+        let scene = "object test.wav\nposition -1 1 1\n";
+        encode_scene_with(dir, "legacy.txt", scene, &["--dynamic-core"]).unwrap();
+        for (width, level) in [("5", 1), ("7", 2), ("9", 3), ("11", 7)] {
+            let summary = encode_scene_with(
+                dir,
+                &format!("{width}.txt"),
+                scene,
+                &["--core-channels", width],
+            )
+            .unwrap();
+            assert!(summary.contains(&codecs(level)));
+            for ext in ["ac4", "mp4"] {
+                let data = std::fs::read(dir.join(format!("{width}.{ext}"))).unwrap();
+                assert!(!data.is_empty());
+                if width == "5" {
+                    assert_eq!(
+                        data,
+                        std::fs::read(dir.join(format!("legacy.{ext}"))).unwrap()
+                    );
+                }
+            }
+        }
+        for flags in [
+            &["--core-channels", "0"][..],
+            &["--core-channels", "8"],
+            &["--core-channels", "7", "--core-channels", "5"],
+            &["--core-channels", "11", "--md-compat", "3"],
+        ] {
+            encode_scene_with(dir, "reject.txt", scene, flags).unwrap_err();
+            for ext in ["ac4", "mp4"] {
+                assert!(!dir.join(format!("reject.{ext}")).exists());
+            }
+        }
     }
 
     /// 从场景文件到两种封装：三个对象，含一次增益跳变；MP4 的 dac4 声明 A-JOC。
