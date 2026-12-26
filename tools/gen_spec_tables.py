@@ -78,9 +78,18 @@ ASPX_OUTPUT_NAME = "aspx_tables.rs"
 
 # M3 静态下混的点声源声像目标（ADR-0008 第 5 条）。
 OAR_PDF = "TS103448:v1.1.1"
-PAGE_OAR_TABLE_A3 = 35
-# 表 A.3 自上而下的 5.0 扬声器（`TS103448:v1.1.1:A.2`），也是 5.0 核心的声道顺序。
-OAR_5_0_SPEAKERS = ("L", "R", "C", "Ls", "Rs")
+PAGES_OAR_TARGETS = (35, 36, 37)
+# TS 103 448 表 A.3、A.8、A.7、A.5 的扬声器顺序。依据 M4 样本的列序，
+# 3/4/4 需要把后角 Lb/Rb 移到最后，其他三种布局与声像表同序。
+FRONT = ("L", "R", "C")
+FLOOR = FRONT + ("Ls", "Rs")
+TOP = ("Tfl", "Tfr", "Tbl", "Tbr")
+OAR_LAYOUTS = {
+    3: FLOOR,
+    8: FLOOR + ("Tl", "Tr"),
+    7: FLOOR + TOP,
+    5: FRONT + ("Lss", "Rss", "Lb", "Rb") + TOP,
+}
 
 # A-JOC 在 64 个 QMF 子带上工作（`TS103190-2:v1.3.1:5.7.3.1` 表 28）。
 QMF_SUBBANDS = 64
@@ -539,20 +548,23 @@ def parse_decorrelators(text: str) -> tuple[list[tuple[int, int, int]], list[lis
     return [(first, delay, length) for first, _, delay, length in bounds], coefficients
 
 
-def parse_panner_targets_5_0(text: str) -> list[tuple[float, float, float]]:
-    """TS 103 448 表 A.3：5.0 各扬声器的声像目标 X、Y、Z。LFE 不参与声像，须为 N/A。"""
-    start = text.find("Table A.3: 5.1 or 3/2/0 configuration")
-    end = text.find("Table A.4:", start)
+def parse_panner_targets(text: str, number: int, speakers: tuple[str, ...]) -> dict[str, tuple[float, ...]]:
+    """核对扬声器序号和缩写。独立 LFE 没有声像目标。"""
+    start = text.find(f"Table A.{number}:")
+    end = text.find(f"Table A.{number + 1}:", start)
     if start < 0 or end < 0:
-        fail("cannot locate table A.3 in TS 103 448")
+        fail(f"cannot locate table A.{number} in TS 103 448")
     table = text[start:end]
     coordinate = r"(\d(?:,\d+)?)"
-    rows = re.findall(r"^(\d+) [A-Za-z ]+? (\w+) M[+-]\d{3} %s %s %s\s*$" % ((coordinate,) * 3), table, re.M)
-    if [(int(index), name) for index, name, *_ in rows] != list(enumerate(OAR_5_0_SPEAKERS)):
-        fail(f"TS 103 448 table A.3 lists {rows}, expected {OAR_5_0_SPEAKERS} in order")
+    rows = re.findall(r"^(\d+) [A-Za-z ]+? (\w+) [MU][+-]\d{3} %s %s %s\s*$" % ((coordinate,) * 3), table, re.M)
+    if [(int(index), name) for index, name, *_ in rows] != list(enumerate(speakers)):
+        fail(f"TS 103 448 table A.{number} lists {rows}, expected {speakers} in order")
     if not re.search(r"^LFE LFE1 N/A N/A N/A\s*$", table, re.M):
-        fail("TS 103 448 table A.3 should leave the LFE without a panner target")
-    return [tuple(float(value.replace(",", ".")) for value in row[2:]) for row in rows]
+        fail(f"TS 103 448 table A.{number} should leave the LFE without a panner target")
+    targets = {name: tuple(float(v.replace(",", ".")) for v in values) for _, name, *values in rows}
+    if not all(0 <= v <= 1 for xyz in targets.values() for v in xyz) or len(set(targets.values())) != len(speakers):
+        fail(f"invalid or duplicate target in table A.{number}")
+    return targets
 
 
 def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
@@ -582,7 +594,8 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
     wet_pages = "\n".join(page_texts(pdf, PAGES_PART2_TABLES_31_32))
     wet = [parse_ajoc_levels(wet_pages, "WET", quant) for quant in ("FINE", "COARSE")]
     decorrelators = parse_decorrelators("\n".join(page_texts(part1, PAGES_PART1_TABLES_198_201)))
-    targets = parse_panner_targets_5_0(page_texts(renderer, (PAGE_OAR_TABLE_A3,))[0])
+    oar = "\n".join(page_texts(renderer, PAGES_OAR_TARGETS))
+    layouts = {n: parse_panner_targets(oar, n, names) for n, names in OAR_LAYOUTS.items()}
     annex = "\n".join(annex_pages)
     if "A-JOC Huffman codebook tables" not in annex:
         fail(f"page {PAGES_PART2_ANNEX_A11[0]} of {PART2_PDF} is not clause A.1.1")
@@ -605,10 +618,10 @@ def build_ajoc_tables(spec_dir: Path) -> tuple[str, list[tuple[str, str]]]:
         check_prefix_code(name, lengths, codes)
         codebooks.append((name, tables[name], offset, lengths, codes))
     levels = (fine_dry, coarse_dry, *wet)
-    return render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrelators, targets), sources
+    return render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrelators, layouts), sources
 
 
-def render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrelators, targets) -> str:
+def render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrelators, layouts) -> str:
     fine_dry, coarse_dry, fine_wet, coarse_wet = levels
     regions, coefficients = decorrelators
     lines = [
@@ -679,16 +692,17 @@ def render_ajoc(sources, codebooks, band_counts, band_mapping, levels, decorrela
         lines.append("    [")
         lines += [f"        [{', '.join(repr(value) for value in column)}]," for column in region]
         lines.append("    ],")
-    lines += [
-        "];",
-        "",
-        f"/// 5.0 各扬声器的声像目标 X、Y、Z，依次为 {'、'.join(OAR_5_0_SPEAKERS)}（`TS103448:v1.1.1:A.3` 表 A.3）。",
-        f"pub(crate) const PANNER_TARGETS_5_0: [[f64; 3]; {len(targets)}] = [",
-    ]
-    lines += [f"    [{', '.join(repr(value) for value in target)}]," for target in targets]
-    lines += [
-        "];",
-    ]
+    lines.append("];")
+    for number, speakers in OAR_LAYOUTS.items():
+        targets = layouts[number]
+        order = FRONT + ("Lss", "Rss") + TOP + ("Lb", "Rb") if number == 5 else speakers
+        lines += [
+            "",
+            f"/// 声像目标，按核心列序 {'、'.join(order)}（TS103448:v1.1.1 表 A.{number}）。",
+            f"pub(crate) const PANNER_TARGETS_{len(order)}_0: [[f64; 3]; {len(order)}] = [",
+        ]
+        lines += [f"    [{', '.join(repr(value) for value in targets[key])}]," for key in order]
+        lines.append("];")
     for name, table, offset, lengths, codes in codebooks:
         lines += [
             "",

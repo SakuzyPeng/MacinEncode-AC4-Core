@@ -1,6 +1,6 @@
 //! M4-2 的 A-SPX 包络估计（ADR-0009 第 3 条）。参数估计属于工程选择，规范只规定解码端如何使用这些值。
 //!
-//! 五路下混沿用 dry 参数窗。分别测量每对复制源与目标子带在 32 个 QMF 时隙的能量，
+//! 各路下混沿用 dry 参数窗。分别测量每对复制源与目标子带在 32 个 QMF 时隙的能量，
 //! 以各目标子带超过其复制源的部分估计需补的噪声。包络与噪声功率比按 `scf = 64 · 2^(q / 2)`、
 //! `Q = 2^(6 − q_noise)` 量化（`TS103190-1:v1.4.1:5.7.6.3.5` 伪代码 82、83）。
 //!
@@ -45,25 +45,22 @@ fn power(value: Complex) -> f64 {
     value.re * value.re + value.im * value.im
 }
 
-/// 五路核心的包络估计器。每路的 QMF 状态跨帧保留，由零状态开始，与 dry 估计一致。
+/// 动态核心的包络估计器。每路的 QMF 状态跨帧保留，由零状态开始，与 dry 估计一致。
 #[derive(Debug, Clone)]
-pub(crate) struct AspxEnvelopeEstimator {
+pub(crate) struct AspxEnvelopeEstimator<const N: usize = AJOC_CORE_CHANNELS> {
     analyses: Vec<QmfAnalysis>,
 }
 
-impl AspxEnvelopeEstimator {
+impl<const N: usize> AspxEnvelopeEstimator<N> {
     pub(crate) fn new() -> Self {
         Self {
-            analyses: vec![QmfAnalysis::new(); AJOC_CORE_CHANNELS],
+            analyses: vec![QmfAnalysis::new(); N],
         }
     }
 
-    /// 送入一帧参数窗，`core` 依次为 L、R、C、后左、后右的下混，单位为 ASF 时域幅度。返回各路的量化值。
-    pub(crate) fn frame(
-        &mut self,
-        core: &[Box<[f64; PARAMETER_WINDOW]>; AJOC_CORE_CHANNELS],
-    ) -> [AspxEnvelope; AJOC_CORE_CHANNELS] {
-        let mut channels = [[BandPower::default(); PATCH_WIDTH]; AJOC_CORE_CHANNELS];
+    /// 送入一帧参数窗，`core` 按矩阵列序给出下混，单位为 ASF 时域幅度。返回各路的量化值。
+    pub(crate) fn frame(&mut self, core: &[Box<[f64; PARAMETER_WINDOW]>; N]) -> [AspxEnvelope; N] {
+        let mut channels = [[BandPower::default(); PATCH_WIDTH]; N];
         for ((analysis, window), bands) in self.analyses.iter_mut().zip(core).zip(&mut channels) {
             let (slots, _) = window.as_chunks::<QMF_SUBBANDS>();
             for slot in slots {
@@ -170,7 +167,7 @@ mod tests {
     #[test]
     fn steady_tones_scale_by_the_quantization_step() {
         let index_of = |frequency: f64, amplitude: f64| {
-            let mut estimator = AspxEnvelopeEstimator::new();
+            let mut estimator = AspxEnvelopeEstimator::<AJOC_CORE_CHANNELS>::new();
             let windows = tone(frequency, amplitude, 3);
             let mut last = None;
             for window in &windows {
@@ -194,7 +191,7 @@ mod tests {
         let target = tone(60.5 * 375.0, 1000.0, 3);
         let matched = tone(38.5 * 375.0, 2000.0, 3);
         let other = tone(37.5 * 375.0, 2000.0, 3);
-        let mut estimator = AspxEnvelopeEstimator::new();
+        let mut estimator = AspxEnvelopeEstimator::<AJOC_CORE_CHANNELS>::new();
         let mut last = None;
         for ((high, source), wrong_source) in target.iter().zip(&matched).zip(&other) {
             let core = core::array::from_fn(|ch| {

@@ -1,6 +1,6 @@
 //! M3 的 dry 矩阵估计（ADR-0008 第 6 条）。
 //!
-//! 对未编码的 5.0 下混 x 和增益前的对象本体 s 连续做 QMF 分析。第 k 帧参数的 32 个时隙依次送入输入采样
+//! 对未编码的核心下混 x 和增益前的对象本体 s 连续做 QMF 分析。第 k 帧参数的 32 个时隙依次送入输入采样
 //! `[k × 2048 − 736, (k + 1) × 2048 − 736)`，由调用方截取。每个参数带（表 28 中所选带数的一列，缺省为 23 带，
 //! ADR-0012 第 2 条）在全部时隙和子带上累加
 //! `R_xx = Σ Re(x xᴴ)`、`R_sx = Σ Re(s xᴴ)`、`R_ss = Σ |s|²`，令 `T = tr(R_xx)`：
@@ -21,12 +21,12 @@
 //! 开启时间平滑时（ADR-0017 第 2、3 条），[`MomentSmoother`] 按 `M̄ = β M̄' + (1 − β) M` 逐带递归平均各段的二阶矩，
 //! 元数据改变时整体重置，能量相差超过 4 倍的参数带单独重置，再按平滑后的二阶矩求解。
 //!
-//! 矩阵的列按核心声道 L、R、C、Ls、Rs 排列（ADR-0008 编码器输出的定向复测）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
+//! 矩阵的列按全带核心布局排列（ADR-0020）。以上估计方法是工程选择，规范只规定解码端如何使用参数。
 
 use crate::ajoc::{
     AJOC_NUM_BANDS, AjocQuantization, FINE_DRY_ZERO, fine_dry_value, nearest_dry_index,
 };
-use crate::downmix::{CORE_CHANNELS, pan_5_0};
+use crate::downmix::{CORE_CHANNELS, pan};
 use crate::frame::AjocBands;
 use crate::mdct::{Complex, LONG_BLOCK_LINES};
 use crate::oamd::ObjectGain;
@@ -49,30 +49,26 @@ const COHERENT_ENERGY_FLOOR: f64 = 1e-10;
 const _: () = assert!(PARAMETER_WINDOW.is_multiple_of(QMF_SUBBANDS));
 
 /// 一个对象一帧的 dry 参数：每路核心声道、每个参数带一个细量化索引。
-pub(crate) type DryRow = crate::frame::AjocDryRow;
+pub(crate) type DryRow<const N: usize = CORE_CHANNELS> = crate::frame::AjocDryRow<N>;
 
-type Matrix = [[f64; CORE_CHANNELS]; CORE_CHANNELS];
-type Vector = [f64; CORE_CHANNELS];
+type Matrix<const N: usize = CORE_CHANNELS> = [[f64; N]; N];
+type Vector<const N: usize = CORE_CHANNELS> = [f64; N];
 
 /// 各参数带的核心量化误差矩阵。两轴分别按对应声道的原始 MDCT 均方根归一化。
-pub(crate) type CoreNoise = [Matrix; PARAMETER_BANDS];
+pub(crate) type CoreNoise<const N: usize = CORE_CHANNELS> = [Matrix<N>; PARAMETER_BANDS];
 
-/// 对本帧五路原谱和实际 ASF 重建谱计算误差的互相关。相关的误差也会随核心声道相加或相消。谱线按 QMF 子带
+/// 对本帧各路原谱和实际 ASF 重建谱计算误差的互相关。相关的误差也会随核心声道相加或相消。谱线按 QMF 子带
 /// 归入 `bands` 的参数带，与 [`DryMatrixEstimator`] 的划分相同。
-pub(crate) fn relative_core_noise(
+pub(crate) fn relative_core_noise<const N: usize>(
     spectra: &[([f64; LONG_BLOCK_LINES], [f64; LONG_BLOCK_LINES])],
     bands: AjocBands,
-) -> CoreNoise {
+) -> CoreNoise<N> {
     const { assert!(LONG_BLOCK_LINES.is_multiple_of(QMF_SUBBANDS)) };
-    assert_eq!(
-        spectra.len(),
-        CORE_CHANNELS,
-        "每个核心声道对应一组原谱和重建谱"
-    );
+    assert_eq!(spectra.len(), N, "每个核心声道对应一组原谱和重建谱");
     let width = LONG_BLOCK_LINES / QMF_SUBBANDS;
     let bands = bands.subband_bands();
-    let mut powers = [[0.0; CORE_CHANNELS]; PARAMETER_BANDS];
-    let mut noise = [[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS];
+    let mut powers = [[0.0; N]; PARAMETER_BANDS];
+    let mut noise = [[[0.0; N]; N]; PARAMETER_BANDS];
     for (k, band) in bands
         .into_iter()
         .flat_map(|band| core::iter::repeat_n(band, width))
@@ -80,7 +76,7 @@ pub(crate) fn relative_core_noise(
     {
         let energy = powers.get_mut(usize::from(band)).expect("参数带");
         let covariance = noise.get_mut(usize::from(band)).expect("参数带");
-        let mut residual = [0.0; CORE_CHANNELS];
+        let mut residual = [0.0; N];
         for (((original, decoded), power), delta) in spectra.iter().zip(energy).zip(&mut residual) {
             let x = *original.get(k).expect("长块谱线");
             *power += x * x;
@@ -106,7 +102,7 @@ pub(crate) fn relative_core_noise(
 
 /// 参数窗及 QMF 历史中，对象参与核心下混的方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ObjectRoute {
+pub(crate) enum ObjectRoute<const N: usize = CORE_CHANNELS> {
     /// 整段增益为静音，或未路由到任何核心声道。
     NotInDownmix,
     /// 至少一个使用的核心声道还接收其他对象。
@@ -115,17 +111,17 @@ pub(crate) enum ObjectRoute {
         channel: usize,
         fixed_gain: Option<ObjectGain>,
     },
-    Panned([bool; CORE_CHANNELS]),
+    Panned([bool; N]),
 }
 
 /// 计算每个对象在从 `window_start` 起 `window_len` 个采样的参数窗中的下混路由。位置跳变前的 QMF 历史
 /// 也参与判定。每帧两个数据点时，各数据点按自己的半窗判定（ADR-0014 第 4 条）。
-pub(crate) fn object_routes(
+pub(crate) fn object_routes<const N: usize>(
     schedule: &ObjectSchedule,
     window_start: i64,
     window_len: usize,
     input_samples: u64,
-) -> Vec<ObjectRoute> {
+) -> Vec<ObjectRoute<N>> {
     // 首尾补零没有声道路由。整个窗只含补零时所有带的能量为零。
     let last_input = i64::try_from(input_samples.saturating_sub(1)).unwrap_or(i64::MAX);
     let first = window_start
@@ -133,16 +129,16 @@ pub(crate) fn object_routes(
         .clamp(0, last_input);
     let span = i64::try_from(window_len.saturating_sub(1)).expect("参数窗不超过一帧");
     let last = window_start.saturating_add(span).clamp(0, last_input);
-    let mut contributors = [0_usize; CORE_CHANNELS];
+    let mut contributors = [0_usize; N];
     let candidates: Vec<_> = schedule
         .window_properties(first, last)
         .map(|(positions, gain)| {
             if gain == Some(ObjectGain::SILENT) {
                 return None;
             }
-            let mut used = [false; CORE_CHANNELS];
+            let mut used = [false; N];
             for position in positions {
-                for (active, pan) in used.iter_mut().zip(pan_5_0(position)) {
+                for (active, pan) in used.iter_mut().zip(pan::<N>(position)) {
                     *active |= pan != 0.0;
                 }
             }
@@ -202,7 +198,7 @@ pub(crate) fn metadata_steady(
 
 /// 跨帧保留 QMF 状态的估计器。由零状态开始，等价于在首帧参数窗之前补零。
 #[derive(Debug, Clone)]
-pub(crate) struct DryMatrixEstimator {
+pub(crate) struct DryMatrixEstimator<const N: usize = CORE_CHANNELS> {
     downmix: Vec<QmfAnalysis>,
     objects: Vec<QmfAnalysis>,
     /// 各 QMF 子带所属的参数带。
@@ -211,14 +207,14 @@ pub(crate) struct DryMatrixEstimator {
     covariance: bool,
 }
 
-impl DryMatrixEstimator {
+impl<const N: usize> DryMatrixEstimator<N> {
     /// `bands` 决定二阶矩按表 28 的哪一列累加，也就是所求 dry 参数的带数。
     pub(crate) fn new(objects: usize, bands: AjocBands) -> Self {
         const {
             assert!(AJOC_NUM_BANDS[0] == PARAMETER_BANDS);
         }
         Self {
-            downmix: vec![QmfAnalysis::new(); CORE_CHANNELS],
+            downmix: vec![QmfAnalysis::new(); N],
             objects: vec![QmfAnalysis::new(); objects],
             bands: bands.subband_bands(),
             covariance: false,
@@ -239,11 +235,11 @@ impl DryMatrixEstimator {
     #[cfg(test)]
     pub(crate) fn frame(
         &mut self,
-        downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
+        downmix: &[Box<[f64; PARAMETER_WINDOW]>; N],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
-        routes: &[ObjectRoute],
-        noise: &CoreNoise,
-    ) -> Vec<DryRow> {
+        routes: &[ObjectRoute<N>],
+        noise: &CoreNoise<N>,
+    ) -> Vec<DryRow<N>> {
         let [moments] = self
             .analyze(downmix, objects, None)
             .try_into()
@@ -261,10 +257,10 @@ impl DryMatrixEstimator {
     /// `objects` 的个数与构造时不同，或 `second_slot` 不在 1–31。调用方按同一对象表构造和送入。
     pub(crate) fn analyze(
         &mut self,
-        downmix: &[Box<[f64; PARAMETER_WINDOW]>; CORE_CHANNELS],
+        downmix: &[Box<[f64; PARAMETER_WINDOW]>; N],
         objects: &[Box<[f64; PARAMETER_WINDOW]>],
         second_slot: Option<usize>,
-    ) -> Vec<FrameMoments> {
+    ) -> Vec<FrameMoments<N>> {
         const SLOTS: usize = PARAMETER_WINDOW / QMF_SUBBANDS;
         assert_eq!(objects.len(), self.objects.len(), "对象数与构造时相同");
         assert!(
@@ -274,15 +270,15 @@ impl DryMatrixEstimator {
         let count = objects.len();
         let pairs = count.checked_mul(count).expect("对象数很小");
         let empty = FrameMoments {
-            xx: vec![[[0.0; CORE_CHANNELS]; CORE_CHANNELS]; PARAMETER_BANDS],
-            sx: vec![vec![[0.0; CORE_CHANNELS]; PARAMETER_BANDS]; count],
+            xx: vec![[[0.0; N]; N]; PARAMETER_BANDS],
+            sx: vec![vec![[0.0; N]; PARAMETER_BANDS]; count],
             ss: vec![[0.0; PARAMETER_BANDS]; count],
             covariance: self
                 .covariance
                 .then(|| vec![vec![0.0; pairs]; PARAMETER_BANDS]),
         };
         let mut segments = vec![empty; if second_slot.is_some() { 2 } else { 1 }];
-        let mut x = [[Complex::ZERO; QMF_SUBBANDS]; CORE_CHANNELS];
+        let mut x = [[Complex::ZERO; QMF_SUBBANDS]; N];
         let mut essences = Vec::with_capacity(count);
         for slot in 0..SLOTS {
             let segment = usize::from(second_slot.is_some_and(|second| slot >= second));
@@ -379,15 +375,15 @@ fn mirror_upper_triangle(matrix: &mut [f64], count: usize) {
 
 /// 一帧参数窗在各参数带上的二阶矩 `R_xx`、`R_sx` 和 `R_ss`，由 [`DryMatrixEstimator::analyze`] 得到。
 #[derive(Debug, Clone)]
-pub(crate) struct FrameMoments {
-    xx: Vec<Matrix>,
-    sx: Vec<Vec<Vector>>,
+pub(crate) struct FrameMoments<const N: usize = CORE_CHANNELS> {
+    xx: Vec<Matrix<N>>,
+    sx: Vec<Vec<Vector<N>>>,
     ss: Vec<[f64; PARAMETER_BANDS]>,
     /// 开启对象协方差时，各参数带对象之间的二阶矩，按行存放的对称方阵。
     covariance: Option<Vec<Vec<f64>>>,
 }
 
-impl FrameMoments {
+impl<const N: usize> FrameMoments<N> {
     /// 按核心量化误差 `noise` 求每个对象的 dry 索引。只读二阶矩，同一帧可按不同的核心量化重复求解
     /// （ADR-0011 第 3 条）。解取 `quantization` 下的最近级，仍以细量化索引表示（ADR-0013 第 2 条）。
     ///
@@ -396,13 +392,13 @@ impl FrameMoments {
     /// `routes` 的个数与对象数不同。
     pub(crate) fn solve(
         &self,
-        routes: &[ObjectRoute],
-        noise: &CoreNoise,
+        routes: &[ObjectRoute<N>],
+        noise: &CoreNoise<N>,
         quantization: AjocQuantization,
-    ) -> Vec<DryRow> {
+    ) -> Vec<DryRow<N>> {
         let Self { xx, sx, ss, .. } = self;
         assert_eq!(routes.len(), ss.len(), "每个对象对应一路路由说明");
-        let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; CORE_CHANNELS]; ss.len()];
+        let mut rows = vec![[[FINE_DRY_ZERO; PARAMETER_BANDS]; N]; ss.len()];
         for (band, moments) in xx.iter().enumerate() {
             let Some((trace, shared)) = self.normalized_downmix(band, noise) else {
                 continue;
@@ -456,15 +452,15 @@ impl FrameMoments {
     pub(crate) fn normalized_downmix(
         &self,
         band: usize,
-        noise: &CoreNoise,
-    ) -> Option<(f64, Matrix)> {
+        noise: &CoreNoise<N>,
+    ) -> Option<(f64, Matrix<N>)> {
         let moments = self.xx.get(band).expect("参数带");
         let trace = self.trace(band);
         if trace == 0.0 {
             return None;
         }
         let mut shared = moments.map(|row| row.map(|value| value / trace));
-        let rms: Vector = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
+        let rms: Vector<N> = core::array::from_fn(|i| libm::sqrt(entry(&shared, i, i)));
         if rms.iter().filter(|&&value| value > 0.0).count() > 1 {
             // 按 QMF 各列的实际能量换算 ASF 误差。只有一个有能量的声道时沿用原有标量估计。
             let covariance = noise.get(band).expect("参数带");
@@ -498,11 +494,11 @@ fn comparable_energy(a: f64, b: f64) -> bool {
     a <= SMOOTHING_ENERGY_RATIO * b && b <= SMOOTHING_ENERGY_RATIO * a
 }
 
-impl FrameMoments {
+impl<const N: usize> FrameMoments<N> {
     /// 第 `band` 个参数带下混二阶矩的迹。
     fn trace(&self, band: usize) -> f64 {
         let moments = self.xx.get(band).expect("参数带");
-        (0..CORE_CHANNELS).map(|i| entry(moments, i, i)).sum()
+        (0..N).map(|i| entry(moments, i, i)).sum()
     }
 
     /// 第 `band` 个参数带的下混迹和各对象的能量都与 `previous` 相差不超过 4 倍。
@@ -562,16 +558,16 @@ impl FrameMoments {
 
 /// dry 二阶矩的递归平滑（ADR-0017 第 2、3 条）。平滑和重置条件是工程选择，规范不规定参数的估计方法。
 #[derive(Debug, Clone)]
-pub(crate) struct MomentSmoother {
+pub(crate) struct MomentSmoother<const N: usize = CORE_CHANNELS> {
     /// 每段前值的权重 β。
     weight: f64,
     /// 所写的参数带数，其后的存储没有能量。
     bands: usize,
     /// 上一段平滑后的二阶矩。首段之前为 `None`。
-    previous: Option<FrameMoments>,
+    previous: Option<FrameMoments<N>>,
 }
 
-impl MomentSmoother {
+impl<const N: usize> MomentSmoother<N> {
     /// 每帧前值的权重为 `strength / (strength + 1)`。每帧分两段时，每段的权重取其平方根，每帧的衰减不变。
     ///
     /// # Panics
@@ -598,7 +594,7 @@ impl MomentSmoother {
     /// # Panics
     ///
     /// `steady` 与 `segments` 的个数不同，或各段的对象数与前值不同。
-    pub(crate) fn smooth(&mut self, segments: &mut [FrameMoments], steady: &[bool]) -> usize {
+    pub(crate) fn smooth(&mut self, segments: &mut [FrameMoments<N>], steady: &[bool]) -> usize {
         assert_eq!(segments.len(), steady.len(), "每段一个元数据判定");
         let mut smoothed = 0_usize;
         for (current, &steady) in segments.iter_mut().zip(steady) {
@@ -620,13 +616,13 @@ impl MomentSmoother {
 }
 
 /// 以对象实际占用的声道建立子矩阵，消去其他列及其对迹和相干能量的贡献。
-fn isolated_indices(
-    moments: &Matrix,
-    cross: &Vector,
+fn isolated_indices<const N: usize>(
+    moments: &Matrix<N>,
+    cross: &Vector<N>,
     power: f64,
-    used: &[bool; CORE_CHANNELS],
+    used: &[bool; N],
     quantization: AjocQuantization,
-) -> [u8; CORE_CHANNELS] {
+) -> [u8; N] {
     let trace: f64 = used
         .iter()
         .enumerate()
@@ -634,7 +630,7 @@ fn isolated_indices(
         .map(|(i, _)| entry(moments, i, i))
         .sum();
     if trace == 0.0 {
-        return [FINE_DRY_ZERO; CORE_CHANNELS];
+        return [FINE_DRY_ZERO; N];
     }
     let mut scaled = *moments;
     let mut target = *cross;
@@ -650,13 +646,13 @@ fn isolated_indices(
 /// `scaled` 为按迹归一化的核心矩阵，共享多列时包含估计的 ASF 误差。目标和对象能量按同一迹归一化。
 /// `E = T` 需要分析窗及其历史中的每个下混列都是本体的固定实数倍；位置或增益变化时仍比较两组解。
 /// 两组解都取 `quantization` 下的最近级，再与零行按模型误差择优。
-fn dry_indices(
-    scaled: &Matrix,
-    target: &Vector,
+fn dry_indices<const N: usize>(
+    scaled: &Matrix<N>,
+    target: &Vector<N>,
     power: f64,
     quantization: AjocQuantization,
-) -> [u8; CORE_CHANNELS] {
-    let zero = [FINE_DRY_ZERO; CORE_CHANNELS];
+) -> [u8; N] {
+    let zero = [FINE_DRY_ZERO; N];
     // 本体在该带没有能量时 R_sx 也为零。
     if power <= 0.0 {
         return zero;
@@ -684,14 +680,14 @@ fn dry_indices(
 }
 
 /// 量化系数在该带的预计误差 `c̃ A c̃ᵀ − 2 c̃ (R_sx / T)ᵀ + R_ss / T`，A 含适用于该路由的误差项。
-fn reconstruction_error(
-    scaled: &Matrix,
-    target: &Vector,
+fn reconstruction_error<const N: usize>(
+    scaled: &Matrix<N>,
+    target: &Vector<N>,
     power: f64,
-    indices: &[u8; CORE_CHANNELS],
+    indices: &[u8; N],
 ) -> f64 {
     let coefficients = indices.map(|index| fine_dry_value(index).expect("表 30 的细量化索引"));
-    let dot = |a: &Vector, b: &Vector| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let dot = |a: &Vector<N>, b: &Vector<N>| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
     let quadratic = scaled
         .iter()
         .zip(&coefficients)
@@ -712,7 +708,7 @@ fn real_product(a: Complex, b: Complex) -> f64 {
 }
 
 /// 对归一化的矩阵加正则项 `μI`。
-fn diagonally_loaded(scaled: &Matrix, loading: f64) -> Matrix {
+fn diagonally_loaded<const N: usize>(scaled: &Matrix<N>, loading: f64) -> Matrix<N> {
     let mut system = *scaled;
     for (index, row) in system.iter_mut().enumerate() {
         *row.get_mut(index).expect("方阵") += loading;
@@ -720,17 +716,17 @@ fn diagonally_loaded(scaled: &Matrix, loading: f64) -> Matrix {
     system
 }
 
-fn entry(matrix: &Matrix, row: usize, column: usize) -> f64 {
+fn entry<const N: usize>(matrix: &Matrix<N>, row: usize, column: usize) -> f64 {
     *matrix
         .get(row)
         .and_then(|row| row.get(column))
-        .expect("下标小于 5")
+        .expect("下标在布局内")
 }
 
 /// 用 Cholesky 分解 `A = L Lᵀ` 解 `A c = b`。`A` 对称，对角线已加不小于 10⁻¹³ 的 μ，因而正定，主元为正。
-fn solve_positive_definite(system: &Matrix, target: &Vector) -> Vector {
-    let mut lower = [[0.0; CORE_CHANNELS]; CORE_CHANNELS];
-    for i in 0..CORE_CHANNELS {
+fn solve_positive_definite<const N: usize>(system: &Matrix<N>, target: &Vector<N>) -> Vector<N> {
+    let mut lower = [[0.0; N]; N];
+    for i in 0..N {
         for j in 0..=i {
             let sum: f64 = (0..j)
                 .map(|k| entry(&lower, i, k) * entry(&lower, j, k))
@@ -743,25 +739,25 @@ fn solve_positive_definite(system: &Matrix, target: &Vector) -> Vector {
             *lower
                 .get_mut(i)
                 .and_then(|row| row.get_mut(j))
-                .expect("下标小于 5") = value;
+                .expect("下标在布局内") = value;
         }
     }
-    let mut forward = [0.0; CORE_CHANNELS];
-    for i in 0..CORE_CHANNELS {
+    let mut forward = [0.0; N];
+    for i in 0..N {
         let sum: f64 = (0..i)
-            .map(|k| entry(&lower, i, k) * forward.get(k).expect("下标小于 5"))
+            .map(|k| entry(&lower, i, k) * forward.get(k).expect("下标在布局内"))
             .sum();
-        *forward.get_mut(i).expect("下标小于 5") =
-            (target.get(i).expect("下标小于 5") - sum) / entry(&lower, i, i);
+        *forward.get_mut(i).expect("下标在布局内") =
+            (target.get(i).expect("下标在布局内") - sum) / entry(&lower, i, i);
     }
-    let mut solution = [0.0; CORE_CHANNELS];
-    for i in (0..CORE_CHANNELS).rev() {
-        let sum: f64 = (0..CORE_CHANNELS)
+    let mut solution = [0.0; N];
+    for i in (0..N).rev() {
+        let sum: f64 = (0..N)
             .filter(|&k| k > i)
-            .map(|k| entry(&lower, k, i) * solution.get(k).expect("下标小于 5"))
+            .map(|k| entry(&lower, k, i) * solution.get(k).expect("下标在布局内"))
             .sum();
-        *solution.get_mut(i).expect("下标小于 5") =
-            (forward.get(i).expect("下标小于 5") - sum) / entry(&lower, i, i);
+        *solution.get_mut(i).expect("下标在布局内") =
+            (forward.get(i).expect("下标在布局内") - sum) / entry(&lower, i, i);
     }
     solution
 }
@@ -980,27 +976,27 @@ mod tests {
         let panned = ObjectRoute::Panned([true, false, false, true, false]);
         let half = PARAMETER_WINDOW / 2;
         assert_eq!(
-            object_routes(&schedule, 5408, half, 20_000),
+            object_routes::<CORE_CHANNELS>(&schedule, 5408, half, 20_000),
             [anchor(0), anchor(1)]
         );
         assert_eq!(
-            object_routes(&schedule, 5409, half, 20_000),
+            object_routes::<CORE_CHANNELS>(&schedule, 5409, half, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            object_routes(&schedule, 5408, PARAMETER_WINDOW, 20_000),
+            object_routes::<CORE_CHANNELS>(&schedule, 5408, PARAMETER_WINDOW, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            object_routes(&schedule, 6432, half, 20_000),
+            object_routes::<CORE_CHANNELS>(&schedule, 6432, half, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            object_routes(&schedule, 7007, half, 20_000),
+            object_routes::<CORE_CHANNELS>(&schedule, 7007, half, 20_000),
             [panned, anchor(1)]
         );
         assert_eq!(
-            object_routes(&schedule, 7008, half, 20_000),
+            object_routes::<CORE_CHANNELS>(&schedule, 7008, half, 20_000),
             [anchor(3), anchor(1)]
         );
     }
@@ -1023,7 +1019,7 @@ mod tests {
             },
         ];
         let schedule = ObjectSchedule::new(&[front_object(0.0), gated], GainRamps::Reject).unwrap();
-        let routes = |start| object_routes(&schedule, start, 1024, 16_384);
+        let routes = |start| object_routes::<CORE_CHANNELS>(&schedule, start, 1024, 16_384);
         let shared = [ObjectRoute::Shared; 2];
         let gated = [
             ObjectRoute::Anchor {
@@ -1139,7 +1135,8 @@ mod tests {
         let metadata = [front_object(-1.0), front_object(1.0)];
         let schedule =
             ObjectSchedule::new(&metadata, crate::scene::GainRamps::Reject).expect("左右前");
-        let routes = object_routes(&schedule, 0, PARAMETER_WINDOW, PARAMETER_WINDOW as u64);
+        let routes =
+            object_routes::<CORE_CHANNELS>(&schedule, 0, PARAMETER_WINDOW, PARAMETER_WINDOW as u64);
         let mut estimator = DryMatrixEstimator::new(2, AjocBands::FULL);
         let window = |amplitude: f64, phase: f64| {
             Box::new(core::array::from_fn(|n| {
@@ -1183,19 +1180,19 @@ mod tests {
             fixed_gain: Some(ObjectGain::UNITY),
         });
         assert_eq!(
-            object_routes(&schedule, 4096 + 575, PARAMETER_WINDOW, 10000),
+            object_routes::<CORE_CHANNELS>(&schedule, 4096 + 575, PARAMETER_WINDOW, 10000),
             [ObjectRoute::Shared; 2]
         );
         assert_eq!(
-            object_routes(&schedule, 4096 + 576, PARAMETER_WINDOW, 10000),
+            object_routes::<CORE_CHANNELS>(&schedule, 4096 + 576, PARAMETER_WINDOW, 10000),
             separate
         );
         assert_eq!(
-            object_routes(&schedule, 8192 - 2048, PARAMETER_WINDOW, 10000),
+            object_routes::<CORE_CHANNELS>(&schedule, 8192 - 2048, PARAMETER_WINDOW, 10000),
             separate
         );
         assert_eq!(
-            object_routes(&schedule, 8192 - 2047, PARAMETER_WINDOW, 10000),
+            object_routes::<CORE_CHANNELS>(&schedule, 8192 - 2047, PARAMETER_WINDOW, 10000),
             [ObjectRoute::Shared; 2]
         );
     }
@@ -1216,7 +1213,7 @@ mod tests {
         });
         let schedule = ObjectSchedule::new(&[left, right], GainRamps::Reject).unwrap();
         assert_eq!(
-            object_routes(&schedule, -736, PARAMETER_WINDOW, 1),
+            object_routes::<CORE_CHANNELS>(&schedule, -736, PARAMETER_WINDOW, 1),
             [0, 1].map(|channel| ObjectRoute::Anchor {
                 channel,
                 fixed_gain: Some(ObjectGain::UNITY)
@@ -1235,7 +1232,7 @@ mod tests {
             target: 0.0,
         });
         let schedule = ObjectSchedule::new(&[object], GainRamps::RPlusOneSteps).unwrap();
-        let only = object_routes(&schedule, 0, PARAMETER_WINDOW, 1024);
+        let only = object_routes::<CORE_CHANNELS>(&schedule, 0, PARAMETER_WINDOW, 1024);
         assert_eq!(
             only,
             [ObjectRoute::Anchor {
@@ -1352,7 +1349,7 @@ mod tests {
             crate::scene::GainRamps::Reject,
         )
         .unwrap();
-        let routes = object_routes(&schedule, 0, PARAMETER_WINDOW, 6144);
+        let routes = object_routes::<CORE_CHANNELS>(&schedule, 0, PARAMETER_WINDOW, 6144);
         assert_eq!(
             routes.first(),
             Some(&ObjectRoute::Panned([true, false, true, false, false]))
@@ -1381,7 +1378,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            object_routes(&overlapping, 0, PARAMETER_WINDOW, 6144),
+            object_routes::<CORE_CHANNELS>(&overlapping, 0, PARAMETER_WINDOW, 6144),
             [ObjectRoute::Shared; 2]
         );
     }

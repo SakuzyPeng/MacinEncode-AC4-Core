@@ -1,12 +1,14 @@
-//! M3 的静态 5.0 下混（ADR-0008 第 5 条）。
+//! M3 静态核心与 M9 动态布局的固定声像分配（ADR-0008、ADR-0020）。
 //!
-//! 每个对象按 TS 103 448 的点声源声像（`TS103448:v1.1.1:5.2.2`，伪代码 3–6）渲染到表 A.3 的 L、R、C、Ls、Rs，
+//! 每个对象按 TS 103 448 的点声源声像（`TS103448:v1.1.1:5.2.2`，伪代码 3–6）渲染到所选布局，
 //! 乘以输入轨迹在该采样的线性增益，再逐采样求和。输入轨迹由排块保证与 OAMD 的回放相同（ADR-0004 第 6 条）：
 //! 位置只在块边界跳变，增益按所选步数约定渐变。
 //!
 //! 静态核心取声像增益，M3 在每个上混对象的 OAMD 块中关闭 trim，使完整渲染采用同一电平约定。
 
-use crate::ajoc::PANNER_TARGETS_5_0;
+use crate::ajoc::{
+    PANNER_TARGETS_5_0, PANNER_TARGETS_7_0, PANNER_TARGETS_9_0, PANNER_TARGETS_11_0,
+};
 use crate::oamd::ObjectPosition;
 use crate::scene::ObjectSchedule;
 use core::f64::consts::FRAC_PI_2;
@@ -17,21 +19,39 @@ pub(crate) const CORE_CHANNELS: usize = crate::frame::AJOC_CORE_CHANNELS;
 /// 伪代码 5、6 判断同一平面、同一排所用的容差 `epsilon`。
 const EPSILON: f64 = 0.001;
 
-/// 对象位于标准精度坐标 `position` 时 5.0 各扬声器的声像增益 `panner_gain`（伪代码 3），顺序同 [`CORE_CHANNELS`]。
-/// 坐标为 `X = x / 62`、`Y = y / 62`、`Z = z / 15`。
+/// 根据生成的 TS103448:v1.1.1 表 A.3、A.8、A.7、A.5 取声像目标，按核心列序。
+pub(crate) fn targets<const N: usize>() -> &'static [[f64; 3]; N] {
+    let rows: &[[f64; 3]] = match N {
+        5 => &PANNER_TARGETS_5_0,
+        7 => &PANNER_TARGETS_7_0,
+        9 => &PANNER_TARGETS_9_0,
+        11 => &PANNER_TARGETS_11_0,
+        _ => unreachable!("编码器已核对核心布局"),
+    };
+    rows.try_into().expect("码表和核心列数一致")
+}
+
+#[cfg(test)]
 pub(crate) fn pan_5_0(position: ObjectPosition) -> [f64; CORE_CHANNELS] {
+    pan(position)
+}
+
+/// 对象位于标准精度坐标 `position` 时各路的声像增益 `panner_gain`（伪代码 3）。
+/// 坐标为 `X = x / 62`、`Y = y / 62`、`Z = z / 15`。
+pub(crate) fn pan<const N: usize>(position: ObjectPosition) -> [f64; N] {
+    let targets = targets::<N>();
     let x = f64::from(position.x()) / 62.0;
     let y = f64::from(position.y()) / 62.0;
     let z = f64::from(position.z()) / 15.0;
-    let mut gains = [0.0; CORE_CHANNELS];
-    for (gain, &[target_x, target_y, target_z]) in gains.iter_mut().zip(&PANNER_TARGETS_5_0) {
+    let mut gains = [0.0; N];
+    for (gain, &[target_x, target_y, target_z]) in gains.iter_mut().zip(targets) {
         let plane = || {
-            PANNER_TARGETS_5_0
+            targets
                 .iter()
                 .filter(move |&&[_, _, other_z]| (other_z - target_z).abs() < EPSILON)
         };
         // 伪代码 4：全部扬声器所在的平面。
-        let gain_z = axis_gain(target_z, PANNER_TARGETS_5_0.iter().map(|&[_, _, z]| z), z);
+        let gain_z = axis_gain(target_z, targets.iter().map(|&[_, _, z]| z), z);
         // 伪代码 5：同一平面内的各排。
         let gain_y = axis_gain(target_y, plane().map(|&[_, y, _]| y), y);
         // 伪代码 6：同一平面、同一排内的扬声器。
@@ -71,13 +91,13 @@ fn sign(value: f64) -> i8 {
     }
 }
 
-/// 按输入轨迹给出各对象在 5.0 各声道的总增益。位置不变时复用上次算出的声像增益。
+/// 按输入轨迹给出各对象在核心各列的总增益。位置不变时复用上次算出的声像增益。
 #[derive(Debug, Clone)]
-pub(crate) struct StaticDownmix {
-    pans: Vec<Option<(ObjectPosition, [f64; CORE_CHANNELS])>>,
+pub(crate) struct StaticDownmix<const N: usize = CORE_CHANNELS> {
+    pans: Vec<Option<(ObjectPosition, [f64; N])>>,
 }
 
-impl StaticDownmix {
+impl<const N: usize> StaticDownmix<N> {
     pub(crate) fn new(objects: usize) -> Self {
         Self {
             pans: vec![None; objects],
@@ -90,13 +110,13 @@ impl StaticDownmix {
         schedule: &ObjectSchedule,
         object: usize,
         sample: i64,
-    ) -> Option<[f64; CORE_CHANNELS]> {
+    ) -> Option<[f64; N]> {
         let (gain, position) = schedule.trajectory(object, sample)?;
         let cached = self.pans.get_mut(object)?;
         let pan = match cached {
             Some((at, pan)) if *at == position => *pan,
             _ => {
-                let pan = pan_5_0(position);
+                let pan = pan::<N>(position);
                 *cached = Some((position, pan));
                 pan
             }
@@ -242,5 +262,56 @@ mod tests {
         let after = downmix.gains(&schedule, 0, 64).expect("对象存在");
         assert_eq!(after, pan_5_0(at(62, 31, 0)).map(|g| g * half));
         assert_eq!(downmix.gains(&schedule, 1, 0), None);
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn each_external_core_marker_reaches_exactly_its_column() {
+        fn check<const N: usize>() {
+            let layout = crate::AjocCoreLayout::new(N).unwrap();
+            for (expected, &(x, y, z)) in layout.positions().iter().enumerate() {
+                let gains = pan::<N>(ObjectPosition::new(x, y, z).unwrap());
+                for (channel, gain) in gains.iter().enumerate() {
+                    assert_eq!(
+                        *gain,
+                        f64::from(channel == expected),
+                        "{layout:?} {expected} -> {channel}"
+                    );
+                }
+            }
+        }
+        check::<5>();
+        check::<7>();
+        check::<9>();
+        check::<11>();
+    }
+
+    #[test]
+    fn height_layer_preserves_energy_and_columns() {
+        fn check<const N: usize>() {
+            for x in [0, 8, 15, 16, 31, 46, 47, 50, 62] {
+                for y in [0, 15, 16, 30, 31, 32, 46, 47, 62] {
+                    for z in -15..=15 {
+                        let gains = pan::<N>(ObjectPosition::new(x, y, z).unwrap());
+                        assert!((gains.iter().map(|x| x * x).sum::<f64>() - 1.0).abs() < 1e-12);
+                        let upper: f64 = gains
+                            .iter()
+                            .zip(targets::<N>())
+                            .filter(|(_, xyz)| xyz.last() == Some(&1.0))
+                            .map(|(v, _)| v * v)
+                            .sum();
+                        let expect = libm::sin(FRAC_PI_2 * f64::from(z.max(0)) / 15.0);
+                        assert!((upper - expect * expect).abs() < 1e-12);
+                    }
+                }
+            }
+        }
+        check::<7>();
+        check::<9>();
+        check::<11>();
     }
 }

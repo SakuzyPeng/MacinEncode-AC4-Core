@@ -1,23 +1,23 @@
-//! M3 编码器：把 48 kHz 单声道 PCM 和对象元数据编成 ADR-0008 的受限 A-JOC `raw_ac4_frame`。静态核心至多 15 个对象，
+//! 受限 A-JOC 编码器：把 48 kHz 单声道 PCM 和对象元数据编成 ADR-0008 的受限 A-JOC `raw_ac4_frame`。静态核心至多 15 个对象，
 //! 动态核心至多 20 个（ADR-0018 第 1 条）。
 //!
 //! 第 i 帧依次：
 //!
-//! - 按输入轨迹把各对象渲染成静态 5.0 下混（ADR-0008 第 5 条），只用 TS 103 448 的点声源声像；
-//! - 五路下混各沿用 M1 的单声道路径：长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，按块自适应比例因子量化，
+//! - 按输入轨迹把各对象渲染到所选下混布局（ADR-0008、ADR-0020），只用 TS 103 448 的点声源声像；
+//! - 各路下混沿用 M1 的单声道路径：长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，按块自适应比例因子量化，
 //!   上限为配置的比例因子；
 //! - 下混与增益前的对象本体在输入 `[i × 2048 − 736, (i + 1) × 2048 − 736)` 上连续做 QMF 分析，估计 dry 矩阵
 //!   （ADR-0008 第 6 条）；
 //! - 写入 [`ObjectSchedule::frame`] 给出的 OAMD。
 //!
-//! [`M3Config::downmix`] 取 [`AjocDownmix::Dynamic`] 时，同样的五路核心谱改按 ADR-0009 的 M4-1 写成动态五点核心，
-//! 下混声像、dry 估计和上混 OAMD 都不变。再开启 [`M3Config::aspx`] 时按 M4-2 改用 A-SPX：核心只编码交叉子带
+//! [`M3Config::downmix`] 取 [`AjocDownmix::Dynamic`] 时，按 ADR-0020 写入 5、7、9 或 11 路动态核心。
+//! 再开启 [`M3Config::aspx`] 时按 M4-2 改用 A-SPX：核心只编码交叉子带
 //! 以下的谱线，各路按同一参数窗估计 A-SPX 频段的包络和噪声底。
 //!
 //! [`M3Config::lfe`] 在动态核心上加入 ADR-0010 的一路独立 LFE。LFE 不进下混、dry 估计和 A-SPX，沿用声道式 5.1 的
 //! 分帧、带外功率预检和 28 线截断（ADR-0005 第 4 条），在两份 OAMD 中都是对象 0。
 //!
-//! [`M3Config::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出五路的比例因子，
+//! [`M3Config::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出各路的比例因子，
 //! 再统一加偏移 `Δ`（8 位饱和），从 0 起逐一试写，取未填充帧长不超过该帧预算的最小 `Δ`。每个候选都按其量化误差
 //! 重算 dry，QMF 分析、OAMD、A-SPX 包络与 LFE 每帧只算一次。选定的帧在最后一个子流之后补零到预算。
 //! [`M3Config::allocation`] 取 [`CoreAllocation::RefineWithFill`] 时按 ADR-0019 再用填充逐路细化：偏移大于 0 且有填充
@@ -48,16 +48,16 @@ use crate::aspx_estimate::{AspxEnvelopeEstimator, CROSSOVER_LINE};
 use crate::bits::BitWriter;
 use crate::downmix::StaticDownmix;
 use crate::dry_matrix::{
-    CoreNoise, DryMatrixEstimator, FrameMoments, MomentSmoother, ObjectRoute, PARAMETER_WINDOW,
+    DryMatrixEstimator, FrameMoments, MomentSmoother, ObjectRoute, PARAMETER_WINDOW,
     metadata_steady, object_routes, relative_core_noise,
 };
 use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
-    AJOC_CORE_CHANNELS, AjocBands, AjocDownmix, AjocDryMatrix, AjocDryRow, AjocPrevious,
-    AjocSecondPoint, AjocWetMatrix, AjocWetRow, DynamicCore, FrameLinks, LongFrameSpectrum,
-    MAX_AJOC_OBJECTS, MdCompat, SequenceCounter, dynamic_core_oamd, pad_constant_rate_frame,
-    regroup_bands, write_ajoc_frame, write_linked_dynamic_ajoc_frame,
+    AJOC_CORE_CHANNELS, AjocBands, AjocCoreLayout, AjocDownmix, AjocDryMatrix, AjocDryRow,
+    AjocPrevious, AjocSecondPoint, AjocWetMatrix, AjocWetRow, DynamicCore, FrameLinks,
+    LongFrameSpectrum, MAX_AJOC_OBJECTS, MdCompat, SequenceCounter, dynamic_core_oamd,
+    pad_constant_rate_frame, regroup_bands, write_ajoc_frame, write_linked_dynamic_ajoc_frame,
     write_unpadded_constant_rate_frame, writes_iframe,
 };
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
@@ -264,7 +264,7 @@ pub enum AjocDataPoints {
 pub struct AjocParameterCoding {
     /// 所有对象、所有帧共用的参数带数，或恒定码率下的自动选择。dry 估计和核心误差按表 28 的对应列累加。
     pub bands: AjocBandSelection,
-    /// 某对象省略零行能少写 5 位以上时写稀疏矩阵（ADR-0012 第 3 条）。
+    /// 某对象省略零行省下的位数多于掩码位数时写稀疏矩阵（ADR-0012 第 3 条）。
     pub sparse: bool,
     /// 本帧与上一正式帧的 dry 行全为零的对象写作缺席（ADR-0012 第 3 条）。
     pub absent_objects: bool,
@@ -319,7 +319,7 @@ pub struct M3Config {
     /// 加入 ADR-0010 的一路独立 LFE。只能与 [`AjocDownmix::Dynamic`] 同用；开启后 [`M3Encoder::push`] 在对象片段之后
     /// 再接一段 LFE。
     pub lfe: bool,
-    /// 核心五路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
+    /// 核心各路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
     pub frame_limit_bytes: usize,
@@ -328,7 +328,7 @@ pub struct M3Config {
     /// 码率模式：固定量化，或 ADR-0011 的恒定码率。恒定码率只能与 [`AjocDownmix::Dynamic`] 同用，
     /// 最大计划帧长不得超过 [`Self::frame_limit_bytes`]。
     pub rate: RateControl,
-    /// 恒定码率下五路核心比例因子的分配：ADR-0011 的统一偏移，或 ADR-0019 的帧内余量细化。
+    /// 恒定码率下全带核心比例因子的分配：ADR-0011 的统一偏移，或 ADR-0019 的帧内余量细化。
     /// [`CoreAllocation::Uniform`] 以外的分配只能与 [`RateControl::Constant`] 同用。
     pub allocation: CoreAllocation,
     /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
@@ -342,10 +342,10 @@ pub struct M3Config {
     pub md_compat: MdCompat,
 }
 
-/// 恒定码率下五路核心比例因子的分配（ADR-0011 第 3 条，ADR-0019 第 2 条）。
+/// 恒定码率下全带核心比例因子的分配（ADR-0011 第 3 条，ADR-0019 第 2 条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum CoreAllocation {
-    /// 五路统一加最小可行偏移 `Δ_k`（ADR-0011 第 3 条）。
+    /// 各路统一加最小可行偏移 `Δ_k`（ADR-0011 第 3 条）。
     #[default]
     Uniform,
     /// 先求统一偏移 `Δ_k`。`Δ_k > 0` 且该帧仍有填充时，按细化一步减少的谱域平方误差占本路能量的比例从大到小逐路
@@ -355,11 +355,11 @@ pub enum CoreAllocation {
 
 /// 恒定码率下一帧的量化变化与填充（ADR-0011 第 3 条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConstantRateFrame {
-    /// 五路核心比例因子统一加的偏移 `Δ_k`，相加时饱和到 255。
+pub struct ConstantRateFrame<const N: usize = AJOC_CORE_CHANNELS> {
+    /// 各路核心比例因子统一加的偏移 `Δ_k`，相加时饱和到 255。
     pub scale_factor_offset: u8,
-    /// 余量细化后改用 `Δ_k − 1` 的声道，依次为 L、R、C、Ls、Rs；统一偏移时全为假（ADR-0019 第 4 条）。
-    pub refined_channels: [bool; AJOC_CORE_CHANNELS],
+    /// 余量细化后改用 `Δ_k − 1` 的声道，按布局列序排列；统一偏移时全为假（ADR-0019 第 4 条）。
+    pub refined_channels: [bool; N],
     /// 最后一个子流之后补齐的 `fill_area` 字节数。
     pub fill_bytes: usize,
 }
@@ -379,7 +379,7 @@ pub struct M3GainDeviation {
 
 /// 编码时间记录和超出 ±0.10 dB 的固定锚点增益诊断（ADR-0002 第 1 条、ADR-0008 第 6 条）。
 #[derive(Debug, Clone, PartialEq)]
-pub struct M3Record {
+pub struct M3Record<const N: usize = AJOC_CORE_CHANNELS> {
     /// 核心首个分析窗相对输入采样 0 的起点。
     pub first_window_start: i64,
     /// 核心的总延迟 `D`，与 M1 相同。
@@ -395,7 +395,7 @@ pub struct M3Record {
     /// 每个对象与增益组合只报告一次，按首次检出的顺序排列。
     pub gain_deviations: Vec<M3GainDeviation>,
     /// 恒定码率时逐帧的比例因子偏移和填充字节数，固定量化时为空。
-    pub constant_rate: Vec<ConstantRateFrame>,
+    pub constant_rate: Vec<ConstantRateFrame<N>>,
     /// 编码设置给出的 dry 参数写法。
     pub parameters: AjocParameterCoding,
     /// 实际写出的参数带数：固定带数，或自动选带取到的档位带数，未登记的配置为 23 带。
@@ -427,7 +427,7 @@ pub struct IFrameBounds {
     pub at_or_after: Option<u64>,
 }
 
-impl M3Record {
+impl<const N: usize> M3Record<N> {
     /// 按原始输入节目的整数采样查询分段或编辑点两侧的实际入口（ADR-0012「分段和编辑点」）。
     /// 对于 `0 <= sample < input_samples`，MP4 媒体坐标为 `delay + sample`，第 k 帧从 `k × 2048` 开始。
     /// 恰好落在入口时两侧为同一帧。空节目、节目末端及之后的坐标返回 `None`。
@@ -499,31 +499,34 @@ struct LfeInput {
     check: LfeBandCheck,
 }
 
-/// M3 编码器。用 [`M3Encoder::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`M3Encoder::finish`]。
+/// A-JOC 对象编码器。N 是整个节目使用的全带核心列数。
+/// 静态核心只接受 5，动态核心接受 5、7、9、11。列序见 [`AjocCoreLayout::positions`]。
+/// 用 [`Self::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`Self::finish`]。
 ///
 /// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
 #[derive(Debug)]
-pub struct M3Encoder {
+pub struct AjocEncoder<const N: usize> {
     config: M3Config,
     schedule: ObjectSchedule,
     mdct: LongFrameMdct,
-    downmix: StaticDownmix,
-    estimator: DryMatrixEstimator,
+    downmix: StaticDownmix<N>,
+    layout: AjocCoreLayout,
+    estimator: DryMatrixEstimator<N>,
     /// 开启时间平滑时的二阶矩平滑器（ADR-0017 第 2 条）。
-    smoother: Option<MomentSmoother>,
+    smoother: Option<MomentSmoother<N>>,
     /// 开启 A-SPX 时的包络估计器。
-    aspx: Option<AspxEnvelopeEstimator>,
+    aspx: Option<AspxEnvelopeEstimator<N>>,
     /// 开启 LFE 时的输入。
     lfe: Option<LfeInput>,
     objects: Vec<Signal>,
-    core: [Signal; AJOC_CORE_CHANNELS],
+    core: [Signal; N],
     /// 当前块已填入的采样数，各对象相同。
     filled: usize,
     counter: SequenceCounter,
     input_samples: u64,
     frames: u64,
     gain_deviations: Vec<M3GainDeviation>,
-    constant_rate: Vec<ConstantRateFrame>,
+    constant_rate: Vec<ConstantRateFrame<N>>,
     /// 实际写出的参数带数，构造时确定。
     bands: AjocBands,
     /// 上一正式帧中各对象在每个数据点的 dry 行和 wet 行是否全为零，决定本帧能否写作缺席。首帧之前没有前帧，全为假。
@@ -536,7 +539,7 @@ pub struct M3Encoder {
     entry_pending: bool,
     /// 解码端在上一正式帧之后的 dry 前值：存在对象为最后一个数据点按所写带数还原的索引，带外为零点；缺席对象为
     /// `None`。首帧之前为空。
-    previous_dry: Vec<Option<AjocDryRow>>,
+    previous_dry: Vec<Option<AjocDryRow<N>>>,
     /// 上一正式帧各对象写出的带数，与 `previous_dry` 同序；缺席对象取流的带数（ADR-0016 第 3、4 条）。
     previous_bands: Vec<AjocBands>,
     /// 逐帧以少于流带数的带数写出的对象数（ADR-0016 第 4 条）。
@@ -553,10 +556,13 @@ pub struct M3Encoder {
     md_compat: u8,
     /// 测试用：逐帧选定的 dry 索引。
     #[cfg(test)]
-    committed_dry: CommittedDry,
+    committed_dry: CommittedDry<N>,
 }
 
-impl M3Encoder {
+/// 保持 M3–M8 的五路默认布局和构造入口。
+pub type M3Encoder = AjocEncoder<AJOC_CORE_CHANNELS>;
+
+impl<const N: usize> AjocEncoder<N> {
     /// 按 `config` 和每个对象的元数据构造编码器。`objects` 的顺序即对象在帧中的顺序。
     ///
     /// # Errors
@@ -570,6 +576,7 @@ impl M3Encoder {
     /// - 带数约简与去相关器同用：[`Error::AjocBandReductionWithDecorrelators`]。
     /// - 时间平滑强度大于 15：[`Error::UnsupportedDrySmoothing`]。
     /// - 静态核心选用 [`FrameDependency::NONE`] 以外的跨帧写法：[`Error::FrameDependencyNeedsDynamicCore`]。
+    /// - 不支持的布局：[`Error::UnsupportedAjocCoreChannels`]。
     /// - 静态核心指定 `md_compat`：[`Error::MdCompatNeedsDynamicCore`]。
     /// - 固定量化请求自动选带：[`Error::AutomaticBandsNeedConstantRate`]。
     /// - 固定量化选用统一偏移以外的分配：[`Error::CoreAllocationNeedsConstantRate`]。
@@ -579,6 +586,10 @@ impl M3Encoder {
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
     pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
+        let layout = AjocCoreLayout::new(N)?;
+        if config.downmix == AjocDownmix::Static && layout != AjocCoreLayout::Five {
+            return Err(Error::UnsupportedAjocCoreChannels { channels: N });
+        }
         if config.gain_ramps == GainRamps::RSteps {
             return Err(Error::GainRampsUnsupported);
         }
@@ -632,18 +643,16 @@ impl M3Encoder {
             }
             RateControl::Fixed => {}
         }
-        let bands = written_bands(&config, objects.len())?;
+        let bands = written_bands_for(&config, objects.len(), layout)?;
         BitWriter::new(config.frame_limit_bytes)?;
         let schedule = ObjectSchedule::with_object_limit(
             objects,
             config.gain_ramps,
             config.downmix.max_objects(),
         )?;
-        let md_compat = config.md_compat.resolve(
-            config.downmix,
-            crate::frame::AjocCoreLayout::Five,
-            objects.len(),
-        )?;
+        let md_compat = config
+            .md_compat
+            .resolve(config.downmix, layout, objects.len())?;
         let wet = (decorrelators > 0).then(|| WetModel::new(usize::from(decorrelators), bands));
         let estimator = DryMatrixEstimator::new(objects.len(), bands);
         let segments = match config.parameters.data_points {
@@ -655,6 +664,7 @@ impl M3Encoder {
             schedule,
             mdct: LongFrameMdct::new(),
             downmix: StaticDownmix::new(objects.len()),
+            layout,
             // wet 估计还需要对象之间的二阶矩（ADR-0015 第 4 条）。
             estimator: if wet.is_some() {
                 estimator.with_object_covariance()
@@ -796,7 +806,7 @@ impl M3Encoder {
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
     /// - LFE 预检不通过：[`Error::LfeOutOfBand`]。剩余的分析窗在追加尾帧前检查。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
-    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M3Record)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M3Record<N>)> {
         let mut frames = Vec::new();
         let record = self.finish_into(&mut frames)?;
         Ok((frames, record))
@@ -808,7 +818,7 @@ impl M3Encoder {
     /// # Errors
     ///
     /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
-    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M3Record> {
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M3Record<N>> {
         self.write_tail(frames)?;
         Ok(self.into_record())
     }
@@ -837,7 +847,7 @@ impl M3Encoder {
     }
 
     /// 整次编码的记录。
-    fn into_record(self) -> M3Record {
+    fn into_record(self) -> M3Record<N> {
         M3Record {
             first_window_start: M1_FIRST_WINDOW_START,
             delay: M1_DELAY,
@@ -861,7 +871,7 @@ impl M3Encoder {
 
     /// 测试用：同 [`Self::finish`]，另给出逐帧选定的 dry 索引。
     #[cfg(test)]
-    fn finish_with_dry(mut self) -> Result<(Vec<Vec<u8>>, M3Record, CommittedDry)> {
+    fn finish_with_dry(mut self) -> Result<(Vec<Vec<u8>>, M3Record<N>, CommittedDry<N>)> {
         let mut frames = Vec::new();
         self.write_tail(&mut frames)?;
         let dry = core::mem::take(&mut self.committed_dry);
@@ -904,7 +914,7 @@ impl M3Encoder {
             second_slot,
             self.input_samples,
         );
-        let mut lines = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        let mut lines = Vec::with_capacity(N);
         for channel in &self.core {
             let mut spectrum = self.mdct.forward(&channel.block());
             if self.aspx.is_some() {
@@ -952,7 +962,7 @@ impl M3Encoder {
         let independent = writes_iframe(requested, &oamd);
         let core_oamd = match self.config.downmix {
             AjocDownmix::Static => None,
-            AjocDownmix::Dynamic => Some(dynamic_core_oamd(crate::frame::AjocCoreLayout::Five)?),
+            AjocDownmix::Dynamic => Some(dynamic_core_oamd(self.layout)?),
         };
         let reuse = dependency.oamd_reuse;
         let links = FrameLinks {
@@ -999,38 +1009,37 @@ impl M3Encoder {
                     .transpose()?;
                 let silent = &self.silent;
                 let md_compat = self.config.md_compat;
-                let write = |spectra: &[LongFrameSpectrum; AJOC_CORE_CHANNELS],
-                             dry: &FrameDry,
-                             constant: bool| {
-                    let core = DynamicCore {
-                        spectra,
-                        aspx: envelopes.as_ref(),
-                        lfe: lfe.as_ref(),
+                let write =
+                    |spectra: &[LongFrameSpectrum; N], dry: &FrameDry<N>, constant: bool| {
+                        let core = DynamicCore {
+                            spectra,
+                            aspx: envelopes.as_ref(),
+                            lfe: lfe.as_ref(),
+                        };
+                        // 每个候选都按上一正式帧判断缺席（ADR-0012 第 6 条）。
+                        let absent = absent_objects(parameters, silent, dry);
+                        let dry = dry.matrix(bands, parameters, absent.as_deref());
+                        if constant {
+                            write_unpadded_constant_rate_frame(
+                                self.counter,
+                                core,
+                                dry,
+                                &oamd,
+                                links,
+                                md_compat,
+                            )
+                        } else {
+                            write_linked_dynamic_ajoc_frame(
+                                self.counter,
+                                core,
+                                dry,
+                                &oamd,
+                                limit,
+                                links,
+                                md_compat,
+                            )
+                        }
                     };
-                    // 每个候选都按上一正式帧判断缺席（ADR-0012 第 6 条）。
-                    let absent = absent_objects(parameters, silent, dry);
-                    let dry = dry.matrix(bands, parameters, absent.as_deref());
-                    if constant {
-                        write_unpadded_constant_rate_frame(
-                            self.counter,
-                            core,
-                            dry,
-                            &oamd,
-                            links,
-                            md_compat,
-                        )
-                    } else {
-                        write_linked_dynamic_ajoc_frame(
-                            self.counter,
-                            core,
-                            dry,
-                            &oamd,
-                            limit,
-                            links,
-                            md_compat,
-                        )
-                    }
-                };
                 match rate {
                     RateControl::Fixed => {
                         let Candidate { spectra, dry } = core.candidate(0, &moments, &routes)?;
@@ -1140,25 +1149,25 @@ impl M3Encoder {
 
 /// 测试用：逐帧选定的 dry 索引。
 #[cfg(test)]
-type CommittedDry = Vec<FrameDry>;
+type CommittedDry<const N: usize = AJOC_CORE_CHANNELS> = Vec<FrameDry<N>>;
 
 /// 一帧的 dry 与 wet 行：每个数据点逐对象一行，按 `ajoc_data()` 中数据点的顺序（ADR-0014 第 2 条，ADR-0015 第 2 条）。
 #[derive(Debug, Clone, PartialEq)]
-struct FrameDry {
+struct FrameDry<const N: usize = AJOC_CORE_CHANNELS> {
     /// 一或两个数据点，各有相同的对象数。
-    points: Vec<Vec<AjocDryRow>>,
+    points: Vec<Vec<AjocDryRow<N>>>,
     /// 写去相关器时与 `points` 一一对应的 wet 行，否则为空。
     wet: Vec<Vec<AjocWetRow>>,
 }
 
-impl FrameDry {
+impl<const N: usize> FrameDry<N> {
     /// 第一个数据点，从时隙 0 起生效。
-    fn first(&self) -> &[AjocDryRow] {
+    fn first(&self) -> &[AjocDryRow<N>] {
         self.points.first().expect("至少一个数据点")
     }
 
     /// 最后一个数据点。
-    fn last(&self) -> &[AjocDryRow] {
+    fn last(&self) -> &[AjocDryRow<N>] {
         self.points.last().expect("至少一个数据点")
     }
 
@@ -1184,7 +1193,7 @@ impl FrameDry {
         bands: AjocBands,
         parameters: AjocParameterCoding,
         absent: Option<&'a [bool]>,
-    ) -> AjocDryMatrix<'a> {
+    ) -> AjocDryMatrix<'a, N> {
         AjocDryMatrix {
             rows: self.first(),
             bands,
@@ -1207,12 +1216,12 @@ impl FrameDry {
 
 /// 各数据点所估计的参数窗中，每个对象可单独恢复的核心声道（ADR-0014 第 4 条）。一个数据点时判定整窗；两个数据点时
 /// 前后两半各自判定，后一半的 QMF 历史落在前一半内。
-fn point_routes(
+fn point_routes<const N: usize>(
     schedule: &ObjectSchedule,
     window_start: i64,
     second_slot: Option<usize>,
     input_samples: u64,
-) -> Vec<Vec<ObjectRoute>> {
+) -> Vec<Vec<ObjectRoute<N>>> {
     let Some(slot) = second_slot else {
         return vec![object_routes(
             schedule,
@@ -1267,7 +1276,7 @@ fn point_steadiness(
     ]
 }
 
-/// 一帧五路核心的原谱和按原规则选出的比例因子 `sf_c`（ADR-0011 第 3 条）。
+/// 一帧核心的原谱和按原规则选出的比例因子 `sf_c`（ADR-0011 第 3 条）。
 struct CoreLines<'a> {
     lines: Vec<[f64; LONG_BLOCK_LINES]>,
     scale_factors: Vec<u8>,
@@ -1281,46 +1290,44 @@ struct CoreLines<'a> {
     wet: Option<&'a WetModel>,
 }
 
-/// 一组比例因子偏移下的五路核心谱和 dry 参数。
-struct Candidate {
-    spectra: [LongFrameSpectrum; AJOC_CORE_CHANNELS],
-    dry: FrameDry,
+/// 一组比例因子偏移下的核心谱和 dry 参数。
+struct Candidate<const N: usize = AJOC_CORE_CHANNELS> {
+    spectra: [LongFrameSpectrum; N],
+    dry: FrameDry<N>,
 }
 
 /// 恒定码率下选定的未填充帧（ADR-0011 第 3 条，ADR-0019 第 2 条）。
-struct ConstantRateChoice {
+struct ConstantRateChoice<const N: usize = AJOC_CORE_CHANNELS> {
     frame: Vec<u8>,
-    dry: FrameDry,
+    dry: FrameDry<N>,
     /// 统一偏移 `Δ_k`。
     offset: u8,
-    /// 改用 `Δ_k − 1` 的声道，依次为 L、R、C、Ls、Rs。
-    refined: [bool; AJOC_CORE_CHANNELS],
+    /// 改用 `Δ_k − 1` 的声道，按布局列序排列。
+    refined: [bool; N],
 }
 
 impl CoreLines<'_> {
-    /// 五路统一按 `min(255, sf_c + offset)` 量化，见 [`Self::candidate_with_offsets`]。
-    fn candidate(
+    /// 各路统一按 `min(255, sf_c + offset)` 量化，见 [`Self::candidate_with_offsets`]。
+    fn candidate<const N: usize>(
         &self,
         offset: u8,
-        moments: &[FrameMoments],
-        routes: &[Vec<ObjectRoute>],
-    ) -> Result<Candidate> {
-        self.candidate_with_offsets([offset; AJOC_CORE_CHANNELS], moments, routes)
+        moments: &[FrameMoments<N>],
+        routes: &[Vec<ObjectRoute<N>>],
+    ) -> Result<Candidate<N>> {
+        self.candidate_with_offsets([offset; N], moments, routes)
     }
 
     /// 第 c 路按 `min(255, sf_c + offsets[c])` 量化并编码，再按这次的量化误差逐数据点求 dry，写去相关器时再按选定的
     /// dry 求 wet。`moments` 与 `routes` 按数据点一一对应；核心误差按整帧估计，各数据点共用（ADR-0014 第 4 条，
     /// ADR-0015 第 4 条）。
-    fn candidate_with_offsets(
+    fn candidate_with_offsets<const N: usize>(
         &self,
-        offsets: [u8; AJOC_CORE_CHANNELS],
-        moments: &[FrameMoments],
-        routes: &[Vec<ObjectRoute>],
-    ) -> Result<Candidate> {
-        let mut spectra = Vec::with_capacity(AJOC_CORE_CHANNELS);
-        let mut core_lines = self
-            .needs_core_noise
-            .then(|| Vec::with_capacity(AJOC_CORE_CHANNELS));
+        offsets: [u8; N],
+        moments: &[FrameMoments<N>],
+        routes: &[Vec<ObjectRoute<N>>],
+    ) -> Result<Candidate<N>> {
+        let mut spectra = Vec::with_capacity(N);
+        let mut core_lines = self.needs_core_noise.then(|| Vec::with_capacity(N));
         for ((lines, base), offset) in self.lines.iter().zip(&self.scale_factors).zip(offsets) {
             let scale_factor = base.saturating_add(offset);
             let quantized = quantize_lines(lines, scale_factor)?;
@@ -1329,12 +1336,11 @@ impl CoreLines<'_> {
             }
             spectra.push(encode(&quantized, scale_factor)?);
         }
-        let noise = core_lines
-            .as_deref()
-            .map_or_else(CoreNoise::default, |lines| {
-                relative_core_noise(lines, self.bands)
-            });
-        let points: Vec<Vec<AjocDryRow>> = moments
+        let noise = core_lines.as_deref().map_or_else(
+            || [[[0.0; N]; N]; crate::frame::AJOC_PARAMETER_BANDS],
+            |lines| relative_core_noise(lines, self.bands),
+        );
+        let points: Vec<Vec<AjocDryRow<N>>> = moments
             .iter()
             .zip(routes)
             .map(|(moments, routes)| moments.solve(routes, &noise, self.quantization))
@@ -1350,7 +1356,7 @@ impl CoreLines<'_> {
                 .collect()
         });
         Ok(Candidate {
-            spectra: spectra.try_into().expect("核心五路"),
+            spectra: spectra.try_into().expect("核心路数与布局一致"),
             dry: FrameDry { points, wet },
         })
     }
@@ -1360,7 +1366,7 @@ impl CoreLines<'_> {
     /// 的顺序。`Δ − 1` 下量化值不可表示的声道跳过。
     fn refinement_order(&self, offset: u8) -> Result<Vec<usize>> {
         let finer = offset.saturating_sub(1);
-        let mut ranked = Vec::with_capacity(AJOC_CORE_CHANNELS);
+        let mut ranked = Vec::with_capacity(self.lines.len());
         for (channel, (lines, base)) in self.lines.iter().zip(&self.scale_factors).enumerate() {
             let energy: f64 = lines.iter().map(|x| x * x).sum();
             if energy == 0.0 {
@@ -1395,13 +1401,13 @@ impl CoreLines<'_> {
     /// 用本帧的填充逐路细化一步（ADR-0019 第 2 条）。`choice` 是统一偏移 `Δ_k > 0` 下放得下 `budget` 的未填充帧；
     /// 按 [`Self::refinement_order`] 逐路在已接受的细化之上改用 `Δ_k − 1`，重算 dry 并实写整帧，不超过 `budget`
     /// 时接受。子流超限或试写时已确定超出预算的试写同样不接受。
-    fn refine(
+    fn refine<const N: usize>(
         &self,
-        choice: &mut ConstantRateChoice,
+        choice: &mut ConstantRateChoice<N>,
         budget: usize,
-        moments: &[FrameMoments],
-        routes: &[Vec<ObjectRoute>],
-        write: &mut impl FnMut(&Candidate) -> Result<Vec<u8>>,
+        moments: &[FrameMoments<N>],
+        routes: &[Vec<ObjectRoute<N>>],
+        write: &mut impl FnMut(&Candidate<N>) -> Result<Vec<u8>>,
     ) -> Result<()> {
         let offset = choice.offset;
         let finer = offset.saturating_sub(1);
@@ -1435,15 +1441,15 @@ impl CoreLines<'_> {
     /// 在 `0..=max_c(255 − sf_c)` 中从零逐一试写，选出未填充帧长不超过 `budget` 的首个候选及其偏移
     /// （ADR-0011 第 2、3 条）。量化值不可表示、子流超限或试写时已确定超出预算的候选跳过。`allocation` 为
     /// [`CoreAllocation::RefineWithFill`]、偏移大于 0 且帧未写满预算时，再用填充逐路细化（ADR-0019 第 2 条）。
-    fn constant_rate(
+    fn constant_rate<const N: usize>(
         &self,
         budget: usize,
         frame: u64,
         allocation: CoreAllocation,
-        moments: &[FrameMoments],
-        routes: &[Vec<ObjectRoute>],
-        mut write: impl FnMut(&Candidate) -> Result<Vec<u8>>,
-    ) -> Result<ConstantRateChoice> {
+        moments: &[FrameMoments<N>],
+        routes: &[Vec<ObjectRoute<N>>],
+        mut write: impl FnMut(&Candidate<N>) -> Result<Vec<u8>>,
+    ) -> Result<ConstantRateChoice<N>> {
         let last = self
             .scale_factors
             .iter()
@@ -1462,7 +1468,7 @@ impl CoreLines<'_> {
                         frame: bytes,
                         dry,
                         offset,
-                        refined: [false; AJOC_CORE_CHANNELS],
+                        refined: [false; N],
                     };
                     if allocation == CoreAllocation::RefineWithFill
                         && offset > 0
@@ -1504,10 +1510,10 @@ impl CoreLines<'_> {
 
 /// 本帧 dry 行全为零、上一正式帧也全为零的对象写作缺席（ADR-0012 第 3 条）。两个数据点时，两帧的每个数据点都须
 /// 为零（ADR-0014 第 2 条）；写去相关器时 wet 行也须全为零（ADR-0015 第 2 条）。未开启缺席时返回 `None`。
-fn absent_objects(
+fn absent_objects<const N: usize>(
     parameters: AjocParameterCoding,
     silent: &[bool],
-    dry: &FrameDry,
+    dry: &FrameDry<N>,
 ) -> Option<Vec<bool>> {
     parameters.absent_objects.then(|| {
         dry.silent()
@@ -1540,7 +1546,11 @@ fn oamd_coding<'a>(
 
 /// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置和对象数的已验收
 /// 档位，没有这样的档位时取 23 带。
-fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
+fn written_bands_for(
+    config: &M3Config,
+    objects: usize,
+    layout: AjocCoreLayout,
+) -> Result<AjocBands> {
     match config.parameters.bands {
         AjocBandSelection::Fixed(bands) => Ok(bands),
         AjocBandSelection::Automatic => {
@@ -1549,14 +1559,14 @@ fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
             };
             ACCEPTED_BANDS
                 .iter()
-                .find(|tier| tier.covers(config, rate, objects))
+                .find(|tier| layout == AjocCoreLayout::Five && tier.covers(config, rate, objects))
                 .map_or(Ok(AjocBands::FULL), |tier| AjocBands::new(tier.bands))
         }
     }
 }
 
 /// 一个对象的 dry 行全为细量化零点 50。所写参数带之外的项本来就是 50，所以按整行判断。
-fn is_silent(row: &AjocDryRow) -> bool {
+fn is_silent<const N: usize>(row: &AjocDryRow<N>) -> bool {
     row.iter().flatten().all(|&q| q == FINE_DRY_ZERO)
 }
 
@@ -1566,9 +1576,9 @@ fn is_wet_silent(row: &AjocWetRow) -> bool {
 }
 
 /// 固定锚点在所有正能量带写同一索引。取实际写出的第一项，以 a × D(q) 对照目标呈现电平。
-fn gain_deviation(
-    route: ObjectRoute,
-    row: &crate::frame::AjocDryRow,
+fn gain_deviation<const N: usize>(
+    route: ObjectRoute<N>,
+    row: &crate::frame::AjocDryRow<N>,
     object: usize,
     first_frame: u64,
 ) -> Option<M3GainDeviation> {
@@ -1607,6 +1617,12 @@ mod tests {
     use crate::oamd::ObjectPosition;
     use crate::rate::ConstantBitRate;
     use crate::scene::{Event, RoomPosition, Timeline};
+
+    mod layouts;
+
+    fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
+        written_bands_for(config, objects, AjocCoreLayout::Five)
+    }
 
     const CONFIG: M3Config = M3Config {
         downmix: AjocDownmix::Static,
@@ -5891,7 +5907,7 @@ mod tests {
             };
             // 第 3 帧参数窗从 3 × 2048 − 736 = 5408 起，后一半从 5408 + 1024 起。
             let schedule = ObjectSchedule::new(&objects, GainRamps::Reject).expect("合法");
-            let halves = point_routes(&schedule, 5408, Some(16), 12_288);
+            let halves = point_routes::<AJOC_CORE_CHANNELS>(&schedule, 5408, Some(16), 12_288);
             let anchor = |channel| ObjectRoute::Anchor {
                 channel,
                 fixed_gain: Some(crate::oamd::ObjectGain::UNITY),
@@ -5901,7 +5917,7 @@ mod tests {
                 [vec![anchor(0), anchor(1)], vec![ObjectRoute::Shared; 2]]
             );
             assert_eq!(
-                point_routes(&schedule, 5408, None, 12_288),
+                point_routes::<AJOC_CORE_CHANNELS>(&schedule, 5408, None, 12_288),
                 [vec![ObjectRoute::Shared; 2]]
             );
             let (single, _) = encode_with(one, &objects, &inputs, 12_288);

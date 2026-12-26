@@ -26,6 +26,7 @@ use crate::ajoc::{
     AjocQuantization, DECORRELATOR_COEFFICIENTS, DECORRELATOR_REGIONS, FINE_WET_ZERO,
     fine_dry_value, fine_wet_value, nearest_wet_index,
 };
+#[cfg(test)]
 use crate::downmix::CORE_CHANNELS;
 use crate::dry_matrix::{CoreNoise, DryRow, FrameMoments, ObjectRoute, PARAMETER_BANDS};
 use crate::frame::AjocBands;
@@ -111,12 +112,12 @@ impl WetModel {
     /// # Panics
     ///
     /// 估计器未开启对象协方差，或 `dry`、`routes` 的个数与对象数不同。
-    pub(crate) fn solve(
+    pub(crate) fn solve<const N: usize>(
         &self,
-        moments: &FrameMoments,
-        dry: &[DryRow],
-        routes: &[ObjectRoute],
-        noise: &CoreNoise,
+        moments: &FrameMoments<N>,
+        dry: &[DryRow<N>],
+        routes: &[ObjectRoute<N>],
+        noise: &CoreNoise<N>,
         quantization: AjocQuantization,
     ) -> Vec<WetRow> {
         let objects = moments.objects();
@@ -139,7 +140,7 @@ impl WetModel {
             let target = moments
                 .object_covariance(band)
                 .expect("写去相关器时估计器累加对象协方差");
-            let dry: Vec<[f64; CORE_CHANNELS]> = members
+            let dry: Vec<[f64; N]> = members
                 .iter()
                 .map(|&object| {
                     dry.get(object).expect("对象").map(|values| {
@@ -244,12 +245,9 @@ impl WetModel {
 }
 
 /// dry 部分的二阶矩 `P = C̃ A C̃ᵀ`。
-fn dry_power(
-    dry: &[[f64; CORE_CHANNELS]],
-    shared: &[[f64; CORE_CHANNELS]; CORE_CHANNELS],
-) -> Square {
+fn dry_power<const N: usize>(dry: &[[f64; N]], shared: &[[f64; N]; N]) -> Square {
     let objects = dry.len();
-    let mapped: Vec<[f64; CORE_CHANNELS]> = dry
+    let mapped: Vec<[f64; N]> = dry
         .iter()
         .map(|row| {
             core::array::from_fn(|j| {
