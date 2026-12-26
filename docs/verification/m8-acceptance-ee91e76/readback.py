@@ -169,7 +169,9 @@ def parameters(b, objects, stream_bands, default_coarse, previous, core_channels
 
 def split(raw, k, c, entry, core_channels=5):
     b = Bits(raw[:24])
-    b.expect((2, 2), (10, k % 1024), (1, bool(c.rate)))
+    # TS103190-1:v1.4.1:4.3.3.2.2。仅片首取零，1020 后回到 1。
+    counter = 1 + (k - 1) % 1020 if k else 0
+    b.expect((2, 2), (10, counter), (1, bool(c.rate)))
     if c.rate:
         b.expect((3, 0))
     b.expect((1, 1), (4, 13), (1, entry))
