@@ -1,0 +1,169 @@
+{
+ "collision": {
+  "hashes": {
+   ".ac4": "75d2f68c0e6bd477c0e4106fa7b6868fdddc500d6225697d0c2550c814174705",
+   ".mp4": "8998813e7689ac14752dafc6a1243e793528a4e20b384d877fe94b9bffe61b8b"
+  },
+  "frames": 8,
+  "entries": [
+   0,
+   1,
+   4
+  ],
+  "dry_bits": 3771,
+  "wet_bits": 0,
+  "core_sha256": "20f3618e4149ee792bb65ca6b3dbd5c7a4f21c93e1e1b9c31fe00a693eb60cdc",
+  "objects_sha256": "ccff33afdeda5a7654b91f55be2adcec043c0e4385ff7adaafdc0c94ccbf4203",
+  "routing": [
+   6,
+   12,
+   0.0078125,
+   0.015625,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 5 --cbr 128 --bands 23 --iframe-interval 4 --adaptive-downmix --sparse --absent --reduce-bands --refine-with-fill --time-diff --oamd-reuse",
+  "predicted": [
+   25.216643329,
+   25.312997983
+  ],
+  "measured": [
+   25.216643366576843,
+   25.312998022604273
+  ],
+  "max_error_db": 3.960427363836061e-08,
+  "lost": [],
+  "minimum": 25.216643366576843,
+  "mean": 25.264820694590558,
+  "worst": 0,
+  "winner": 1,
+  "trials": 36,
+  "failures": 0,
+  "trial_summary_sha256": "b98befb617f6858468bdbbbbebff160442187bc1520396a7ea0bcf30415f3b25"
+ },
+ "extension": {
+  "hashes": {
+   ".ac4": "73189f00eaebd78f2375eec9637badf82123a4accd0668f0af6fc1837174258e",
+   ".mp4": "c6f01475fb52ccce8c1c83a79f22f5c236a50c93c368336eccf95a1c2cf89597"
+  },
+  "frames": 10,
+  "entries": [
+   0,
+   1,
+   4,
+   8
+  ],
+  "dry_bits": 15942,
+  "wet_bits": 0,
+  "core_sha256": "c6e8ac4a7cc5c208e7aeee99667a62376c426b47f843bfdaefc5b86a01fb0de1",
+  "objects_sha256": "bab521583870b6e3d0009399ffe3af5b47f17eb5a2a149e5ea0b356a20046eff",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 11 --aspx --cbr 256 --bands 23 --iframe-interval 4 --adaptive-downmix --time-diff --oamd-reuse",
+  "predicted": [
+   48.337097828,
+   48.063434736,
+   45.897812066,
+   48.183507948,
+   46.339844143,
+   42.267673209
+  ],
+  "measured": [
+   48.337097441615136,
+   48.0634341228152,
+   45.897811140218316,
+   48.183507772708694,
+   46.33984311138712,
+   42.26767287804543
+  ],
+  "max_error_db": 1.0316128822296378e-06,
+  "lost": [],
+  "minimum": 42.26767287804543,
+  "mean": 46.51489441113165,
+  "worst": 5,
+  "winner": 27,
+  "trials": 36,
+  "failures": 0,
+  "trial_summary_sha256": "392f3f8d2b3c1603fc9b2e81842e597880005c29fc2fff83ccda002d1a9aef29"
+ },
+ "sixteen": {
+  "hashes": {
+   ".ac4": "6542d84c25fec38c7723cba57e6252307b5a96c42a5e063ae1870ea41c5c39a8",
+   ".mp4": "4fe4ad8fc7c4be4a746e05f9e0b67f1b0192340107abcd0bd7b9a69106cce130"
+  },
+  "frames": 10,
+  "entries": [
+   0,
+   1,
+   4,
+   8
+  ],
+  "dry_bits": 11529,
+  "wet_bits": 0,
+  "core_sha256": "d17f53c2fd25562bacf773a0a559ff4a526d24e075f1aedd1810a73c9d45dbd4",
+  "objects_sha256": "a96f13273e797c1fd0a09d441635cac6df4fc0d1ff7290dd0f1a3e1599ef4b1c",
+  "routing": [
+   0,
+   0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "stronger_other": [],
+  "flags": "--core-channels 11 --cbr 192 --bands 7 --iframe-interval 4 --adaptive-downmix --sparse --absent --reduce-bands --refine-with-fill --time-diff --oamd-reuse",
+  "predicted": [
+   48.720936946,
+   45.773037083,
+   44.522419365,
+   48.593373431,
+   46.481685745,
+   44.517840686,
+   50.883343202,
+   45.56321137,
+   44.789386256,
+   47.561433866,
+   45.113039703,
+   44.56153021,
+   45.176030099,
+   46.685644366,
+   45.853347731,
+   44.423405514
+  ],
+  "measured": [
+   48.720937565779074,
+   45.773031347527706,
+   44.522418970443134,
+   48.59337224863343,
+   46.48168380090414,
+   44.51783998471872,
+   50.88334285046106,
+   45.5632104294118,
+   44.78938593097532,
+   47.56143346805902,
+   45.113039579780356,
+   44.56152909104109,
+   45.17602743883841,
+   46.68564179994563,
+   45.85334694794022,
+   44.42340293616986
+  ],
+  "max_error_db": 5.735472292656141e-06,
+  "lost": [],
+  "minimum": 44.42340293616986,
+  "mean": 46.20122777441431,
+  "worst": 15,
+  "winner": 29,
+  "trials": 36,
+  "failures": 4,
+  "trial_summary_sha256": "a3d46a6cb3d2c7cb003a8434b8980eb13c3557e62664167318445c9789d8c92e"
+ }
+}

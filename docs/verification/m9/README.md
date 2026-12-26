@@ -208,3 +208,66 @@ python3 "$V/routing_detail.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$W
 ```sh
 python3 "$V/estimates.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/estimates.json"
 ```
+
+## M9-12 至 M9-14　自动调参、均衡与最高质量
+
+[选择规则](../../decisions/0023-program-selection.md)与[内置估计](../../decisions/0022-ajoc-candidate-scoring.md)的独立性分别验证。试编时只向编码例程提供场景与编码选项。测试驱动在选路完成后才用外部解码器核对结果。各编号从零开始。
+
+### 锁定、尾帧与播放目标
+
+[supplement.py](supplement.py) 的[逐项记录](supplement.json.gz)包含 18 个成功用例和 22 个拒绝用例。成功项共 229 帧、175 个入口，AC41、MP4 及诊断在两个平台匹配。选路与调参用例还将入选参数交给手动入口重编，按两个文件核对。拒绝时输出目录为空。
+
+- **显式设置。** 固定 7 路、256 kbps、23 带和入口间隔 4，锁定细量化、关闭去相关与平滑。四个候选中包含双点写法，带数与入口日程均不变。换用开发集 20 对象并把数据点数也锁定为 1，三个候选在第 5 帧最少分别需要 1596、1539 和 1564 字节，预算为 1366 字节。例程报告失败，没有改用 7 带。
+- **尾帧回退。** 六个全带对象，2,688 个输入采样，最后 640 个采样内有五次同步位置跳变。45 kbps 时每帧 240 字节。均衡模式将九路排在首位，直到排空的第 2 帧才发现需要 261 字节，最终使用五路。与直接生成的五路完整三帧及 MP4 相同。40 kbps 时四种布局均在末帧被拒绝。另有全部布局首帧就被拒绝的对照。
+- **播放目标。** 15 个对象、256 kbps、`--md-compat 3` 和 `--playback drp-default` 限定三个可用布局，调参共有 27 个试编项，另有 1 个被排除的十一路配置。最高质量模式选中 9 路、23 带。16 和 17 对象也可在等级 3 通过各自的 DRP 显式模式。18、19 对象指定 ICLForge 时使用等级 7，DRP 仍静音。20 对象加 A-SPX 和 LFE 的对照由调用方指定保留值 4，DRP 显式模式有声，常规模式静音。
+- **拒绝条件。** 手动与两种自动选路都拒绝无法满足的 DRP 目标。另查未知目标、无记录的静态核心、指定等级不足、互斥参数、21 个对象、同帧八个更新块、事件越过片尾及非有限采样。三种入口均不缩减对象数。
+- **静音与相消。** 全静音输入的对象评分为空，两个完全相消的有声对象各得 0 dB，损失对象仍保留原编号。四种布局分别检查第二路对象从 8192 静音到 20480 的增益轨迹，中段 `[13312,17408)` 解得数字零，恢复后 `[24576,30720)` 有声。
+- **声像。** 均衡和最高质量模式分别在 SIMPLE 与 A-SPX 下对同位置强弱标记选路并调参。独立投影的方向偏差不超过 0.007871，泄漏份额不超过 0.015741，电平偏差不超过 0.11332 dB，变化残差不超过 0.000156。
+
+### 分块、重放顺序与多线程
+
+[order.rs](order.rs) 只调用公开的 Rust 编码与选择接口。[order.py](order.py) 对同位置强弱对象、A-SPX 加独立 LFE 及跨层运动、16 对象扩展信令分别与例程核对。[三组结果](order.json)共 108 个候选，其中四个预算拒绝，均来自 16 对象、192 kbps 的对照。
+
+- macOS 上的选路输入每块 8192 个采样。选定后按候选正序单线程重编，每块 137 个采样。
+- Linux 上的选路输入每块 97 个采样。选定后按候选倒序分批用三个线程重编，每块 2159 个采样。
+- 全部候选逐个核对成功帧的内容摘要、逐对象评分、分配报告、入口数，或拒绝帧与错误。两平台选路、全部参数及结果相同，三份胜出方案的两种封装均与常规例程逐文件相同。库测试还在反序试编后使用缓存重新执行两种选路，核对结果。线程只用于测试中的独立重放。
+
+### 平面拥挤标记
+
+[crowding.py](crowding.py) 使用 M8 原始 15、20 对象平面标记，包含 32 组同码率对照，共 608 帧、64 个入口。A-SPX、768 kbps、入口间隔 24、时间差分及两份 OAMD 复用均固定。在节目采样 `[8192,24576)` 中取 375 + 187.5 × i Hz 的正交投影。逐对象识别最强标记，另报其他标记相对输入幅度的最大泄漏。[原始记录](crowding.json.gz)。
+
+| 对象数 | 参数带数 | 五、七、九路的最强标记不对应项 | 十一路固定分配 | 十一路自适应 |
+| ---: | ---: | --- | --- | --- |
+| 15 | 7 | 12、13 | 12、13 | 12 |
+| 20 | 7 | 7、13、14 | 7、13、14 | 7 |
+| 15 或 20 | 23 | 无 | 无 | 无 |
+
+该场景的顶层没有声源，五路增加到七或九路时，7 个参数带的拥挤没有解除。20 对象时十一路自适应使实测平均 SNR 从 22.19 增至 23.71 dB，但最大泄漏仍约 −5.99 dB。改为 23 带时四种路数的泄漏均低于 −60 dB。这是信号分离的限制，原始轨迹和两份对象元数据仍逐项核对。
+
+### 复跑
+
+下面的 `TARGET` 是已有 Cargo 构建目录，`LINUX` 为通过转发命令运行的 Linux 例程，`M8_INPUTS` 是 [M8](../m8-acceptance-ee91e76/README.md) 的 `inputs` 目录。先按仓库说明本地生成两部分码表。两平台实际执行的文件均取自同一提交。
+
+```sh
+cargo build --locked --release --all-features --lib --example m3_encode
+cargo build --locked --release --all-features --lib --example m3_encode --target x86_64-unknown-linux-gnu
+rustc --edition 2024 -D warnings -O "$V/order.rs" \
+  --extern "macinencode_ac4_core=$TARGET/release/libmacinencode_ac4_core.rlib" \
+  -L "dependency=$TARGET/release/deps" -o "$WORK/order-mac"
+D="$TARGET/x86_64-unknown-linux-gnu/release"
+rustc --edition 2024 -D warnings -O --target x86_64-unknown-linux-gnu \
+  -C "linker=$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER" "$V/order.rs" \
+  --extern "macinencode_ac4_core=$D/libmacinencode_ac4_core.rlib" \
+  -L "dependency=$D/deps" -o "$WORK/order-linux-bin"
+```
+
+`ORDER_LINUX` 与 `LINUX` 使用相同的共享目录，把参数交给 Linux 中的 `order-linux-bin`。
+
+```sh
+python3 "$V/test_selection.py"
+python3 "$V/supplement.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/supplement.json"
+python3 "$V/order.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK/order-mac" "$ORDER_LINUX" "$WORK" "$WORK/order.json"
+python3 "$V/crowding.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$M8_INPUTS" "$WORK" "$WORK/crowding.json"
+```
+
+仓库内压缩的 JSON 保留未舍入读数。用 Python 读取 `gzip.decompress(path.read_bytes())` 后按 JSON 比较，忽略压缩层和空白格式差异。
