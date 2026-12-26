@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from audit import Spec, inspect, pcm, sha
 from materials import materialize
-from readback import FILL, absolute, paired
+from readback import BANDS, FILL, Bits, explicit, frequency, levels, paired, parameters
 from reference import probe_matrix
 
 
@@ -65,10 +65,57 @@ def drp(files, tmp, frame_count, length):
     return results
 
 
+def sparse_absolute(p, spec):
+    """大帧的绝对对照仍按频率差分重写，保留缺席标志，只省略所有数据点中都为零的行。"""
+    parts = [f"{p.decor:03b}", "1" * p.decor, "".join(str(int(x)) for x in p.present), f"{len(p.starts):02b}"]
+    parts.extend(f"{start:05b}{ramp - 1:06b}" for start, ramp in zip(p.starts, p.ramps, strict=True))
+    data = []
+    for i, points in enumerate(p.rows):
+        if not p.present[i]:
+            continue
+        q = p.coarse[i]
+        masks = []
+        for channel in range(spec.width + p.decor):
+            kind = "DRY" if channel < spec.width else "WET"
+            zero = levels(kind, q) // 2
+            masks.append(any(x != zero for point in points for x in point[channel]))
+        if all(masks):
+            mask = "0"
+        else:
+            mask = "1" + "".join(str(int(x)) for x in masks)
+        parts.append(f"{BANDS.index(p.bands[i]):03b}{int(q)}" + mask)
+        for j, point in enumerate(points):
+            for channel, (send, line) in enumerate(zip(masks, point, strict=True)):
+                if send:
+                    kind = "DRY" if channel < spec.width else "WET"
+                    data.append(("0" if j else "") + frequency(kind, q, line))
+    encoded = "".join(parts) + "1" + "".join(data)
+    bits = Bits(b"")
+    bits.text = encoded
+    # 由独立读端从空状态还原，逐项比较掩码所代表的系数和两个数据点的时序。
+    decoded = parameters(bits, spec.objects, spec.bands, "q" in spec.options, None, spec.width)
+    assert bits.pos == len(encoded) and decoded.counts[2] == (0, 0)
+    for field in ("decor", "starts", "ramps", "present", "bands", "coarse", "rows"):
+        assert getattr(p, field) == getattr(decoded, field), field
+    return encoded
+
+
+def control(frame, entry, spec):
+    dmx = explicit(frame.dmx, entry, spec.lfe)
+    umx = explicit(frame.umx, entry, spec.lfe)
+    params = frame.dry.absolute
+    extra = len(frame.core) + len(dmx.wire) + 1 + len(frame.dialogue) + len(umx.wire)
+    length = 2 + (extra + len(params) + 7) // 8 + len(frame.metadata) + len(frame.presentation)
+    sparse = length > 8192
+    if sparse:
+        params = sparse_absolute(frame.dry, spec)
+    return frame.with_parameters(dmx, params, umx), sparse
+
+
 def cold_check(exe, spec, raw, entries, parsed):
     """用原始量化核心和独立重编码的绝对侧信息从每个真实入口解到下一入口。"""
     points = set(entries)
-    reference = [absolute(f, k in points, spec.lfe) for k, f in enumerate(parsed)]
+    reference, sparse = zip(*(control(f, k in points, spec) for k, f in enumerate(parsed)), strict=True)
     pair = paired(raw, reference, entries)
     for mode, n in [("core", spec.width), ("full", spec.objects)]:
         proc = subprocess.run(
@@ -78,6 +125,8 @@ def cold_check(exe, spec, raw, entries, parsed):
             mode,
             proc.stderr,
         )
+
+    return sum(sparse)
 
 
 def validate(tools, spec: Spec, files, log, tmp, samples, *, playback=True):
@@ -91,7 +140,7 @@ def validate(tools, spec: Spec, files, log, tmp, samples, *, playback=True):
         match = re.search(rf"(\d+) bytes of {kind} codewords", log)
         if match:
             assert int(match[1]) == (int(counts[0, j]) + 7) // 8
-    cold_check(tools.cold, spec, raw, entries, parsed)
+    compact = cold_check(tools.cold, spec, raw, entries, parsed)
     total = len(raw)
     signals = []
     row = {
@@ -101,6 +150,8 @@ def validate(tools, spec: Spec, files, log, tmp, samples, *, playback=True):
         "dry_bits": int(counts[0, 0]),
         "wet_bits": int(counts[0, 1]),
     }
+    if compact:
+        row["sparse_reference_frames"] = compact
     if playback:
         row["drp_nonzero"] = drp(files, tmp, total, samples)
     for mode, count in (("core", spec.width), ("objects", spec.objects)):
