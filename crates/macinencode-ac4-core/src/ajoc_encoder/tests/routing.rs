@@ -136,13 +136,15 @@ fn route_changes_respect_qmf_support_and_return_before_position_change() {
     let mut router = Router::<5>::new(2, RateControl::Fixed);
     for block in 0_i64..=4 {
         let start = block * 2048;
-        router.assign(
-            &schedule,
-            &signals,
-            start,
-            &mdct,
-            AjocBands::new(7).unwrap(),
-        );
+        router
+            .assign(
+                &schedule,
+                &signals,
+                start,
+                &mdct,
+                AjocBands::new(7).unwrap(),
+            )
+            .unwrap();
         let mut first = [false; 5];
         let mut prior = [false; 5];
         router.include(0, start, start + 2047, &mut first);

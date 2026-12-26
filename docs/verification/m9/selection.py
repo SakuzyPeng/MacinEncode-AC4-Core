@@ -143,16 +143,17 @@ def details(tools, tmp, voices, flags, log, files, *, lfe=False, playback=False)
     measured, gap = errors(voices, full, predicted)
     assert gap < 1e-4, (flags, gap)
     routing = re.search(
-        r"adaptive routing \((\d+) blocks, (\d+) object-blocks, peak displacement ([\d.]+), peak diverted power ([\d.]+)\)",
+        r"adaptive routing \((\d+) blocks, (\d+) object-blocks, peak displacement ([\d.]+), peak diverted power ([\d.]+), level error ([\d.]+) dB, motion ([\d.]+)\)",
         log,
     )
     assert bool(routing) == ("--adaptive-downmix" in args)
     if routing:
         limits = LIMITS[f"{spec.width}-{spec.mode}"]["limits"]
         count, objects_used = map(int, routing.groups()[:2])
-        shift, power = map(float, routing.groups()[2:])
+        shift, power, level, step = map(float, routing.groups()[2:])
         assert shift <= limits["direction"] and power <= limits["leak"]
-        result["routing"] = [count, objects_used, shift, power]
+        assert level <= limits["level_db"] and step <= limits["step"]
+        result["routing"] = [count, objects_used, shift, power, level, step]
     # 以本体能量归一化，逐对象检查是否有解码输出。复杂混合的匹配强度另列，不等同于换列证据。
     src = np.stack([v.signal.astype("<f4") for v in voices]).astype(float)
     decoded = full.astype(float)

@@ -193,6 +193,7 @@ fn recoverable(error: Error) -> bool {
             | Error::QuantizedLineOutOfRange { .. }
             | Error::UnsupportedMdCompat { .. }
             | Error::PlaybackUnavailable { .. }
+            | Error::RoutingLimitExceeded { .. }
     )
 }
 

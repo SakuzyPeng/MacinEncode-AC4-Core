@@ -288,6 +288,8 @@ pub enum Error {
     MdCompatNeedsDynamicCore,
     /// 自适应对象分配只能用于动态核心。
     AdaptiveRoutingNeedsDynamicCore,
+    /// 写核心前的分配使对象声像超出该布局的冻结限值，见 ADR-0021。
+    RoutingLimitExceeded { object: usize, metric: &'static str },
     /// 调用方指定了播放目标，当前组合未验证、静音、丢失标记或解码失败。
     PlaybackUnavailable {
         target: crate::PlaybackTarget,
@@ -790,6 +792,10 @@ impl fmt::Display for Error {
                 if profile.lfe { " with LFE" } else { "" },
                 profile.objects,
                 profile.md_compat,
+            ),
+            Self::RoutingLimitExceeded { object, metric } => write!(
+                f,
+                "object {object} exceeds the adaptive routing {metric} limit"
             ),
             Self::AdaptiveRoutingNeedsDynamicCore => f.write_str("adaptive routing requires a dynamic A-JOC core"),
             Self::MdCompatNeedsDynamicCore => f.write_str(

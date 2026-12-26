@@ -1045,7 +1045,7 @@ impl<const N: usize> AjocEncoder<N> {
             }
         }
         if let Some(router) = &mut self.router {
-            router.assign(&self.schedule, &self.objects, start, &self.mdct, self.bands);
+            router.assign(&self.schedule, &self.objects, start, &self.mdct, self.bands)?;
         }
         for (object, signal) in self.objects.iter().enumerate() {
             for (offset, &value) in signal.current.iter().enumerate() {

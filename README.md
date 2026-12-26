@@ -185,7 +185,7 @@ Rust 调用按路数选择 `AjocEncoder::<7>::new(config, objects)` 等，并将
 `M3Encoder` 保留五路入口。组轨使用 `write_dynamic_ajoc_mp4`，用 `AjocCoreLayout::new(n)` 指定同一布局。核心列序、等级和限制见 [ADR-0020](docs/decisions/0020-multichannel-ajoc-core.md)。
 旧的 `--bands auto` 档位只覆盖五路。新增布局和评分需要用当前生成器重新生成本地码表。
 `--estimate-quality` 额外回放候选，报告原始全带对象的最低、平均和逐对象预测信噪比，不计 LFE。静音项显示为 `silent`。[计算口径和 Rust 接口](docs/decisions/0022-ajoc-candidate-scoring.md)。
-在动态布局下可用 `--adaptive-downmix` 启用 [ADR-0021 受限自适应分配](docs/decisions/0021-constrained-adaptive-routing.md)。同层有空闲列时，方向接近的同带对象可以借用相邻列改善分离。编码器报告启用的块数、对象块数以及最大预期位移与功率份额。Rust 调用使用 `AjocEncoder::<N>::with_routing(config, objects, AjocRouting::Adaptive)`，通过 `finish_with_routing` 取得片尾在内的统计。
+在动态布局下可用 `--adaptive-downmix` 启用 [ADR-0021 受限自适应分配](docs/decisions/0021-constrained-adaptive-routing.md)。同层有空闲列时，方向接近的同带对象可以借用相邻列改善分离。编码器报告启用的块数、对象块数以及混音前的最大位移、泄漏份额、电平偏差与移动幅度。Rust 调用使用 `AjocEncoder::<N>::with_routing(config, objects, AjocRouting::Adaptive)`，通过 `finish_with_routing` 取得片尾在内的统计。
 
 可用 `--playback drp-default|drp-core|drp-objects|iclforge-core|iclforge-objects` 对动态布局施加[已实测的播放约束](docs/decisions/0024-ajoc-playback-targets.md)。
 DRP 4.3.0.19350 的 5.1 输出在等级 7 下三种模式均静音。等级 4 在常规模式静音，仅在两种显式模式有声，属于需要手动指定的实验保留值。
