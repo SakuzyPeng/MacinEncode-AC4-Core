@@ -67,6 +67,24 @@ python3 "$V/layouts.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/lay
 python3 "$V/extensions.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/extensions.json"
 ```
 
+### LFE 带限参照和时间位置
+
+在最终基线 `161405b` 上另用 [low_band.py](low_band.py) 核对 [16 条带 LFE 的节目与对应的无 LFE 对照](low-band.json)。四种布局分别取 SIMPLE、A-SPX，以及 300 Hz 整周期余弦与高斯脉冲。全带对象为静音中置，比例因子上限 160。为使 DRP 显式模式可测，十一路手工指定保留等级 4。16 条带 LFE 的流共 624 帧及 624 个实际入口。两份 OAMD 中 LFE 都是 0 dB 的首对象，实读 LFE 的 `max_sfb` 均不超过 7。
+
+按 [ADR-0010 第 5 条](../../decisions/0010-dynamic-core-lfe.md)从输入独立构造长度 4096 的 KBD 窗与第 0–27 行余弦基，按 2048 点移位做无量化分析、合成与重叠相加。102,400 个采样的 300 Hz 余弦只替换首尾各 2048 个参照采样。ICLForge 直接读原始帧，取 3361 个采样延迟。DRP 的离线对照前置两个同拓扑静音 I 帧并重排帧序号与 CRC，从 7488 采样开始比较。实际发布的码流没有这些附加帧。
+
+| 输出 | 原 PCM 首帧 / 末帧 SNR | 带限参照首帧 / 末帧 SNR | 带限口径最低帧 SNR |
+| --- | --- | --- | --- |
+| ICLForge 对象 PCM | 18.25 / 19.77 dB | 51.55 / 46.00 dB | 32.92 dB |
+| DRP 显式核心与显式对象 | 17.81 / 19.34 dB | 29.38 / 29.24 dB | 27.29 dB |
+
+- 各布局与两种核心模式的低频输出在每台解码器内逐采样相同。高斯峰位在 ICLForge 为 28800，DRP 预卷同步帧与原始 MP4 的两种显式模式均为 28797。
+- 首轮另设的严格数字零检查在 ICLForge 的 A-SPX 全带核心上失败，浮点峰值为 5.883 × 10⁻⁹ 以内，约 −164.6 dBFS。去掉 LFE 后复测所有配对，全带核心和完整对象 PCM 分别逐采样相同。SIMPLE 全带核心、两种写法的完整全带对象以及 DRP 预卷的全带 PCM16 都为数字零。保留每条流的数字零检查结果和实际峰值。
+
+```sh
+python3 "$V/low_band.py" "$ENC" "$LINUX" "$WORK/probe" "$COLD" "$WORK" "$WORK/low-band.json"
+```
+
 ## M9-8　按指定播放模式筛选
 
 [实测记录](playback.json.gz)使用 `0a9492a` 的编码器。对 5、7、9、11 路各取 1–20 个全带对象，覆盖所有适用的等级和显式保留值 4。每种配置再交叉 SIMPLE、A-SPX、有无独立 LFE。[playback.py](playback.py) 共编码 1,024 组，每组各播放两种封装、三种模式。每个全带对象有独立的正弦标记，频率从 187.5 Hz 开始，每次递增 375 Hz。LFE 取 93.75 Hz。信号长 16,384 采样。
