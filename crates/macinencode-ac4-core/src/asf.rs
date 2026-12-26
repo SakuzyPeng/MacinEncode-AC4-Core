@@ -106,8 +106,18 @@ fn scale_factor_gain(scale_factor: u8) -> f64 {
 
 /// 重建幅值 `|q|^(4/3)`（`TS103190-1:v1.4.1:5.1.3.2`）。
 fn reconstruct(magnitude: u16) -> f64 {
-    let magnitude = f64::from(magnitude);
-    magnitude * libm::cbrt(magnitude)
+    // 多次试编会重复请求同一幅值。保留上限外相邻一级，以便和最大合法值比较。
+    // 逐项调用原有确定性公式，进程内共用约 64 KiB，不生成文件。
+    fn value(n: u16) -> f64 {
+        let x = f64::from(n);
+        x * libm::cbrt(x)
+    }
+    static LEVELS: std::sync::LazyLock<Box<[f64]>> =
+        std::sync::LazyLock::new(|| (0..=MAX_MAGNITUDE + 1).map(value).collect());
+    LEVELS
+        .get(usize::from(magnitude))
+        .copied()
+        .unwrap_or_else(|| value(magnitude))
 }
 
 /// 逐条量化。出错时报告第一条出错的谱线。
@@ -134,7 +144,11 @@ fn quantize_line(value: f64, gain: f64, line: usize, scale_factor: u8) -> Result
     let out_of_range = Error::QuantizedLineOutOfRange { line, scale_factor };
     let target = value.abs() / gain;
     // 最近的重建幅值是 (|x| / g)^(3/4) 的下取整或上取整。
-    let estimate = libm::pow(target, 0.75);
+    if target <= 0.5 {
+        return Ok(0);
+    }
+    // sqrt(x * sqrt(x)) 只用于找邻近整数，最终按原式比较精确的两个重建幅值。
+    let estimate = libm::sqrt(target * libm::sqrt(target));
     if estimate >= f64::from(MAX_MAGNITUDE) + 1.0 {
         return Err(out_of_range);
     }
@@ -1030,6 +1044,34 @@ pub(crate) mod tests {
         let double = scale_factor_gain(104);
         assert_eq!(double, 2.0);
         assert_eq!(quantize_line(2.0 * reconstruct(3), double, 0, 104), Ok(3));
+    }
+
+    #[test]
+    fn fast_magnitudes_preserve_every_boundary_and_its_neighbors() {
+        let old = |n: u16| {
+            let x = f64::from(n);
+            x * libm::cbrt(x)
+        };
+        for lower in 0..=MAX_MAGNITUDE {
+            let upper = lower.checked_add(1).unwrap();
+            let a = old(lower);
+            let b = old(upper);
+            assert_eq!(reconstruct(lower).to_bits(), a.to_bits());
+            let middle = (a + b) / 2.0;
+            for y in [a, middle.next_down(), middle, middle.next_up(), b] {
+                let magnitude = if y - a > b - y { upper } else { lower };
+                let expected = if magnitude > MAX_MAGNITUDE {
+                    Err(Error::QuantizedLineOutOfRange {
+                        line: 0,
+                        scale_factor: 100,
+                    })
+                } else {
+                    Ok(i16::try_from(magnitude).unwrap())
+                };
+                assert_eq!(quantize_line(y, 1.0, 0, 100), expected, "{lower}, {y}");
+                assert_eq!(quantize_line(-y, 1.0, 0, 100), expected.map(|v| -v));
+            }
+        }
     }
 
     #[test]
