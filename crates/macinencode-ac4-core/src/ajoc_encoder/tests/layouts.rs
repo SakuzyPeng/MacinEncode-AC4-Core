@@ -127,3 +127,38 @@ fn new_layouts_preserve_subframe_events_across_push_boundaries() {
     compare::<9>(3);
     compare::<11>(7);
 }
+
+/// 同位置的静音对象输入从数字零换成与有声源完全相关的 PCM，不能改变码字和预算。
+#[test]
+fn silent_essence_does_not_spend_bits_in_the_extended_core() {
+    fn check<const N: usize>() {
+        let p = RoomPosition {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        };
+        let objects = [fixed(p, 0.0), fixed(p, f64::NEG_INFINITY)];
+        let input = pcm(4801, 7, 750.0);
+        let config = M3Config {
+            parameters: AjocParameterCoding {
+                sparse: true,
+                absent_objects: true,
+                decorrelators: 1,
+                smoothing: 3,
+                ..AjocParameterCoding::DENSE
+            },
+            rate: RateControl::Constant(ConstantBitRate::new(768_000).unwrap()),
+            ..DYNAMIC
+        };
+        let run = |second: &[f32]| {
+            let mut encoder = AjocEncoder::<N>::new(config, &objects).unwrap();
+            let mut frames = encoder.push(&[&input, second]).unwrap();
+            let report = encoder.finish_into(&mut frames).unwrap();
+            (frames, report)
+        };
+        assert_eq!(run(&input), run(&vec![0.0; input.len()]));
+    }
+    check::<7>();
+    check::<9>();
+    check::<11>();
+}

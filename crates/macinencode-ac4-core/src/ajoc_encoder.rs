@@ -884,9 +884,9 @@ impl<const N: usize> AjocEncoder<N> {
             .ok()
             .and_then(|k| k.checked_mul(2048))
             .expect("帧数远小于 2^52");
-        for (object, signal) in self.objects.iter().enumerate() {
-            for (offset, &value) in signal.current.iter().enumerate() {
-                if value == 0.0 {
+        for (object, signal) in self.objects.iter_mut().enumerate() {
+            for (offset, value) in signal.current.iter_mut().enumerate() {
+                if *value == 0.0 {
                     continue;
                 }
                 let sample = i64::try_from(offset)
@@ -897,8 +897,14 @@ impl<const N: usize> AjocEncoder<N> {
                     .downmix
                     .gains(&self.schedule, object, sample)
                     .expect("对象序号在范围内");
+                // M9：增益为零的采样不参与对象的 QMF 历史。否则互相关会给完全静音的对象
+                // 分配 dry 码字，并影响有声对象的预算。既有五路固定分配保留 M8 的写法。
+                if N != AJOC_CORE_CHANNELS && gains.iter().all(|&g| g == 0.0) {
+                    *value = 0.0;
+                    continue;
+                }
                 for (channel, gain) in self.core.iter_mut().zip(gains) {
-                    *channel.current.get_mut(offset).expect("块长 2048") += gain * value;
+                    *channel.current.get_mut(offset).expect("块长 2048") += gain * *value;
                 }
             }
         }
