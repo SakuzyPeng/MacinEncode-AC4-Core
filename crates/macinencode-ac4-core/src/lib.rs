@@ -89,8 +89,8 @@ pub use error::{Error, MetadataIssue, Power, Result};
 #[cfg(feature = "spec-tables")]
 pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
 pub use frame::{
-    AJOC_CORE_CHANNELS, AJOC_MAX_DECORRELATORS, AJOC_PARAMETER_BANDS, AjocDownmix, AjocDryRow,
-    AjocWetRow, DYNAMIC_CORE_POSITIONS, FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB,
+    AJOC_CORE_CHANNELS, AJOC_MAX_DECORRELATORS, AJOC_PARAMETER_BANDS, AjocCoreLayout, AjocDownmix,
+    AjocDryRow, AjocWetRow, DYNAMIC_CORE_POSITIONS, FIVE_ONE_CHANNELS, FRAME_LENGTH, LFE_MAX_SFB,
     LongFrameSpectrum, MAX_AJOC_OBJECTS, MAX_DYNAMIC_AJOC_OBJECTS, MdCompat, SAMPLE_RATE,
     SequenceCounter, write_five_one_frame, write_object_frame, write_raw_frame,
 };
@@ -100,7 +100,10 @@ pub use frame::{
     write_aspx_ajoc_frame, write_constant_rate_ajoc_frame, write_dynamic_ajoc_frame,
 };
 pub use mdct::LongFrameMdct;
-pub use mp4::{EditWindow, write_ajoc_mp4, write_five_one_mp4, write_mp4, write_object_mp4};
+pub use mp4::{
+    EditWindow, write_ajoc_mp4, write_dynamic_ajoc_mp4, write_five_one_mp4, write_mp4,
+    write_object_mp4,
+};
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 #[cfg(feature = "spec-tables")]
 pub use object_encoder::{M2Config, M2Encoder, M2Record};

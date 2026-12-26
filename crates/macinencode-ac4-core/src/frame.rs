@@ -40,6 +40,9 @@ use crate::oamd::{
 };
 use crate::oamd::{OamdFrame, write_oamd_common_data, write_oamd_substream};
 
+mod core_layout;
+pub use core_layout::AjocCoreLayout;
+
 /// 每帧对应的输入采样数：48 kHz 下 `frame_rate_index = 13` 的帧长（`TS103190-1:v1.4.1:4.3.3.2.6` 表 83）。
 pub const FRAME_LENGTH: u32 = 2048;
 
@@ -76,7 +79,7 @@ pub const FIVE_ONE_CHANNELS: usize = 6;
 /// 静态核心一帧可上混的对象数：`n_fullband_upmix_signals_minus1` 不用扩展位（ADR-0008 第 1 条）。
 pub const MAX_AJOC_OBJECTS: usize = 15;
 
-/// 动态五点核心一帧可上混的全带对象数，即 ADR-0001 的 L4 预算（ADR-0018 第 1 条）。16 个起 TOC 写扩展位。
+/// 动态核心一帧可上混的全带对象数，即 ADR-0001 的 L4 预算（ADR-0018 第 1 条）。16 个起 TOC 写扩展位。
 pub const MAX_DYNAMIC_AJOC_OBJECTS: usize = 20;
 
 /// Dolby 20.1 码流实测的 `md_compat`，presentation 版本 1 的表 55 中为保留值（ADR-0009、ADR-0018 第 3 条）。
@@ -96,39 +99,39 @@ pub enum MdCompat {
 }
 
 impl MdCompat {
-    /// 五点核心上混 `objects` 个全带对象时写出的值。
+    /// 上混 `objects` 个全带对象时写出的值。
     ///
     /// # Errors
     ///
     /// - 静态核心指定等级：[`Error::MdCompatNeedsDynamicCore`]。
     /// - 指定的等级不可用：[`Error::UnsupportedMdCompat`]。
     #[cfg(feature = "ajoc-tables")]
-    pub(crate) fn resolve(self, downmix: AjocDownmix, objects: usize) -> Result<u8> {
+    pub(crate) fn resolve(
+        self,
+        downmix: AjocDownmix,
+        core_layout: AjocCoreLayout,
+        objects: usize,
+    ) -> Result<u8> {
         match self {
-            Self::Minimum => Ok(minimum_md_compat(objects)),
+            Self::Minimum => core_layout.minimum_md_compat(objects),
             Self::Level(_) if downmix == AjocDownmix::Static => {
                 Err(Error::MdCompatNeedsDynamicCore)
             }
             Self::Level(md_compat) => {
-                check_md_compat(downmix, objects, md_compat).map(|()| md_compat)
+                check_md_compat(downmix, core_layout, objects, md_compat).map(|()| md_compat)
             }
         }
     }
 }
 
-/// 五点核心、上混 `objects` 个全带对象的 presentation 在表 55 中的最低等级。核心有 5 个 track，不超过等级 1 的 6 个；
-/// 全带对象数与重建对象上限的整数部分比较，LFE 至多 1 路（ADR-0018 第 3 条）。
-const fn minimum_md_compat(objects: usize) -> u8 {
-    match objects {
-        0..=15 => 1,
-        16 | 17 => 3,
-        _ => 7,
-    }
-}
-
-/// 核对 `md_compat` 能否标示五点核心上混 `objects` 个全带对象的 presentation。静态核心只写最低等级。
-fn check_md_compat(downmix: AjocDownmix, objects: usize, md_compat: u8) -> Result<()> {
-    let minimum = minimum_md_compat(objects);
+/// 核对 TOC 与 MP4 组轨共用的兼容等级（TS103190-2:v1.3.1:6.3.2.2.3）。
+fn check_md_compat(
+    downmix: AjocDownmix,
+    core_layout: AjocCoreLayout,
+    objects: usize,
+    md_compat: u8,
+) -> Result<()> {
+    let minimum = core_layout.minimum_for_stream(objects);
     let allowed = match (downmix, md_compat) {
         (AjocDownmix::Static, _) => md_compat == minimum,
         (AjocDownmix::Dynamic, OBSERVED_DOLBY_MD_COMPAT) => true,
@@ -928,6 +931,7 @@ enum Layout {
     /// `md_compat` 是 presentation 的兼容等级，写 TOC 时按 ADR-0018 第 3 条核对。
     Ajoc {
         downmix: AjocDownmix,
+        core_layout: AjocCoreLayout,
         objects: usize,
         independent: bool,
         lfe: bool,
@@ -1523,7 +1527,8 @@ fn write_ajoc_frame_with(
             oamd_objects: oamd.objects(),
         });
     }
-    let md_compat = md_compat.resolve(downmix, objects)?;
+    let core_layout = AjocCoreLayout::Five;
+    let md_compat = md_compat.resolve(downmix, core_layout, objects)?;
     let core_oamd = match downmix {
         AjocDownmix::Static => None,
         AjocDownmix::Dynamic => Some(dynamic_core_oamd()?),
@@ -1553,6 +1558,7 @@ fn write_ajoc_frame_with(
     };
     let layout = Layout::Ajoc {
         downmix,
+        core_layout,
         objects,
         independent,
         lfe: lfe.is_some(),
@@ -1697,6 +1703,7 @@ pub(crate) fn toc_sync_flag(raw: &[u8], expected_rate: TocRate) -> Option<bool> 
 pub(crate) struct AjocSampleInfo {
     /// `b_static_dmx` 对应的核心写法。
     pub(crate) downmix: AjocDownmix,
+    pub(crate) core_layout: AjocCoreLayout,
     /// 上混对象数 `n_fullband_upmix_signals`。
     pub(crate) objects: usize,
     /// `b_iframe_global`。
@@ -1731,11 +1738,12 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
     let md_compat = u8::try_from(bits.read(3)?).ok()?;
     bits.skip(35)?; // b_presentation_id 至 b_lfe 之前
     let lfe = bits.read(1)? == 1;
-    let downmix = if bits.read(1)? == 1 {
-        AjocDownmix::Static
+    let (downmix, core_layout) = if bits.read(1)? == 1 {
+        (AjocDownmix::Static, AjocCoreLayout::Five)
     } else {
-        bits.skip(5)?; // n_fullband_dmx_signals_minus1 与 bed_dyn_obj_assignment()
-        AjocDownmix::Dynamic
+        let channels = bits.read(4)?.checked_add(1)?;
+        bits.skip(1)?; // b_dyn_objects_only，由下面的 TOC 重写核对
+        (AjocDownmix::Dynamic, AjocCoreLayout::new(channels).ok()?)
     };
     if lfe && downmix == AjocDownmix::Static {
         return None; // 静态 5.1 核心不在本子集内（ADR-0010 第 1 条）。
@@ -1779,6 +1787,7 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
     }
     let layout = Layout::Ajoc {
         downmix,
+        core_layout,
         objects,
         independent,
         lfe,
@@ -1801,9 +1810,11 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
     }
     let (audio, presentation) = payload.split_at_checked(audio_bytes)?;
     let data = ajoc_audio_payload(layout, audio, presentation)?;
-    let aspx = downmix == AjocDownmix::Dynamic && dynamic_core_uses_aspx(data, independent)?;
+    let aspx =
+        downmix == AjocDownmix::Dynamic && dynamic_core_uses_aspx(data, independent, core_layout)?;
     let info = AjocSampleInfo {
         downmix,
+        core_layout,
         objects,
         independent,
         aspx,
@@ -1814,13 +1825,13 @@ pub(crate) fn ajoc_sample_layout(raw: &[u8]) -> Option<(AjocSampleInfo, core::op
     Some((info, toc.len()..toc.len().checked_add(payload_bytes)?))
 }
 
-/// 动态五点核心的 `audio_data_ajoc()` 从活动标志和可选的五位掩码开始，其后是
+/// 动态核心的 `audio_data_ajoc()` 从活动标志和可选的全带活动掩码开始，其后是
 /// `var_codec_mode`。A-SPX 的 I 帧接 15 位 `aspx_config()`（`TS103190-2:v1.3.1:6.2.3.4`、
 /// `TS103190-2:v1.3.1:6.2.4.4`、`TS103190-1:v1.4.1:4.2.12.1`）。
-fn dynamic_core_uses_aspx(data: &[u8], independent: bool) -> Option<bool> {
+fn dynamic_core_uses_aspx(data: &[u8], independent: bool, layout: AjocCoreLayout) -> Option<bool> {
     let mut bits = TocReader::new(data);
     if bits.read(1)? != 0 {
-        bits.skip(AJOC_CORE_CHANNELS)?;
+        bits.skip(layout.channels())?;
     }
     let aspx = bits.read(1)? != 0;
     if aspx && independent {
@@ -1916,17 +1927,18 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(false)?;
     // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
     // 5.1 有 5 个 track（不计 mono_data 中置 b_lfe 的 LFE），超过 md_compat = 0 的 2 个，取 1。
-    // A-JOC 的核心 5 路，取值随上混对象数和指定的等级而定（ADR-0008 第 2 条、ADR-0018 第 3 条）。
+    // A-JOC 的等级取决于全带核心路数、上混对象数和指定的等级（ADR-0008 第 2 条、ADR-0018 第 3 条）。
     let md_compat = match layout {
         Layout::Mono => 0,
         Layout::Objects { .. } | Layout::FiveOne => 1,
         Layout::Ajoc {
             downmix,
+            core_layout,
             objects,
             md_compat,
             ..
         } => {
-            check_md_compat(downmix, objects, md_compat)?;
+            check_md_compat(downmix, core_layout, objects, md_compat)?;
             u64::from(md_compat)
         }
     };
@@ -2014,6 +2026,7 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
         }
         Layout::Ajoc {
             downmix,
+            core_layout,
             objects,
             independent,
             lfe,
@@ -2029,7 +2042,7 @@ fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
                 AjocDownmix::Static => w.write_bool(true)?, // b_static_dmx：n_fullband_dmx_signals = 5
                 AjocDownmix::Dynamic => {
                     w.write_bool(false)?; // b_static_dmx
-                    w.write_bits(4, 4)?; // n_fullband_dmx_signals_minus1：五路核心
+                    w.write_bits(core_layout.count_code(), 4)?; // n_fullband_dmx_signals_minus1
                     w.write_bool(true)?; // bed_dyn_obj_assignment()：b_dyn_objects_only（6.2.1.10）
                 }
             }
@@ -2935,6 +2948,7 @@ pub(crate) mod tests {
                     ajoc_sample_info(&raw),
                     Some(AjocSampleInfo {
                         downmix: AjocDownmix::Dynamic,
+                        core_layout: AjocCoreLayout::Five,
                         objects,
                         independent: true,
                         aspx: false,
@@ -3019,6 +3033,7 @@ pub(crate) mod tests {
                             ajoc_sample_info(&raw),
                             Some(AjocSampleInfo {
                                 downmix: AjocDownmix::Dynamic,
+                                core_layout: AjocCoreLayout::Five,
                                 objects,
                                 independent: true,
                                 aspx: false,
@@ -3045,7 +3060,7 @@ pub(crate) mod tests {
                     .find(|&level| table_55_allows(level, objects))
                     .expect("等级 7 不限对象数");
                 assert_eq!(
-                    MdCompat::Minimum.resolve(AjocDownmix::Dynamic, objects),
+                    MdCompat::Minimum.resolve(AjocDownmix::Dynamic, AjocCoreLayout::Five, objects),
                     Ok(minimum)
                 );
                 for level in 0..=u8::MAX {
@@ -3059,19 +3074,27 @@ pub(crate) mod tests {
                         })
                     };
                     assert_eq!(
-                        MdCompat::Level(level).resolve(AjocDownmix::Dynamic, objects),
+                        MdCompat::Level(level).resolve(
+                            AjocDownmix::Dynamic,
+                            AjocCoreLayout::Five,
+                            objects
+                        ),
                         expected
                     );
                 }
             }
             for objects in 1..=MAX_AJOC_OBJECTS {
                 assert_eq!(
-                    MdCompat::Minimum.resolve(AjocDownmix::Static, objects),
+                    MdCompat::Minimum.resolve(AjocDownmix::Static, AjocCoreLayout::Five, objects),
                     Ok(1)
                 );
                 for level in [1, 4, 7] {
                     assert_eq!(
-                        MdCompat::Level(level).resolve(AjocDownmix::Static, objects),
+                        MdCompat::Level(level).resolve(
+                            AjocDownmix::Static,
+                            AjocCoreLayout::Five,
+                            objects
+                        ),
                         Err(Error::MdCompatNeedsDynamicCore)
                     );
                 }
@@ -3191,6 +3214,7 @@ pub(crate) mod tests {
                     ajoc_sample_info(frame),
                     Some(AjocSampleInfo {
                         downmix: AjocDownmix::Dynamic,
+                        core_layout: AjocCoreLayout::Five,
                         objects: 1,
                         independent: flag,
                         aspx: false,
@@ -3440,6 +3464,7 @@ pub(crate) mod tests {
             };
             let layout = Layout::Ajoc {
                 downmix: AjocDownmix::Static,
+                core_layout: AjocCoreLayout::Five,
                 objects: 1,
                 independent: true,
                 lfe: false,
@@ -6699,6 +6724,7 @@ pub(crate) mod tests {
                     ajoc_sample_info(&frame),
                     Some(AjocSampleInfo {
                         downmix: AjocDownmix::Dynamic,
+                        core_layout: AjocCoreLayout::Five,
                         objects: 1,
                         independent: true,
                         aspx,
@@ -6846,6 +6872,7 @@ pub(crate) mod tests {
                 substream.byte_align();
                 let layout = Layout::Ajoc {
                     downmix: AjocDownmix::Dynamic,
+                    core_layout: AjocCoreLayout::Five,
                     objects: 1,
                     independent: true,
                     lfe: true,
@@ -6889,6 +6916,7 @@ pub(crate) mod tests {
         for (downmix, field_bits) in [(AjocDownmix::Static, 21), (AjocDownmix::Dynamic, 18)] {
             let layout = Layout::Ajoc {
                 downmix,
+                core_layout: AjocCoreLayout::Five,
                 objects: 15,
                 independent: false,
                 lfe: false,
@@ -6903,12 +6931,27 @@ pub(crate) mod tests {
 
     #[test]
     fn dynamic_aspx_header_stays_within_audio_data() {
-        assert_eq!(dynamic_core_uses_aspx(&[0x40, 0], true), None);
-        assert_eq!(dynamic_core_uses_aspx(&[0x40, 0, 0], true), Some(true));
-        assert_eq!(dynamic_core_uses_aspx(&[0x40], false), Some(true));
+        assert_eq!(
+            dynamic_core_uses_aspx(&[0x40, 0], true, AjocCoreLayout::Five),
+            None
+        );
+        assert_eq!(
+            dynamic_core_uses_aspx(&[0x40, 0, 0], true, AjocCoreLayout::Five),
+            Some(true)
+        );
+        assert_eq!(
+            dynamic_core_uses_aspx(&[0x40], false, AjocCoreLayout::Five),
+            Some(true)
+        );
         // 有活动掩码时先跨过五位，模式在第七位。
-        assert_eq!(dynamic_core_uses_aspx(&[0x82, 0, 0], true), Some(true));
-        assert_eq!(dynamic_core_uses_aspx(&[0xc0], true), Some(false));
+        assert_eq!(
+            dynamic_core_uses_aspx(&[0x82, 0, 0], true, AjocCoreLayout::Five),
+            Some(true)
+        );
+        assert_eq!(
+            dynamic_core_uses_aspx(&[0xc0], true, AjocCoreLayout::Five),
+            Some(false)
+        );
     }
 
     #[test]
@@ -6919,6 +6962,7 @@ pub(crate) mod tests {
                 let mut toc = BitWriter::new(64).unwrap();
                 let layout = Layout::Ajoc {
                     downmix,
+                    core_layout: AjocCoreLayout::Five,
                     objects: 15,
                     independent: false,
                     lfe: false,
@@ -6939,6 +6983,7 @@ pub(crate) mod tests {
                 raw.extend(hex("0020 7c0400"));
                 let expected = AjocSampleInfo {
                     downmix,
+                    core_layout: AjocCoreLayout::Five,
                     objects: 15,
                     independent: false,
                     aspx: false,
@@ -6960,6 +7005,7 @@ pub(crate) mod tests {
         let frame = |downmix, objects, md_compat, rate| -> Option<Vec<u8>> {
             let layout = Layout::Ajoc {
                 downmix,
+                core_layout: AjocCoreLayout::Five,
                 objects,
                 independent: true,
                 lfe: false,
@@ -7001,6 +7047,7 @@ pub(crate) mod tests {
                         ajoc_sample_info(&raw),
                         Some(AjocSampleInfo {
                             downmix: AjocDownmix::Dynamic,
+                            core_layout: AjocCoreLayout::Five,
                             objects,
                             independent: true,
                             aspx: false,
@@ -7093,6 +7140,7 @@ pub(crate) mod tests {
         for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
             let layout = Layout::Ajoc {
                 downmix,
+                core_layout: AjocCoreLayout::Five,
                 objects: 1,
                 independent: true,
                 lfe: false,

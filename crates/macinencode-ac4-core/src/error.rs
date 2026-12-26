@@ -50,6 +50,14 @@ pub enum Error {
         expected: crate::frame::AjocDownmix,
         found: crate::frame::AjocDownmix,
     },
+    /// 动态核心布局不支持请求的全带列数。
+    UnsupportedAjocCoreChannels { channels: usize },
+    /// 样本中实际的全带核心列数与轨道声明不符。
+    AjocTrackCoreChannelsMismatch {
+        index: usize,
+        expected: usize,
+        found: usize,
+    },
     /// 从最近的同步样本开始解码时，第 `index` 个样本需要尚未建立的 A-SPX 配置（从 0 起算）。
     AjocTrackMissingAspxConfig { index: usize },
     /// A-JOC 的实际样本 TOC 的 `b_lfe` 与轨道声明不同（ADR-0010 第 3 条）。
@@ -408,6 +416,12 @@ impl fmt::Display for Error {
                 "A-JOC sample {index} has b_lfe = {}, but the track declares {}",
                 u8::from(found),
                 u8::from(expected)
+            ),
+            Self::UnsupportedAjocCoreChannels { channels } => write!(
+                f, "unsupported A-JOC core size {channels} (expected 5, 7, 9 or 11 full-band signals)"
+            ),
+            Self::AjocTrackCoreChannelsMismatch { index, expected, found } => write!(
+                f, "A-JOC sample {index} has {found} full-band core signals, expected {expected}"
             ),
             Self::AjocTrackMissingAspxConfig { index } => write!(
                 f,

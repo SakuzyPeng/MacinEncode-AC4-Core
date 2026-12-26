@@ -18,8 +18,8 @@
 use crate::bits::BitWriter;
 use crate::error::{Error, Result};
 use crate::frame::{
-    AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_OBJECTS, SAMPLE_RATE, TocRate, ajoc_sample_info,
-    toc_sync_flag,
+    AjocCoreLayout, AjocDownmix, AjocSampleInfo, FRAME_LENGTH, MAX_OBJECTS, SAMPLE_RATE, TocRate,
+    ajoc_sample_info, toc_sync_flag,
 };
 use crate::rate::RateControl;
 
@@ -65,6 +65,7 @@ enum StreamConfig {
     /// `md_compat` 取自首样本的 TOC，各样本须相同（ADR-0018 第 3 条）。
     Ajoc {
         downmix: AjocDownmix,
+        core_layout: AjocCoreLayout,
         objects: usize,
         lfe: bool,
         rate: RateControl,
@@ -137,6 +138,51 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     lfe: bool,
     rate: RateControl,
 ) -> Result<Vec<u8>> {
+    write_ajoc_track(
+        raw_frames,
+        edit,
+        downmix,
+        AjocCoreLayout::Five,
+        objects,
+        lfe,
+        rate,
+    )
+}
+
+/// 把 M9 的动态核心样本封装为单轨 MP4。全带路数与兼容等级整轨不变。
+///
+/// # Errors
+///
+/// 与 [`write_ajoc_mp4`] 相同。样本的核心路数与 `core_layout` 不符时，
+/// 返回 [`Error::AjocTrackCoreChannelsMismatch`]，指出首个不符的样本。
+pub fn write_dynamic_ajoc_mp4<F: AsRef<[u8]>>(
+    raw_frames: &[F],
+    edit: EditWindow,
+    core_layout: AjocCoreLayout,
+    objects: usize,
+    lfe: bool,
+    rate: RateControl,
+) -> Result<Vec<u8>> {
+    write_ajoc_track(
+        raw_frames,
+        edit,
+        AjocDownmix::Dynamic,
+        core_layout,
+        objects,
+        lfe,
+        rate,
+    )
+}
+
+fn write_ajoc_track<F: AsRef<[u8]>>(
+    raw_frames: &[F],
+    edit: EditWindow,
+    downmix: AjocDownmix,
+    core_layout: AjocCoreLayout,
+    objects: usize,
+    lfe: bool,
+    rate: RateControl,
+) -> Result<Vec<u8>> {
     if objects == 0 || objects > downmix.max_objects() {
         return Err(Error::UnsupportedObjectCount {
             objects,
@@ -157,6 +203,7 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
         .map_or(0, |info| info.md_compat);
     let config = StreamConfig::Ajoc {
         downmix,
+        core_layout,
         objects,
         lfe,
         rate,
@@ -210,6 +257,7 @@ fn write_track<F: AsRef<[u8]>>(
         })?,
         StreamConfig::Ajoc {
             downmix,
+            core_layout,
             objects,
             lfe,
             rate,
@@ -219,6 +267,7 @@ fn write_track<F: AsRef<[u8]>>(
             object_sync_sample_box(&samples, |index, sample| {
                 let AjocSampleInfo {
                     downmix: found_downmix,
+                    core_layout: found_core_layout,
                     objects: found,
                     independent,
                     aspx,
@@ -250,6 +299,13 @@ fn write_track<F: AsRef<[u8]>>(
                         index,
                         expected: downmix,
                         found: found_downmix,
+                    });
+                }
+                if found_core_layout != core_layout {
+                    return Err(Error::AjocTrackCoreChannelsMismatch {
+                        index,
+                        expected: core_layout.channels(),
+                        found: found_core_layout.channels(),
                     });
                 }
                 if found != objects {
@@ -687,7 +743,10 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
         }
         // 子流 DSI 的对象数只计全带信号，LFE 不改变 dac4（TS103190-2:v1.3.1:E.11，ADR-0010 依据 6）。
         StreamConfig::Ajoc {
-            downmix, objects, ..
+            downmix,
+            core_layout,
+            objects,
+            ..
         } => {
             w.write_bool(false)?; // b_channel_coded
             w.write_bits(1, 8)?; // n_substreams：一个 A-JOC 子流
@@ -698,7 +757,7 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
                 AjocDownmix::Static => w.write_bool(true)?, // b_static_dmx
                 AjocDownmix::Dynamic => {
                     w.write_bool(false)?; // b_static_dmx
-                    w.write_bits(4, 4)?; // n_dmx_objects_minus1：与 TOC 的 n_fullband_dmx_signals_minus1 相同
+                    w.write_bits(core_layout.count_code(), 4)?; // n_dmx_objects_minus1：与 TOC 的 n_fullband_dmx_signals_minus1 相同
                 }
             }
             let minus1 = objects
@@ -1208,6 +1267,7 @@ mod tests {
         for (objects, expected) in EXPECTED_AJOC_DSI {
             let config = StreamConfig::Ajoc {
                 downmix: AjocDownmix::Static,
+                core_layout: AjocCoreLayout::Five,
                 objects,
                 lfe: false,
                 rate: RateControl::Fixed,
@@ -1232,6 +1292,7 @@ mod tests {
         let dynamic = |objects| {
             ac4_dsi_v1(StreamConfig::Ajoc {
                 downmix: AjocDownmix::Dynamic,
+                core_layout: AjocCoreLayout::Five,
                 objects,
                 lfe: false,
                 rate: RateControl::Fixed,
@@ -1302,6 +1363,7 @@ mod tests {
         let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
         let declared = ac4_dsi_v1(StreamConfig::Ajoc {
             downmix: AjocDownmix::Dynamic,
+            core_layout: AjocCoreLayout::Five,
             objects: 1,
             lfe: false,
             rate: RateControl::Fixed,
@@ -1373,6 +1435,7 @@ mod tests {
         let dsi = |objects, lfe, md_compat| {
             ac4_dsi_v1(StreamConfig::Ajoc {
                 downmix: AjocDownmix::Dynamic,
+                core_layout: AjocCoreLayout::Five,
                 objects,
                 lfe,
                 rate: RateControl::Fixed,
@@ -1469,6 +1532,7 @@ mod tests {
             let dac4 = child(entry.get(28..).expect("样本项的子盒"), b"dac4");
             let declared = ac4_dsi_v1(StreamConfig::Ajoc {
                 downmix: AjocDownmix::Dynamic,
+                core_layout: AjocCoreLayout::Five,
                 objects: 20,
                 lfe: false,
                 rate: RateControl::Fixed,

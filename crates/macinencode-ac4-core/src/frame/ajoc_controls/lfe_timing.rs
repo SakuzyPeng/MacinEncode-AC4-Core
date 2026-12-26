@@ -91,6 +91,7 @@ fn historical_frame(
     };
     let layout = Layout::Ajoc {
         downmix: AjocDownmix::Dynamic,
+        core_layout: AjocCoreLayout::Five,
         objects: 1,
         independent: true,
         lfe: true,

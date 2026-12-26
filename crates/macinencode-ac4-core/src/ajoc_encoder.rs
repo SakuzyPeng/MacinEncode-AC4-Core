@@ -639,7 +639,11 @@ impl M3Encoder {
             config.gain_ramps,
             config.downmix.max_objects(),
         )?;
-        let md_compat = config.md_compat.resolve(config.downmix, objects.len())?;
+        let md_compat = config.md_compat.resolve(
+            config.downmix,
+            crate::frame::AjocCoreLayout::Five,
+            objects.len(),
+        )?;
         let wet = (decorrelators > 0).then(|| WetModel::new(usize::from(decorrelators), bands));
         let estimator = DryMatrixEstimator::new(objects.len(), bands);
         let segments = match config.parameters.data_points {
