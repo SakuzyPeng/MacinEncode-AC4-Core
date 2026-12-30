@@ -1,7 +1,7 @@
 //! 把 48 kHz 六声道 WAV 编成 ADR-0005 的声道式 5.1 码流，写出同步帧和 MP4 两种封装。需要开启 `spec-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example five_one_encode -- INPUT.wav OUT_DIR [SCALE_FACTOR]
+//! macinencode five-one INPUT.wav OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与 `INPUT` 同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
@@ -12,25 +12,19 @@
 //!
 //! MP4 的编辑列表呈现 `[D, D + N)`。比较未裁剪的同步帧时，沿用 ADR-0005 为对应解码器实测的采样偏移。
 
+use crate::outputs::Output;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{BufReader, Read};
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::path::PathBuf;
 
 use macinencode_ac4_core::{
     EditWindow, Error, FIVE_ONE_CHANNELS, FiveOneConfig, FiveOneEncoder, write_five_one_mp4,
-    write_sync_frame,
 };
 
-#[path = "support/outputs.rs"]
-mod outputs;
-#[path = "support/wav.rs"]
-mod wav;
+use crate::wav::{Wav, skip};
 
-use wav::{Wav, skip};
-
-const USAGE: &str = "usage: five_one_encode INPUT.wav OUT_DIR [SCALE_FACTOR]";
+pub(crate) const USAGE: &str = "usage: macinencode five-one INPUT.wav OUT_DIR [SCALE_FACTOR]";
 
 /// 含 TOC 的整帧字节上限。写帧器另按 ADR-0005 限制两个子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 65_536;
@@ -45,23 +39,10 @@ const CODECS: &str = "ac-4.02.01.01";
 const FIVE_ONE_BACK: u32 = 0x3F;
 const FIVE_ONE_SIDE: u32 = 0x60F;
 
-fn main() -> ExitCode {
-    match run(std::env::args_os().skip(1)) {
-        Ok(summary) => {
-            println!("{summary}");
-            ExitCode::SUCCESS
-        }
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
+pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut args = args.peekable();
     let input = PathBuf::from(args.next().ok_or(USAGE)?);
-    let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
+    let output = Output::parse(&mut args, USAGE)?;
     let scale_factor = match args.next() {
         Some(text) => text
             .to_str()
@@ -117,29 +98,15 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         return Err(format!("{}: no samples to encode", input.display()));
     }
 
-    let mut sync = Vec::new();
-    for raw in &raw_frames {
-        sync.extend(write_sync_frame(raw).map_err(|e| e.to_string())?);
-    }
     let edit = EditWindow {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = write_five_one_mp4(&raw_frames, edit).map_err(|e| e.to_string())?;
-    let sync_path = with_suffix(&out_dir, stem, ".ac4");
-    let mp4_path = with_suffix(&out_dir, stem, ".mp4");
-    outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
+    let saved = output.write(stem, &raw_frames, || write_five_one_mp4(&raw_frames, edit))?;
     Ok(format!(
         "wrote {} frames of 5.1 for {} samples per channel (D = {}, first window at {}, \
-         block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): {} ({} bytes), {} ({} bytes)",
-        record.frames,
-        record.input_samples,
-        record.delay,
-        record.first_window_start,
-        sync_path.display(),
-        sync.len(),
-        mp4_path.display(),
-        mp4.len()
+         block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): {saved}",
+        record.frames, record.input_samples, record.delay, record.first_window_start,
     ))
 }
 
@@ -166,16 +133,9 @@ fn deinterleave(interleaved: &[f32]) -> [Vec<f32>; FIVE_ONE_CHANNELS] {
     channels
 }
 
-/// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。
-fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf {
-    let mut name = stem.to_os_string();
-    name.push(suffix);
-    out_dir.join(name)
-}
-
 /// 读到 `data` 块开头为止，并检查 5.1 的输入约束：六声道、48 kHz，声道掩码为 5.1 或未指定。
 fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
-    let wav = wav::read_header(reader, file_bytes)?;
+    let wav = crate::wav::read_header(reader, file_bytes)?;
     if wav.channels != 6 {
         return Err(format!("expected 6 channels, found {}", wav.channels));
     }
@@ -195,8 +155,8 @@ fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wav::tests::{extensible_format, wav_file, wav_with_format};
     use std::io::Cursor;
-    use wav::tests::{extensible_format, wav_file, wav_with_format};
 
     fn read(file: &[u8]) -> Result<Wav, String> {
         read_header(&mut Cursor::new(file), Some(file.len() as u64))

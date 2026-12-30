@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/macinencode-ac4-core"]
+members = ["crates/macinencode-ac4-core", "crates/macinencode-ac4-cli"]
 
 [workspace.package]
 version = "0.1.0"

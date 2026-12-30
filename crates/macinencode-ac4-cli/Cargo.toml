@@ -1,0 +1,49 @@
+[package]
+name = "macinencode-ac4-cli"
+description = "AC-4 command-line encoder for ADM BWF, object scenes and PCM"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "macinencode"
+path = "src/main.rs"
+required-features = ["encoding"]
+
+[features]
+encoding = [
+    "macinencode-ac4-core/spec-tables",
+    "macinencode-ac4-core/ajoc-tables",
+    "dep:macin-atmos",
+    "dep:macincluster-audio-atmos",
+    "dep:macincluster-audio-core",
+]
+
+[dependencies]
+macinencode-ac4-core = { path = "../macinencode-ac4-core" }
+libm = "=0.2.16"
+macin-atmos = { version = "=0.2.0", features = ["read"], optional = true }
+macincluster-audio-atmos = { git = "https://github.com/SakuzyPeng/MacinCluster-Audio-Core.git", rev = "8b2f4d41f1c311ac0e125f17b52fbdd84bff9726", optional = true }
+macincluster-audio-core = { git = "https://github.com/SakuzyPeng/MacinCluster-Audio-Core.git", rev = "8b2f4d41f1c311ac0e125f17b52fbdd84bff9726", optional = true }
+
+[dev-dependencies]
+sha2 = { version = "0.10.9", default-features = false }
+tempfile = { version = "3.27.0", default-features = false }
+
+[[example]]
+name = "mono_silent"
+test = true
+
+[[example]]
+name = "mono_signals"
+test = true
+
+[[example]]
+name = "mono_compare"
+test = true
+
+[lints]
+workspace = true

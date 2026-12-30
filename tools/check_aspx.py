@@ -101,7 +101,7 @@ def encode(encoder, directory, name, samples, events=""):
     sf.write(wav, samples, RATE, subtype="FLOAT")
     scene = wav.with_suffix(".txt")
     scene.write_text(f"object {wav.name}\nposition 0 1 0\ngain 0\n" + events, encoding="utf-8")
-    subprocess.run([encoder, "--aspx", scene, directory], check=True, capture_output=True)
+    subprocess.run([encoder, "ajoc", "--aspx", scene, directory], check=True, capture_output=True)
     return wav.with_suffix(".ac4")
 
 

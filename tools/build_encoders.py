@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""生成码表，构建当前机器能执行的四个编码例程，核对输出后打包。"""
+"""生成码表，构建当前机器能执行的macinencode 命令行程序，核对输出后打包。"""
 
 from __future__ import annotations
 
@@ -23,22 +23,22 @@ from gen_spec_tables import load_documents
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
-    "mono_encode": ["mono.wav"],
-    "object_encode": ["scene.txt"],
-    "five_one_encode": ["mix.wav"],
-    "ajoc_encode": ["--core-channels", "7", "--aspx", "--cbr", "256", "scene.txt"],
+    "mono": ["mono.wav"],
+    "object": ["scene.txt"],
+    "five-one": ["mix.wav"],
+    "ajoc": ["--core-channels", "7", "--aspx", "--cbr", "256", "scene.txt"],
 }
 
-# a18f17b，Rust 1.98.0，macOS arm64。只固定例程的输出字节，音质另行验收。
+# a18f17b，Rust 1.98.0，macOS arm64。只固定输出字节，音质另行验收。
 EXPECTED = {
-    "mono_encode.ac4": "6f24073233a63b677ba43a8a46725f64ac03b14aaf13e3a96cff193c12746ef2",
-    "mono_encode.mp4": "447fc3ce0e50123c85533d570ae018e02ecd8bc405306ac020ee67c6ddcbe3b9",
-    "object_encode.ac4": "2b42d00dbcc46d86b41aba70e8f93c388798c948c7ea27b11135fe045c1cb497",
-    "object_encode.mp4": "1a8125928e587e6b8e87d9978f763c64100a4ad582bd846df456a09dca4f2b5c",
-    "five_one_encode.ac4": "561101c077918e1070fabedb0fe6f844fcd4daa3bcd870457c62c8d49249c56e",
-    "five_one_encode.mp4": "a7f639ea50d370c0d0bf9a54b1fc0612b25e080f873a5489f44f203045515415",
-    "ajoc_encode.ac4": "829e3811c8a8cf851714f91de430de158ff2c604e45d4a63dc7e2c405e9f4a1b",
-    "ajoc_encode.mp4": "4f303e81eb1bbf065217f53daec7b85eefa58b917e302b87ba513a22a049ee18",
+    "mono.ac4": "6f24073233a63b677ba43a8a46725f64ac03b14aaf13e3a96cff193c12746ef2",
+    "mono.mp4": "447fc3ce0e50123c85533d570ae018e02ecd8bc405306ac020ee67c6ddcbe3b9",
+    "object.ac4": "2b42d00dbcc46d86b41aba70e8f93c388798c948c7ea27b11135fe045c1cb497",
+    "object.mp4": "1a8125928e587e6b8e87d9978f763c64100a4ad582bd846df456a09dca4f2b5c",
+    "five-one.ac4": "561101c077918e1070fabedb0fe6f844fcd4daa3bcd870457c62c8d49249c56e",
+    "five-one.mp4": "a7f639ea50d370c0d0bf9a54b1fc0612b25e080f873a5489f44f203045515415",
+    "ajoc.ac4": "829e3811c8a8cf851714f91de430de158ff2c604e45d4a63dc7e2c405e9f4a1b",
+    "ajoc.mp4": "4f303e81eb1bbf065217f53daec7b85eefa58b917e302b87ba513a22a049ee18",
 }
 
 
@@ -105,7 +105,7 @@ def write_wave(path: Path, periods: list[int]) -> None:
         stream.writeframes(pcm)
 
 
-def smoke_test(binaries: dict[str, Path], work: Path) -> dict[str, str]:
+def smoke_test(binary: Path, work: Path) -> dict[str, str]:
     write_wave(work / "mono.wav", [64])
     write_wave(work / "other.wav", [48])
     write_wave(work / "mix.wav", [64, 48, 80, 0, 32, 96])
@@ -115,7 +115,7 @@ def smoke_test(binaries: dict[str, Path], work: Path) -> dict[str, str]:
     for name, args in CASES.items():
         out = work / name
         out.mkdir()
-        subprocess.run([binaries[name], *args, out], cwd=work, check=True)
+        subprocess.run([binary, name, *args, out], cwd=work, check=True)
         for ext in ("ac4", "mp4"):
             file = out / f"{Path(args[-1]).stem}.{ext}"
             hashes[f"{name}.{ext}"] = hashlib.sha256(file.read_bytes()).hexdigest()
@@ -133,6 +133,40 @@ def write_guide(path: Path, repository: str, commit: str) -> None:
     text = (ROOT / "docs/CLI_USAGE.md").read_text(encoding="utf-8")
     text = re.sub(r"\]\(([^#)][^)]*)\)", lambda m: f"]({urljoin(base, m[1])})", text)
     path.write_text(text, encoding="utf-8")
+
+
+def write_notices(path: Path, metadata: dict) -> None:
+    """沿 CLI 的普通依赖收集许可证，不收录测试工具和编译脚本。"""
+    packages = {p["id"]: p for p in metadata["packages"]}
+    nodes = {n["id"]: n for n in metadata["resolve"]["nodes"]}
+    pending = [p["id"] for p in packages.values() if p["name"] == "macinencode-ac4-cli"]
+    visited = set()
+    texts = []
+    while pending:
+        key = pending.pop()
+        if key in visited:
+            continue
+        visited.add(key)
+        pkg = packages[key]
+        if any("proc-macro" in t["kind"] for t in pkg["targets"]):
+            continue
+        for dep in nodes[key]["deps"]:
+            if any(kind["kind"] is None for kind in dep["dep_kinds"]):
+                pending.append(dep["pkg"])
+        if key in metadata["workspace_members"]:
+            continue
+        root = Path(pkg["manifest_path"]).parent
+        if pkg["name"].startswith("macincluster-"):
+            root = root.parent.parent
+        files = sorted(root.glob("LICENSE*"))
+        if pkg["name"] == "saphyr-parser":
+            files.extend(sorted((root / ".licenses").glob("*-MIT")))
+        if not files:
+            raise ValueError(f"missing license for {key}")
+        texts.append(
+            f"{pkg['name']} {pkg['version']}\n" + "\n".join(f.read_text(encoding="utf-8") for f in files)
+        )
+    path.write_text("\n\n".join(sorted(texts)), encoding="utf-8")
 
 
 def package(files: dict[str, Path], name: str, output: Path) -> None:
@@ -176,13 +210,21 @@ def main() -> None:
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     metadata = json.loads(
         subprocess.check_output(
-            ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target]
+            [
+                "cargo",
+                "metadata",
+                "--locked",
+                "--all-features",
+                "--format-version",
+                "1",
+                "--filter-platform",
+                target,
+            ]
         )
     )
     packages = {pkg["name"]: pkg for pkg in metadata["packages"]}
     core = packages["macinencode-ac4-core"]
     version = core["version"]
-    libm = packages["libm"]
     tables = Path(metadata["target_directory"]) / "spec-tables"
     generate_tables(tables, args.fetch_specs)
     os.environ["MACINENCODE_SPEC_TABLES"] = str(tables)
@@ -191,22 +233,33 @@ def main() -> None:
     if args.check:
         subprocess.run(["cargo", "clippy", *common, "--all-targets", "--", "-D", "warnings"], check=True)
         subprocess.run(["cargo", "test", *common, "--release"], check=True)
-    # 从本次 Cargo 的输出取路径，避免打包 target/ 中遗留的其他平台或其他例程。
+    else:
+        subprocess.run(["cargo", "test", *common, "--release", "--test", "adm"], check=True)
+    # 从本次 Cargo 输出中定位程序，避免打包其他平台的旧产物。
     messages = subprocess.check_output(
-        ["cargo", "build", *common, "--release", "--examples", "--message-format=json-render-diagnostics"]
+        [
+            "cargo",
+            "build",
+            *common,
+            "--release",
+            "--bin",
+            "macinencode",
+            "--message-format=json-render-diagnostics",
+        ]
     )
-    binaries = {}
-    for message in map(json.loads, messages.splitlines()):
-        if message["reason"] == "compiler-artifact" and message["executable"]:
-            example = message["target"]
-            if "example" in example["kind"] and example["name"] in CASES:
-                binaries[example["name"]] = Path(message["executable"])
-    if binaries.keys() != CASES.keys():
-        raise SystemExit(f"missing encoders: {CASES.keys() - binaries.keys()}")
-
+    (binary,) = (
+        Path(item["executable"])
+        for item in map(json.loads, messages.splitlines())
+        if item["reason"] == "compiler-artifact"
+        and item["executable"]
+        and item["target"]["name"] == "macinencode"
+        and "bin" in item["target"]["kind"]
+    )
     with TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
-        hashes = smoke_test(binaries, work)
+        hashes = smoke_test(binary, work)
+        notices = work / "THIRD-PARTY.txt"
+        write_notices(notices, metadata)
         write_guide(work / "CLI_USAGE.md", core["repository"], commit)
         record = work / "BUILD.json"
         info = {
@@ -214,16 +267,17 @@ def main() -> None:
             "commit": commit,
             "target": target,
             "rustc": rustc.splitlines()[0],
-            "libm": libm["version"],
+            "cluster": packages["macincluster-audio-core"]["source"],
+            "macin-atmos": packages["macin-atmos"]["version"],
             "smoke_sha256": hashes,
         }
         record.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         files = {
             "LICENSE": ROOT / "LICENSE",
-            "libm-LICENSE.txt": Path(libm["manifest_path"]).with_name("LICENSE.txt"),
+            notices.name: notices,
             "CLI_USAGE.md": work / "CLI_USAGE.md",
             "BUILD.json": record,
-            **{binary.name: binary for binary in binaries.values()},
+            binary.name: binary,
         }
         package(files, f"MacinEncode-AC4-v{version}-{commit[:10]}-{target}", output)
 

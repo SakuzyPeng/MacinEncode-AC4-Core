@@ -31,7 +31,7 @@ def encode(directory, encoder, name, length, objects, scale_factor=160):
         lines.extend([f"object {wav.name}", "position %s %s %s" % position, f"gain {gain_db}"])
     scene = directory / f"{name}.txt"
     scene.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    run = subprocess.run([encoder, scene, directory, str(scale_factor)], capture_output=True, text=True, check=True)
+    run = subprocess.run([encoder, "ajoc", scene, directory, str(scale_factor)], capture_output=True, text=True, check=True)
     hashes = {ext: hashlib.sha256(scene.with_suffix(ext).read_bytes()).hexdigest() for ext in [".ac4", ".mp4"]}
     return scene, hashes, run.stderr.strip()
 

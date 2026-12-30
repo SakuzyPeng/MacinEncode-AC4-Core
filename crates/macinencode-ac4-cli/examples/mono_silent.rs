@@ -19,7 +19,7 @@ use macinencode_ac4_core::{
     write_sync_frame,
 };
 
-#[path = "support/outputs.rs"]
+#[path = "../src/write_files.rs"]
 mod outputs;
 
 const USAGE: &str = "usage: mono_silent OUT_DIR [FRAMES] [DELAY]";

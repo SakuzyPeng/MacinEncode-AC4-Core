@@ -30,7 +30,7 @@ def check(encoder, drp, work, samples):
     ]:
         out = work / name
         out.mkdir()
-        subprocess.run([encoder, "--dynamic-core", *args, scene, out], check=True, capture_output=True)
+        subprocess.run([encoder, "ajoc", "--dynamic-core", *args, scene, out], check=True, capture_output=True)
         for extension in ("ac4", "mp4"):
             for mode in ("core", "objects"):
                 key = f"{extension}_{mode}"

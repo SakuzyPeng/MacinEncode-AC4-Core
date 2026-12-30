@@ -13,12 +13,12 @@ use std::process::ExitCode;
 
 use noise::{Gaussian, PINK_SAMPLES, pink_noise};
 
-#[path = "support/noise.rs"]
+#[path = "../../macinencode-ac4-core/src/test_noise.rs"]
 mod noise;
-#[path = "support/outputs.rs"]
+#[path = "../src/write_files.rs"]
 mod outputs;
 #[cfg(test)]
-#[path = "support/wav.rs"]
+#[path = "../src/wav.rs"]
 mod wav;
 
 const USAGE: &str = "usage: mono_signals OUT_DIR";

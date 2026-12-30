@@ -21,7 +21,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-#[path = "support/wav.rs"]
+#[path = "../src/wav.rs"]
 mod wav;
 
 const USAGE: &str = "usage: mono_compare [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";

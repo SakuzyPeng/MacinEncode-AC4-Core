@@ -47,7 +47,7 @@ def encode(encoder, directory, samples):
     scene = directory / "pulse.txt"
     sf.write(source, samples, 48000, subtype="PCM_16")
     scene.write_text("object pulse.wav\nposition -1 1 0\n", encoding="utf-8")
-    run([encoder, scene, directory, "160"], directory)
+    run([encoder, "object", scene, directory, "160"], directory)
     return scene
 
 
@@ -122,7 +122,7 @@ def check(args, directory, position):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--encoder", required=True, type=executable, help="开启 spec-tables 的 object_encode")
+    parser.add_argument("--encoder", required=True, type=executable, help="macinencode 可执行文件")
     parser.add_argument("--drp", default="drp", type=executable, help="Dolby Reference Player 命令行程序")
     parser.add_argument("--mode", choices=("default", "objects"), default="default")
     parser.add_argument("--preroll-control", action="store_true",

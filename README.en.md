@@ -12,7 +12,7 @@ The main path is A-JOC object coding: 1–20 full-band objects plus an optional 
 
 > This is a research project. It implements a restricted subset of AC-4, its public API is not stable, and it is not a certified encoder. Quantization loss can be clearly audible at low bit rates. Read the [known limitations](#known-limitations) before relying on the output for playback.
 
-This project does **not** handle object clustering, loudness management, final rendering or Dolby product certification.
+The `macinencode` CLI reads ADM BWF and uses MacinCluster when needed. The encoder library remains independent. Loudness management, final rendering and Dolby product certification are outside the project scope.
 
 This is an independent open-source implementation and is not affiliated with, sponsored by, or endorsed by Dolby Laboratories. Dolby, Dolby Atmos and AC-4 are trademarks of their respective owners and are referenced only to describe compatibility.
 
@@ -26,12 +26,22 @@ This is an independent open-source implementation and is not affiliated with, sp
 - **Other subsets**: mono, 1–2 directly coded objects, channel-based 5.1, and A-JOC over a static 5.0 core
 - **Two containers**: `ac4_syncframe` with CRC, and unfragmented MP4 with `dac4`, an edit list and a sync sample table
 - **Bit-exact output**: the same input and settings give the same bytes however the PCM is split, checked on macOS arm64 and Linux x86_64
-- **Explicit rejection**: unrepresentable metadata, frames over budget and incompatible options return structured errors, and the example programs leave no partial files
+- **Explicit rejection**: unrepresentable metadata, frames over budget and incompatible options return structured errors, and the CLI leaves no partial files
 - **Spec traceability**: specification-derived logic cites `TS103190-1:v1.4.1:<clause>` or the matching clause of Part 2 or TS 103 448
 
 ## Quick Start
 
-Download a package from a successful [Build](https://github.com/SakuzyPeng/MacinEncode-AC4-Core/actions/workflows/build.yml) run. Packages include four ready-to-use encoders for macOS, Windows and Linux on arm64 and x86_64. See the [CLI guide](docs/CLI_USAGE.md#准备) for setup.
+Download a package from a successful [Build](https://github.com/SakuzyPeng/MacinEncode-AC4-Core/actions/workflows/build.yml) run. Packages include the `macinencode` executable for macOS, Windows and Linux on arm64 and x86_64. See the [CLI guide](docs/CLI_USAGE.md#准备) for setup.
+
+### Encode an ADM master
+
+```sh
+macinencode master.adm.wav --level 4 --bitrate 1500 -o output.m4a
+```
+
+The CLI takes a 48 kHz Atmos ADM master, includes active full-band bed channels in the object budget and carries active LFE separately. Level 3 allows up to 15 full-band objects and level 4 up to 20. The CLI automatically clusters excess sources and writes the container selected by the file extension. Use `.ac4` for sync frames.
+
+The budget and `md_compat` are independent. With 18–20 objects or an 11-channel core, standard signaling selects 7. Dolby Reference Player 4.3 rendered this configuration silently. See [playback options](docs/CLI_USAGE.md#等级与播放目标) before choosing a playback target.
 
 Building from source requires Rust 1.98 ([install](https://rustup.rs/)). The version is pinned in `rust-toolchain.toml`.
 
@@ -77,45 +87,46 @@ gain -3
 event 18944 0 position 1 1 0
 ```
 
-Coordinates lie in `[-1, 1]` with X pointing right, Y forward and Z up. Events use integer sample positions. With a prebuilt package, add the directory containing the executables to `PATH`, create an empty `out` directory and run `ajoc_encode --core-channels 7 --cbr 256 scene.txt out`.
+Coordinates lie in `[-1, 1]` with X pointing right, Y forward and Z up. Events use integer sample positions. With a prebuilt package, add the directory containing the executables to `PATH`, create an empty `out` directory and run `macinencode ajoc --core-channels 7 --cbr 256 scene.txt out`.
 
 To build from source and encode the same scene with a seven-channel dynamic core at 256 kbps, run the following commands.
 
 ```bash
 export MACINENCODE_SPEC_TABLES="$(cd "${CARGO_TARGET_DIR:-target}/spec-tables" && pwd)"
-cargo build --locked --release --all-features --examples
+cargo build --locked --release --all-features --bin macinencode
 ```
 
 ```bash
 mkdir -p out
-"${CARGO_TARGET_DIR:-target}/release/examples/ajoc_encode" --core-channels 7 --cbr 256 scene.txt out
+"${CARGO_TARGET_DIR:-target}/release/macinencode" ajoc --core-channels 7 --cbr 256 scene.txt out
 ```
 
 This writes `scene.ac4` and `scene.mp4` to `out/`.
 
 ## Basic Usage
 
-The encoders are currently exposed as example programs. There is no separate command-line tool yet. See the [CLI guide](docs/CLI_USAGE.md) for every option. The commands below assume that the `release/examples` directory is on your `PATH`. The programs never overwrite files, so each command uses its own output directory.
+The modes below share one executable. See the [CLI guide](docs/CLI_USAGE.md) for options. The examples assume that `macinencode` is on your `PATH`. Existing files are never overwritten.
 
-| Example | Input | Output |
+| Command | Input | Output |
 | --- | --- | --- |
-| `ajoc_encode` | Scene with 1–20 objects, optional LFE | A-JOC object stream |
-| `object_encode` | Scene with 1–2 objects | Directly coded object stream |
-| `five_one_encode` | Six-channel WAV | Channel-based 5.1 stream |
-| `mono_encode` | Mono WAV | Mono stream |
+| `macinencode` | Atmos ADM BWF, optional LFE | A-JOC with automatic clustering when over budget |
+| `macinencode ajoc` | Scene with 1–20 objects, optional LFE | A-JOC object stream |
+| `macinencode object` | Scene with 1–2 objects | Directly coded object stream |
+| `macinencode five-one` | Six-channel WAV | Channel-based 5.1 stream |
+| `macinencode mono` | Mono WAV | Mono stream |
 
 **Let the encoder choose the core width.** It protects the worst object, then picks the width with the highest average predicted SNR:
 
 ```bash
 mkdir -p out/quality
-ajoc_encode --core-channels quality --cbr 256 --auto-tune scene.txt out/quality
+macinencode ajoc --core-channels quality --cbr 256 --auto-tune scene.txt out/quality
 ```
 
 **Restrict the playback target** to configurations measured as audible in the default mode of Dolby Reference Player:
 
 ```bash
 mkdir -p out/drp
-ajoc_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt out/drp
+macinencode ajoc --core-channels balanced --cbr 768 --playback drp-default scene.txt out/drp
 ```
 
 **Use it as a library** with the `spec-tables` and `ajoc-tables` features enabled:
@@ -220,14 +231,14 @@ Module responsibilities, the time model and dependency boundaries are described 
 - **Distortion at low bit rates.** Among the configurations selected in the program selection acceptance runs, the worst single object measured only 0.479 dB SNR, with 15 objects at 128 kbps. Scenes with 18 and 20 objects exceed the budget at 128 kbps even with tuning, and encoding fails.
 - **Level 7 is silent.** Eleven-channel cores and scenes with 18–20 objects must be signalled as `md_compat = 7`. Dolby Reference Player 4.3.0.19350 with 5.1 output was silent for them in all three modes tested. `--playback` excludes these configurations.
 - **Crosstalk with few bands.** With 7 parameter bands, crowded objects on one plane still leak into each other, and a wider core does not necessarily help.
-- **Restricted input.** Only 48 kHz is accepted. Positions can only jump, gain ramps follow a chosen step convention, and object size and diffuse are not supported. Beds must be converted to objects upstream.
+- **Restricted input.** Only 48 kHz is accepted. Positions can only jump, gain ramps follow a chosen step convention, and object size and diffuse are not supported. The ADM adapter maps active full-band bed channels to fixed objects and samples moving positions.
 - **No perceptual model.** Quantization and selection use signal-domain metrics, which do not describe audible quality.
 
 The full list is in the [roadmap](docs/ROADMAP.md#已知限制).
 
 ## Scope and Design Principles
 
-1. Object clustering belongs upstream. The encoder handles downmixing, parameter estimation and bitstream writing. Scenes over budget are rejected, never merged automatically.
+1. Object clustering belongs upstream. The encoder handles downmixing, parameter estimation and bitstream writing. Only the ADM input path in the CLI invokes the upstream clusterer. The core and the text scene path reject excess objects.
 2. The project defines its own input types, PCM form and integer-sample timeline. It does not borrow a decoder's views.
 3. Timing uses integer samples. Delay is reported with the result, and verification aligns on known values instead of searching by cross-correlation.
 4. Every subset is verified by independent decoders or mathematical evidence. An encode-decode round trip through related code does not prove correctness.
@@ -242,18 +253,19 @@ The detailed documents are in Chinese.
 
 | Document | Contents |
 | --- | --- |
-| [CLI guide](docs/CLI_USAGE.md) | Options, scene format and examples for every program |
+| [CLI guide](docs/CLI_USAGE.md) | Options, scene format and examples for each mode |
 | [Architecture](docs/ARCHITECTURE.md) | Boundaries, modules, time model, determinism and error handling |
 | [Roadmap](docs/ROADMAP.md) | Milestone results, known limitations and open questions |
 | [Verification](docs/VERIFICATION.md) | Verification levels, reference tools and an index of records |
 | [Development](docs/DEVELOPMENT.md) | Specification tables, tests, CI and commit conventions |
-| [Decision records](docs/decisions/) | 24 ADRs with the syntax basis, trade-offs and acceptance conditions of each subset |
+| [Decision records](docs/decisions/) | 25 ADRs with the syntax basis, trade-offs and acceptance conditions of each subset |
 
 ## Related Projects
 
 | Project | Relationship |
 | --- | --- |
-| [MacinCluster Audio Core](https://github.com/SakuzyPeng/MacinCluster-Audio-Core) | Optional upstream. It merges dozens of objects into a given budget and can bring large scenes within this encoder's 20-object limit. The projects share no code dependency and there is no ready-made converter yet. Its [codec integration notes](https://github.com/SakuzyPeng/MacinCluster-Audio-Core/blob/main/docs/CODEC_INTEGRATION.md) cover the constraints |
+| [MacinFormat ADM Core](https://github.com/SakuzyPeng/MacinFormat-ADM-Core) | Provides the ADM reader and the writer used to generate test masters. |
+| [MacinCluster Audio Core](https://github.com/SakuzyPeng/MacinCluster-Audio-Core) | The CLI uses the streaming input adapter and clustering planner. |
 | [MacinDecode-AC4-Core](https://github.com/SakuzyPeng/MacinDecode-AC4-Core) | Independent AC-4 decoding core, used for cross-checks. There is no source, Git path or crate dependency, and the two roadmaps are separate |
 
 ## License

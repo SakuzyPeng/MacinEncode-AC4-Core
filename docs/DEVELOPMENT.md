@@ -40,7 +40,7 @@ CI 另外运行 `python3 tools/test_ajoc_dry_quantization.py`，检查 A-JOC 标
 | macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` | tar.gz |
 | Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` | zip |
 
-每包有 `mono_encode`、`object_encode`、`five_one_encode`、`ajoc_encode`、CLI 指南、许可证和 `BUILD.json`。构建记录包含提交、版本、目标平台和试编结果。解开 Actions 的外层 ZIP 后，在包所在目录运行 `shasum -a 256 -c *.sha256` 核对压缩包。在 PowerShell 中用 `Get-FileHash *.zip` 与同名 `.sha256` 文件比较。
+每个构建包包含 `macinencode`、CLI 指南、项目与第三方许可证以及 `BUILD.json`。构建记录包含提交、版本、目标平台和试编结果。解开 Actions 的外层 ZIP 后，在包所在目录运行 `shasum -a 256 -c *.sha256` 核对压缩包。在 PowerShell 中用 `Get-FileHash *.zip` 与同名 `.sha256` 文件比较。
 
 本地复跑使用现有 Cargo 构建目录和 `spec/`，输出到 `artifacts/build/`。加 `--fetch-specs` 会用 curl 将清单里的文件取到临时目录，生成器先核对大小与 SHA-256，再解析文件。该选项不改动本地 `spec/`。加 `--check` 会先执行全功能 Clippy 和 release 测试，自动构建在 Linux x86_64 上启用此项。
 
@@ -49,7 +49,7 @@ python3 -m pip install --require-hashes --only-binary=:all: -r tools/requirement
 python3 tools/build_encoders.py --fetch-specs --check
 ```
 
-[打包脚本](../tools/build_encoders.py) 用 8448 个采样的整数三角波分别试编单声道、双对象、5.1 和七路动态 A-JOC（A-SPX、256 kbps）。每个程序的 AC41 与 MP4 都须匹配基线 `a18f17b` 的完整 SHA-256。试编只验证程序能运行和输出字节一致。变更码流写法时，先做对应的独立验收，再更新基线。规范文件、派生码表源码、测试音频和 Cargo 缓存均不随包上传。
+[打包脚本](../tools/build_encoders.py) 用 8448 个采样的整数三角波分别试编单声道、双对象、5.1 和七路动态 A-JOC（A-SPX、256 kbps）。每种模式的 AC41 与 MP4 都须匹配基线 `a18f17b` 的完整 SHA-256。所有平台还通过 CLI 集成测试现场写入 BW64 和 RF64 母带，核对预算、LFE、两种封装和失败时的文件保护。试编只验证程序能运行和输出字节一致。变更码流写法时，先做对应的独立验收，再更新基线。规范文件、派生码表源码、测试音频和 Cargo 缓存均不随包上传。
 
 ## 规范码表
 
@@ -100,6 +100,15 @@ cargo test --locked --workspace --all-features
 
 改动依赖码表的代码时，这两条须在本地运行。默认 CI 保持无规范依赖。
 
+### 4. 构建 CLI
+
+```bash
+cargo build --locked --release --all-features --bin macinencode
+cargo test --locked --release --all-features --test adm
+```
+
+`macinencode-ac4-cli` 的 `encoding` feature 开启核心库两项码表和 ADM 依赖。上游格式库使用 crates.io 的 `macin-atmos`，聚类适配器和规划器使用同一 Git 提交。构建不要求相邻源码仓库。Linux 的 musl 构建需安装 `musl-tools`。更新依赖时同步核对打包脚本收集到的许可证。
+
 ## 测试覆盖
 
 缺省 feature 的测试包括：
@@ -107,10 +116,11 @@ cargo test --locked --workspace --all-features
 - bit writer、CRC、各子集的帧语法、OAMD、`dac4` 和 MP4，部分帧与测试外的位级原型逐字节比较
 - 事件排块，与独立的逐采样参考轨迹比较
 - 长帧 MDCT，按规范 IMDCT 伪代码重建
-- 例程的 WAV 读取、场景解析、测试信号哈希和比较指标
+- 验收辅助例程的 WAV 读取、测试信号哈希和比较指标
 
 开启码表后增加：
 
+- 文本场景解析、ADM 输入与聚类、位置网格和独立 LFE
 - 码表来源、QMF 延迟和 PCM 重建
 - 量化、参数估计、码率分配、选路与调参
 - 对历史码流的逐字节复现，防止既有写法无意改变

@@ -1,13 +1,12 @@
-//! ajoc_encode 的多遍输入与重放清单。候选选择本身在核心库内。
+//! A-JOC 的重放清单。候选选择本身在核心库内。
 
-use super::{EncodeRequest, ObjectInputs, Scene};
-use macinencode_ac4_core::program::{AjocPcmSource, AjocSelection, AjocTrial, ParameterLocks};
+use super::EncodeRequest;
+use macinencode_ac4_core::program::{AjocSelection, AjocTrial, ParameterLocks};
 use macinencode_ac4_core::{
     AjocBandSelection, AjocDataPoints, AjocOptions, AjocQuantization, AjocRouting, CoreAllocation,
     MdCompat, PlaybackTarget, RateControl,
 };
 use std::fmt::Write;
-use std::path::Path;
 
 const TARGETS: [(&str, PlaybackTarget); 5] = [
     ("drp-default", PlaybackTarget::Drp43Default),
@@ -27,19 +26,6 @@ pub(super) fn playback(label: &str) -> Result<PlaybackTarget, String> {
                 TARGETS.map(|(key, _)| key).join(", ")
             )
         })
-}
-
-pub(super) struct Files<'a> {
-    pub scene_path: &'a Path,
-    pub scene: &'a Scene,
-}
-
-impl AjocPcmSource for Files<'_> {
-    type Error = String;
-
-    fn replay(&mut self, feed: &mut dyn FnMut(&[&[f32]]) -> bool) -> Result<(), String> {
-        ObjectInputs::open(self.scene_path, self.scene)?.stream_until(|chunk| Ok(feed(chunk)))
-    }
 }
 
 /// 比如 --keep sparse 明确要求使用未开启稀疏矩阵的缺省设置。

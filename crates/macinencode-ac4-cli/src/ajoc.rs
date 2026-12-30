@@ -2,10 +2,10 @@
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example ajoc_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! macinencode ajoc [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
-//! 场景格式与 `object_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018）。
+//! 场景格式与 `macinencode object` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018）。
 //! 在 `OUT_DIR` 下写出与场景文件同名的
 //! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的下混，
 //! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
@@ -46,32 +46,26 @@
 //! --playback 对动态核心按 ADR-0024 限定目标。无已验证的可播配置时不输出。
 
 use macinencode_ac4_core::program::{
-    AjocSelection, SelectionError, SelectionMode, select_ajoc, tune_ajoc,
+    AjocPcmSource, AjocSelection, SelectionError, SelectionMode, select_ajoc, tune_ajoc,
 };
+mod selection;
+use crate::adm::{Level, Master};
+use crate::outputs::Output;
+use macinencode_ac4_core::{GainRamps, ObjectMetadata};
 use std::ffi::OsString;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 
 use macinencode_ac4_core::{
     AjocBandSelection, AjocBands, AjocConfig, AjocCoreLayout, AjocDataPoints, AjocDownmix,
     AjocEncoder, AjocOptions, AjocParameterCoding, AjocQuantization, AjocRouting, ConstantBitRate,
     CoreAllocation, EditWindow, Error, FrameDependency, MdCompat, RateControl, write_ajoc_mp4,
-    write_dynamic_ajoc_mp4, write_sync_frame,
+    write_dynamic_ajoc_mp4,
 };
 
-#[path = "support/outputs.rs"]
-mod outputs;
-#[path = "support/scene_file.rs"]
-mod scene_file;
-#[path = "support/selection.rs"]
-mod selection;
-#[path = "support/wav.rs"]
-mod wav;
+use crate::scene_file::{ObjectInputs, Scene, parse_scene};
 
-use scene_file::{ObjectInputs, Scene, parse_scene};
-
-const USAGE: &str = "usage: ajoc_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] \
+pub(crate) const USAGE: &str = "usage: macinencode ajoc [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] \
                      [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
                      [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
                      [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]";
@@ -84,20 +78,18 @@ fn codecs(md_compat: u8) -> String {
     format!("ac-4.02.01.{md_compat:02x}")
 }
 
-fn main() -> ExitCode {
-    match run(std::env::args_os().skip(1)) {
-        Ok(summary) => {
-            println!("{summary}");
-            ExitCode::SUCCESS
-        }
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::FAILURE
-        }
-    }
+pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
+    process(args, false)
 }
 
-fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
+pub(crate) fn encode_adm(args: impl Iterator<Item = OsString>) -> Result<String, String> {
+    process(args, true)
+}
+
+fn process(mut args: impl Iterator<Item = OsString>, adm: bool) -> Result<String, String> {
+    let mut path = None;
+    let mut destination = None;
+    let mut level = None;
     let mut downmix = AjocDownmix::Static;
     let mut layout = None;
     let mut mode = None;
@@ -115,8 +107,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut dependency = FrameDependency::NONE;
     let mut md_compat = MdCompat::Minimum;
     let mut playback = None;
-    let scene_path = loop {
-        let arg = args.next().ok_or(USAGE)?;
+    while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--dynamic-core" | "--aspx") if downmix == AjocDownmix::Static => {
                 downmix = AjocDownmix::Dynamic;
@@ -148,7 +139,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                     }
                 }
             }
-            Some("--cbr") if rate == RateControl::Fixed => {
+            Some("--cbr" | "--bitrate") if rate == RateControl::Fixed => {
                 let bps = args
                     .next()
                     .and_then(|text| text.to_str()?.parse::<u32>().ok()?.checked_mul(1000))
@@ -219,13 +210,35 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
                     .map(MdCompat::Level)
                     .ok_or("--md-compat takes 1, 2, 3, 4 or 7")?;
             }
-            Some("--") => break PathBuf::from(args.next().ok_or(USAGE)?),
-            Some(flag) if flag.starts_with("--") => {
+            Some("--level") if adm && level.is_none() => {
+                level = Some(match args.next().as_deref().and_then(|s| s.to_str()) {
+                    Some("3") => Level::Three,
+                    Some("4") => Level::Four,
+                    _ => return Err("--level requires 3 or 4".into()),
+                });
+            }
+            Some("-o" | "--output") if adm && destination.is_none() => {
+                destination = Some(Output::file(
+                    args.next().ok_or("missing output path")?.into(),
+                )?);
+            }
+            Some("--") if path.is_none() => {
+                path = Some(PathBuf::from(args.next().ok_or("missing input path")?));
+                break;
+            }
+            Some(flag) if flag.starts_with('-') => {
                 return Err(format!("unexpected option {flag}\n{USAGE}"));
             }
-            _ => break PathBuf::from(arg),
+            _ if path.is_none() => {
+                path = Some(PathBuf::from(arg));
+                if !adm {
+                    break;
+                }
+            }
+            _ => return Err(format!("unexpected argument: {}", arg.to_string_lossy())),
         }
-    };
+    }
+    let scene_path = path.ok_or(if adm { "missing ADM input" } else { USAGE })?;
     if !tune && keep.is_some() {
         return Err("--keep requires --auto-tune".to_owned());
     }
@@ -244,28 +257,74 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     if let Some(frames) = interval {
         dependency.iframe_interval = frames;
     }
-    let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
-    let scale_factor = match args.next() {
-        Some(text) => text
-            .to_str()
-            .and_then(|text| text.parse::<u8>().ok())
-            .ok_or("SCALE_FACTOR must be an integer in 0..=255")?,
-        None => 160,
+    let (output, scale_factor) = if adm {
+        downmix = AjocDownmix::Dynamic;
+        if rate == RateControl::Fixed {
+            rate =
+                RateControl::Constant(ConstantBitRate::new(1_500_000).map_err(|e| e.to_string())?);
+        }
+        (
+            destination.ok_or("ADM input requires -o OUTPUT.m4a, OUTPUT.mp4 or OUTPUT.ac4")?,
+            160,
+        )
+    } else {
+        let output = Output::parse(&mut args, USAGE)?;
+        let scale = match args.next() {
+            Some(value) => value
+                .to_str()
+                .and_then(|s| s.parse::<u8>().ok())
+                .ok_or("SCALE_FACTOR must be an integer in 0..=255")?,
+            None => 160,
+        };
+        (output, scale)
     };
     if args.next().is_some() {
         return Err(USAGE.to_owned());
     }
-    let text = std::fs::read_to_string(&scene_path)
-        .map_err(|e| format!("{}: {e}", scene_path.display()))?;
-    let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
-    let lfe = scene.lfe.is_some();
+    let (mut source, metadata, lfe, ramps, samples) = if adm {
+        let master = Master::open(&scene_path, level.unwrap_or(Level::Four))
+            .map_err(|e| format!("{}: {e}", scene_path.display()))?;
+        let metadata = master.metadata()?;
+        if layout.is_none() && mode.is_none() {
+            layout = Some(match metadata.len() {
+                18.. => AjocCoreLayout::Eleven,
+                16..=17 => AjocCoreLayout::Nine,
+                6..=15 => AjocCoreLayout::Seven,
+                _ => AjocCoreLayout::Five,
+            });
+        }
+        let samples = master.samples();
+        let lfe = master.has_lfe();
+        (
+            Input::Adm(Box::new(master)),
+            metadata,
+            lfe,
+            GainRamps::Reject,
+            samples,
+        )
+    } else {
+        let text = std::fs::read_to_string(&scene_path)
+            .map_err(|e| format!("{}: {e}", scene_path.display()))?;
+        let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
+        let samples = ObjectInputs::open(&scene_path, &scene)?.samples();
+        let lfe = scene.lfe.is_some();
+        let ramps = scene.ramps;
+        let metadata = scene.metadata();
+        (
+            Input::Wavs(&scene_path, scene),
+            metadata,
+            lfe,
+            ramps,
+            samples,
+        )
+    };
     let config = AjocConfig {
         downmix,
         aspx,
         lfe,
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
-        gain_ramps: scene.ramps,
+        gain_ramps: ramps,
         rate,
         allocation,
         parameters,
@@ -275,8 +334,9 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut request = EncodeRequest {
         selection: None,
         scene_path: &scene_path,
-        scene: &scene,
-        out_dir: &out_dir,
+        metadata: &metadata,
+        samples,
+        output,
         config,
         options: AjocOptions {
             routing,
@@ -288,13 +348,8 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
     };
     let mut layout = layout.unwrap_or_default();
     if tune || mode.is_some() {
-        let mut source = selection::Files {
-            scene_path: &scene_path,
-            scene: &scene,
-        };
         let mut locks = keep.unwrap_or_default();
         locks.bands |= bands.is_some();
-        let metadata = scene.metadata();
         let result = match mode {
             Some(mode) => select_ajoc(
                 &mut source,
@@ -326,30 +381,56 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         request.selection = Some(result);
     }
     match layout {
-        AjocCoreLayout::Five => encode::<5>(request),
-        AjocCoreLayout::Seven => encode::<7>(request),
-        AjocCoreLayout::Nine => encode::<9>(request),
-        AjocCoreLayout::Eleven => encode::<11>(request),
+        AjocCoreLayout::Five => encode::<5>(request, &source),
+        AjocCoreLayout::Seven => encode::<7>(request, &source),
+        AjocCoreLayout::Nine => encode::<9>(request, &source),
+        AjocCoreLayout::Eleven => encode::<11>(request, &source),
     }
 }
 
 struct EncodeRequest<'a> {
     selection: Option<AjocSelection>,
     scene_path: &'a Path,
-    scene: &'a Scene,
-    out_dir: &'a Path,
+    metadata: &'a [ObjectMetadata],
+    output: Output,
+    samples: u64,
     config: AjocConfig,
     options: AjocOptions,
     show_bands: bool,
     show_interval: bool,
 }
 
-fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> {
+enum Input<'a> {
+    Wavs(&'a Path, Scene),
+    Adm(Box<Master>),
+}
+
+impl Input<'_> {
+    fn stream(&self, feed: impl FnMut(&[&[f32]]) -> Result<bool, String>) -> Result<(), String> {
+        match self {
+            Input::Wavs(path, scene) => ObjectInputs::open(path, scene)?.stream_until(feed),
+            Input::Adm(master) => master.stream(feed),
+        }
+    }
+}
+
+impl AjocPcmSource for Input<'_> {
+    type Error = String;
+    fn replay(&mut self, feed: &mut dyn FnMut(&[&[f32]]) -> bool) -> Result<(), String> {
+        self.stream(|chunk| Ok(feed(chunk)))
+    }
+}
+
+fn encode<const N: usize>(
+    request: EncodeRequest<'_>,
+    source: &Input<'_>,
+) -> Result<String, String> {
     let EncodeRequest {
         selection,
         scene_path,
-        scene,
-        out_dir,
+        metadata,
+        samples,
+        output,
         config,
         options,
         show_bands,
@@ -370,20 +451,18 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
     let stem = scene_path
         .file_stem()
         .ok_or_else(|| format!("{}: no file name", scene_path.display()))?;
-    let metadata = scene.metadata();
     let mut encoder =
-        AjocEncoder::<N>::with_options(config, &metadata, options).map_err(|e| e.to_string())?;
-    let inputs = ObjectInputs::open(scene_path, scene)?;
+        AjocEncoder::<N>::with_options(config, metadata, options).map_err(|e| e.to_string())?;
     encoder
-        .check_program_length(inputs.samples())
+        .check_program_length(samples)
         .map_err(|e| e.to_string())?;
     let mut raw_frames = Vec::new();
-    inputs.stream(|slices| {
+    source.stream(|slices| {
         let frames = encoder
             .push(slices)
             .map_err(|e| frame_error(e, encoder.frames_written()))?;
         raw_frames.extend(frames);
-        Ok(())
+        Ok(true)
     })?;
     let (record, analysis) = encoder
         .finish_analyzed(&mut raw_frames)
@@ -394,30 +473,25 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
     {
         return Err("final program differs from the selected trial".to_owned());
     }
+    if record.input_samples != samples {
+        return Err("input length changed during encoding".into());
+    }
     if record.input_samples == 0 {
         return Err(format!("{}: no samples to encode", scene_path.display()));
     }
 
-    let mut sync = Vec::new();
-    for raw in &raw_frames {
-        sync.extend(write_sync_frame(raw).map_err(|e| e.to_string())?);
-    }
     let edit = EditWindow {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = match downmix {
+    let saved = output.write(stem, &raw_frames, || match downmix {
         AjocDownmix::Static => {
             write_ajoc_mp4(&raw_frames, edit, downmix, metadata.len(), lfe, rate)
         }
         AjocDownmix::Dynamic => {
             write_dynamic_ajoc_mp4(&raw_frames, edit, layout, metadata.len(), lfe, rate)
         }
-    }
-    .map_err(|e| e.to_string())?;
-    let sync_path = with_suffix(out_dir, stem, ".ac4");
-    let mp4_path = with_suffix(out_dir, stem, ".mp4");
-    outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
+    })?;
     match record.md_compat {
         7 => eprintln!(
             "warning: Dolby Reference Player 4.3.0.19350 rendered silence for md_compat 7 in default, core and object modes (5.1 output)."
@@ -608,7 +682,7 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
     Ok(format!(
         "wrote {} frames of {} A-JOC objects over {core} for {} samples (D = {}, frame origin {}, \
          parameter window at {}, block-adaptive scale factor ceiling \
-         {scale_factor}{rate}{parameters}{dependency}{routing}, codecs {}): {} ({} bytes), {} ({} bytes)",
+         {scale_factor}{rate}{parameters}{dependency}{routing}, codecs {}): {saved}",
         record.frames,
         metadata.len(),
         record.input_samples,
@@ -616,10 +690,6 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         record.frame_origin,
         record.parameter_window_start,
         codecs(record.md_compat),
-        sync_path.display(),
-        sync.len(),
-        mp4_path.display(),
-        mp4.len()
     ))
 }
 
@@ -635,17 +705,10 @@ fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     }
 }
 
-/// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。
-fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf {
-    let mut name = stem.to_os_string();
-    name.push(suffix);
-    out_dir.join(name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wav::tests::wav_file;
+    use crate::wav::tests::wav_file;
 
     fn write_wavs(dir: &Path, names: &[&str], samples: u16) {
         let data: Vec<u8> = (0..samples)

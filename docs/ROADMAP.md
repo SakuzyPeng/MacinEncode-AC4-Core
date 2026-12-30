@@ -160,4 +160,4 @@
 | 参数插值时序 | 两台解码器相差一个时隙，其他起点与长度组合待对照。[ADR-0008](decisions/0008-restricted-ajoc-subset.md#未决问题) |
 | 感知优化 | 量化和选路尚无听觉模型 |
 
-对象聚类不在本路线图内，由 [MacinCluster Audio Core](https://github.com/SakuzyPeng/MacinCluster-Audio-Core) 独立研究。
+对象聚类由 [MacinCluster Audio Core](https://github.com/SakuzyPeng/MacinCluster-Audio-Core) 独立研究，命令行程序的 [ADM 入口](decisions/0025-adm-input.md) 已接入该库。

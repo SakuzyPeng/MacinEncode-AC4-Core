@@ -7,7 +7,7 @@
 编码器接收 48 kHz PCM、对象元数据和整数采样时间线，输出 `raw_ac4_frame` 及两种封装。
 
 ```text
-上游：母版解析、对象聚类、bed 转换、采样率转换
+macinencode 命令行：MacinFormat 读 ADM → MacinCluster 处理床和对象预算 → 坐标与增益映射
         │  PCM + ObjectMetadata（整数采样）
         ▼
 macinencode-ac4-core：下混、参数估计、谱编码、码率分配、OAMD、帧与封装
@@ -16,29 +16,34 @@ macinencode-ac4-core：下混、参数估计、谱编码、码率分配、OAMD�
 下游：播放器、独立解码器、渲染器
 ```
 
-| 由本项目负责 | 不由本项目负责 |
+| 编码核心负责 | 编码核心之外 |
 | --- | --- |
 | 核心下混与声像分配 | 对象聚类和预算外场景的合并 |
 | ASF 谱编码、A-SPX、A-JOC 参数估计 | 母版格式解析（ADM BWF、DAMF） |
-| OAMD 排块和表达能力检查 | 元数据的有损适配，须由调用方显式执行 |
+| OAMD 排块和表达能力检查 | ADM 轨迹到跳变的离散化由 CLI 完成 |
 | 恒定码率分配 | 响度测量与管理 |
 | 同步帧与非分片单轨 MP4 | 最终渲染、分片 MP4、产品认证 |
+
+命令行程序支持直接输入 ADM 母带，也可接收 WAV 或文本场景。只有 ADM 路径调用上游库，详见 [ADR-0025](decisions/0025-adm-input.md)。
 
 与 MacinDecode-AC4-Core 没有源码、Git 路径或 crate 依赖，也不沿用它的借用视图作为输入类型。共享 DSP 须先有实际复用证据，再单独决策。[ADR-0001](decisions/0001-independent-encoder-boundary.md)
 
 ## 2. 仓库结构
 
 ```text
-crates/macinencode-ac4-core/   编码核心与例程
-  src/                         库
-  examples/                    编码例程和验收辅助例程
+crates/macinencode-ac4-core/   编码核心
+crates/macinencode-ac4-cli/    macinencode 可执行程序
+  src/adm.rs                   ADM 读取、聚类规划、元数据与 PCM 适配
+  src/ajoc.rs                  ADM 和文本场景共用的 A-JOC 编码与选路
+  tests/adm.rs                 母带到单文件的命令行测试
+  examples/                    验收辅助例程
 tools/                         码表生成器和独立对照脚本
 spec/MANIFEST.json             规范文件的来源、字节数与 SHA-256
 docs/decisions/                ADR
 docs/verification/             验收记录、机器可读结果和复跑脚本
 ```
 
-运行时依赖只有 `libm`，版本锁定。`unsafe` 在工作区级别禁用。
+核心库仅依赖 `libm`。CLI 编入 `macin-atmos` 和两个 MacinCluster crate，版本与提交由 Cargo 锁定。`unsafe` 在工作区级别禁用。
 
 ## 3. 模块
 
@@ -112,7 +117,7 @@ S 为 `spec-tables`，A 为 `ajoc-tables`。两项 feature 编入本地生成的
 - 长度、位宽、索引和算术溢出都要检查，返回 `error::Error`，不静默截断。
 - 元数据错误包含对象序号、采样位置和原因。预算错误包含帧号、所需字节数和预算。
 - 编码器不会为了成功而减少对象、改动时刻或更换等级。
-- 例程在全部编码成功后才创建输出文件，不覆盖已有文件，写入失败时清理本次创建的文件。
+- 命令行程序在全部编码成功后才创建输出文件，不覆盖已有文件，写入失败时清理本次创建的文件。
 
 ## 8. 规范与工程选择
 

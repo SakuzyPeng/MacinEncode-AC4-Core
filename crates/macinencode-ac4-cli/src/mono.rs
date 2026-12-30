@@ -1,7 +1,7 @@
 //! 把 48 kHz 单声道 WAV 编成 AC-4 码流，写出同步帧和 MP4 两种封装（ADR-0003）。需要开启 `spec-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example mono_encode -- INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]
+//! macinencode mono INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与 `INPUT` 同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
@@ -12,21 +12,17 @@
 //! MP4 的编辑列表呈现 `[D, D + N)`。同步帧不带编辑信息，有效区间由打印的 `D` 和 `N` 给出。
 //! `D` 的独立解码测量见 ADR-0003。
 
+use crate::outputs::Output;
 use std::fs::File;
 use std::io::{BufReader, Read};
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::path::PathBuf;
 
-use macinencode_ac4_core::{EditWindow, MonoConfig, MonoEncoder, write_mp4, write_sync_frame};
+use macinencode_ac4_core::{EditWindow, MonoConfig, MonoEncoder, write_mp4};
 
-#[path = "support/outputs.rs"]
-mod outputs;
-#[path = "support/wav.rs"]
-mod wav;
+use crate::wav::{Wav, skip};
 
-use wav::{Wav, skip};
-
-const USAGE: &str = "usage: mono_encode INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]";
+pub(crate) const USAGE: &str =
+    "usage: macinencode mono INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]";
 
 /// 单帧字节上限。ASF 谱数据最坏约 7.3 KB，见 `asf` 模块的测试。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -34,20 +30,10 @@ const FRAME_LIMIT_BYTES: usize = 16_384;
 /// 每次读取的采样数。
 const READ_SAMPLES: usize = 8192;
 
-fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn run() -> Result<(), String> {
-    let mut args = std::env::args_os().skip(1).peekable();
+pub(crate) fn run(args: impl Iterator<Item = std::ffi::OsString>) -> Result<String, String> {
+    let mut args = args.peekable();
     let input = PathBuf::from(args.next().ok_or(USAGE)?);
-    let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
+    let output = Output::parse(&mut args, USAGE)?;
     let mode = args.next_if(|text| text == "--adaptive" || text == "--refine");
     let scale_factor = match args.next() {
         Some(text) => text
@@ -114,30 +100,15 @@ fn run() -> Result<(), String> {
         return Err(format!("{}: no samples to encode", input.display()));
     }
 
-    let mut sync = Vec::new();
-    for raw in &raw_frames {
-        sync.extend(write_sync_frame(raw).map_err(|e| e.to_string())?);
-    }
     let edit = EditWindow {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = write_mp4(&raw_frames, edit).map_err(|e| e.to_string())?;
-    let sync_path = with_suffix(&out_dir, stem, ".ac4");
-    let mp4_path = with_suffix(&out_dir, stem, ".mp4");
-    outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
-    println!(
-        "wrote {} frames for {} samples (D = {}, first window at {}, {scale_label} {scale_factor}): {} ({} bytes), {} ({} bytes)",
-        record.frames,
-        record.input_samples,
-        record.delay,
-        record.first_window_start,
-        sync_path.display(),
-        sync.len(),
-        mp4_path.display(),
-        mp4.len()
-    );
-    Ok(())
+    let saved = output.write(stem, &raw_frames, || write_mp4(&raw_frames, edit))?;
+    Ok(format!(
+        "wrote {} frames for {} samples (D = {}, first window at {}, {scale_label} {scale_factor}): {saved}",
+        record.frames, record.input_samples, record.delay, record.first_window_start,
+    ))
 }
 
 /// 写帧失败时的消息。`written` 是失败时已写出的帧数。固定和块自适应量化时它就是失败的帧号；
@@ -154,19 +125,12 @@ fn frame_error(
     }
 }
 
-/// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。
-fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf {
-    let mut name = stem.to_os_string();
-    name.push(suffix);
-    out_dir.join(name)
-}
-
 /// 中置声道在 WAVEFORMATEXTENSIBLE 声道掩码中的位。
 const SPEAKER_FRONT_CENTER: u32 = 0x4;
 
 /// 读到 `data` 块开头为止，并检查单声道的输入约束：单声道、48 kHz，声道位置为中置或未指定。
 fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
-    let wav = wav::read_header(reader, file_bytes)?;
+    let wav = crate::wav::read_header(reader, file_bytes)?;
     if let Some(mask) = wav.channel_mask
         && !matches!(mask, 0 | SPEAKER_FRONT_CENTER)
     {
@@ -186,8 +150,8 @@ fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wav::tests::{extensible_format, wav_file, wav_with_format};
     use std::io::Cursor;
-    use wav::tests::{extensible_format, wav_file, wav_with_format};
 
     fn read(file: &[u8]) -> Result<Wav, String> {
         read_header(&mut Cursor::new(file), Some(file.len() as u64))
@@ -217,7 +181,11 @@ mod tests {
 
     #[test]
     fn output_names_keep_dots_in_the_stem() {
-        let path = with_suffix(Path::new("out"), std::ffi::OsStr::new("take.2"), ".ac4");
-        assert_eq!(path, Path::new("out").join("take.2.ac4"));
+        let path = crate::outputs::with_suffix(
+            std::path::Path::new("out"),
+            std::ffi::OsStr::new("take.2"),
+            ".ac4",
+        );
+        assert_eq!(path, std::path::Path::new("out").join("take.2.ac4"));
     }
 }

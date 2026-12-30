@@ -89,7 +89,6 @@ mod wet_matrix;
 
 /// 测试用的确定性粉噪，与例程 `mono_signals` 共用同一实现。
 #[cfg(all(test, feature = "spec-tables", feature = "ajoc-tables"))]
-#[path = "../examples/support/noise.rs"]
 mod test_noise;
 
 #[cfg(feature = "ajoc-tables")]

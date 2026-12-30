@@ -2,7 +2,7 @@
 //! 需要开启 `spec-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example object_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! macinencode object SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与场景文件同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
@@ -22,48 +22,28 @@
 //! `ramps r` 按 ICLForge 实测的约定写增益渐变（`R = d`），`ramps r+1` 按 TS 103 448 伪代码 19 写（`R = d − 1`），
 //! 缺省只接受增益跳变。位置只接受跳变。编码前检查全部元数据，无法表达时报告对象序号、事件采样和原因。
 
+use crate::outputs::Output;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::path::PathBuf;
 
 use macinencode_ac4_core::{
-    DirectObjectConfig, DirectObjectEncoder, EditWindow, Error, write_object_mp4, write_sync_frame,
+    DirectObjectConfig, DirectObjectEncoder, EditWindow, Error, write_object_mp4,
 };
 
-#[path = "support/outputs.rs"]
-mod outputs;
-#[path = "support/scene_file.rs"]
-mod scene_file;
-#[path = "support/wav.rs"]
-mod wav;
+use crate::scene_file::{ObjectInputs, parse_scene};
 
-use scene_file::{ObjectInputs, parse_scene};
+pub(crate) const USAGE: &str = "usage: macinencode object SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
-const USAGE: &str = "usage: object_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
-
-/// 含 TOC 的整帧字节上限，与 `mono_encode` 相同。写帧器另按 ADR-0004 限制全部子流的总长度。
+/// 含 TOC 的整帧字节上限，与 `macinencode mono` 相同。写帧器另按 ADR-0004 限制全部子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
 
 /// 直接对象的 MIME codecs 参数：码流版本 2、presentation 版本 1、`md_compat = 1`（`TS103190-2:v1.3.1:E.13`）。
 const CODECS: &str = "ac-4.02.01.01";
 
-fn main() -> ExitCode {
-    match run(std::env::args_os().skip(1)) {
-        Ok(summary) => {
-            println!("{summary}");
-            ExitCode::SUCCESS
-        }
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
+pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let mut args = args.peekable();
     let scene_path = PathBuf::from(args.next().ok_or(USAGE)?);
-    let out_dir = PathBuf::from(args.next().ok_or(USAGE)?);
+    let output = Output::parse(&mut args, USAGE)?;
     let scale_factor = match args.next() {
         Some(text) => text
             .to_str()
@@ -82,7 +62,7 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
     if scene.lfe.is_some() {
         return Err(format!(
-            "{}: direct object encoding has no LFE; use ajoc_encode with a dynamic core",
+            "{}: direct object encoding has no LFE; use macinencode ajoc with a dynamic core",
             scene_path.display()
         ));
     }
@@ -113,31 +93,22 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
         return Err(format!("{}: no samples to encode", scene_path.display()));
     }
 
-    let mut sync = Vec::new();
-    for raw in &raw_frames {
-        sync.extend(write_sync_frame(raw).map_err(|e| e.to_string())?);
-    }
     let edit = EditWindow {
         delay: record.delay,
         samples: record.input_samples,
     };
-    let mp4 = write_object_mp4(&raw_frames, edit, metadata.len()).map_err(|e| e.to_string())?;
-    let sync_path = with_suffix(&out_dir, stem, ".ac4");
-    let mp4_path = with_suffix(&out_dir, stem, ".mp4");
-    outputs::write_new_files(&[(sync_path.clone(), &sync), (mp4_path.clone(), &mp4)])?;
+    let saved = output.write(stem, &raw_frames, || {
+        write_object_mp4(&raw_frames, edit, metadata.len())
+    })?;
     Ok(format!(
         "wrote {} frames of {} objects for {} samples (D = {}, frame origin {}, first window at {}, \
-         block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): {} ({} bytes), {} ({} bytes)",
+         block-adaptive scale factor ceiling {scale_factor}, codecs {CODECS}): {saved}",
         record.frames,
         metadata.len(),
         record.input_samples,
         record.delay,
         record.frame_origin,
         record.first_window_start,
-        sync_path.display(),
-        sync.len(),
-        mp4_path.display(),
-        mp4.len()
     ))
 }
 
@@ -149,17 +120,10 @@ fn frame_error(error: Error, next_frame: impl std::fmt::Display) -> String {
     }
 }
 
-/// `out_dir/stem` 加上 `suffix`。不用 `with_extension`，以免文件名中的点被当作扩展名。
-fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf {
-    let mut name = stem.to_os_string();
-    name.push(suffix);
-    out_dir.join(name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wav::tests::wav_file;
+    use crate::wav::tests::wav_file;
 
     /// 从场景文件到两种封装：每帧都是带 CRC 的同步帧，MP4 写入两个对象的样本条目。
     #[test]

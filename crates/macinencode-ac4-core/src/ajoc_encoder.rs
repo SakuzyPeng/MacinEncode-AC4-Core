@@ -3941,7 +3941,7 @@ mod tests {
             .collect()
     }
 
-    /// 以两档上限从 PCM 送入动态核心。哈希取自 DRP、ICLForge 独立实解过的 ajoc_encode 输出。
+    /// 以两档上限从 PCM 送入动态核心。哈希取自 DRP、ICLForge 独立实解过的 macinencode ajoc 输出。
     #[test]
     fn encodes_the_300_hz_lfe_through_push_and_finish() {
         use sha2::{Digest, Sha256};
@@ -4835,7 +4835,7 @@ mod tests {
     }
 
     /// 登记的档位都是少于 23 的表 78 带数，每种配置只登记一次。23 带是回退值，自动选带写 23 带即没有覆盖该配置的
-    /// 档位，`ajoc_encode` 的摘要据此区分。
+    /// 档位，`macinencode ajoc` 的摘要据此区分。
     #[test]
     fn accepted_tiers_register_fewer_bands_once_per_configuration() {
         let key = |tier: &AcceptedBands| {
