@@ -31,7 +31,9 @@ AC-4 是 Dolby 的下一代音频编解码器，支持基于对象的沉浸式�
 
 ## 快速开始
 
-需要 Rust 1.98（[安装](https://rustup.rs/)），`rust-toolchain.toml` 已锁定版本。
+在 [Build](https://github.com/SakuzyPeng/MacinEncode-AC4-Core/actions/workflows/build.yml) 的成功运行中下载适合本机的构建包。macOS、Windows 和 Linux 各有 arm64 和 x86_64 两版。解压后可直接使用四个编码程序，见[命令指南](docs/CLI_USAGE.md#准备)。
+
+从源码构建需要 Rust 1.98（[安装](https://rustup.rs/)），`rust-toolchain.toml` 已锁定版本。
 
 ### 构建与测试
 
@@ -44,7 +46,7 @@ cargo test --locked --workspace
 
 ### 生成规范码表
 
-编码音频需要从 ETSI 规范在本地生成的码表。规范文件和码表都被 Git 忽略，本仓库不分发。脚本需要 Python 3.9 或更新版本和 pypdf：
+从源码构建编码程序时，需要从 ETSI 规范生成码表。规范文件和码表源码都被 Git 忽略，构建包中只包含编译后的程序和配套文档。生成脚本需要 Python 3.9 或更新版本和 pypdf。
 
 ```bash
 python3 -m pip install pypdf
@@ -75,7 +77,9 @@ gain -3
 event 18944 0 position 1 1 0
 ```
 
-坐标取 `[-1, 1]`，X 向右、Y 向前、Z 向上，事件用整数采样定位。然后编成七路动态核心、256 kbps 的码流：
+坐标取 `[-1, 1]`，X 向右、Y 向前、Z 向上，事件用整数采样定位。使用构建包时，把程序所在目录加入 `PATH`，创建空目录 `out`，运行 `m3_encode --core-channels 7 --cbr 256 scene.txt out` 即可。
+
+从源码编成同一条七路动态核心、256 kbps 的码流可用以下命令。
 
 ```bash
 export MACINENCODE_SPEC_TABLES="$(cd "${CARGO_TARGET_DIR:-target}/spec-tables" && pwd)"

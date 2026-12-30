@@ -1,0 +1,2 @@
+# Python 3.13, pypdf-6.17.0-py3-none-any.whl
+pypdf==6.17.0 --hash=sha256:5bd827266a21553b74d910e350131a6227b72f2ab4209bf372814b8195fa11c5

@@ -31,7 +31,9 @@ This is an independent open-source implementation and is not affiliated with, sp
 
 ## Quick Start
 
-Rust 1.98 is required ([install](https://rustup.rs/)). The version is pinned in `rust-toolchain.toml`.
+Download a package from a successful [Build](https://github.com/SakuzyPeng/MacinEncode-AC4-Core/actions/workflows/build.yml) run. Packages include four ready-to-use encoders for macOS, Windows and Linux on arm64 and x86_64. See the [CLI guide](docs/CLI_USAGE.md#准备) for setup.
+
+Building from source requires Rust 1.98 ([install](https://rustup.rs/)). The version is pinned in `rust-toolchain.toml`.
 
 ### Build & Test
 
@@ -44,7 +46,7 @@ cargo test --locked --workspace
 
 ### Generate the specification tables
 
-Encoding audio requires tables that you generate locally from the ETSI specifications. Git ignores both the specifications and the tables, and this repository does not distribute them. The script needs Python 3.9 or later and pypdf:
+Building the encoders from source requires tables generated from the ETSI specifications. Git ignores the specifications and generated source files. Packages contain only compiled programs and accompanying documentation. The generator needs Python 3.9 or later and pypdf.
 
 ```bash
 python3 -m pip install pypdf
@@ -75,7 +77,9 @@ gain -3
 event 18944 0 position 1 1 0
 ```
 
-Coordinates lie in `[-1, 1]`: X points right, Y forward and Z up. Events are placed on integer sample positions. Then encode the scene with a seven-channel dynamic core at 256 kbps:
+Coordinates lie in `[-1, 1]` with X pointing right, Y forward and Z up. Events use integer sample positions. With a prebuilt package, add the directory containing the executables to `PATH`, create an empty `out` directory and run `m3_encode --core-channels 7 --cbr 256 scene.txt out`.
+
+To build from source and encode the same scene with a seven-channel dynamic core at 256 kbps, run the following commands.
 
 ```bash
 export MACINENCODE_SPEC_TABLES="$(cd "${CARGO_TARGET_DIR:-target}/spec-tables" && pwd)"

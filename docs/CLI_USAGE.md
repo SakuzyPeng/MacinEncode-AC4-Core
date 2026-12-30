@@ -12,6 +12,17 @@
 
 ## 准备
 
+**使用构建包。** 从 [Build](https://github.com/SakuzyPeng/MacinEncode-AC4-Core/actions/workflows/build.yml) 的运行页下载对应平台的产物，解开外层 ZIP，再解开其中的 `.tar.gz` 或 `.zip`。四个编码程序已编入所需码表。如果当前目录中有程序和场景文件，可以直接运行下面的命令。输出目录须事先创建。
+
+```sh
+mkdir out
+./m3_encode --core-channels 7 --cbr 256 scene.txt out
+```
+
+在 Windows PowerShell 中将 `./m3_encode` 写成 `.\m3_encode.exe`。也可把程序所在目录加入 `PATH`，使用下文省略路径的命令。三个验收辅助例程需从源码构建。
+
+**从源码构建。**
+
 先按[开发指南](DEVELOPMENT.md#规范码表)生成码表，再构建全部例程：
 
 ```bash

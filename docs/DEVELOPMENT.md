@@ -5,7 +5,7 @@
 ## 环境
 
 - Rust 1.98，由 `rust-toolchain.toml` 锁定，含 rustfmt 和 Clippy
-- Python 3.9 或更新版本和 pypdf，仅生成规范码表时需要
+- Python 3.9 或更新版本和 pypdf，用于生成规范码表。自动构建固定使用 Python 3.13 和 [pypdf 版本及校验值](../tools/requirements-build.txt)
 - NumPy、SciPy、SoundFile 等，仅复跑验收脚本时需要，各记录单独列出
 
 磁盘紧张时，把 `CARGO_TARGET_DIR` 指向已有的共享构建目录，或在被忽略的 `.cargo/config.toml` 里设置 `build.target-dir`。
@@ -28,9 +28,32 @@ cargo test --locked --workspace
 
 CI 另外运行 `python3 tools/test_ajoc_dry_quantization.py`，检查 A-JOC 标记电平的计算。
 
+## 自动构建
+
+[Build](../.github/workflows/build.yml) 在本仓库推送到 `main` 且 CI 成功后检出通过检查的提交。也可在 [Actions](https://github.com/SakuzyPeng/MacinEncode-AC4-Core/actions/workflows/build.yml) 手动运行，或推送 `v*` 标签触发。拉取请求只运行 CI。Build 只读仓库，产物保留 14 天，不创建 GitHub Release。
+
+每个平台在对应架构的 [GitHub 托管运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 上运行刚编出的程序。按系统和 CPU 选择产物。
+
+| 系统 | x86_64 | arm64 | 包格式 |
+| --- | --- | --- | --- |
+| Linux | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-musl` | tar.gz |
+| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` | tar.gz |
+| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` | zip |
+
+每包有 `m1_encode`、`m2_encode`、`five_one_encode`、`m3_encode`、CLI 指南、许可证和 `BUILD.json`。构建记录包含提交、版本、目标平台和试编结果。解开 Actions 的外层 ZIP 后，在包所在目录运行 `shasum -a 256 -c *.sha256` 核对压缩包。在 PowerShell 中用 `Get-FileHash *.zip` 与同名 `.sha256` 文件比较。
+
+本地复跑使用现有 Cargo 构建目录和 `spec/`，输出到 `artifacts/build/`。加 `--fetch-specs` 会用 curl 将清单里的文件取到临时目录，生成器先核对大小与 SHA-256，再解析文件。该选项不改动本地 `spec/`。加 `--check` 会先执行全功能 Clippy 和 release 测试，自动构建在 Linux x86_64 上启用此项。
+
+```bash
+python3 -m pip install --require-hashes --only-binary=:all: -r tools/requirements-build.txt
+python3 tools/build_encoders.py --fetch-specs --check
+```
+
+[打包脚本](../tools/build_encoders.py) 用 8448 个采样的整数三角波分别试编单声道、双对象、5.1 和七路动态 A-JOC（A-SPX、256 kbps）。每个程序的 AC41 与 MP4 都须匹配基线 `a18f17b` 的完整 SHA-256。试编只验证程序能运行和输出字节一致。变更码流写法时，先做对应的独立验收，再更新基线。规范文件、派生码表源码、测试音频和 Cargo 缓存均不随包上传。
+
 ## 规范码表
 
-ASF 谱编码、A-JOC 和 A-SPX 需要的 Huffman 码本与数值表来自 ETSI 规范。规范文件和生成的码表都只留在本地，不提交、不分发。
+ASF 谱编码、A-JOC 和 A-SPX 需要的 Huffman 码本与数值表来自 ETSI 规范。规范文件和生成的码表源码只留在构建机上，不提交、不分发。
 
 ### 1. 获取规范文件
 
@@ -75,7 +98,7 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
 ```
 
-改动依赖码表的代码时，这两条须在本地运行，CI 不覆盖它们。
+改动依赖码表的代码时，这两条须在本地运行。默认 CI 保持无规范依赖。
 
 ## 测试覆盖
 
