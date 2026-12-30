@@ -2,8 +2,8 @@
 
 use crate::ajoc_encoder::written_bands_for;
 use crate::{
-    AjocBandSelection, AjocBands, AjocCoreLayout, AjocDataPoints, AjocParameterCoding,
-    AjocQuantization, CoreAllocation, M3Config, RateControl,
+    AjocBandSelection, AjocBands, AjocConfig, AjocCoreLayout, AjocDataPoints, AjocParameterCoding,
+    AjocQuantization, CoreAllocation, RateControl,
 };
 
 /// 开启自动调参时，`true` 表示保留显式设置，即使该值恰好等于默认值。
@@ -22,7 +22,7 @@ pub struct ParameterLocks {
 }
 
 impl ParameterLocks {
-    fn apply(self, requested: M3Config, trial: &mut M3Config) {
+    fn apply(self, requested: AjocConfig, trial: &mut AjocConfig) {
         let given = requested.parameters;
         let default = AjocParameterCoding::DENSE;
         let p = &mut trial.parameters;
@@ -62,11 +62,11 @@ fn band(count: usize) -> AjocBandSelection {
 
 /// 先保留原配置，再分别试省位、精度、时间分辨率和去相关。试编成本与组合数成正比。
 pub(super) fn candidates(
-    base: M3Config,
+    base: AjocConfig,
     layout: AjocCoreLayout,
     objects: usize,
     tuning: Option<ParameterLocks>,
-) -> Vec<M3Config> {
+) -> Vec<AjocConfig> {
     let mut out = vec![base];
     let Some(locks) = tuning else {
         return out;
@@ -92,7 +92,7 @@ pub(super) fn candidates(
         base.allocation
     };
     let mut add = |parameters| {
-        let mut trial = M3Config {
+        let mut trial = AjocConfig {
             parameters,
             allocation,
             ..base

@@ -1,12 +1,12 @@
 use super::*;
 
-const DYNAMIC: M3Config = M3Config {
+const DYNAMIC: AjocConfig = AjocConfig {
     downmix: AjocDownmix::Dynamic,
     ..CONFIG
 };
 
 fn score<const N: usize>(
-    config: M3Config,
+    config: AjocConfig,
     meta: &[ObjectMetadata],
     voices: &[Vec<f32>],
     chunk: usize,
@@ -90,7 +90,7 @@ fn final_quantization_and_scoring_are_independent_of_chunks() {
     };
     let meta = [fixed(p, 0.0), fixed(p, -3.0)];
     let input = [pcm(5207, 7, 750.0), pcm(5207, 2, 1600.0)];
-    let config = M3Config {
+    let config = AjocConfig {
         aspx: true,
         rate: RateControl::Constant(ConstantBitRate::new(256000).unwrap()),
         allocation: CoreAllocation::RefineWithFill,

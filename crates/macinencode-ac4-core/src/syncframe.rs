@@ -1,6 +1,6 @@
 //! `ac4_syncframe` 封装（`TS103190-1:v1.4.1:G.3`，Part 2 经 `TS103190-2:v1.3.1:C` 沿用）。
 //!
-//! M1 固定使用带 CRC 的同步字 0xAC41（ADR-0003 第 8 条）。`frame_size` 是随后 `raw_ac4_frame` 的字节数：
+//! 单声道固定使用带 CRC 的同步字 0xAC41（ADR-0003 第 8 条）。`frame_size` 是随后 `raw_ac4_frame` 的字节数：
 //! 小于 0xFFFF 时写 16 位，否则先写 0xFFFF 再写 24 位（`TS103190-1:v1.4.1:G.3.2`）。
 //! CRC 覆盖 `frame_size` 字段和 `raw_ac4_frame`，不含同步字（`TS103190-1:v1.4.1:G.4.2`）。
 

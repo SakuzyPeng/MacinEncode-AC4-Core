@@ -1,10 +1,10 @@
-//! M1 实验性局部细化。以块自适应量化为起点，用两个带宽模型回放，仅在当前输出跳步的频带误差超限时试选比例因子。
+//! 单声道实验性局部细化。以块自适应量化为起点，用两个带宽模型回放，仅在当前输出跳步的频带误差超限时试选比例因子。
 //! 搜索次序、门限和轮数都是工程选择，见 ADR-0003。
 
 mod model;
 
 use crate::asf::{block_scale_factor, encode, quantize_lines, reconstruct_lines};
-use crate::encoder::M1Config;
+use crate::encoder::MonoConfig;
 use crate::error::{Error, Result};
 use crate::frame::{SequenceCounter, write_raw_frame};
 use crate::mdct::{LONG_BLOCK_LINES as N, LongFrameMdct};
@@ -63,11 +63,11 @@ pub(crate) struct LocalRefiner {
     model: Model,
     blocks: VecDeque<Block>,
     next: usize,
-    config: M1Config,
+    config: MonoConfig,
 }
 
 impl LocalRefiner {
-    pub(crate) fn new(config: M1Config) -> Self {
+    pub(crate) fn new(config: MonoConfig) -> Self {
         Self {
             model: Model::new(),
             blocks: VecDeque::with_capacity(HISTORY + LOOKAHEAD + 1),

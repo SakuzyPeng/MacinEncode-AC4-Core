@@ -87,7 +87,7 @@ mod tables;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 mod wet_matrix;
 
-/// 测试用的确定性粉噪，与例程 `m1_signals` 共用同一实现。
+/// 测试用的确定性粉噪，与例程 `mono_signals` 共用同一实现。
 #[cfg(all(test, feature = "spec-tables", feature = "ajoc-tables"))]
 #[path = "../examples/support/noise.rs"]
 mod test_noise;
@@ -96,16 +96,16 @@ mod test_noise;
 pub use ajoc::AjocQuantization;
 #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
 pub use ajoc_encoder::{
-    AjocAnalysis, AjocBandSelection, AjocDataPoints, AjocEncoder, AjocOptions, AjocParameterCoding,
-    AjocRouting, ConstantRateFrame, CoreAllocation, FrameDependency, IFrameBounds, M3Config,
-    M3Encoder, M3GainDeviation, M3Record, QualityEstimate, RoutingReport,
+    AjocAnalysis, AjocBandSelection, AjocConfig, AjocDataPoints, AjocEncoder, AjocGainDeviation,
+    AjocOptions, AjocParameterCoding, AjocRecord, AjocRouting, ConstantRateFrame, CoreAllocation,
+    FiveChannelAjocEncoder, FrameDependency, IFrameBounds, QualityEstimate, RoutingReport,
 };
 #[cfg(feature = "ajoc-tables")]
 pub use aspx::{AspxEnvelope, MAX_ASPX_NOISE_INDEX, MAX_ASPX_SIGNAL_INDEX};
 pub use bits::BitWriter;
 pub use crc::Crc16;
 #[cfg(feature = "spec-tables")]
-pub use encoder::{M1_DELAY, M1Config, M1Encoder, M1Record};
+pub use encoder::{MONO_DELAY, MonoConfig, MonoEncoder, MonoRecord};
 pub use error::{Error, MetadataIssue, Power, Result};
 #[cfg(feature = "spec-tables")]
 pub use five_one_encoder::{FiveOneConfig, FiveOneEncoder, FiveOneRecord};
@@ -127,7 +127,7 @@ pub use mp4::{
 };
 pub use oamd::{OamdBlock, OamdFrame, ObjectGain, ObjectPosition, ObjectProperties};
 #[cfg(feature = "spec-tables")]
-pub use object_encoder::{M2Config, M2Encoder, M2Record};
+pub use object_encoder::{DirectObjectConfig, DirectObjectEncoder, DirectObjectRecord};
 pub use playback::{AjocPlayback, PlaybackStatus, PlaybackTarget};
 pub use rate::{ConstantBitRate, MAX_CONSTANT_BIT_RATE, RateControl};
 pub use scene::{

@@ -1,8 +1,8 @@
-//! M1、M2、声道式 5.1 与 A-JOC 的 ISO BMFF（MP4）封装（`TS103190-2:v1.3.1:E`，ADR-0003 第 8 条、ADR-0004 第 8 条、
+//! 单声道、直接对象、声道式 5.1 与 A-JOC 的 ISO BMFF（MP4）封装（`TS103190-2:v1.3.1:E`，ADR-0003 第 8 条、ADR-0004 第 8 条、
 //! ADR-0005 第 6 条、ADR-0006、ADR-0008 第 4 条、ADR-0009 第 2 条）。
 //!
 //! 写出非分片的单轨文件，依次是 `ftyp`、`moov` 和 `mdat`。每个 sample 是一个 `raw_ac4_frame`，
-//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。M1 和 5.1 全部为同步样本。对象和 A-JOC 轨含依赖帧时，`stss` 列出每个全局 I 帧
+//! 不带同步帧头（`TS103190-2:v1.3.1:E.3`）。单声道和 5.1 全部为同步样本。对象和 A-JOC 轨含依赖帧时，`stss` 列出每个全局 I 帧
 //! （`TS103190-2:v1.3.1:E.2`）。movie 与 media 的时间刻度都是 48000，每个 sample 时长 2048（表 E.1）。
 //!
 //! `elst` 只有一条速率为 1 的编辑：`media_time = D`、`segment_duration = N`，播放时呈现媒体时间轴上的
@@ -10,7 +10,7 @@
 //! 调用方负责让首帧的 `sequence_counter` 为 0（`TS103190-2:v1.3.1:E.2`）。
 //!
 //! 各子集的样本条目都写 `channelcount = 2`，声道或对象的组成由帧内 TOC 和 `dac4` 描述（ADR-0006）。
-//! M2 的 `dac4` 描述直接编码的对象，5.1 的 `dac4` 描述一个声道式 5.1 子流，A-JOC 的 `dac4` 描述静态或动态核心
+//! 直接对象的 `dac4` 描述直接编码的对象，5.1 的 `dac4` 描述一个声道式 5.1 子流，A-JOC 的 `dac4` 描述静态或动态核心
 //! 和上混对象数。
 //!
 //! 所有盒都用 32 位大小和版本 0。数值放不下时返回 [`Error::ContainerFieldOverflow`]，不写 64 位字段。
@@ -54,9 +54,9 @@ const CHANNELCOUNT: u16 = 2;
 /// 样本条目描述的码流配置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StreamConfig {
-    /// M1：单声道声道式子流。
+    /// 单声道的声道式子流。
     Mono,
-    /// M2：1 或 2 个直接编码的动态对象。
+    /// 直接对象：1 或 2 个直接编码的动态对象。
     Objects(usize),
     /// ADR-0005：一个声道式 5.1 子流。
     FiveOne,
@@ -73,7 +73,7 @@ enum StreamConfig {
     },
 }
 
-/// 写出 M1 的 MP4 文件。`raw_frames` 是按顺序排列的 `raw_ac4_frame`。
+/// 写出单声道的 MP4 文件。`raw_frames` 是按顺序排列的 `raw_ac4_frame`。
 ///
 /// # Errors
 ///
@@ -86,12 +86,12 @@ pub fn write_mp4<F: AsRef<[u8]>>(raw_frames: &[F], edit: EditWindow) -> Result<V
     write_track(raw_frames, edit, StreamConfig::Mono)
 }
 
-/// 写出 M2 的 MP4 文件：`raw_frames` 是 [`crate::write_object_frame`] 写出的帧，每帧载 `objects` 个对象。
+/// 写出直接对象的 MP4 文件：`raw_frames` 是 [`crate::write_object_frame`] 写出的帧，每帧载 `objects` 个对象。
 ///
 /// # Errors
 ///
 /// - `objects` 不是 1 或 2：[`Error::UnsupportedObjectCount`]。
-/// - TOC 的码率信令超出 M2 子集（`b_wait_frames = 0`）或同步标志不可读：[`Error::InvalidObjectToc`]。
+/// - TOC 的码率信令超出直接对象子集（`b_wait_frames = 0`）或同步标志不可读：[`Error::InvalidObjectToc`]。
 /// - 首样本依赖前帧：[`Error::FirstFrameNeedsPreroll`]。
 /// - 其余同 [`write_mp4`]。
 pub fn write_object_mp4<F: AsRef<[u8]>>(
@@ -149,7 +149,7 @@ pub fn write_ajoc_mp4<F: AsRef<[u8]>>(
     )
 }
 
-/// 把 M9 的动态核心样本封装为单轨 MP4。全带路数与兼容等级整轨不变。
+/// 把多路动态核心样本封装为单轨 MP4。全带路数与兼容等级整轨不变。
 ///
 /// # Errors
 ///
@@ -653,11 +653,11 @@ fn ac4_dsi_v1(config: StreamConfig) -> Result<Vec<u8>> {
 
 /// `ac4_presentation_v1_dsi`（`TS103190-2:v1.3.1:E.10.1`），含 `ac4_substream_group_dsi`（E.11.1）。
 ///
-/// M2 的字段取值见 ADR-0004 第 8 条：`md_compat = 1`，presentation 不是声道式的，不写声道模式和声道组；
+/// 直接对象的字段取值见 ADR-0004 第 8 条：`md_compat = 1`，presentation 不是声道式的，不写声道模式和声道组；
 /// 子流组的 `n_substreams` 等于音频子流数，每个子流只含动态对象。5.1 见 ADR-0005 第 6 条：`md_compat = 1`，
-/// 声道模式 5.1，presentation 与唯一子流的声道组相同。M1、M2 与 5.1 的核心解码标志见 ADR-0006。
-/// M3 见 ADR-0008 第 4 条：presentation 不是声道式的，另声明 5.0 核心；唯一子流写 A-JOC 的对象数。
-/// M4-1 的动态核心见 ADR-0009 第 2 条：核心解码不是声道式的，子流另写核心对象数。A-JOC 的 `md_compat` 见
+/// 声道模式 5.1，presentation 与唯一子流的声道组相同。单声道、直接对象与 5.1 的核心解码标志见 ADR-0006。
+/// A-JOC 见 ADR-0008 第 4 条：presentation 不是声道式的，另声明 5.0 核心；唯一子流写 A-JOC 的对象数。
+/// 动态核心见 ADR-0009 第 2 条：核心解码不是声道式的，子流另写核心对象数。A-JOC 的 `md_compat` 见
 /// ADR-0018 第 3 条。
 fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
     let mut w = BitWriter::new(32)?;
@@ -702,7 +702,7 @@ fn ac4_presentation_v1_dsi(config: StreamConfig) -> Result<Vec<u8>> {
             AjocDownmix::Dynamic => w.write_bool(false)?, // b_presentation_core_channel_coded
         }
     } else {
-        // M1、M2 与 5.1 的 pres_ch_mode_core 都为 −1，表 E.11 的编码栏在此条件下要求 b_presentation_core_differs = 1，
+        // 单声道、直接对象与 5.1 的 pres_ch_mode_core 都为 −1，表 E.11 的编码栏在此条件下要求 b_presentation_core_differs = 1，
         // ADR-0006 采用 Dolby 公开复用器的互操作取值 0。于是不写 b_presentation_core_channel_coded 和
         // dsi_presentation_channel_mode_core，直接写 b_presentation_filter（E.10.1）。
         w.write_bool(false)?; // b_presentation_core_differs
@@ -902,7 +902,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_m1_track_layout() {
+    fn writes_the_mono_track_layout() {
         let frames = silent_frames(12);
         let edit = EditWindow {
             delay: 1000,
@@ -1016,7 +1016,7 @@ mod tests {
     }
 
     #[test]
-    fn object_track_differs_from_m1_only_in_the_sample_entry() {
+    fn object_track_differs_from_mono_only_in_the_sample_entry() {
         let frames = object_frames(3);
         let edit = EditWindow {
             delay: 3392,
@@ -1032,11 +1032,11 @@ mod tests {
         assert_eq!(dac4, hex(EXPECTED_OBJECT_DSI[0]));
         assert_eq!(child(&file, b"mdat"), frames.concat().as_slice());
 
-        // 换成 M1 的样本条目后，盒的结构相同：M2 的 dac4 不写声道模式和声道组，比 M1 少 6 字节。
-        let m1 = write_mp4(&frames, edit).expect("文件应能写出");
-        assert_eq!(file.len().checked_add(6), Some(m1.len()));
-        assert_eq!(boxes(&m1).len(), boxes(&file).len());
-        assert_eq!(child(&m1, b"mdat"), child(&file, b"mdat"));
+        // 换成单声道的样本条目后，盒的结构相同：直接对象的 dac4 不写声道模式和声道组，比单声道少 6 字节。
+        let mono = write_mp4(&frames, edit).expect("文件应能写出");
+        assert_eq!(file.len().checked_add(6), Some(mono.len()));
+        assert_eq!(boxes(&mono).len(), boxes(&file).len());
+        assert_eq!(child(&mono, b"mdat"), child(&file, b"mdat"));
     }
 
     #[test]
@@ -1220,12 +1220,12 @@ mod tests {
     fn five_one_dsi_matches_the_bit_level_derivation() {
         let dsi = ac4_dsi_v1(StreamConfig::FiveOne).expect("DSI 应放得下");
         assert_eq!(dsi, hex(EXPECTED_FIVE_ONE_DSI));
-        // 与 M1 只差 md_compat、声道模式和两处声道组，长度相同。
+        // 与单声道只差 md_compat、声道模式和两处声道组，长度相同。
         assert_eq!(dsi.len(), hex(EXPECTED_DSI).len());
     }
 
     #[test]
-    fn five_one_track_differs_from_m1_only_in_the_dac4_payload() {
+    fn five_one_track_differs_from_mono_only_in_the_dac4_payload() {
         let frames = five_one_frames(3);
         let edit = EditWindow {
             delay: 3392,
@@ -1241,22 +1241,22 @@ mod tests {
         assert_eq!(dac4, hex(EXPECTED_FIVE_ONE_DSI));
         assert_eq!(child(&file, b"mdat"), frames.concat().as_slice());
 
-        // 同一组帧按 M1 的样本条目封装：两个 dac4 等长，样本条目的其余字段相同，所以只有 dac4 的内容不同。
-        let m1 = write_mp4(&frames, edit).expect("文件应能写出");
-        assert_eq!(file.len(), m1.len());
+        // 同一组帧按单声道的样本条目封装：两个 dac4 等长，样本条目的其余字段相同，所以只有 dac4 的内容不同。
+        let mono = write_mp4(&frames, edit).expect("文件应能写出");
+        assert_eq!(file.len(), mono.len());
         let start = file
             .windows(4)
             .position(|kind| kind == b"dac4")
             .and_then(|at| at.checked_add(4))
             .expect("文件含 dac4");
         let end = start.checked_add(dac4.len()).expect("不溢出");
-        assert_eq!(file.get(..start), m1.get(..start));
-        assert_eq!(file.get(end..), m1.get(end..));
-        assert_ne!(file.get(start..end), m1.get(start..end));
+        assert_eq!(file.get(..start), mono.get(..start));
+        assert_eq!(file.get(end..), mono.get(end..));
+        assert_ne!(file.get(start..end), mono.get(start..end));
     }
 
     /// 以下两个向量取自测试外按附录 E 语法表另写的 Python 位级原型，原型同时复现了 `EXPECTED_DSI` 和
-    /// `EXPECTED_OBJECT_DSI`。与单对象 M2 相比，多出核心模式的 4 位和 A-JOC 子流的 8 位。
+    /// `EXPECTED_OBJECT_DSI`。与单对象直接对象相比，多出核心模式的 4 位和 A-JOC 子流的 8 位。
     const EXPECTED_AJOC_DSI: [(usize, &str); 2] = [
         (1, "20ba01600000001fffffffe0010af90000062008c0400000"),
         (15, "20ba01600000001fffffffe0010af90000062008ce400000"),
@@ -1281,7 +1281,7 @@ mod tests {
 
     /// ADR-0009 复测用 GPAC 26.02 封装 26 帧动态 SIMPLE 码流，再按表 E.11 只把 presentation DSI 改为
     /// `b_presentation_core_differs = 1`、`b_presentation_core_channel_coded = 0`
-    /// （docs/verification/m4-controls-6a9f915.json 中 `dynamic_core_dsi` 的变体 1，DRP 实解）。
+    /// （动态核心对照记录（6a9f915） 中 `dynamic_core_dsi` 的变体 1，DRP 实解）。
     const REMUXED_DYNAMIC_DSI: &str = "20ba01000000001fffffffe0010af90000048022401000c0";
 
     /// 本写法与重封装对照只差两处既有取值：第 3 字节含 `bit_rate_mode = 3`（ADR-0003 第 8 条），可选尾字节全为 0。

@@ -77,7 +77,7 @@ gain -3
 event 18944 0 position 1 1 0
 ```
 
-Coordinates lie in `[-1, 1]` with X pointing right, Y forward and Z up. Events use integer sample positions. With a prebuilt package, add the directory containing the executables to `PATH`, create an empty `out` directory and run `m3_encode --core-channels 7 --cbr 256 scene.txt out`.
+Coordinates lie in `[-1, 1]` with X pointing right, Y forward and Z up. Events use integer sample positions. With a prebuilt package, add the directory containing the executables to `PATH`, create an empty `out` directory and run `ajoc_encode --core-channels 7 --cbr 256 scene.txt out`.
 
 To build from source and encode the same scene with a seven-channel dynamic core at 256 kbps, run the following commands.
 
@@ -88,7 +88,7 @@ cargo build --locked --release --all-features --examples
 
 ```bash
 mkdir -p out
-"${CARGO_TARGET_DIR:-target}/release/examples/m3_encode" --core-channels 7 --cbr 256 scene.txt out
+"${CARGO_TARGET_DIR:-target}/release/examples/ajoc_encode" --core-channels 7 --cbr 256 scene.txt out
 ```
 
 This writes `scene.ac4` and `scene.mp4` to `out/`.
@@ -99,23 +99,23 @@ The encoders are currently exposed as example programs. There is no separate com
 
 | Example | Input | Output |
 | --- | --- | --- |
-| `m3_encode` | Scene with 1–20 objects, optional LFE | A-JOC object stream |
-| `m2_encode` | Scene with 1–2 objects | Directly coded object stream |
+| `ajoc_encode` | Scene with 1–20 objects, optional LFE | A-JOC object stream |
+| `object_encode` | Scene with 1–2 objects | Directly coded object stream |
 | `five_one_encode` | Six-channel WAV | Channel-based 5.1 stream |
-| `m1_encode` | Mono WAV | Mono stream |
+| `mono_encode` | Mono WAV | Mono stream |
 
 **Let the encoder choose the core width.** It protects the worst object, then picks the width with the highest average predicted SNR:
 
 ```bash
 mkdir -p out/quality
-m3_encode --core-channels quality --cbr 256 --auto-tune scene.txt out/quality
+ajoc_encode --core-channels quality --cbr 256 --auto-tune scene.txt out/quality
 ```
 
 **Restrict the playback target** to configurations measured as audible in the default mode of Dolby Reference Player:
 
 ```bash
 mkdir -p out/drp
-m3_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt out/drp
+ajoc_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt out/drp
 ```
 
 **Use it as a library** with the `spec-tables` and `ajoc-tables` features enabled:
@@ -123,7 +123,7 @@ m3_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt ou
 ```rust
 use macinencode_ac4_core::{
     AjocCoreLayout, AjocDownmix, AjocEncoder, AjocParameterCoding, ConstantBitRate, CoreAllocation,
-    EditWindow, Error, Event, FrameDependency, GainRamps, M3Config, MdCompat, ObjectMetadata,
+    EditWindow, Error, Event, FrameDependency, GainRamps, AjocConfig, MdCompat, ObjectMetadata,
     RateControl, RoomPosition, Timeline, write_dynamic_ajoc_mp4,
 };
 
@@ -149,7 +149,7 @@ fn encode(vocal: &[f32], guitar: &[f32]) -> Result<Vec<u8>, Error> {
         },
     ];
     let rate = RateControl::Constant(ConstantBitRate::new(256_000)?);
-    let config = M3Config {
+    let config = AjocConfig {
         downmix: AjocDownmix::Dynamic,
         aspx: false,
         lfe: false,
@@ -202,22 +202,22 @@ Module responsibilities, the time model and dependency boundaries are described 
 
 | Milestone | Status | Summary |
 | --- | --- | --- |
-| M1 Mono | ✅ Accepted | ASF long frames in both containers, 11 standard signals pass in DRP and Librempeg |
-| M2 Directly coded objects | ✅ Accepted (restricted) | 1–2 objects with OAMD |
+| Mono | ✅ Accepted | ASF long frames in both containers, 11 standard signals pass in DRP and Librempeg |
+| Directly coded objects | ✅ Accepted (restricted) | 1–2 objects with OAMD |
 | Channel-based 5.1 | ✅ Accepted (restricted) | All five full-band channels pass, boundary frames near the LFE limit are judged separately |
-| M3 Static-core A-JOC | ✅ Checked by decoding (restricted) | 1–15 objects over a static 5.0 core, kept as a regression baseline |
-| M4 Dynamic core and A-SPX | ✅ Checked by decoding (restricted) | Five-channel dynamic downmix and minimal long-frame A-SPX |
-| M5 Independent LFE | ✅ Accepted | One LFE alongside the dynamic core |
-| M6 Constant bit rate | ✅ Accepted | Per-frame budgets, a uniform offset and `fill_area` |
-| M7 Parameter side rate | ✅ Accepted | Band counts, sparse and absent rows, entry interval, time differences, OAMD reuse |
-| M8 Parameter tools, 20 objects | ✅ Accepted (playback limits) | Coarse quantization, two data points, decorrelators, band reduction, smoothing, refinement |
-| M9 Wider cores, program selection | ✅ Accepted (playback limits) | 5, 7, 9 and 11 channels, adaptive routing, built-in scoring, selection and tuning |
+| Static-core A-JOC | ✅ Checked by decoding (restricted) | 1–15 objects over a static 5.0 core, kept as a regression baseline |
+| Dynamic core and A-SPX | ✅ Checked by decoding (restricted) | Five-channel dynamic downmix and minimal long-frame A-SPX |
+| Independent LFE | ✅ Accepted | One LFE alongside the dynamic core |
+| Constant bit rate | ✅ Accepted | Per-frame budgets, a uniform offset and `fill_area` |
+| Parameter side rate | ✅ Accepted | Band counts, sparse and absent rows, entry interval, time differences, OAMD reuse |
+| Parameter tools, 20 objects | ✅ Accepted (playback limits) | Coarse quantization, two data points, decorrelators, band reduction, smoothing, refinement |
+| Wider cores, program selection | ✅ Accepted (playback limits) | 5, 7, 9 and 11 channels, adaptive routing, built-in scoring, selection and tuning |
 
 "Accepted" means that a milestone met the conditions set in its decision record, not that it covers the whole specification. Results, records and open questions are in the [roadmap](docs/ROADMAP.md).
 
 ## Known Limitations
 
-- **Distortion at low bit rates.** Among the configurations selected in the M9 acceptance runs, the worst single object measured only 0.479 dB SNR, with 15 objects at 128 kbps. Scenes with 18 and 20 objects exceed the budget at 128 kbps even with tuning, and encoding fails.
+- **Distortion at low bit rates.** Among the configurations selected in the program selection acceptance runs, the worst single object measured only 0.479 dB SNR, with 15 objects at 128 kbps. Scenes with 18 and 20 objects exceed the budget at 128 kbps even with tuning, and encoding fails.
 - **Level 7 is silent.** Eleven-channel cores and scenes with 18–20 objects must be signalled as `md_compat = 7`. Dolby Reference Player 4.3.0.19350 with 5.1 output was silent for them in all three modes tested. `--playback` excludes these configurations.
 - **Crosstalk with few bands.** With 7 parameter bands, crowded objects on one plane still leak into each other, and a wider core does not necessarily help.
 - **Restricted input.** Only 48 kHz is accepted. Positions can only jump, gain ramps follow a chosen step convention, and object size and diffuse are not supported. Beds must be converted to objects upstream.

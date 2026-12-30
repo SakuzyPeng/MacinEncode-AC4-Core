@@ -1,4 +1,4 @@
-//! M9 动态核心的全带布局。LFE 由单独的 mono_data(1) 传输，既不占矩阵列，也不计入表 55 的轨道数。
+//! 多路动态核心的全带布局。LFE 由单独的 mono_data(1) 传输，既不占矩阵列，也不计入表 55 的轨道数。
 
 use super::{DYNAMIC_CORE_POSITIONS, MAX_DYNAMIC_AJOC_OBJECTS};
 use crate::error::{Error, Result};

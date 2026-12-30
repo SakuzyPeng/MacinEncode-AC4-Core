@@ -35,7 +35,7 @@ impl Model {
                     / 64.0
             })
             .collect();
-        // IEC 61260-1 十进制 1/3 倍频程，与 m1_compare 的周期 Hann 窗和频点归属一致。
+        // IEC 61260-1 十进制 1/3 倍频程，与 mono_compare 的周期 Hann 窗和频点归属一致。
         let edges: Vec<_> = (-35..=27)
             .step_by(2)
             .map(|e| 1000.0 * libm::pow(10.0, f64::from(e) / 20.0))

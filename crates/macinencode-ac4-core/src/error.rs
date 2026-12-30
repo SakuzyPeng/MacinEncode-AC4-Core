@@ -34,7 +34,7 @@ pub enum Error {
     SyncFrameTooLarge { bytes: usize },
     /// MP4 轨道没有任何帧。
     EmptyTrack,
-    /// M2 码流或轨道的首帧必须能独立建立对象状态。
+    /// 直接对象码流或轨道的首帧必须能独立建立对象状态。
     FirstFrameNeedsPreroll,
     /// 第 `index` 个对象样本的 TOC 无效，或 A-JOC 子流边界及固定元数据与子集不符。
     InvalidObjectToc { index: usize },
@@ -92,7 +92,7 @@ pub enum Error {
         expected: usize,
         found: usize,
     },
-    /// 对象数不在所用子集的 1 到 `max` 之内：M2 为 2（ADR-0004 第 1 条），A-JOC 的静态核心为 15（ADR-0008 第 1 条），
+    /// 对象数不在所用子集的 1 到 `max` 之内：直接对象为 2（ADR-0004 第 1 条），A-JOC 的静态核心为 15（ADR-0008 第 1 条），
     /// 动态核心为 20（ADR-0018 第 1 条）。
     UnsupportedObjectCount { objects: usize, max: usize },
     /// 音频子流数与 OAMD 每块的对象数不同。
@@ -120,11 +120,11 @@ pub enum Error {
     LfeBandsOutOfRange { max_sfb: u8 },
     /// 声道式 5.1 的音频与 presentation 子流合计超过 ADR-0005 的互操作上限。
     FiveOnePayloadTooLarge { bytes: usize, limit_bytes: usize },
-    /// M2 或 M3 一帧的全部子流合计 `bytes` 字节，超过 ADR-0004、ADR-0008 的互操作上限 `limit_bytes`。
+    /// 直接对象或 A-JOC 一帧的全部子流合计 `bytes` 字节，超过 ADR-0004、ADR-0008 的互操作上限 `limit_bytes`。
     SubstreamPayloadTooLarge { bytes: usize, limit_bytes: usize },
-    /// M3 的静态下混按 `R + 1` 步渲染增益渐变（ADR-0008 第 5 条），不接受 `ramps r` 的步数约定。
+    /// A-JOC 的静态下混按 `R + 1` 步渲染增益渐变（ADR-0008 第 5 条），不接受 `ramps r` 的步数约定。
     GainRampsUnsupported,
-    /// M3 一帧给出 `parameter_rows` 个对象的 dry 参数，OAMD 每块有 `oamd_objects` 个对象。
+    /// A-JOC 一帧给出 `parameter_rows` 个对象的 dry 参数，OAMD 每块有 `oamd_objects` 个对象。
     AjocObjectMismatch {
         parameter_rows: usize,
         oamd_objects: usize,

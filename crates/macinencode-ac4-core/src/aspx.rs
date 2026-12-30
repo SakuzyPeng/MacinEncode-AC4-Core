@@ -1,4 +1,4 @@
-//! ADR-0009 M4-2 的最小 A-SPX：动态五点核心的 `var_channel_element` 改用 A-SPX 时写出的配置和逐元素数据。
+//! ADR-0009 的最小 A-SPX：动态五点核心的 `var_channel_element` 改用 A-SPX 时写出的配置和逐元素数据。
 //!
 //! 主表取高分辨率模板、`aspx_start_freq = 7`、`aspx_stop_freq = 0`，即子带 40–62 的 8 组；每个元素在 I 帧写
 //! `aspx_xover_subband_offset = 7`，交叉子带 `sbx = 59`，A-SPX 频段只有子带 59–61 一组（伪代码 67、68，
@@ -85,11 +85,11 @@ impl AspxEnvelope {
     }
 }
 
-/// M9 的七至十一路共享一个包络组，逐组估计能避免窄带复制源只占一条子带时损失能量。
+/// 七至十一路共享一个包络组，逐组估计能避免窄带复制源只占一条子带时损失能量。
 /// 解码含义见 TS103190-1:v1.4.1:5.7.6.4.2.1，选用哪一种是工程决策（ADR-0020）。
 pub(crate) const WIDE_ASPX_SETTINGS: AspxSettings = AspxSettings {
     interpolation: false,
-    ..M4_2_ASPX_SETTINGS
+    ..ASPX_SETTINGS
 };
 
 /// `aspx_config()` 中本子集不受语法约束的字段，以及压扩的关闭写法。
@@ -113,11 +113,11 @@ pub(crate) struct AspxSettings {
     pub(crate) compand_avg: bool,
 }
 
-/// M4-2 写出的取值，与 ADR-0009 复测中 DRP 实解过的动态 A-SPX 码流相同：`aspx_quant_mode_env = 0`、
+/// A-SPX 写出的取值，与 ADR-0009 复测中 DRP 实解过的动态 A-SPX 码流相同：`aspx_quant_mode_env = 0`、
 /// `aspx_noise_sbg = 0`、`aspx_num_env_bits_fixfix = 0`、`aspx_freq_res_mode = 3`（缺省高分辨率，不写
 /// `aspx_freq_res`），压扩写 `sync_flag = 1`、`b_compand_on = 0`、`b_compand_avg = 0`。复测记录没有列出这几项，
 /// 由六条对照码流的 SHA-256 唯一确定。
-pub(crate) const M4_2_ASPX_SETTINGS: AspxSettings = AspxSettings {
+pub(crate) const ASPX_SETTINGS: AspxSettings = AspxSettings {
     interpolation: true,
     quant_mode_env: 0,
     noise_sbg: 0,
@@ -268,7 +268,7 @@ mod tests {
     /// FIXFIX 的包络数位宽和频率分辨率模式。压扩只写一个同步标志和一路关闭（表 49、50）。
     #[test]
     fn config_and_companding_follow_the_syntax_tables() {
-        let settings = M4_2_ASPX_SETTINGS;
+        let settings = ASPX_SETTINGS;
         assert_eq!(
             bits(|w| write_aspx_config(w, &settings)),
             "0".to_owned() + "111" + "00" + "1" + "1" + "0" + "0" + "00" + "0" + "11"
@@ -289,7 +289,7 @@ mod tests {
     /// 一组 TNA 和三个工具标志都为零，最后是信号与噪声的 F0 码字（表 51、53–55、57、58）。
     #[test]
     fn one_channel_data_writes_the_offset_only_in_i_frames() {
-        let settings = M4_2_ASPX_SETTINGS;
+        let settings = ASPX_SETTINGS;
         let envelope = AspxEnvelope::new(32, 12).expect("索引合法");
         let body = "00".to_owned()
             + "00"
@@ -311,7 +311,7 @@ mod tests {
     /// 每类先第一声道（表 52、56）。
     #[test]
     fn two_channel_data_codes_both_channels_separately() {
-        let settings = M4_2_ASPX_SETTINGS;
+        let settings = ASPX_SETTINGS;
         let first = AspxEnvelope::new(0, 29).expect("索引合法");
         let second = AspxEnvelope::new(70, 0).expect("索引合法");
         let expected = "111".to_owned()

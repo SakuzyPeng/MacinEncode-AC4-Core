@@ -73,7 +73,7 @@ impl Control {
         Ok(stream)
     }
 
-    /// M3 写帧器能表达的用例在第 `k` 帧写的细量化索引：五列相同。粗量化切换用例返回 `None`。
+    /// A-JOC 写帧器能表达的用例在第 `k` 帧写的细量化索引：五列相同。粗量化切换用例返回 `None`。
     fn fine_index(self, k: u16) -> Option<u8> {
         match self {
             Self::Impulse { step, .. } => Some(if step && k < SWITCH_FRAME { 50 } else { 60 }),
@@ -391,7 +391,7 @@ fn reproduce_drp_controls() -> std::result::Result<(), Box<dyn std::error::Error
         reference.extend(crate::write_sync_frame(&raw)?);
     }
     verify(
-        "marker-m2.ac4",
+        "marker-direct.ac4",
         &reference,
         "c1c95488f0810beba494385977b12ec725a8da7eeacd2504314f99268e77459d",
     )?;
@@ -441,7 +441,7 @@ enum Frame12 {
 
 /// ADR-0009 的单脉冲对照：有声谱放在核心列 `channel`，其余四列为零谱；一个 0 dB 中置上混对象。
 #[derive(Clone, Copy)]
-struct M4Control {
+struct DynamicControl {
     channel: usize,
     sample: usize,
     step: bool,
@@ -452,7 +452,7 @@ struct M4Control {
     aspx: Option<AspxEnvelope>,
 }
 
-impl M4Control {
+impl DynamicControl {
     fn anchor(channel: usize) -> Self {
         Self {
             channel,
@@ -511,7 +511,7 @@ impl M4Control {
         let envelopes = self.aspx.map(|envelope| [envelope; AJOC_CORE_CHANNELS]);
         let aspx = envelopes.as_ref().map(|envelopes| AspxCore {
             envelopes,
-            settings: &M4_2_ASPX_SETTINGS,
+            settings: &ASPX_SETTINGS,
         });
         let mut frames = Vec::new();
         for k in 0..26 {
@@ -594,16 +594,16 @@ impl M4Control {
     }
 }
 
-/// ADR-0009 的动态 SIMPLE 与 A-SPX 对照。各摘要来自 docs/verification/m4-controls-6a9f915.json 中 DRP 实解的输入。
+/// ADR-0009 的动态 SIMPLE 与 A-SPX 对照。各摘要来自 动态核心对照记录（6a9f915） 中 DRP 实解的输入。
 /// 五锚点、依赖帧和高频包络对照的上混块沿用 ADR-0008 历史对照的缺省 trim；时序对照的上混块逐对象关闭 trim，
 /// 直接由 [`write_ajoc_frame`] 或 [`write_aspx_ajoc_frame`] 写出。
 #[test]
-fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>> {
+fn reproduce_dynamic_controls() -> std::result::Result<(), Box<dyn std::error::Error>> {
     use AjocDownmix::{Dynamic, Static};
     let output = std::env::var_os("MACINENCODE_AJOC_PROBE_PARENT")
         .map(|parent| {
             tempfile::Builder::new()
-                .prefix("m4-controls-")
+                .prefix("dynamic-controls-")
                 .tempdir_in(parent)
         })
         .transpose()?;
@@ -648,7 +648,7 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
         ),
     ];
     for (channel, (name, static_sha, dynamic_sha)) in anchors.into_iter().enumerate() {
-        let control = M4Control::anchor(channel);
+        let control = DynamicControl::anchor(channel);
         for (downmix, label, expected) in [
             (Static, "static", static_sha),
             (Dynamic, "simple", dynamic_sha),
@@ -697,7 +697,7 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
         ),
     ];
     for (name, sample, step, static_sha, dynamic_sha) in timing {
-        let control = M4Control {
+        let control = DynamicControl {
             channel: 2,
             sample,
             step,
@@ -717,9 +717,9 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
             );
         }
     }
-    let dependent = |frame12| M4Control {
+    let dependent = |frame12| DynamicControl {
         frame12,
-        ..M4Control::anchor(2)
+        ..DynamicControl::anchor(2)
     };
     let shared = dependent(Frame12::Shared).frames(Dynamic, ObjectTrim::Default, &mdct)?;
     let local = dependent(Frame12::CoreLocal).frames(Dynamic, ObjectTrim::Default, &mdct)?;
@@ -741,7 +741,7 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
         dependent(Frame12::Shared).library_frames(Dynamic, &mdct)?,
         dependent(Frame12::Shared).frames(Dynamic, ObjectTrim::Disabled, &mdct)?
     );
-    // M4-2 的动态 A-SPX 对照，五路共用一组索引。时序对照用信号 0、噪声 29，与 SIMPLE 版本共用置零后的核心谱；
+    // 动态 A-SPX 对照，五路共用一组索引。时序对照用信号 0、噪声 29，与 SIMPLE 版本共用置零后的核心谱；
     // 高频包络对照取五锚点的中置底稿，只把信号索引从 0 改为 32，噪声均为 12。
     let aspx_timing = [
         (
@@ -770,7 +770,7 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
         ),
     ];
     for (name, sample, step, expected) in aspx_timing {
-        let control = M4Control {
+        let control = DynamicControl {
             channel: 2,
             sample,
             step,
@@ -795,9 +795,9 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
             "af9fe69defe498b6762b4fe1b1f56cbac735b8f12020b5f815a7915511b3951d",
         ),
     ] {
-        let control = M4Control {
+        let control = DynamicControl {
             aspx: Some(AspxEnvelope::new(signal, 12)?),
-            ..M4Control::anchor(2)
+            ..DynamicControl::anchor(2)
         };
         let path = format!("envelope/env-{signal}-12.ac4");
         verify(
@@ -812,7 +812,7 @@ fn reproduce_m4_controls() -> std::result::Result<(), Box<dyn std::error::Error>
         );
     }
     if let Some(dir) = output {
-        eprintln!("M4 controls: {}", dir.keep().display());
+        eprintln!("dynamic core controls: {}", dir.keep().display());
     }
     Ok(())
 }

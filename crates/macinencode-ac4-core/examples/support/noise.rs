@@ -1,6 +1,6 @@
 //! 测试信号用的确定性噪声：SplitMix64 伪随机序列、Box–Muller 高斯数和 Paul Kellet 粉噪滤波器。
 //!
-//! 只用整数环绕运算、`libm` 和 IEEE 基本运算，各平台逐位相同。例程 `m1_signals` 用它写 ADR-0003 的粉噪和
+//! 只用整数环绕运算、`libm` 和 IEEE 基本运算，各平台逐位相同。例程 `mono_signals` 用它写 ADR-0003 的粉噪和
 //! 噪声脉冲；库的测试以同一实现重建 ADR-0011 码率探针的粉噪对象。
 
 use core::f64::consts::TAU;

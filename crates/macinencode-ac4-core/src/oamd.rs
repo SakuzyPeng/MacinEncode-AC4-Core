@@ -1,4 +1,4 @@
-//! M2 的 OAMD 子流（`TS103190-2:v1.3.1:6.2.2.4`、`TS103190-2:v1.3.1:6.2.8`），取值见 ADR-0004 第 4–6 条。
+//! 直接对象的 OAMD 子流（`TS103190-2:v1.3.1:6.2.2.4`、`TS103190-2:v1.3.1:6.2.8`），取值见 ADR-0004 第 4–6 条。
 //!
 //! 每帧都写公共数据和定时数据，动态数据为 `oamd_dyndata_multi`。对象属性只有增益和标准精度的绝对位置。
 //! 每个块写出全部属性。帧首立即建立全部对象状态时写 `b_oamd_ndot = 1`，各对象第 0 块省去复用和差分标志
@@ -227,7 +227,7 @@ pub struct OamdFrame {
 }
 
 impl OamdFrame {
-    /// 构造一帧的 OAMD。M2 每帧都发送至少一块，满足 I 帧的块数要求（`TS103190-2:v1.3.1:6.3.9.3.6`）。
+    /// 构造一帧的 OAMD。直接对象每帧都发送至少一块，满足 I 帧的块数要求（`TS103190-2:v1.3.1:6.3.9.3.6`）。
     /// 渲染器按块的顺序逐个等待生效采样（`TS103448:v1.1.1:5.5`），所以偏移因子须严格递增。
     ///
     /// # Errors
@@ -326,7 +326,7 @@ pub(crate) fn write_oamd_substream(frame: &OamdFrame, limit_bytes: usize) -> Res
 }
 
 /// `oamd_common_data()`（`TS103190-2:v1.3.1:6.2.8.1`、`TS103190-2:v1.3.1:6.3.9.2`），取值见 ADR-0004 第 4 条。
-/// M2 写在 OAMD 子流中，M3 写在 `ac4_substream_info_ajoc` 中。
+/// 直接对象写在 OAMD 子流中，A-JOC 写在 `ac4_substream_info_ajoc` 中。
 pub(crate) fn write_oamd_common_data(w: &mut BitWriter) -> Result<()> {
     w.write_bool(true)?; // b_default_screen_size_ratio
     w.write_bool(false)?; // b_bed_object_chan_distribute
@@ -428,7 +428,7 @@ pub(crate) fn write_coded_object_major_dyndata(
     Ok(())
 }
 
-/// 逐个对象写出它在各块的属性：M2 的 `oamd_dyndata_multi` 与 M3 的 `oamd_dyndata_single` 在 `b_alternative = 0`
+/// 逐个对象写出它在各块的属性：直接对象的 `oamd_dyndata_multi` 与 A-JOC 的 `oamd_dyndata_single` 在 `b_alternative = 0`
 /// 时相同（`TS103190-2:v1.3.1:6.2.8.3`、`TS103190-2:v1.3.1:6.2.8.4`）。第 0 块在 `independent` 时省去复用和差分标志，
 /// 即 `b_no_delta = b_iframe && b == 0`，`independent` 分别取 `b_oamd_ndot` 和 `b_audio_ndot`。
 /// A-JOC 动态核心的两份 OAMD 共用 `b_audio_ndot`，所以由调用方给出，而不是由 `frame` 自身推断。
@@ -848,7 +848,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// 字节取自测试外按语法表独立编写的 Python 位级原型，原型同时复现了 ADR-0003 的 M1 正例。
+    /// 字节取自测试外按语法表独立编写的 Python 位级原型，原型同时复现了 ADR-0003 的单声道正例。
     #[test]
     fn single_object_substream_matches_the_prototype() {
         // 公共数据 4 位、定时 13 位、第 0 块 22 位，共 39 位，补齐到 5 字节。
@@ -1023,7 +1023,7 @@ pub(crate) mod tests {
                 "0", "0", "0010", "1", TRIM,
             ]);
             assert_eq!(reused, expected);
-            // 显式写法与 M2 的写法逐位相同。
+            // 显式写法与直接对象的写法逐位相同。
             assert_eq!(
                 coded(&frame, false, OamdCoding::Explicit),
                 bits_of(|w| write_object_major_dyndata(w, &frame, false, ObjectTrim::Disabled))

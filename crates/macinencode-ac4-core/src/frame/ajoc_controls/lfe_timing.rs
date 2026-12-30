@@ -84,7 +84,7 @@ fn historical_frame(
         iframe: true,
         aspx: core.aspx.map(|envelopes| AspxCore {
             envelopes,
-            settings: &M4_2_ASPX_SETTINGS,
+            settings: &ASPX_SETTINGS,
         }),
         lfe: core.lfe,
         links: FrameLinks::NONE,
@@ -151,7 +151,7 @@ fn stream_hash(
 fn reproduces_nine_lfe_timing_streams() -> Result<()> {
     let spectra = timing_spectra()?;
     assert_eq!(spectra.len(), FRAMES);
-    // 每行依次为 m4-lfe-frame-timing-e59b2b3.json 的历史值和 m5-lfe-controls-8226468.json 的正式值。
+    // 每行依次为 核心时序记录（e59b2b3） 的历史值和 LFE 对照记录（8226468） 的正式值。
     for (aspx, step, historical, explicit_trim) in [
         (
             false,

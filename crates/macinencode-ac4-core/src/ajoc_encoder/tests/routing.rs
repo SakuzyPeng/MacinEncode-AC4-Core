@@ -13,8 +13,8 @@ fn centre() -> ObjectMetadata {
     )
 }
 
-fn pair() -> M3Config {
-    M3Config {
+fn pair() -> AjocConfig {
+    AjocConfig {
         downmix: AjocDownmix::Dynamic,
         parameters: AjocParameterCoding {
             bands: AjocBands::new(7).unwrap().into(),
@@ -33,11 +33,11 @@ fn tone(hz: f64, length: usize) -> Vec<f32> {
 
 fn stream<const N: usize>(
     mode: AjocRouting,
-    config: M3Config,
+    config: AjocConfig,
     objects: &[ObjectMetadata],
     voices: &[Vec<f32>],
     part: usize,
-) -> (Vec<Vec<u8>>, M3Record<N>, Option<RoutingReport>) {
+) -> (Vec<Vec<u8>>, AjocRecord<N>, Option<RoutingReport>) {
     let mut encoder = AjocEncoder::<N>::with_routing(config, objects, mode).unwrap();
     let mut frames = Vec::new();
     let length = voices.first().unwrap().len();
@@ -59,7 +59,7 @@ fn stream<const N: usize>(
 fn same_position_requires_overlap_and_independent_input() {
     let objects = [centre(), centre()];
     assert!(matches!(
-        M3Encoder::with_routing(CONFIG, &objects, AjocRouting::Adaptive),
+        FiveChannelAjocEncoder::with_routing(CONFIG, &objects, AjocRouting::Adaptive),
         Err(Error::AdaptiveRoutingNeedsDynamicCore)
     ));
     let a = tone(1500.0, 7169);
@@ -80,7 +80,7 @@ fn same_position_requires_overlap_and_independent_input() {
 
 #[test]
 fn overlap_assignment_survives_chunking_and_preserves_frame_schedule() {
-    let config = M3Config {
+    let config = AjocConfig {
         parameters: AjocParameterCoding {
             smoothing: 7,
             decorrelators: 1,
@@ -168,7 +168,7 @@ fn route_changes_respect_qmf_support_and_return_before_position_change() {
 
 #[test]
 fn dense_low_rate_input_does_not_pay_for_extra_spectra() {
-    let config = M3Config {
+    let config = AjocConfig {
         rate: RateControl::Constant(ConstantBitRate::new(128_000).unwrap()),
         ..pair()
     };

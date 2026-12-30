@@ -1,33 +1,33 @@
-//! M2 编码器：把 1 或 2 路 48 kHz 单声道 PCM 和对象元数据编成直接编码对象的 `raw_ac4_frame`（ADR-0004）。
+//! 直接对象编码器：把 1 或 2 路 48 kHz 单声道 PCM 和对象元数据编成直接编码对象的 `raw_ac4_frame`（ADR-0004）。
 //!
-//! 每个对象本体沿用 M1 的单声道路径（ADR-0004 第 3 条）：第 i 帧的长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，
+//! 每个对象本体沿用单声道路径（ADR-0004 第 3 条）：第 i 帧的长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，
 //! 按块自适应比例因子量化，上限为配置的比例因子。同一 PCM 下，单对象帧的音频子流与
-//! [`crate::M1Encoder::new_block_adaptive`] 写出的音频子流逐字节相同。
+//! [`crate::MonoEncoder::new_block_adaptive`] 写出的音频子流逐字节相同。
 //!
 //! 元数据在构造时由 [`ObjectSchedule`] 一次校验并排块，第 i 帧写入 [`ObjectSchedule::frame`] 给出的 OAMD。
-//! 帧数和本体延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧。
+//! 帧数和本体延迟与单声道相同：输入结束时补零并排空重叠，写足覆盖解码输出 `[D, D + N)` 的帧。
 
 use crate::asf::block_scale_factor;
 use crate::bits::BitWriter;
-use crate::encoder::M1_DELAY;
+use crate::encoder::MONO_DELAY;
 use crate::error::{Error, Result};
 use crate::frame::{LongFrameSpectrum, SequenceCounter, write_object_frame};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::scene::{FRAME_ORIGIN, GainRamps, ObjectMetadata, ObjectSchedule};
 
-/// 首个分析窗相对输入采样 0 的起点，与 M1 相同。
+/// 首个分析窗相对输入采样 0 的起点，与单声道相同。
 const FIRST_WINDOW_START: i64 = -2048;
 
 /// 每帧的输入采样数。
 const HOP: u64 = 2048;
 
-/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与 M1 相同。
+/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与单声道相同。
 const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 
-/// M2 的编码设置。
+/// 直接对象的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct M2Config {
-    /// 块自适应比例因子的上限。ADR-0004 第 3 条沿用 M1 的验收配置 160 和 136。
+pub struct DirectObjectConfig {
+    /// 块自适应比例因子的上限。ADR-0004 第 3 条沿用单声道的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
     pub frame_limit_bytes: usize,
@@ -37,10 +37,10 @@ pub struct M2Config {
 
 /// 编码结果的时间记录（ADR-0002 第 1 条、ADR-0004 第 6 条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct M2Record {
+pub struct DirectObjectRecord {
     /// 首个分析窗相对输入采样 0 的起点。
     pub first_window_start: i64,
-    /// 对象本体的总延迟 `D`，与 M1 相同。
+    /// 对象本体的总延迟 `D`，与单声道相同。
     pub delay: u64,
     /// 帧原点 `Δ`：第 k 帧的 OAMD 帧内偏移从输入采样 `k × 2048 + Δ` 起算。
     pub frame_origin: i64,
@@ -59,12 +59,12 @@ struct Essence {
     current: Box<[f64; LONG_BLOCK_LINES]>,
 }
 
-/// M2 编码器。用 [`M2Encoder::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`M2Encoder::finish`]。
+/// 直接对象编码器。用 [`DirectObjectEncoder::push`] 按对象顺序送入等长的 PCM 片段，最后调用 [`DirectObjectEncoder::finish`]。
 ///
 /// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
 #[derive(Debug)]
-pub struct M2Encoder {
-    config: M2Config,
+pub struct DirectObjectEncoder {
+    config: DirectObjectConfig,
     schedule: ObjectSchedule,
     mdct: LongFrameMdct,
     essences: Vec<Essence>,
@@ -75,7 +75,7 @@ pub struct M2Encoder {
     frames: u64,
 }
 
-impl M2Encoder {
+impl DirectObjectEncoder {
     /// 按 `config` 和每个对象的元数据构造编码器。`objects` 的顺序即对象在帧中的顺序。
     ///
     /// # Errors
@@ -83,7 +83,7 @@ impl M2Encoder {
     /// - 对象数不是 1 或 2：[`Error::UnsupportedObjectCount`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
-    pub fn new(config: M2Config, objects: &[ObjectMetadata]) -> Result<Self> {
+    pub fn new(config: DirectObjectConfig, objects: &[ObjectMetadata]) -> Result<Self> {
         BitWriter::new(config.frame_limit_bytes)?;
         let schedule = ObjectSchedule::new(objects, config.gain_ramps)?;
         let essences = objects
@@ -181,7 +181,7 @@ impl M2Encoder {
     ///
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_object_frame`]。
-    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M2Record)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, DirectObjectRecord)> {
         let mut frames = Vec::new();
         let record = self.finish_into(&mut frames)?;
         Ok((frames, record))
@@ -193,12 +193,12 @@ impl M2Encoder {
     /// # Errors
     ///
     /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
-    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M2Record> {
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<DirectObjectRecord> {
         self.check_events_within(self.input_samples)?;
         let needed = if self.input_samples == 0 {
             0
         } else {
-            M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
+            MONO_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
         while self.frames < needed {
             for essence in &mut self.essences {
@@ -208,9 +208,9 @@ impl M2Encoder {
             }
             frames.push(self.encode_frame()?);
         }
-        Ok(M2Record {
+        Ok(DirectObjectRecord {
             first_window_start: FIRST_WINDOW_START,
-            delay: M1_DELAY,
+            delay: MONO_DELAY,
             frame_origin: FRAME_ORIGIN,
             input_samples: self.input_samples,
             frames: self.frames,
@@ -245,14 +245,14 @@ impl M2Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::M1Config;
+    use crate::MonoConfig;
     use crate::asf::tests::parse_frame;
-    use crate::encoder::M1Encoder;
+    use crate::encoder::MonoEncoder;
     use crate::error::MetadataIssue;
     use crate::oamd::write_oamd_substream;
     use crate::scene::{Event, RoomPosition, Timeline};
 
-    const CONFIG: M2Config = M2Config {
+    const CONFIG: DirectObjectConfig = DirectObjectConfig {
         scale_factor: 160,
         frame_limit_bytes: 16_384,
         gain_ramps: GainRamps::RSteps,
@@ -264,7 +264,7 @@ mod tests {
         z: 0.0,
     };
 
-    /// presentation 子流在 M1 和 M2 中都是 3 字节，内容相同。
+    /// presentation 子流在单声道和直接对象中都是 3 字节，内容相同。
     const PRESENTATION_BYTES: usize = 3;
 
     fn fixed(position: RoomPosition, gain_db: f64) -> ObjectMetadata {
@@ -295,8 +295,8 @@ mod tests {
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
         chunk: usize,
-    ) -> (Vec<Vec<u8>>, M2Record) {
-        let mut encoder = M2Encoder::new(CONFIG, objects).expect("配置合法");
+    ) -> (Vec<Vec<u8>>, DirectObjectRecord) {
+        let mut encoder = DirectObjectEncoder::new(CONFIG, objects).expect("配置合法");
         let length = inputs.first().map_or(0, Vec::len);
         let mut frames = Vec::new();
         let mut offset = 0;
@@ -314,13 +314,13 @@ mod tests {
         (frames, record)
     }
 
-    /// M1 块自适应编码同一输入，返回每帧的音频子流。
-    fn m1_audio_substreams(input: &[f32]) -> Vec<Vec<u8>> {
-        let config = M1Config {
+    /// 单声道块自适应编码同一输入，返回每帧的音频子流。
+    fn mono_audio_substreams(input: &[f32]) -> Vec<Vec<u8>> {
+        let config = MonoConfig {
             scale_factor: CONFIG.scale_factor,
             frame_limit_bytes: CONFIG.frame_limit_bytes,
         };
-        let mut encoder = M1Encoder::new_block_adaptive(config).expect("配置合法");
+        let mut encoder = MonoEncoder::new_block_adaptive(config).expect("配置合法");
         let mut frames = encoder.push(input).expect("应能编码");
         frames.extend(encoder.finish().expect("应能编码").0);
         frames
@@ -336,7 +336,7 @@ mod tests {
             .collect()
     }
 
-    /// 按 TOC 之后的子流顺序从帧尾切出各对象的音频子流和 OAMD 子流，presentation 子流与 M1 相同。
+    /// 按 TOC 之后的子流顺序从帧尾切出各对象的音频子流和 OAMD 子流，presentation 子流与单声道相同。
     fn split_tail<'a>(
         frame: &'a [u8],
         audio_sizes: &[usize],
@@ -369,11 +369,11 @@ mod tests {
     }
 
     #[test]
-    fn single_object_audio_matches_the_m1_block_adaptive_substream() {
+    fn single_object_audio_matches_the_mono_block_adaptive_substream() {
         let input = pcm(7000, 7, 997.0);
         let objects = [fixed(LEFT_FRONT, 0.0)];
         let (frames, record) = encode(&objects, core::slice::from_ref(&input), 1000);
-        let expected = m1_audio_substreams(&input);
+        let expected = mono_audio_substreams(&input);
         assert_eq!(frames.len(), expected.len());
         let schedule = ObjectSchedule::new(&objects, CONFIG.gain_ramps).expect("应能排块");
         for (k, (frame, audio)) in frames.iter().zip(&expected).enumerate() {
@@ -384,7 +384,7 @@ mod tests {
         }
         assert_eq!(
             record,
-            M2Record {
+            DirectObjectRecord {
                 first_window_start: -2048,
                 delay: 3392,
                 frame_origin: -2048,
@@ -416,8 +416,8 @@ mod tests {
             },
         ];
         let (frames, _) = encode(&objects, &inputs, 2048);
-        let first = m1_audio_substreams(inputs.first().expect("对象 0"));
-        let second = m1_audio_substreams(inputs.get(1).expect("对象 1"));
+        let first = mono_audio_substreams(inputs.first().expect("对象 0"));
+        let second = mono_audio_substreams(inputs.get(1).expect("对象 1"));
         let schedule = ObjectSchedule::new(&objects, CONFIG.gain_ramps).expect("应能排块");
         for (k, frame) in frames.iter().enumerate() {
             let audio = [
@@ -458,7 +458,7 @@ mod tests {
         let mut input = vec![0.0_f32; 2148];
         *input.last_mut().expect("输入非空") = 0.5;
         let (expected, _) = encode(&objects, &[input.clone()], 4096);
-        let mut encoder = M2Encoder::new(CONFIG, &objects).expect("配置合法");
+        let mut encoder = DirectObjectEncoder::new(CONFIG, &objects).expect("配置合法");
         let mut frames = encoder.push(&[&input]).expect("应能编码");
         let record = encoder.finish_into(&mut frames).expect("应能编码");
         assert_eq!((frames.len(), record.frames), (3, 3));
@@ -466,11 +466,11 @@ mod tests {
 
         // 帧长上限只容得下静音帧时，排空的第 1 帧失败。已写出的第 0 帧保留，长度即失败的帧号。
         let silent = expected.first().expect("第 0 帧").len();
-        let config = M2Config {
+        let config = DirectObjectConfig {
             frame_limit_bytes: silent,
             ..CONFIG
         };
-        let mut encoder = M2Encoder::new(config, &objects).expect("配置合法");
+        let mut encoder = DirectObjectEncoder::new(config, &objects).expect("配置合法");
         let mut frames = encoder.push(&[&input]).expect("第 0 帧放得下");
         assert!(matches!(
             encoder.finish_into(&mut frames),
@@ -487,11 +487,11 @@ mod tests {
         *input.last_mut().expect("输入非空") = 0.5;
         let (reference, _) = encode(&objects, &[input.clone()], LONG_BLOCK_LINES);
         let first_tail = reference.first().expect("第 0 帧");
-        let config = M2Config {
+        let config = DirectObjectConfig {
             frame_limit_bytes: first_tail.len(),
             ..CONFIG
         };
-        let mut encoder = M2Encoder::new(config, &objects).expect("配置合法");
+        let mut encoder = DirectObjectEncoder::new(config, &objects).expect("配置合法");
         let mut frames = encoder.push(&[&input]).expect("采样合法");
         assert!(frames.is_empty());
         assert!(matches!(
@@ -504,7 +504,7 @@ mod tests {
     #[test]
     fn inputs_are_checked() {
         let objects = [fixed(LEFT_FRONT, 0.0), fixed(LEFT_FRONT, 0.0)];
-        let mut encoder = M2Encoder::new(CONFIG, &objects).expect("配置合法");
+        let mut encoder = DirectObjectEncoder::new(CONFIG, &objects).expect("配置合法");
         assert_eq!(encoder.objects(), 2);
         let samples = [0.0_f32; 4];
         assert_eq!(
@@ -521,7 +521,7 @@ mod tests {
                 slices: 2
             })
         );
-        let mut encoder = M2Encoder::new(CONFIG, &objects).expect("配置合法");
+        let mut encoder = DirectObjectEncoder::new(CONFIG, &objects).expect("配置合法");
         assert!(
             encoder
                 .push(&[&samples, &samples])
@@ -536,7 +536,7 @@ mod tests {
             })
         );
         assert_eq!(
-            M2Encoder::new(CONFIG, &[]).map(|_| ()),
+            DirectObjectEncoder::new(CONFIG, &[]).map(|_| ()),
             Err(Error::UnsupportedObjectCount { objects: 0, max: 2 })
         );
     }
@@ -554,7 +554,7 @@ mod tests {
                 }],
             },
         }];
-        let mut encoder = M2Encoder::new(CONFIG, &objects).expect("配置合法");
+        let mut encoder = DirectObjectEncoder::new(CONFIG, &objects).expect("配置合法");
         encoder.push(&[&[0.0; 3000]]).expect("应能编码");
         assert_eq!(
             encoder.finish().map(|_| ()),

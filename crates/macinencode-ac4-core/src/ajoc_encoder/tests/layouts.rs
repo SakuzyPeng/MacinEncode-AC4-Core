@@ -1,8 +1,8 @@
-//! M9 的逐路数 PCM 输入、帧排布、分块及封装测试。独立音质对照在 docs/verification/m9。
+//! 逐路数 PCM 输入、帧排布、分块及封装测试。独立音质对照在 ADR-0020 的验收记录。
 
 use super::*;
 
-const DYNAMIC: M3Config = M3Config {
+const DYNAMIC: AjocConfig = AjocConfig {
     downmix: AjocDownmix::Dynamic,
     ..CONFIG
 };
@@ -25,7 +25,7 @@ fn reject_unsupported_width_and_static_layout_before_push() {
         AjocEncoder::<7>::new(CONFIG, &objects),
         Err(Error::UnsupportedAjocCoreChannels { channels: 7 })
     ));
-    let low = M3Config {
+    let low = AjocConfig {
         md_compat: MdCompat::Level(3),
         ..DYNAMIC
     };
@@ -37,7 +37,7 @@ fn reject_unsupported_width_and_static_layout_before_push() {
             md_compat: 3
         })
     ));
-    let auto = M3Config {
+    let auto = AjocConfig {
         parameters: AjocParameterCoding {
             bands: AjocBandSelection::Automatic,
             ..AjocParameterCoding::DENSE
@@ -139,7 +139,7 @@ fn silent_essence_does_not_spend_bits_in_the_extended_core() {
         };
         let objects = [fixed(p, 0.0), fixed(p, f64::NEG_INFINITY)];
         let input = pcm(4801, 7, 750.0);
-        let config = M3Config {
+        let config = AjocConfig {
             parameters: AjocParameterCoding {
                 sparse: true,
                 absent_objects: true,

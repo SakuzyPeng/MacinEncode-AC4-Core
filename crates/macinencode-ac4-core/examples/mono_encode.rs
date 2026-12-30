@@ -1,7 +1,7 @@
-//! 把 48 kHz 单声道 WAV 编成 M1 码流，写出同步帧和 MP4 两种封装（ADR-0003）。需要开启 `spec-tables`。
+//! 把 48 kHz 单声道 WAV 编成 AC-4 码流，写出同步帧和 MP4 两种封装（ADR-0003）。需要开启 `spec-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example m1_encode -- INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example mono_encode -- INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与 `INPUT` 同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
@@ -17,7 +17,7 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use macinencode_ac4_core::{EditWindow, M1Config, M1Encoder, write_mp4, write_sync_frame};
+use macinencode_ac4_core::{EditWindow, MonoConfig, MonoEncoder, write_mp4, write_sync_frame};
 
 #[path = "support/outputs.rs"]
 mod outputs;
@@ -26,7 +26,7 @@ mod wav;
 
 use wav::{Wav, skip};
 
-const USAGE: &str = "usage: m1_encode INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]";
+const USAGE: &str = "usage: mono_encode INPUT.wav OUT_DIR [--adaptive|--refine] [SCALE_FACTOR]";
 
 /// 单帧字节上限。ASF 谱数据最坏约 7.3 KB，见 `asf` 模块的测试。
 const FRAME_LIMIT_BYTES: usize = 16_384;
@@ -71,21 +71,21 @@ fn run() -> Result<(), String> {
     let mut reader = BufReader::new(file);
     let wav =
         read_header(&mut reader, file_bytes).map_err(|e| format!("{}: {e}", input.display()))?;
-    let config = M1Config {
+    let config = MonoConfig {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
     };
     let mode = mode.as_deref().and_then(|m| m.to_str());
     let (encoder, scale_label) = match mode {
         Some("--refine") => (
-            M1Encoder::new_locally_refined(config),
+            MonoEncoder::new_locally_refined(config),
             "locally refined scale factor ceiling",
         ),
         Some("--adaptive") => (
-            M1Encoder::new_block_adaptive(config),
+            MonoEncoder::new_block_adaptive(config),
             "block-adaptive scale factor ceiling",
         ),
-        _ => (M1Encoder::new(config), "scale factor"),
+        _ => (MonoEncoder::new(config), "scale factor"),
     };
     let mut encoder = encoder.map_err(|e| e.to_string())?;
     let refine = mode == Some("--refine");
@@ -164,14 +164,14 @@ fn with_suffix(out_dir: &Path, stem: &std::ffi::OsStr, suffix: &str) -> PathBuf 
 /// 中置声道在 WAVEFORMATEXTENSIBLE 声道掩码中的位。
 const SPEAKER_FRONT_CENTER: u32 = 0x4;
 
-/// 读到 `data` 块开头为止，并检查 M1 的输入约束：单声道、48 kHz，声道位置为中置或未指定。
+/// 读到 `data` 块开头为止，并检查单声道的输入约束：单声道、48 kHz，声道位置为中置或未指定。
 fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wav, String> {
     let wav = wav::read_header(reader, file_bytes)?;
     if let Some(mask) = wav.channel_mask
         && !matches!(mask, 0 | SPEAKER_FRONT_CENTER)
     {
         return Err(format!(
-            "channel mask {mask:#010x} cannot be represented by M1 mono"
+            "channel mask {mask:#010x} cannot be represented by mono"
         ));
     }
     if wav.channels != 1 {
@@ -204,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_layouts_that_m1_mono_cannot_represent() {
+    fn rejects_layouts_that_mono_cannot_represent() {
         assert!(read(&wav_file(1, 2, 48_000, 16, &[0; 4])).is_err_and(|e| e.contains("1 channel")));
         assert!(read(&wav_file(1, 1, 44_100, 16, &[0; 2])).is_err_and(|e| e.contains("48000")));
         for mask in [0x8, 0x1, 0x5] {

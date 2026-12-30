@@ -1,4 +1,4 @@
-//! m3_encode 的多遍输入与重放清单。候选选择本身在核心库内。
+//! ajoc_encode 的多遍输入与重放清单。候选选择本身在核心库内。
 
 use super::{EncodeRequest, ObjectInputs, Scene};
 use macinencode_ac4_core::program::{AjocPcmSource, AjocSelection, AjocTrial, ParameterLocks};

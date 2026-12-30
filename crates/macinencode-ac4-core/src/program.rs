@@ -3,7 +3,7 @@
 mod analyze;
 mod parameters;
 use crate::{
-    AjocCoreLayout, AjocDownmix, AjocEncoder, AjocOptions, Error, M3Config, ObjectMetadata,
+    AjocConfig, AjocCoreLayout, AjocDownmix, AjocEncoder, AjocOptions, Error, ObjectMetadata,
     QualityEstimate, RoutingReport,
 };
 pub use analyze::LayoutEstimate;
@@ -82,7 +82,7 @@ pub struct TrialFailure {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AjocTrial {
     pub layout: AjocCoreLayout,
-    pub config: M3Config,
+    pub config: AjocConfig,
     pub result: std::result::Result<TrialSummary, TrialFailure>,
 }
 
@@ -271,7 +271,7 @@ fn visit<S: AjocPcmSource + ?Sized>(
 fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
     source: &mut S,
     objects: &[ObjectMetadata],
-    config: M3Config,
+    config: AjocConfig,
     options: AjocOptions,
     identity: &mut Option<Fingerprint>,
     at: &mut Option<u64>,
@@ -328,7 +328,7 @@ fn trial<const N: usize, S: AjocPcmSource + ?Sized>(
 
 struct Search<'a, S: AjocPcmSource + ?Sized> {
     source: &'a mut S,
-    config: M3Config,
+    config: AjocConfig,
     objects: &'a [ObjectMetadata],
     options: AjocOptions,
     tuning: Option<ParameterLocks>,
@@ -342,7 +342,7 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
     fn new(
         source: &'a mut S,
         objects: &'a [ObjectMetadata],
-        config: M3Config,
+        config: AjocConfig,
         mut options: AjocOptions,
         tuning: Option<ParameterLocks>,
     ) -> std::result::Result<Self, SelectionError<S::Error>> {
@@ -366,7 +366,7 @@ impl<'a, S: AjocPcmSource + ?Sized> Search<'a, S> {
     fn attempt(
         &mut self,
         layout: AjocCoreLayout,
-        config: M3Config,
+        config: AjocConfig,
     ) -> std::result::Result<usize, SelectionError<S::Error>> {
         if let Some(index) = self
             .trials
@@ -593,7 +593,7 @@ pub fn tune_ajoc<S: AjocPcmSource + ?Sized>(
     source: &mut S,
     objects: &[ObjectMetadata],
     layout: AjocCoreLayout,
-    config: M3Config,
+    config: AjocConfig,
     options: AjocOptions,
     locks: ParameterLocks,
 ) -> std::result::Result<AjocSelection, SelectionError<S::Error>> {
@@ -614,7 +614,7 @@ pub fn select_ajoc<S: AjocPcmSource + ?Sized>(
     source: &mut S,
     objects: &[ObjectMetadata],
     mode: SelectionMode,
-    config: M3Config,
+    config: AjocConfig,
     options: AjocOptions,
     tuning: Option<ParameterLocks>,
 ) -> std::result::Result<AjocSelection, SelectionError<S::Error>> {

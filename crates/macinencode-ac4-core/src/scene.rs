@@ -1,4 +1,4 @@
-//! M2 的对象元数据输入，以及把输入时间线排成每帧的 OAMD 更新块（ADR-0002 第 4–6 条、ADR-0004 第 5、6 条）。
+//! 直接对象的对象元数据输入，以及把输入时间线排成每帧的 OAMD 更新块（ADR-0002 第 4–6 条、ADR-0004 第 5、6 条）。
 //!
 //! 每个对象有位置和增益两条时间线：采样 0 处处理事件前的初值，加按采样排序的事件。事件在采样 `t` 开始，
 //! 历时 `d` 个采样到达目标值；`d = 0` 时在 `t` 处立即取目标值。增益在线性倍率域插值。
@@ -150,7 +150,7 @@ impl ObjectSchedule {
         Self::build(objects, ramps, MAX_OBJECTS)
     }
 
-    /// 同 [`Self::new`]，对象数上限由调用方给出。M3 的 A-JOC 子集最多 15 个对象（ADR-0008 第 1 条），
+    /// 同 [`Self::new`]，对象数上限由调用方给出。静态核心 A-JOC 最多 15 个对象（ADR-0008 第 1 条），
     /// 一帧的块共用定时，排块规则与对象数无关。
     #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
     pub(crate) fn with_object_limit(
@@ -1485,7 +1485,7 @@ mod tests {
         );
     }
 
-    /// M3 最多 15 个对象，排块与对象数无关；M2 的入口仍只接受 1 或 2 个。
+    /// A-JOC 最多 15 个对象，排块与对象数无关；直接对象的入口仍只接受 1 或 2 个。
     #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
     #[test]
     fn the_object_limit_is_set_by_the_caller() {

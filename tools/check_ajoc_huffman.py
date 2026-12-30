@@ -9,21 +9,21 @@
 以及全部 "标签-用例:位串\\n" 依次相接后的 SHA-256。结果应与 crates/macinencode-ac4-core/src/ajoc.rs 的
 EXPECTED、EXPECTED_SHA256 相同。另用细量化参考检查粗量化可表示的时间差和整组回退。
 
-ADR-0012 M7-1 另按 6.2.5.2、6.2.5.3 与表 78 写出 ajoc(5, N) 的整段位串：表 78 的八种参数带数、稀疏矩阵掩码
+ADR-0012 另按 6.2.5.2、6.2.5.3 与表 78 写出 ajoc(5, N) 的整段位串：表 78 的八种参数带数、稀疏矩阵掩码
 （省略零行节省的位数多于 5 个存在标志时才用）和对象缺席。各用例的 dry 索引按固定公式构造，打印位长和
 "标签:位串\\n" 依次相接后的 SHA-256，应与 crates/macinencode-ac4-core/src/frame.rs 的 AJOC_SYNTAX_SHA256 相同。
 
-ADR-0012 M7-2 另把五组 dry 索引按给定前值写成依赖帧的 ajoc(5, N)：ajoc_b_nodt = 0，每个写出的行带 diff_type，
+ADR-0012 另把五组 dry 索引按给定前值写成依赖帧的 ajoc(5, N)：ajoc_b_nodt = 0，每个写出的行带 diff_type，
 上一帧存在的对象逐行取频率差分与时间差分中较短者，上一帧缺席的对象只用频率差分。前值按伪代码 16 取解码端上一帧的
 索引，稀疏矩阵省略的行为中点 50。打印位长和 SHA-256，应与 frame.rs 依赖帧用例的位长和 SHA-256 相同。
 
-ADR-0013 M8-1 另用粗量化 dry 写 ajoc(5, N)：ajoc_quant_select = 1，索引取 51 级，中点为 25，码本取 DRY_COARSE。
+ADR-0013 另用粗量化 dry 写 ajoc(5, N)：ajoc_quant_select = 1，索引取 51 级，中点为 25，码本取 DRY_COARSE。
 七个用例含 I 帧和依赖帧，打印位长和 SHA-256；同一组级按细量化索引 2q 写出的位串另打印位长和 SHA-256。两组都应与
 frame.rs 粗量化用例的位长和 SHA-256 相同。表 29 第 q 级与表 30 第 2q 级的反量化值相同，两种写法在解码端应得到
 相同的矩阵。--coarse-vectors 按 --dependent-vectors 的字段导出粗量化的前帧与本帧位串，另以 fine_ 前缀导出同级的
 细量化写法，供本地实解对照。I 帧用例的前帧取本帧的各行，全部对象存在。
 
-ADR-0014 M8-2 另写每帧两个数据点的 ajoc(5, N)：ajoc_num_dpoints = 2，两个数据点各写 ajoc_start_pos 和
+ADR-0014 另写每帧两个数据点的 ajoc(5, N)：ajoc_num_dpoints = 2，两个数据点各写 ajoc_start_pos 和
 ajoc_ramp_len_minus1 = 0；各对象的带数、量化方式和稀疏掩码只写一次，两个数据点共用。数据按对象、数据点、核心声道的
 顺序写出（6.2.5.3）。b_dfonly 只用于第 0 个数据点，第二个数据点的每行都写 diff_type：I 帧（ajoc_b_nodt = 1）按
 ADR-0007 第 3 条的保守读法只用频率差分；依赖帧按伪代码 16，以同一帧第一个数据点的同一行为前值取较短者。稀疏矩阵只省略
@@ -31,7 +31,7 @@ ADR-0007 第 3 条的保守读法只用频率差分；依赖帧按伪代码 16�
 位长和 SHA-256 相同。--two-point-vectors 按 --dependent-vectors 的字段导出，另给出第二个数据点的起始时隙与各行；
 I 帧用例另以 iframe_time 导出按 6.2.5.3 字面读法、第二个数据点也取较短差分的写法，供本地实解核对 ADR-0007 的分歧。
 
-ADR-0015 M8-3 另写带去相关器的 ajoc(5, N)：ajoc_num_decorr 为 K，K 个 ajoc_decorr_enable 都写 1（6.2.5.2）。稀疏矩阵的
+ADR-0015 另写带去相关器的 ajoc(5, N)：ajoc_num_decorr 为 K，K 个 ajoc_decorr_enable 都写 1（6.2.5.2）。稀疏矩阵的
 对象在 5 个 ajoc_mix_mtx_dry_present 之后写 K 个 ajoc_mix_mtx_wet_present；省略零行节省的位数按 dry 与 wet 的零行合计，
 多于 5 + K 个存在标志时才用。数据按对象、数据点排列，每个数据点先写 5 路 dry，再写 K 行 wet（6.2.5.3）；wet 与 dry 共用
 带数和 ajoc_quant_select，码本取 WET，细量化 41 级、中点 20，粗量化 21 级、中点 10。差分规则与 dry 相同：wet 的时间差分
@@ -39,7 +39,7 @@ ADR-0015 M8-3 另写带去相关器的 ajoc(5, N)：ajoc_num_decorr 为 K，K �
 wet 前值时 wet 行只写 diff_type = 0 的频率差分。十四个用例打印位长和 SHA-256，应与 frame.rs wet 用例的位长和 SHA-256
 相同。--wet-vectors 按 --two-point-vectors 的字段导出，另给出去相关器个数、各数据点的 wet 行与 wet 前值。
 
-ADR-0016 M8-4 另写逐对象带数不同的 ajoc(5, N)：各行按流的带数 nb 给出，原型逐个存在对象在表 78 不多于 nb 的带数中，
+ADR-0016 另写逐对象带数不同的 ajoc(5, N)：各行按流的带数 nb 给出，原型逐个存在对象在表 78 不多于 nb 的带数中，
 找出两个数据点各行展开到 64 个 QMF 子带后都不变的带数 k（表 28，sb_to_pb），把该对象换成 k 带各写一遍整段 ajoc()，
 取位长最短者，等长取较少的带数；各对象的 ajoc_num_bands_code 随之不同（6.2.5.2）。依赖帧的前值按上一帧该对象写出的
 带数给出，只有本帧所选带数与之相同时才与时间差分比较码长，否则写 diff_type = 0 的频率差分。表 28 不在附件 C 文件中，
@@ -227,18 +227,18 @@ def main() -> None:
                   previous: list | None = None, quant: str = "FINE", second: tuple | None = None,
                   iframe_time: bool = False, wet: list | None = None, wet_previous: list | None = None,
                   previous_bands: list[int] | None = None) -> str:
-        # previous 为 None 时 ajoc_b_nodt = 1，只用 b_dfonly 的频率差分。否则是依赖帧（ADR-0012 M7-2）：ajoc_b_nodt = 0，
+        # previous 为 None 时 ajoc_b_nodt = 1，只用 b_dfonly 的频率差分。否则是依赖帧（ADR-0012）：ajoc_b_nodt = 0，
         # b_dfonly 为假，每个写出的行都带 diff_type（6.2.5.3、6.2.5.5）。previous[o] 是解码端上一帧按伪代码 16 还原的
         # 索引，稀疏矩阵省略的行为中点 (nquant − 1) / 2；上一帧存在的对象逐行取频率差分与时间差分中较短者，等长取频率差分。
         # previous[o] 为 None 表示该对象上一帧缺席，没有可用前值，只写 diff_type = 0 的频率差分。
-        # quant 为所有对象共用的量化方式，rows 与 previous 都是该方式下的索引（ADR-0013 M8-1）。
-        # second 为 (起始时隙, 各对象的行) 时写第二个数据点（ADR-0014 M8-2），第一个数据点仍从时隙 0 起。第二个数据点的
+        # quant 为所有对象共用的量化方式，rows 与 previous 都是该方式下的索引（ADR-0013）。
+        # second 为 (起始时隙, 各对象的行) 时写第二个数据点（ADR-0014），第一个数据点仍从时隙 0 起。第二个数据点的
         # 每行都写 diff_type：伪代码 16 在每个数据点之后更新 mtx_dry_q_prev，所以前值是同一帧第一个数据点的同一行。
         # I 帧只写 diff_type = 0 的频率差分；iframe_time 为真时改按 6.2.5.3 的字面读法也取较短者，只用于实解对照。
-        # wet 为 None 时 ajoc_num_decorr = 0。否则 wet[dp][o] 是第 dp 个数据点第 o 个对象的 K 行 wet 索引（ADR-0015 M8-3），
+        # wet 为 None 时 ajoc_num_decorr = 0。否则 wet[dp][o] 是第 dp 个数据点第 o 个对象的 K 行 wet 索引（ADR-0015），
         # 数据点个数与 dry 相同。wet_previous[o] 是解码端上一帧还原的 K 行 wet 索引，None 表示该对象没有前值；依赖帧的
         # wet_previous 为 None 时全部 wet 行都没有前值。
-        # nb 为列表时是各对象的带数，各对象的行按自己的带数给出（ADR-0016 M8-4）。previous_bands 为 None 时前值与本帧
+        # nb 为列表时是各对象的带数，各对象的行按自己的带数给出（ADR-0016）。previous_bands 为 None 时前值与本帧
         # 同一布局；否则 previous[o] 按 previous_bands[o] 带给出，只有与本帧该对象的带数相同时才可做时间差分。
         bands = nb if isinstance(nb, list) else [nb] * len(rows)
         assert len(bands) == len(rows) and all(k in band_counts for k in bands)
@@ -338,7 +338,7 @@ def main() -> None:
         syntax.append(f"{label}:{bits}\n")
     print("ajoc sha256", hashlib.sha256("".join(syntax).encode()).hexdigest())
 
-    # ADR-0012 M7-2 的依赖帧：同一组 dry 索引按前值写成 ajoc_b_nodt = 0 的 ajoc(5, N)。前值由 near（逐带偏 −1、0、+1）、
+    # ADR-0012 的依赖帧：同一组 dry 索引按前值写成 ajoc_b_nodt = 0 的 ajoc(5, N)。前值由 near（逐带偏 −1、0、+1）、
     # far（偏 50）、与本帧相同的行、中点 50 的行和缺席对象（None）组成。
     def near(o: int, c: int, nb: int) -> list[int]:
         return [(v + (o + c + b) % 3 - 1) % 101 for b, v in enumerate(row(o, c, nb))]
@@ -382,7 +382,7 @@ def main() -> None:
     if args.dependent_vectors:
         args.dependent_vectors.write_text(json.dumps(vectors), encoding="utf-8")
 
-    # ADR-0013 M8-1 的粗量化：索引按 51 级构造，零行为中点 25。依赖帧的前值同为粗量化索引：near 逐带偏 −1、0、+1，
+    # ADR-0013 的粗量化：索引按 51 级构造，零行为中点 25。依赖帧的前值同为粗量化索引：near 逐带偏 −1、0、+1，
     # far 偏 25；None 表示上一帧缺席。
     coarse_n = LEVELS[("DRY", "COARSE")]
     coarse_zero = (coarse_n - 1) // 2
@@ -448,7 +448,7 @@ def main() -> None:
     if args.coarse_vectors:
         args.coarse_vectors.write_text(json.dumps(coarse_vectors), encoding="utf-8")
 
-    # ADR-0014 M8-2 的两个数据点。第二个数据点的行由 near、far 和零行组成：对象 0 的第 1 路只在第二个数据点非零，
+    # ADR-0014 的两个数据点。第二个数据点的行由 near、far 和零行组成：对象 0 的第 1 路只在第二个数据点非零，
     # 对象 1 的第 3 路只在第二个数据点为零，两者都不能省略。
     z7 = [zero] * 7
     second_sparse_7 = [
@@ -513,7 +513,7 @@ def main() -> None:
     if args.two_point_vectors:
         args.two_point_vectors.write_text(json.dumps(two_point_vectors), encoding="utf-8")
 
-    # ADR-0015 M8-3 的 wet 行：对象 o、去相关器 d、参数带 b 取 (11o + 17d + 3b + 2) mod nquant。wet_near 逐带偏 −1、0、+1，
+    # ADR-0015 的 wet 行：对象 o、去相关器 d、参数带 b 取 (11o + 17d + 3b + 2) mod nquant。wet_near 逐带偏 −1、0、+1，
     # wet_far 偏 nquant 的一半；wet_zero 为全零行。dry 行沿用上面的公式。
     def wet_row(o: int, d: int, nb: int, n: int = 41) -> list[int]:
         return [(11 * o + 17 * d + 3 * b + 2) % n for b in range(nb)]
@@ -617,7 +617,7 @@ def main() -> None:
     if args.wet_vectors:
         args.wet_vectors.write_text(json.dumps(wet_vectors), encoding="utf-8")
 
-    # ADR-0016 M8-4 的逐对象带数。表 28 给出各带数下每个 QMF 子带所属的参数带。
+    # ADR-0016 的逐对象带数。表 28 给出各带数下每个 QMF 子带所属的参数带。
     table28 = subband_bands(args.spec_dir, band_counts)
 
     def regroup(values: list[int], nb: int, k: int) -> list[int] | None:

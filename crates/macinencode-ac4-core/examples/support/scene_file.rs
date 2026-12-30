@@ -1,5 +1,5 @@
-//! 对象例程共用的场景文件解析与对象 WAV 读取，场景格式见 `m2_encode` 的说明（ADR-0004、ADR-0008 第 1 条）。
-//! `m3_encode` 另接受一行 `lfe FILE.wav`，指定动态核心的独立 LFE（ADR-0010 第 4 条）。
+//! 对象例程共用的场景文件解析与对象 WAV 读取，场景格式见 `object_encode` 的说明（ADR-0004、ADR-0008 第 1 条）。
+//! `ajoc_encode` 另接受一行 `lfe FILE.wav`，指定动态核心的独立 LFE（ADR-0010 第 4 条）。
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -134,7 +134,7 @@ pub fn read_header(reader: &mut impl Read, file_bytes: Option<u64>) -> Result<Wa
 pub struct Scene {
     pub ramps: GainRamps,
     pub objects: Vec<SceneObject>,
-    /// `lfe FILE.wav` 指定的独立 LFE，只用于 `m3_encode` 的动态核心。
+    /// `lfe FILE.wav` 指定的独立 LFE，只用于 `ajoc_encode` 的动态核心。
     pub lfe: Option<PathBuf>,
 }
 

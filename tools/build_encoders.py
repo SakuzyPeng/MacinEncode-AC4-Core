@@ -23,22 +23,22 @@ from gen_spec_tables import load_documents
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
-    "m1_encode": ["mono.wav"],
-    "m2_encode": ["scene.txt"],
+    "mono_encode": ["mono.wav"],
+    "object_encode": ["scene.txt"],
     "five_one_encode": ["mix.wav"],
-    "m3_encode": ["--core-channels", "7", "--aspx", "--cbr", "256", "scene.txt"],
+    "ajoc_encode": ["--core-channels", "7", "--aspx", "--cbr", "256", "scene.txt"],
 }
 
 # a18f17b，Rust 1.98.0，macOS arm64。只固定例程的输出字节，音质另行验收。
 EXPECTED = {
-    "m1_encode.ac4": "6f24073233a63b677ba43a8a46725f64ac03b14aaf13e3a96cff193c12746ef2",
-    "m1_encode.mp4": "447fc3ce0e50123c85533d570ae018e02ecd8bc405306ac020ee67c6ddcbe3b9",
-    "m2_encode.ac4": "2b42d00dbcc46d86b41aba70e8f93c388798c948c7ea27b11135fe045c1cb497",
-    "m2_encode.mp4": "1a8125928e587e6b8e87d9978f763c64100a4ad582bd846df456a09dca4f2b5c",
+    "mono_encode.ac4": "6f24073233a63b677ba43a8a46725f64ac03b14aaf13e3a96cff193c12746ef2",
+    "mono_encode.mp4": "447fc3ce0e50123c85533d570ae018e02ecd8bc405306ac020ee67c6ddcbe3b9",
+    "object_encode.ac4": "2b42d00dbcc46d86b41aba70e8f93c388798c948c7ea27b11135fe045c1cb497",
+    "object_encode.mp4": "1a8125928e587e6b8e87d9978f763c64100a4ad582bd846df456a09dca4f2b5c",
     "five_one_encode.ac4": "561101c077918e1070fabedb0fe6f844fcd4daa3bcd870457c62c8d49249c56e",
     "five_one_encode.mp4": "a7f639ea50d370c0d0bf9a54b1fc0612b25e080f873a5489f44f203045515415",
-    "m3_encode.ac4": "829e3811c8a8cf851714f91de430de158ff2c604e45d4a63dc7e2c405e9f4a1b",
-    "m3_encode.mp4": "4f303e81eb1bbf065217f53daec7b85eefa58b917e302b87ba513a22a049ee18",
+    "ajoc_encode.ac4": "829e3811c8a8cf851714f91de430de158ff2c604e45d4a63dc7e2c405e9f4a1b",
+    "ajoc_encode.mp4": "4f303e81eb1bbf065217f53daec7b85eefa58b917e302b87ba513a22a049ee18",
 }
 
 

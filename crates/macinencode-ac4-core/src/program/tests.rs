@@ -5,7 +5,7 @@ use crate::{
     RoomPosition, Timeline,
 };
 
-const CONFIG: M3Config = M3Config {
+const CONFIG: AjocConfig = AjocConfig {
     downmix: AjocDownmix::Dynamic,
     aspx: false,
     lfe: false,
@@ -28,7 +28,7 @@ fn fixed(x: f64, y: f64, z: f64) -> ObjectMetadata {
 
 #[test]
 fn tuning_is_optional_and_preserves_locked_defaults() {
-    let c = M3Config {
+    let c = AjocConfig {
         rate: RateControl::Constant(ConstantBitRate::new(128_000).unwrap()),
         ..CONFIG
     };
@@ -60,7 +60,7 @@ fn tuning_is_optional_and_preserves_locked_defaults() {
 
 #[test]
 fn explicit_parameters_are_not_overridden_or_combined_illegally() {
-    let test = M3Config {
+    let test = AjocConfig {
         lfe: true,
         aspx: true,
         rate: RateControl::Constant(ConstantBitRate::new(768000).unwrap()),
@@ -91,7 +91,7 @@ fn explicit_parameters_are_not_overridden_or_combined_illegally() {
         assert_eq!(fixed, test.parameters);
         assert!(!rows.iter().take(i).any(|row| row == p));
     }
-    let old_auto = M3Config {
+    let old_auto = AjocConfig {
         rate: RateControl::Constant(ConstantBitRate::new(128000).unwrap()),
         parameters: AjocParameterCoding {
             bands: AjocBandSelection::Automatic,
@@ -242,13 +242,13 @@ fn config_refusals_do_not_hide_bad_audio() {
         }))
     ));
     assert!(matches!(
-        choose(M3Config {
+        choose(AjocConfig {
             downmix: AjocDownmix::Static,
             ..CONFIG
         }),
         Err(SelectionError::RequiresDynamicCore)
     ));
-    let Err(SelectionError::NoCandidate(rows)) = choose(M3Config {
+    let Err(SelectionError::NoCandidate(rows)) = choose(AjocConfig {
         md_compat: MdCompat::Level(3),
         ..CONFIG
     }) else {
@@ -317,7 +317,7 @@ fn shared_energy_is_measured_per_band_and_time_window() {
 #[test]
 fn highest_replays_balanced_and_skips_unsupported_widths_before_reading() {
     let meta = [fixed(-1.0, 1.0, 1.0)];
-    let config = M3Config {
+    let config = AjocConfig {
         md_compat: MdCompat::Level(3),
         ..CONFIG
     };
@@ -421,7 +421,7 @@ fn automatic_modes_preserve_common_input_errors_and_reject_all_incompatible_layo
     let rejected = choose(
         &mut src,
         &meta,
-        M3Config {
+        AjocConfig {
             md_compat: MdCompat::Level(6),
             ..CONFIG
         },
@@ -487,7 +487,7 @@ fn only_the_last_drain_frame_exceeds_the_preferred_layout_budget() {
     let silence = [0.0; 2688];
     let slices: &[&[f32]] = &[&data, &silence, &silence, &silence, &silence, &silence];
     let mut source = slices;
-    let config = M3Config {
+    let config = AjocConfig {
         parameters: AjocParameterCoding {
             bands: AjocBands::new(7).unwrap().into(),
             sparse: true,
@@ -536,7 +536,7 @@ fn only_the_last_drain_frame_exceeds_the_preferred_layout_budget() {
         &mut source,
         &meta,
         SelectionMode::HighestQuality,
-        M3Config {
+        AjocConfig {
             rate: RateControl::Constant(ConstantBitRate::new(40000).unwrap()),
             ..config
         },
@@ -565,7 +565,7 @@ fn strict_playback_preserves_counts_modes_and_explicit_experimental_levels() {
     };
     let default = options(PlaybackTarget::Drp43Default);
     let explicit = options(PlaybackTarget::Drp43Objects);
-    let experiment = M3Config {
+    let experiment = AjocConfig {
         md_compat: MdCompat::Level(4),
         ..CONFIG
     };
@@ -629,7 +629,7 @@ fn strict_playback_preserves_counts_modes_and_explicit_experimental_levels() {
         }
     }
     let one = meta.get(..1).unwrap();
-    let old = M3Config {
+    let old = AjocConfig {
         downmix: AjocDownmix::Static,
         ..CONFIG
     };

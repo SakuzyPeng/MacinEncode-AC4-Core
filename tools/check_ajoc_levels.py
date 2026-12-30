@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用 Dolby Reference Player 复测 M3 的锚点、同带强弱对象与固定增益诊断。需要 NumPy 和 SoundFile。"""
+"""用 Dolby Reference Player 复测 A-JOC 的锚点、同带强弱对象与固定增益诊断。需要 NumPy 和 SoundFile。"""
 
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ import numpy as np
 import soundfile as sf
 
 from check_ajoc_dry_quantization import REGULARIZATION, THRESHOLD_DB, marker_reference
-from check_m2_short_timing import DRP_OPTIONS, executable
+from check_object_short_timing import DRP_OPTIONS, executable
 
 RATE = 48000
 LEFT, RIGHT, CENTRE, LS, RS = [(-1, 1, 0), (1, 1, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 0)]

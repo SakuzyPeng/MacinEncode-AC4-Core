@@ -12,8 +12,8 @@
 - 选用 A-JOC 时，Part 2 附件提供 12 本 Huffman 码本的码长与码字，PDF 表 A.1–A.12 提供
   codebook_length 与 cb_off，表 78 提供参数带数映射，表 28 提供 QMF 子带到参数带的映射，
   表 29、30 提供粗、细量化 dry 值，表 31、32 提供粗、细量化 wet 值；去相关器沿用 Part 1 表 198 的子带区域和
-  表 199–201 的系数（ADR-0015）；M3 的静态下混另从 TS 103 448 表 A.3 读取 5.0 的声像目标，共同生成 ajoc_tables.rs。
-- A-SPX 只用于 A-JOC 的动态核心，所以选用 A-JOC 时另从 Part 1 附件读取 M4-2 所用两本 F0 码本的码长与码字，
+  表 199–201 的系数（ADR-0015）；A-JOC 的静态下混另从 TS 103 448 表 A.3 读取 5.0 的声像目标，共同生成 ajoc_tables.rs。
+- A-SPX 只用于 A-JOC 的动态核心，所以选用 A-JOC 时另从 Part 1 附件读取 A-SPX 所用两本 F0 码本的码长与码字，
   PDF 表 A.16、A.28 提供 codebook_length，生成 aspx_tables.rs（ADR-0009 第 3 条）。
 
 PDF 的页码按 MANIFEST 固定的文件取得；文件变了，哈希核对会先失败。
@@ -69,17 +69,17 @@ AJOC_HCB_TYPES = ("F0", "DF", "DT")
 
 AJOC_OUTPUT_NAME = "ajoc_tables.rs"
 
-# M4-2 的 A-SPX 子集只用两本 F0 码本：FIXFIX 单包络使 aspx_qmode_env 取 0，即 1.5 dB 量化；
+# A-SPX 子集只用两本 F0 码本：FIXFIX 单包络使 aspx_qmode_env 取 0，即 1.5 dB 量化；
 # 两声道独立电平；每个包络只有一个子带组，频率方向只编码首组（`TS103190-1:v1.4.1:4.2.12.2`、
 # `TS103190-1:v1.4.1:4.2.12.9`、伪代码 79）。
 ASPX_CODEBOOKS = ("ASPX_HCB_ENV_LEVEL_15_F0", "ASPX_HCB_NOISE_LEVEL_F0")
 PAGES_ASPX_CODEBOOKS = (275, 276, 277)
 ASPX_OUTPUT_NAME = "aspx_tables.rs"
 
-# M3 静态下混的点声源声像目标（ADR-0008 第 5 条）。
+# A-JOC 静态下混的点声源声像目标（ADR-0008 第 5 条）。
 OAR_PDF = "TS103448:v1.1.1"
 PAGES_OAR_TARGETS = (35, 36, 37)
-# TS 103 448 表 A.3、A.8、A.7、A.5 的扬声器顺序。依据 M4 样本的列序，
+# TS 103 448 表 A.3、A.8、A.7、A.5 的扬声器顺序。依据动态核心样本的列序，
 # 3/4/4 需要把后角 Lb/Rb 移到最后，其他三种布局与声像表同序。
 FRONT = ("L", "R", "C")
 FLOOR = FRONT + ("Ls", "Rs")

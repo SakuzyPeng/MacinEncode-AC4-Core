@@ -1,18 +1,18 @@
-//! M1 与 M2 配置的 `raw_ac4_frame` 写出。
+//! 单声道与直接对象配置的 `raw_ac4_frame` 写出。
 //!
-//! M1 的字段取值逐项来自 ADR-0003 第 2–6 条：bitstream_version 2，单 presentation，一个声道式子流组，单声道 SIMPLE，
+//! 单声道的字段取值逐项来自 ADR-0003 第 2–6 条：bitstream_version 2，单 presentation，一个声道式子流组，单声道 SIMPLE，
 //! 每帧都是 I 帧。每帧有两个子流：子流 0 是音频子流，子流 1 是 presentation 子流。
 //!
-//! M2 按 ADR-0004 第 2–8 条把子流组改为直接编码的动态对象：每个对象一个单声道音频子流，与 M1 的音频子流逐字节相同，
-//! 其后依次是 OAMD 子流和 presentation 子流。帧结构、presentation 和 EMDF 的其余字段与 M1 相同。
+//! 直接对象按 ADR-0004 第 2–8 条把子流组改为直接编码的动态对象：每个对象一个单声道音频子流，与单声道的音频子流逐字节相同，
+//! 其后依次是 OAMD 子流和 presentation 子流。帧结构、presentation 和 EMDF 的其余字段与单声道相同。
 //!
-//! ADR-0005 的声道式 5.1 沿用 M1 的两个子流，音频子流改为 SIMPLE 模式的 `5_X_channel_element`：五个全带声道
-//! 各自写 M1 的 ASF 长帧语法，LFE 写 `sf_info_lfe`。
+//! ADR-0005 的声道式 5.1 沿用单声道的两个子流，音频子流改为 SIMPLE 模式的 `5_X_channel_element`：五个全带声道
+//! 各自写单声道的 ASF 长帧语法，LFE 写 `sf_info_lfe`。
 //!
-//! ADR-0008 的 M3 也只有两个子流：A-JOC 音频子流的 `audio_data_ajoc` 依次写不含 LFE 的 5.0 核心、只有 dry 子矩阵的
+//! ADR-0008 的 A-JOC 也只有两个子流：A-JOC 音频子流的 `audio_data_ajoc` 依次写不含 LFE 的 5.0 核心、只有 dry 子矩阵的
 //! `ajoc`、对话增强配置和 OAMD 的定时与动态数据，OAMD 公共数据在 TOC 中。开启 `ajoc-tables` 时可用。动态核心可按
 //! ADR-0015 另写去相关器与 wet 子矩阵。
-//! ADR-0009 的 M4-1 改用动态核心：同样的五路核心谱写进 SIMPLE 的 `var_channel_element`，后接五个固定在五点网格的
+//! ADR-0009 的动态下混改用动态核心：同样的五路核心谱写进 SIMPLE 的 `var_channel_element`，后接五个固定在五点网格的
 //! 核心对象的 OAMD；两份 OAMD 共用音频子流的帧标志。见 [`AjocDownmix`]。
 //! 只写当前语法分支实际传输的字段，不提供开启其他工具的接口。
 //!
@@ -28,7 +28,7 @@ use crate::ajoc::{
 };
 #[cfg(feature = "ajoc-tables")]
 use crate::aspx::{
-    AspxEnvelope, AspxSettings, M4_2_ASPX_SETTINGS, write_aspx_config, write_aspx_data_1ch,
+    ASPX_SETTINGS, AspxEnvelope, AspxSettings, write_aspx_config, write_aspx_data_1ch,
     write_aspx_data_2ch, write_companding_off,
 };
 use crate::bits::BitWriter;
@@ -59,7 +59,7 @@ const FRAME_RATE_INDEX: u64 = 13;
 /// TOC 的码率信令（`TS103190-1:v1.4.1:4.3.3.2.3`、`TS103190-1:v1.4.1:4.3.3.2.4`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TocRate {
-    /// `b_wait_frames = 0`：不声明码率。M1 至 M5 与固定量化都这样写。
+    /// `b_wait_frames = 0`：不声明码率。固定量化时使用此写法。
     Unspecified,
     /// `b_wait_frames = 1`、`wait_frames = 0`：恒定码率，不写 `br_code`（ADR-0011 第 4 条）。
     Constant,
@@ -70,7 +70,7 @@ pub(crate) enum TocRate {
 const UNPADDED_FRAME_LIMIT_BYTES: usize = 2 * SUBSTREAM_PAYLOAD_LIMIT_BYTES;
 /// `dialnorm_bits = 124`，即 −31 dBFS（`TS103190-1:v1.4.1:4.3.12.2.1`）。取值是 ADR-0003 第 5 条的工程选择。
 const DIALNORM_BITS: u64 = 124;
-/// M2 一帧可载的对象数（ADR-0004 第 1 条）。
+/// 直接对象一帧可载的对象数（ADR-0004 第 1 条）。
 pub const MAX_OBJECTS: usize = 2;
 
 /// 5.1 的声道数。声道依次是 L、R、C、LFE、Ls、Rs，与 WAVE 的 5.1 声道顺序一致（ADR-0005 第 7 条）。
@@ -149,10 +149,10 @@ fn check_md_compat(
     }
 }
 
-/// M3 静态核心的声道数，依次为 L、R、C、Ls、Rs，也是 dry 矩阵各列的顺序（ADR-0008 第 3 条）。
+/// A-JOC 静态核心的声道数，依次为 L、R、C、Ls、Rs，也是 dry 矩阵各列的顺序（ADR-0008 第 3 条）。
 pub const AJOC_CORE_CHANNELS: usize = 5;
 
-/// M3 每组 dry 参数的参数带数，即 `ajoc_num_bands_code = 0`（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
+/// A-JOC 每组 dry 参数的参数带数，即 `ajoc_num_bands_code = 0`（`TS103190-2:v1.3.1:6.3.6.2.3` 表 78）。
 /// 也是表 78 的最大带数，[`AjocDryRow`] 按它留出存储。
 pub const AJOC_PARAMETER_BANDS: usize = 23;
 
@@ -839,7 +839,7 @@ pub(crate) struct FrameLinks<'a, const N: usize = AJOC_CORE_CHANNELS> {
 
 #[cfg(feature = "ajoc-tables")]
 impl<const N: usize> FrameLinks<'_, N> {
-    /// M7-1 及以前的写法：每帧请求入口，只有 OAMD 需要前值的帧写作依赖帧；A-JOC 参数只用频率差分，
+    /// 帧内参数写法：每帧请求入口，只有 OAMD 需要前值的帧写作依赖帧；A-JOC 参数只用频率差分，
     /// 两份 OAMD 写出全部块且不复用。
     pub(crate) const NONE: Self = Self {
         entry: true,
@@ -908,7 +908,7 @@ impl AjocDownmix {
 pub const DYNAMIC_CORE_POSITIONS: [(u8, u8, i8); AJOC_CORE_CHANNELS] =
     [(0, 0, 0), (62, 0, 0), (31, 0, 0), (0, 62, 0), (62, 62, 0)];
 
-/// M2 与声道式 5.1 每帧子流的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值
+/// 直接对象与声道式 5.1 每帧子流的互操作上限，按 Dolby Reference Player 4.3.0.19350 的实解边界取值
 /// （ADR-0004、ADR-0005）。计入帧内全部子流的字节，即 TOC 中各 `substream_size` 之和。
 /// TOC 单独计入调用方的整帧上限。
 const SUBSTREAM_PAYLOAD_LIMIT_BYTES: usize = 8192;
@@ -917,12 +917,12 @@ const SUBSTREAM_PAYLOAD_LIMIT_BYTES: usize = 8192;
 /// （`TS103190-1:v1.4.1:4.2.7.2` 表 35、`TS103190-1:v1.4.1:4.3.6.2.1` 表 106）。
 pub const LFE_MAX_SFB: u8 = 7;
 
-/// 子流组的组成。子流在 `substream_index_table` 中依次是音频子流、OAMD 子流（仅 M2）和 presentation 子流。
+/// 子流组的组成。子流在 `substream_index_table` 中依次是音频子流、OAMD 子流（仅直接对象）和 presentation 子流。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Layout {
-    /// M1：一个声道式的单声道子流（ADR-0003 第 2 条）。
+    /// 单声道：一个声道式的单声道子流（ADR-0003 第 2 条）。
     Mono,
-    /// M2：1 或 2 个各载一个动态对象的单声道子流（ADR-0004 第 2 条）。
+    /// 直接对象：1 或 2 个各载一个动态对象的单声道子流（ADR-0004 第 2 条）。
     Objects { count: usize, oamd_ndot: bool },
     /// ADR-0005：一个声道式的 5.1 子流。
     FiveOne,
@@ -1091,7 +1091,7 @@ impl LongFrameSpectrum {
     }
 }
 
-/// 写出一帧 M1 的 `raw_ac4_frame`（`TS103190-1:v1.4.1:4.2.1`），总长不超过 `limit_bytes`。
+/// 写出一帧单声道的 `raw_ac4_frame`（`TS103190-1:v1.4.1:4.2.1`），总长不超过 `limit_bytes`。
 ///
 /// 帧内依次是 `ac4_toc`、音频子流和 presentation 子流，不写 `fill_area`。
 ///
@@ -1158,7 +1158,7 @@ pub fn write_five_one_frame(
     )
 }
 
-/// 写出一帧 M2 的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
+/// 写出一帧直接对象的 `raw_ac4_frame`（ADR-0004），总长不超过 `limit_bytes`。
 ///
 /// `spectra` 按对象顺序给出每个对象本体的谱，`oamd` 是这一帧的 OAMD，其中每块的对象顺序与 `spectra` 相同。
 /// 帧内依次是 `ac4_toc`、各对象的音频子流、OAMD 子流和 presentation 子流，不写 `fill_area`。
@@ -1222,7 +1222,7 @@ pub fn write_object_frame(
 }
 
 /// 写出一帧 A-JOC 的 `raw_ac4_frame`，总长不超过 `limit_bytes`。`downmix` 取 [`AjocDownmix::Static`] 时为
-/// ADR-0008 的 M3，取 [`AjocDownmix::Dynamic`] 时为 ADR-0009、ADR-0020 的动态布局。
+/// ADR-0008 的 A-JOC，取 [`AjocDownmix::Dynamic`] 时为 ADR-0009、ADR-0020 的动态布局。
 ///
 /// 静态核心只用五路，动态核心的列序见 [`AjocCoreLayout::positions`]。`dry` 按对象顺序给出各对象的细量化 dry 索引，列与 `core` 同序；
 /// `oamd` 是这一帧上混对象的 OAMD，每块的对象顺序与 `dry` 相同。帧内依次是 `ac4_toc`、A-JOC 音频子流和
@@ -1270,7 +1270,7 @@ pub fn write_ajoc_frame<const N: usize>(
     )
 }
 
-/// 写出一帧 ADR-0009 M4-2 的 `raw_ac4_frame`：在 M4-1 的动态五点核心上改用 A-SPX，`aspx` 依次是核心 L、R、C、
+/// 写出一帧 ADR-0009 的 `raw_ac4_frame`：在 动态五点核心上改用 A-SPX，`aspx` 依次是核心 L、R、C、
 /// 后左、后右的包络与噪声索引。其余参数和帧结构同 [`write_ajoc_frame`]。`core` 的谱应只含交叉子带以下的成分，
 /// 即零基 MDCT 谱线 1888 以下（ADR-0009 第 3 条）。I 帧写 `aspx_config()` 和各元素的交叉子带偏移，
 /// 依赖帧省略二者。写同步帧序列时，其最近的 I 帧须已写入 A-SPX 配置及交叉偏移。
@@ -1307,7 +1307,7 @@ pub fn write_aspx_ajoc_frame<const N: usize>(
 pub struct DynamicCore<'a, const N: usize = AJOC_CORE_CHANNELS> {
     /// 全带谱列序见 [`AjocCoreLayout::positions`]。取 A-SPX 时只应含零基 MDCT 谱线 1888 以下的成分（ADR-0009 第 3 条）。
     pub spectra: &'a [LongFrameSpectrum; N],
-    /// 取 ADR-0009 M4-2 的最小 A-SPX 时，各路的包络与噪声索引，顺序同 `spectra`。`None` 用 SIMPLE。
+    /// 取 ADR-0009 的最小 A-SPX 时，各路的包络与噪声索引，顺序同 `spectra`。`None` 用 SIMPLE。
     pub aspx: Option<&'a [AspxEnvelope; N]>,
     /// ADR-0010 的独立 LFE 谱，`max_sfb` 不超过 [`LFE_MAX_SFB`]。`None` 时写 `b_lfe = 0`。
     pub lfe: Option<&'a LongFrameSpectrum>,
@@ -1472,7 +1472,7 @@ impl<'a, const N: usize> DynamicCore<'a, N> {
             aspx: self.aspx.map(|envelopes| AspxCore {
                 envelopes,
                 settings: if N == AJOC_CORE_CHANNELS {
-                    &M4_2_ASPX_SETTINGS
+                    &ASPX_SETTINGS
                 } else {
                     &crate::aspx::WIDE_ASPX_SETTINGS
                 },
@@ -1717,7 +1717,7 @@ pub(crate) struct AjocSampleInfo {
     pub(crate) objects: usize,
     /// `b_iframe_global`。
     pub(crate) independent: bool,
-    /// 动态核心的 `var_codec_mode = ASPX`。静态核心沿用 M3 的 SIMPLE 模式。
+    /// 动态核心的 `var_codec_mode = ASPX`。静态核心沿用 A-JOC 的 SIMPLE 模式。
     pub(crate) aspx: bool,
     /// `b_lfe`：ADR-0010 动态核心的独立 LFE。
     pub(crate) lfe: bool,
@@ -1934,7 +1934,7 @@ fn write_presentation_v1_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     // presentation_version() = 1：b_tmp 依次为 1、0（`TS103190-1:v1.4.1:4.2.3.3`）。
     w.write_bool(true)?;
     w.write_bool(false)?;
-    // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：M1 取 0；含对象的 presentation 不能取 0，M2 取 1。
+    // md_compat（`TS103190-2:v1.3.1:6.3.2.2.3` 表 55）：单声道取 0；含对象的 presentation 不能取 0，直接对象取 1。
     // 5.1 有 5 个 track（不计 mono_data 中置 b_lfe 的 LFE），超过 md_compat = 0 的 2 个，取 1。
     // A-JOC 的等级取决于全带核心路数、上混对象数和指定的等级（ADR-0008 第 2 条、ADR-0018 第 3 条）。
     let md_compat = match layout {
@@ -1983,9 +1983,9 @@ fn write_emdf_info(w: &mut BitWriter) -> Result<()> {
 
 /// `ac4_substream_group_info`（`TS103190-2:v1.3.1:6.2.1.6`）。
 ///
-/// M1 和 5.1 写 `ac4_substream_info_chan`（6.2.1.8）。M2 写 `oamd_substream_info`（6.2.1.13）和每个对象的
+/// 单声道和 5.1 写 `ac4_substream_info_chan`（6.2.1.8）。直接对象写 `oamd_substream_info`（6.2.1.13）和每个对象的
 /// `ac4_substream_info_obj`（6.2.1.11）；这一分支没有 `sus_ver` 位，由 `ac4_substream_info_obj` 末尾置 1。
-/// M3 不设 OAMD 子流，唯一子流写 `ac4_substream_info_ajoc`（6.2.1.9），OAMD 公共数据写在其中（ADR-0008 第 2 条）。
+/// A-JOC 不设 OAMD 子流，唯一子流写 `ac4_substream_info_ajoc`（6.2.1.9），OAMD 公共数据写在其中（ADR-0008 第 2 条）。
 fn write_substream_group_info(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.write_bool(true)?; // b_substreams_present
     w.write_bool(false)?; // b_hsf_ext
@@ -2098,7 +2098,7 @@ fn write_substream_index(w: &mut BitWriter, index: usize) -> Result<()> {
 /// `substream_index_table`（`TS103190-1:v1.4.1:4.2.3.11`）。
 ///
 /// 子流数为 0 时写作 `4 + variable_bits(2)`，所以 4 个子流写成 `00` 后接值为零的扩展。
-/// M1 和 M2 都有 2 个以上子流，`b_size_present` 推定为 1，没有位。
+/// 单声道和直接对象都有 2 个以上子流，`b_size_present` 推定为 1，没有位。
 fn write_substream_index_table(w: &mut BitWriter, substream_sizes: &[usize]) -> Result<()> {
     let count = u64::try_from(substream_sizes.len()).unwrap_or(u64::MAX);
     match count.checked_sub(4) {
@@ -2465,16 +2465,16 @@ fn write_presentation_fields(w: &mut BitWriter, layout: Layout) -> Result<()> {
     w.append(&drc)?;
     // n_substream_groups = 1，没有组增益。
     w.write_bool(false)?; // b_associated
-    // M1 的 pres_ch_mode = 0、pres_ch_mode_core = −1，custom_dmx_data() 和 loud_corr() 都没有位
+    // 单声道的 pres_ch_mode = 0、pres_ch_mode_core = −1，custom_dmx_data() 和 loud_corr() 都没有位
     // （`TS103190-2:v1.3.1:6.2.9.1`、`TS103190-2:v1.3.1:6.2.9.2`）。
-    // M2 的两者都是 −1（`TS103190-2:v1.3.1:6.3.3.1.27`、`TS103190-2:v1.3.1:6.3.3.1.28`）：custom_dmx_data() 仍没有位，
+    // 直接对象的两者都是 −1（`TS103190-2:v1.3.1:6.3.3.1.27`、`TS103190-2:v1.3.1:6.3.3.1.28`）：custom_dmx_data() 仍没有位，
     // loud_corr() 因 b_objects = 1 只写 b_obj_loud_corr。
     // 5.1 的 pres_ch_mode = 4、pres_ch_mode_core = −1（表 71 的其他情形，ADR-0005 第 5 条）：custom_dmx_data() 中
     // bs_ch_config = −1，只因 pres_ch_mode ≥ 3 写 b_stereo_dmx_coeff；loud_corr() 中 b_objects = 0，
     // 只因 pres_ch_mode > 1 写两个下混响度补偿标志。
-    // M3 的 pres_ch_mode = −1、pres_ch_mode_core = 3（伪代码 25、26）：custom_dmx_data() 因核心写 b_stereo_dmx_coeff，
+    // A-JOC 的 pres_ch_mode = −1、pres_ch_mode_core = 3（伪代码 25、26）：custom_dmx_data() 因核心写 b_stereo_dmx_coeff，
     // loud_corr() 写 b_obj_loud_corr 后再为核心写两个 b_loud_comp（ADR-0008 第 2 条）。
-    // M4-1 的动态核心使 pres_ch_mode_core 也为 −1（表 71 与伪代码 26），与 M2 一样只写 b_obj_loud_corr（ADR-0009 第 2 条）。
+    // 动态核心使 pres_ch_mode_core 也为 −1（表 71 与伪代码 26），与直接对象一样只写 b_obj_loud_corr（ADR-0009 第 2 条）。
     match layout {
         Layout::Mono => {}
         Layout::Objects { .. }
@@ -2613,7 +2613,7 @@ pub(crate) mod tests {
             OamdFrame::new(0, vec![OamdBlock::new(0, 0, objects).expect("块合法")]).expect("帧合法")
         }
 
-        /// 以下字节取自测试外按语法表独立编写的 Python 位级原型；原型同时复现了上面的 M1 正例。
+        /// 以下字节取自测试外按语法表独立编写的 Python 位级原型；原型同时复现了上面的单声道正例。
         #[test]
         fn single_object_frame_matches_the_prototype() {
             let oamd = one_block(vec![props(ObjectGain::UNITY, at(15, 0, 0))]);
@@ -2627,10 +2627,10 @@ pub(crate) mod tests {
             // TOC 14 字节、音频子流 7 字节、OAMD 子流 5 字节、presentation 子流 3 字节。
             let expected = hex("80077310080003568c4601c02803 00062032000020 c88027810c 7c0400");
             assert_eq!(frame, expected);
-            // 音频子流与 M1 的逐字节相同；b_obj_loud_corr = 0 落在 presentation 子流原有的对齐位里。
-            let m1 = hex(SILENT_RAW_FRAME);
-            assert_eq!(frame.get(14..21), m1.get(12..19));
-            assert_eq!(frame.get(26..), m1.get(19..));
+            // 音频子流与单声道的逐字节相同；b_obj_loud_corr = 0 落在 presentation 子流原有的对齐位里。
+            let mono = hex(SILENT_RAW_FRAME);
+            assert_eq!(frame.get(14..21), mono.get(12..19));
+            assert_eq!(frame.get(26..), mono.get(19..));
         }
 
         #[test]
@@ -2676,18 +2676,18 @@ pub(crate) mod tests {
         }
 
         #[test]
-        fn sequence_counter_and_toc_match_m1_outside_the_object_fields() {
+        fn sequence_counter_and_toc_match_mono_outside_the_object_fields() {
             let oamd = one_block(vec![props(ObjectGain::UNITY, at(15, 0, 0))]);
-            let m2 = write_object_frame(
+            let direct = write_object_frame(
                 SequenceCounter::new(SequenceCounter::MAX).expect("合法"),
                 &[LongFrameSpectrum::zero(100)],
                 &oamd,
                 64,
             )
             .expect("应放得下");
-            let m1 = silent_frame(SequenceCounter::MAX);
+            let mono = silent_frame(SequenceCounter::MAX);
             // 前 3 字节只含 bitstream_version、sequence_counter 和帧率等字段，第 4 字节起才有 md_compat。
-            assert_eq!(m2.get(..3), m1.get(..3));
+            assert_eq!(direct.get(..3), mono.get(..3));
         }
 
         #[test]
@@ -2787,7 +2787,7 @@ pub(crate) mod tests {
             [101, 102, 103, 104, 105, 106].map(LongFrameSpectrum::zero)
         }
 
-        /// 以下字节取自测试外按语法表独立编写的 Python 位级原型，原型同时复现了 M1 正例帧和 M1 的 `dac4`。
+        /// 以下字节取自测试外按语法表独立编写的 Python 位级原型，原型同时复现了单声道正例帧和单声道的 `dac4`。
         #[test]
         fn zero_spectra_follow_the_element_order() {
             let frame = write_five_one_frame(SequenceCounter::FIRST, &ordered_zero_spectra(), 64)
@@ -2817,10 +2817,10 @@ pub(crate) mod tests {
             assert_eq!(frame, expected);
         }
 
-        /// 同一合成谱在 M1 中写成 `single_channel_element`，与原型一致。5.1 的 C 声道多了前面的元素，
+        /// 同一合成谱在单声道中写成 `single_channel_element`，与原型一致。5.1 的 C 声道多了前面的元素，
         /// 但 `spec_frontend` 和其后的位相同。
         #[test]
-        fn m1_frame_with_a_nonzero_spectrum_matches_the_prototype() {
+        fn mono_frame_with_a_nonzero_spectrum_matches_the_prototype() {
             let spectrum = synthetic(5, 90, "1011001110", "0110");
             let frame = write_raw_frame(SequenceCounter::FIRST, &spectrum, 64).expect("应放得下");
             assert_eq!(frame, hex("80077300080002d888040030000822d9cb4c00207c0400"));
@@ -3439,7 +3439,7 @@ pub(crate) mod tests {
                     iframe: metadata.is_independent(),
                     aspx: aspx.then_some(AspxCore {
                         envelopes: &envelopes,
-                        settings: &M4_2_ASPX_SETTINGS,
+                        settings: &ASPX_SETTINGS,
                     }),
                     lfe: None,
                     links: FrameLinks::NONE,
@@ -3688,7 +3688,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// ADR-0012 M7-1：参数带数、稀疏矩阵与对象缺席的 `ajoc()`。读回用到 ASF 的测试读位器。
+    /// ADR-0012：参数带数、稀疏矩阵与对象缺席的 `ajoc()`。读回用到 ASF 的测试读位器。
     #[cfg(all(feature = "spec-tables", feature = "ajoc-tables"))]
     pub(crate) mod ajoc_parameters {
         use sha2::{Digest, Sha256};
@@ -4532,7 +4532,7 @@ pub(crate) mod tests {
             Vec<Option<AjocDryRow>>,
         );
 
-        /// `tools/check_ajoc_huffman.py` 的五个依赖帧用例（ADR-0012 M7-2）。
+        /// `tools/check_ajoc_huffman.py` 的五个依赖帧用例（ADR-0012）。
         fn dependent_cases() -> Vec<DependentCase> {
             let all: &[usize] = &[0, 1, 2, 3, 4];
             let midpoint = |row: &mut AjocDryRow, channel: usize| {
@@ -4679,7 +4679,7 @@ pub(crate) mod tests {
             Option<Vec<Option<AjocDryRow>>>,
         );
 
-        /// `tools/check_ajoc_huffman.py` 的七个粗量化用例（ADR-0013 M8-1）：码值按 51 级构造，以细量化索引 2q 给出。
+        /// `tools/check_ajoc_huffman.py` 的七个粗量化用例（ADR-0013）：码值按 51 级构造，以细量化索引 2q 给出。
         fn coarse_cases() -> Vec<CoarseCase> {
             let coarse = AjocQuantization::Coarse;
             let rows = |objects: usize, bands: usize, zero_rows: &[(usize, &[usize])]| {
@@ -4957,7 +4957,7 @@ pub(crate) mod tests {
             assert!(odd.dry_bits > even.dry_bits);
         }
 
-        /// 两数据点原型的一个用例（ADR-0014 M8-2）。`previous` 为依赖帧解码端的前值，`None` 为 I 帧。
+        /// 两数据点原型的一个用例（ADR-0014）。`previous` 为依赖帧解码端的前值，`None` 为 I 帧。
         struct TwoPointCase {
             label: &'static str,
             rows: Vec<AjocDryRow>,
@@ -5190,7 +5190,7 @@ pub(crate) mod tests {
             assert_eq!(format!("{:x}", hasher.finalize()), SHA256);
         }
 
-        /// wet 行原型的一个用例（ADR-0015 M8-3）。`wet` 依次为各数据点的 wet 行，`wet_previous` 为依赖帧解码端的
+        /// wet 行原型的一个用例（ADR-0015）。`wet` 依次为各数据点的 wet 行，`wet_previous` 为依赖帧解码端的
         /// wet 前值，`None` 表示没有 wet 前值。
         struct WetCase {
             label: &'static str,
@@ -6025,7 +6025,7 @@ pub(crate) mod tests {
             assert_eq!(regroup_bands(&second, seven, three, 50), None);
         }
 
-        /// 带数约简原型的一个用例（ADR-0016 M8-4）。各数据点的行按流的带数 `bands` 给出；`previous` 为解码端前值及
+        /// 带数约简原型的一个用例（ADR-0016）。各数据点的行按流的带数 `bands` 给出；`previous` 为解码端前值及
         /// 上一帧各对象写出的带数，前值的行按各自的带数给出，`None` 为 I 帧。
         struct ReducedCase {
             label: &'static str,
@@ -6663,7 +6663,7 @@ pub(crate) mod tests {
                 iframe,
                 aspx: aspx.then_some(AspxCore {
                     envelopes: &envelopes,
-                    settings: &M4_2_ASPX_SETTINGS,
+                    settings: &ASPX_SETTINGS,
                 }),
                 lfe,
                 links: FrameLinks::NONE,
@@ -6808,7 +6808,7 @@ pub(crate) mod tests {
             assert_eq!(result, Err(Error::LfeBandsOutOfRange { max_sfb: 8 }));
         }
 
-        /// `docs/verification/m5-lfe-controls-8226468.json` 的双块正对照：I 帧的上混块在采样 0、32，依赖帧在 32、64，
+        /// `独立 LFE 对照记录（8226468）` 的双块正对照：I 帧的上混块在采样 0、32，依赖帧在 32、64，
         /// 中置对象的 X 码依次为 31、62、0、31，LFE 在两份 OAMD 的对象 0。ICLForge 读回 I 帧第二个 LFE 块的复用位为 0。
         #[test]
         fn two_block_lfe_controls_match_the_registered_hashes() {
@@ -6876,7 +6876,7 @@ pub(crate) mod tests {
                     iframe: true,
                     aspx: aspx.then_some(AspxCore {
                         envelopes: &envelopes,
-                        settings: &M4_2_ASPX_SETTINGS,
+                        settings: &ASPX_SETTINGS,
                     }),
                     lfe: Some(&lfe),
                     links: FrameLinks::NONE,

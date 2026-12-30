@@ -1,11 +1,11 @@
 //! 写出 ADR-0003 第 12 条音频层的测试信号，均为 48 kHz 单声道 32 位浮点 WAV。
 //!
 //! ```bash
-//! cargo run --locked --release --example m1_signals -- OUT_DIR
+//! cargo run --locked --release --example mono_signals -- OUT_DIR
 //! ```
 //!
 //! 信号在 f64 中生成，只用 `libm` 和 IEEE 基本运算，最后舍入到 f32，因此各平台写出的文件逐字节相同。
-//! 已存在的文件不会被覆盖。各信号的定义见 ADR-0003 的"M1 音频验收方法"。
+//! 已存在的文件不会被覆盖。各信号的定义见 ADR-0003 的"单声道音频验收方法"。
 
 use core::f64::consts::TAU;
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ mod outputs;
 #[path = "support/wav.rs"]
 mod wav;
 
-const USAGE: &str = "usage: m1_signals OUT_DIR";
+const USAGE: &str = "usage: mono_signals OUT_DIR";
 
 const SAMPLE_RATE: f64 = 48_000.0;
 

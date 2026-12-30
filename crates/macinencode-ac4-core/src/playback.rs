@@ -1,4 +1,4 @@
-//! 动态核心受测播放器的静态结果。依据为 M9-8 的本地解码记录，见 ADR-0024。
+//! 动态核心受测播放器的静态结果。依据为 播放目标的本地解码记录，见 ADR-0024。
 //! 表 55 的编码等级校验独立进行。播放记录不会更改等级、路数或对象数。
 
 use crate::{AjocCoreLayout, AjocDownmix};
@@ -107,7 +107,7 @@ impl AjocPlayback {
             return PlaybackStatus::Unverified;
         }
         // 只折叠四种 SIMPLE/A-SPX × 有无 LFE 同时得到一致结果的行。
-        // 逐行核对见 docs/verification/m9/targets.py。大于 20 的输入和保留等级 5、6 均无记录。
+        // 逐行核对见 ADR-0024 引用的播放目标记录。大于 20 的输入和保留等级 5、6 均无记录。
         let measured = matches!(
             (self.layout.channels(), self.objects, self.md_compat),
             (5, 1..=15, 1)

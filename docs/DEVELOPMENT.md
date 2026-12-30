@@ -40,7 +40,7 @@ CI 另外运行 `python3 tools/test_ajoc_dry_quantization.py`，检查 A-JOC 标
 | macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` | tar.gz |
 | Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` | zip |
 
-每包有 `m1_encode`、`m2_encode`、`five_one_encode`、`m3_encode`、CLI 指南、许可证和 `BUILD.json`。构建记录包含提交、版本、目标平台和试编结果。解开 Actions 的外层 ZIP 后，在包所在目录运行 `shasum -a 256 -c *.sha256` 核对压缩包。在 PowerShell 中用 `Get-FileHash *.zip` 与同名 `.sha256` 文件比较。
+每包有 `mono_encode`、`object_encode`、`five_one_encode`、`ajoc_encode`、CLI 指南、许可证和 `BUILD.json`。构建记录包含提交、版本、目标平台和试编结果。解开 Actions 的外层 ZIP 后，在包所在目录运行 `shasum -a 256 -c *.sha256` 核对压缩包。在 PowerShell 中用 `Get-FileHash *.zip` 与同名 `.sha256` 文件比较。
 
 本地复跑使用现有 Cargo 构建目录和 `spec/`，输出到 `artifacts/build/`。加 `--fetch-specs` 会用 curl 将清单里的文件取到临时目录，生成器先核对大小与 SHA-256，再解析文件。该选项不改动本地 `spec/`。加 `--check` 会先执行全功能 Clippy 和 release 测试，自动构建在 Linux x86_64 上启用此项。
 
@@ -125,8 +125,8 @@ cargo test --locked --workspace --all-features
 | `tools/gen_spec_tables.py` | 从规范文件生成码表 |
 | `tools/check_ajoc_huffman.py` | A-JOC 参数编码的测试外原型 |
 | `tools/check_ajoc_dry_quantization.py` | dry 量化的标记电平预测 |
-| `tools/check_m2_short_timing.py`、`tools/check_m2_presentation_index.py` | 直接编码对象的短片时序与首帧索引变异，前者需要 DRP |
-| `tools/check_m3_levels.py`、`tools/check_m4_aspx.py`、`tools/check_m7_startup.py` | 各阶段的定向实解检查，需要外部解码器 |
+| `tools/check_object_short_timing.py`、`tools/check_object_presentation_index.py` | 直接编码对象的短片时序与首帧索引变异，前者需要 DRP |
+| `tools/check_ajoc_levels.py`、`tools/check_aspx.py`、`tools/check_ajoc_startup.py` | 各阶段的定向实解检查，需要外部解码器 |
 
 ## 提交约定
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用 DRP 两种模式逐采样核对短于 I 帧候选间隔的 M7-2 节目起播。"""
+"""用 DRP 两种模式逐采样核对短于 I 帧候选间隔的跨帧参数节目起播。"""
 
 import argparse
 import hashlib
@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import soundfile as sf
 
-from check_m2_short_timing import executable
-from check_m3_levels import render
+from check_object_short_timing import executable
+from check_ajoc_levels import render
 
 
 def check(encoder, drp, work, samples):

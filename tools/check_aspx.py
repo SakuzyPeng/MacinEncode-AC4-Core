@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用 ICLForge 的单对象 PCM、DRP 和独立 QMF 核对 M4-2 的包络与噪声底。"""
+"""用 ICLForge 的单对象 PCM、DRP 和独立 QMF 核对 A-SPX 的包络与噪声底。"""
 
 import argparse
 import hashlib
@@ -14,8 +14,8 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import soundfile as sf
 
-from check_m2_short_timing import DELAY, HOP, executable
-from check_m3_levels import RATE, render
+from check_object_short_timing import DELAY, HOP, executable
+from check_ajoc_levels import RATE, render
 from gen_spec_tables import (
     ASPX_CODEBOOKS, C_FILE, PART1_ATTACHMENT, load_documents, parse_c_arrays,
     parse_c_float_array, verified_bytes,
@@ -214,7 +214,7 @@ def verify(args, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--encoder", required=True, type=executable)
-    parser.add_argument("--forge", required=True, type=executable, help="M2 验收所用的单对象 forge-probe")
+    parser.add_argument("--forge", required=True, type=executable, help="直接对象验收所用的单对象 forge-probe")
     parser.add_argument("--drp", type=executable, default="drp")
     args = parser.parse_args()
     with TemporaryDirectory() as tmp:

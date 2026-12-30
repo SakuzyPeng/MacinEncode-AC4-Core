@@ -1,11 +1,11 @@
-//! 写出 M1 全零谱样本：同一组 `raw_ac4_frame` 分别封装成同步帧和 MP4，供独立解码器做结构验收
+//! 写出单声道全零谱样本：同一组 `raw_ac4_frame` 分别封装成同步帧和 MP4，供独立解码器做结构验收
 //! （ADR-0003 第 12 条）。
 //!
 //! ```bash
-//! cargo run --example m1_silent -- OUT_DIR [FRAMES] [DELAY]
+//! cargo run --example mono_silent -- OUT_DIR [FRAMES] [DELAY]
 //! ```
 //!
-//! 在 `OUT_DIR` 下写出 `m1_silent.ac4` 和 `m1_silent.mp4`，已存在的文件不会被覆盖。`FRAMES` 缺省为 12，
+//! 在 `OUT_DIR` 下写出 `mono_silent.ac4` 和 `mono_silent.mp4`，已存在的文件不会被覆盖。`FRAMES` 缺省为 12，
 //! `DELAY` 缺省为 0。MP4 的编辑列表呈现 `[DELAY, FRAMES × 2048)`。`reference_scale_factor` 取 100，
 //! 与 ADR-0003 互操作记录的正例相同，所以 12 帧时同步帧文件与正例逐字节相同。
 //!
@@ -22,7 +22,7 @@ use macinencode_ac4_core::{
 #[path = "support/outputs.rs"]
 mod outputs;
 
-const USAGE: &str = "usage: m1_silent OUT_DIR [FRAMES] [DELAY]";
+const USAGE: &str = "usage: mono_silent OUT_DIR [FRAMES] [DELAY]";
 
 /// 单帧字节上限。全零谱帧只有 22 字节。
 const FRAME_LIMIT_BYTES: usize = 64;
@@ -63,7 +63,7 @@ fn run() -> Result<(), String> {
 
     write_outputs(&out_dir, &sync_stream, &mp4)?;
     println!(
-        "wrote {frame_count} frames: m1_silent.ac4 ({} bytes), m1_silent.mp4 ({} bytes), edit [{delay}, {})",
+        "wrote {frame_count} frames: mono_silent.ac4 ({} bytes), mono_silent.mp4 ({} bytes), edit [{delay}, {})",
         sync_stream.len(),
         mp4.len(),
         media_samples
@@ -102,8 +102,8 @@ fn parse_or<T: std::str::FromStr>(
 /// 两个路径都成功新建后才写数据。创建或写入失败时，清理本次取得的文件。
 fn write_outputs(out_dir: &Path, sync: &[u8], mp4: &[u8]) -> Result<(), String> {
     outputs::write_new_files(&[
-        (out_dir.join("m1_silent.ac4"), sync),
-        (out_dir.join("m1_silent.mp4"), mp4),
+        (out_dir.join("mono_silent.ac4"), sync),
+        (out_dir.join("mono_silent.mp4"), mp4),
     ])
 }
 
@@ -135,8 +135,8 @@ mod tests {
     #[test]
     fn existing_output_survives_and_the_pair_can_be_retried() -> std::io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let sync = dir.path().join("m1_silent.ac4");
-        let mp4 = dir.path().join("m1_silent.mp4");
+        let sync = dir.path().join("mono_silent.ac4");
+        let mp4 = dir.path().join("mono_silent.mp4");
         for (existing, other) in [(&mp4, &sync), (&sync, &mp4)] {
             fs::write(existing, b"original")?;
             assert!(write_outputs(dir.path(), b"sync", b"mp4").is_err());

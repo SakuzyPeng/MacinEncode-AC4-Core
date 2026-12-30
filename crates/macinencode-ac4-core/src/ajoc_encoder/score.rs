@@ -138,7 +138,7 @@ impl Column {
         Ok(())
     }
 
-    /// 仅估计 M4-2 的单包络配置。按实际复制源功率和量化噪声底估计 59–61，
+    /// 仅估计 A-SPX 的单包络配置。按实际复制源功率和量化噪声底估计 59–61，
     /// 忽略解码器的跨包络平滑与限幅差异。TS103190-1:v1.4.1:5.7.6.4。
     fn high(&mut self, envelope: AspxEnvelope, interpolate: bool) {
         let mut donor = [0.0; 3];

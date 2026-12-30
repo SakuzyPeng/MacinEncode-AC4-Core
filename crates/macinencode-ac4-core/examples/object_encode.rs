@@ -1,8 +1,8 @@
-//! 按场景文件把 1 或 2 路 48 kHz 单声道 WAV 编成 M2 直接编码对象码流，写出同步帧和 MP4 两种封装（ADR-0004）。
+//! 按场景文件把 1 或 2 路 48 kHz 单声道 WAV 编成直接编码对象码流，写出同步帧和 MP4 两种封装（ADR-0004）。
 //! 需要开启 `spec-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example m2_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables --example object_encode -- SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
 //! 在 `OUT_DIR` 下写出与场景文件同名的 `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    EditWindow, Error, M2Config, M2Encoder, write_object_mp4, write_sync_frame,
+    DirectObjectConfig, DirectObjectEncoder, EditWindow, Error, write_object_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -39,12 +39,12 @@ mod wav;
 
 use scene_file::{ObjectInputs, parse_scene};
 
-const USAGE: &str = "usage: m2_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
+const USAGE: &str = "usage: object_encode SCENE.txt OUT_DIR [SCALE_FACTOR]";
 
-/// 含 TOC 的整帧字节上限，与 `m1_encode` 相同。写帧器另按 ADR-0004 限制全部子流的总长度。
+/// 含 TOC 的整帧字节上限，与 `mono_encode` 相同。写帧器另按 ADR-0004 限制全部子流的总长度。
 const FRAME_LIMIT_BYTES: usize = 16_384;
 
-/// M2 的 MIME codecs 参数：码流版本 2、presentation 版本 1、`md_compat = 1`（`TS103190-2:v1.3.1:E.13`）。
+/// 直接对象的 MIME codecs 参数：码流版本 2、presentation 版本 1、`md_compat = 1`（`TS103190-2:v1.3.1:E.13`）。
 const CODECS: &str = "ac-4.02.01.01";
 
 fn main() -> ExitCode {
@@ -82,19 +82,19 @@ fn run(args: impl Iterator<Item = OsString>) -> Result<String, String> {
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
     if scene.lfe.is_some() {
         return Err(format!(
-            "{}: M2 has no LFE; use m3_encode with a dynamic core",
+            "{}: direct object encoding has no LFE; use ajoc_encode with a dynamic core",
             scene_path.display()
         ));
     }
     let inputs = ObjectInputs::open(&scene_path, &scene)?;
 
     let metadata = scene.metadata();
-    let config = M2Config {
+    let config = DirectObjectConfig {
         scale_factor,
         frame_limit_bytes: FRAME_LIMIT_BYTES,
         gain_ramps: scene.ramps,
     };
-    let mut encoder = M2Encoder::new(config, &metadata).map_err(|e| e.to_string())?;
+    let mut encoder = DirectObjectEncoder::new(config, &metadata).map_err(|e| e.to_string())?;
     encoder
         .check_events_within(inputs.samples())
         .map_err(|e| e.to_string())?;

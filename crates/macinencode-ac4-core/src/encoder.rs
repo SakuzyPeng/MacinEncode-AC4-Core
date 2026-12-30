@@ -1,10 +1,10 @@
-//! M1 编码器：把一路 48 kHz 单声道 PCM 编成 M1 的 `raw_ac4_frame`（ADR-0003）。
+//! 单声道编码器：把一路 48 kHz PCM 编成 `raw_ac4_frame`（ADR-0003）。
 //!
 //! PCM 按任意长度的片段流式送入（ADR-0002 第 6 条），输出与切分方式无关。第 i 帧的长块覆盖输入采样
 //! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零。每帧依次经 [`LongFrameMdct`] 变换、
 //! 用块内统一的比例因子量化并编码（[`LongFrameSpectrum::quantize`]），再写成 `raw_ac4_frame`。
-//! [`M1Encoder::new`] 固定比例因子，[`M1Encoder::new_block_adaptive`] 按块的谱峰值选取，
-//! [`M1Encoder::new_locally_refined`] 用重建误差试调相邻长块。
+//! [`MonoEncoder::new`] 固定比例因子，[`MonoEncoder::new_block_adaptive`] 按块的谱峰值选取，
+//! [`MonoEncoder::new_locally_refined`] 用重建误差试调相邻长块。
 //!
 //! 在 ADR-0003 的参考输出设置下，输入采样 `t` 对应未裁剪输出的采样 `t + 3392`。
 //! 下表按采样路径分解这一延迟。
@@ -27,11 +27,11 @@ use crate::frame::{LongFrameSpectrum, SequenceCounter, write_raw_frame};
 use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 use crate::refinement::LocalRefiner;
 
-/// 输入采样 `t` 在 ADR-0003 的参考解码器未裁剪输出中的位置是 `t + M1_DELAY`。
-pub const M1_DELAY: u64 = 3392;
+/// 输入采样 `t` 在 ADR-0003 的参考解码器未裁剪输出中的位置是 `t + MONO_DELAY`。
+pub const MONO_DELAY: u64 = 3392;
 
 /// 首个分析窗相对输入采样 0 的起点：首块覆盖 `[−2048, 2048)`。
-pub const M1_FIRST_WINDOW_START: i64 = -2048;
+pub const MONO_FIRST_WINDOW_START: i64 = -2048;
 
 /// 每帧的输入采样数，即帧之间的跳步。
 const HOP: u64 = 2048;
@@ -39,9 +39,9 @@ const HOP: u64 = 2048;
 /// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，见 ADR-0003 的电平实测。
 const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 
-/// M1 的编码设置。
+/// 单声道的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct M1Config {
+pub struct MonoConfig {
     /// 固定模式的比例因子，也是块自适应与局部细化模式允许的最大比例因子。
     /// 各块的谱增益为 `2^((sf − 100) / 4)` 个 ASF 幅度单位。
     pub scale_factor: u8,
@@ -51,7 +51,7 @@ pub struct M1Config {
 
 /// 编码结果的时间记录（ADR-0002 第 1 条、ADR-0003 第 9 条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct M1Record {
+pub struct MonoRecord {
     /// 首个分析窗相对输入采样 0 的起点。
     pub first_window_start: i64,
     /// 总延迟 `D`。
@@ -62,12 +62,12 @@ pub struct M1Record {
     pub frames: u64,
 }
 
-/// M1 编码器。用 [`M1Encoder::push`] 送入 PCM，最后调用 [`M1Encoder::finish`]。
+/// 单声道编码器。用 [`MonoEncoder::push`] 送入 PCM，最后调用 [`MonoEncoder::finish`]。
 ///
 /// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
 #[derive(Debug)]
-pub struct M1Encoder {
-    config: M1Config,
+pub struct MonoEncoder {
+    config: MonoConfig,
     mode: Quantization,
     mdct: LongFrameMdct,
     /// 当前长块的前半，即上一帧的输入。
@@ -87,13 +87,13 @@ enum Quantization {
     LocallyRefined(Box<LocalRefiner>),
 }
 
-impl M1Encoder {
+impl MonoEncoder {
     /// 按 `config` 构造编码器。
     ///
     /// # Errors
     ///
     /// `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
-    pub fn new(config: M1Config) -> Result<Self> {
+    pub fn new(config: MonoConfig) -> Result<Self> {
         BitWriter::new(config.frame_limit_bytes)?;
         Ok(Self {
             config,
@@ -115,7 +115,7 @@ impl M1Encoder {
     /// # Errors
     ///
     /// 帧长上限的校验与 [`Self::new`] 相同。
-    pub fn new_block_adaptive(config: M1Config) -> Result<Self> {
+    pub fn new_block_adaptive(config: MonoConfig) -> Result<Self> {
         Ok(Self {
             mode: Quantization::BlockAdaptive,
             ..Self::new(config)?
@@ -129,7 +129,7 @@ impl M1Encoder {
     /// # Errors
     ///
     /// 帧长上限的校验与 [`Self::new`] 相同。
-    pub fn new_locally_refined(config: M1Config) -> Result<Self> {
+    pub fn new_locally_refined(config: MonoConfig) -> Result<Self> {
         let mut encoder = Self::new(config)?;
         encoder.mode = Quantization::LocallyRefined(Box::new(LocalRefiner::new(config)));
         Ok(encoder)
@@ -176,7 +176,7 @@ impl M1Encoder {
     /// # Errors
     ///
     /// 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_raw_frame`]。
-    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M1Record)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, MonoRecord)> {
         let mut frames = Vec::new();
         let record = self.finish_into(&mut frames)?;
         Ok((frames, record))
@@ -189,11 +189,11 @@ impl M1Encoder {
     /// # Errors
     ///
     /// 同 [`Self::finish`]。
-    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M1Record> {
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<MonoRecord> {
         let needed = if self.input_samples == 0 {
             0
         } else {
-            M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
+            MONO_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
         let pending = match &self.mode {
             Quantization::LocallyRefined(refiner) => refiner.pending() as u64,
@@ -212,9 +212,9 @@ impl M1Encoder {
                 self.frames = self.frames.saturating_add(1);
             }
         }
-        Ok(M1Record {
-            first_window_start: M1_FIRST_WINDOW_START,
-            delay: M1_DELAY,
+        Ok(MonoRecord {
+            first_window_start: MONO_FIRST_WINDOW_START,
+            delay: MONO_DELAY,
             input_samples: self.input_samples,
             frames: self.frames,
         })
@@ -263,7 +263,7 @@ pub(crate) mod tests {
     use core::f64::consts::PI;
     use sha2::{Digest, Sha256};
 
-    const CONFIG: M1Config = M1Config {
+    const CONFIG: MonoConfig = MonoConfig {
         scale_factor: 160,
         frame_limit_bytes: 16_384,
     };
@@ -293,15 +293,15 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn encode(samples: &[f32], chunk: usize) -> (Vec<Vec<u8>>, M1Record) {
-        encode_with(M1Encoder::new(CONFIG).expect("配置合法"), samples, chunk)
+    fn encode(samples: &[f32], chunk: usize) -> (Vec<Vec<u8>>, MonoRecord) {
+        encode_with(MonoEncoder::new(CONFIG).expect("配置合法"), samples, chunk)
     }
 
     fn encode_with(
-        mut encoder: M1Encoder,
+        mut encoder: MonoEncoder,
         samples: &[f32],
         chunk: usize,
-    ) -> (Vec<Vec<u8>>, M1Record) {
+    ) -> (Vec<Vec<u8>>, MonoRecord) {
         let mut frames = Vec::new();
         for piece in samples.chunks(chunk) {
             frames.extend(encoder.push(piece).expect("应能编码"));
@@ -317,7 +317,7 @@ pub(crate) mod tests {
         {
             let (encoded, record) = encode(&pcm(input_samples), 1000);
             assert_eq!(encoded.len(), frames, "{input_samples} 个输入采样");
-            let expected = M1Record {
+            let expected = MonoRecord {
                 first_window_start: -2048,
                 delay: 3392,
                 input_samples: u64::try_from(input_samples).expect("不溢出"),
@@ -374,7 +374,7 @@ pub(crate) mod tests {
         let mut input = vec![0.0; 7169];
         *input.get_mut(2047).expect("前块末采样") = 0.75;
         *input.last_mut().expect("末块采样") = quiet;
-        let adaptive = || M1Encoder::new_block_adaptive(CONFIG).expect("配置合法");
+        let adaptive = || MonoEncoder::new_block_adaptive(CONFIG).expect("配置合法");
         let (frames, record) = encode_with(adaptive(), &input, input.len());
         let (split, split_record) = encode_with(adaptive(), &input, 317);
         assert_eq!(split, frames);
@@ -416,12 +416,12 @@ pub(crate) mod tests {
     #[test]
     fn refinement_changes_the_overlapping_block_and_is_chunk_independent() {
         let input = late_onset();
-        let cfg = M1Config {
+        let cfg = MonoConfig {
             scale_factor: 136,
             ..CONFIG
         };
-        let baseline = encode_with(M1Encoder::new_block_adaptive(cfg).unwrap(), &input, 2048);
-        let refined = || M1Encoder::new_locally_refined(cfg).unwrap();
+        let baseline = encode_with(MonoEncoder::new_block_adaptive(cfg).unwrap(), &input, 2048);
+        let refined = || MonoEncoder::new_locally_refined(cfg).unwrap();
         let (frames, record) = encode_with(refined(), &input, input.len());
         assert_eq!(record, baseline.1);
         let changed: Vec<_> = frames
@@ -451,24 +451,24 @@ pub(crate) mod tests {
     #[test]
     fn refinement_obeys_the_raw_frame_budget() {
         let input = late_onset();
-        let cfg = M1Config {
+        let cfg = MonoConfig {
             scale_factor: 136,
             ..CONFIG
         };
-        let (base, _) = encode_with(M1Encoder::new_block_adaptive(cfg).unwrap(), &input, 2048);
+        let (base, _) = encode_with(MonoEncoder::new_block_adaptive(cfg).unwrap(), &input, 2048);
         let limit = base.iter().map(Vec::len).max().unwrap();
-        let bounded = M1Config {
+        let bounded = MonoConfig {
             frame_limit_bytes: limit,
             ..cfg
         };
         let (frames, _) = encode_with(
-            M1Encoder::new_locally_refined(bounded).unwrap(),
+            MonoEncoder::new_locally_refined(bounded).unwrap(),
             &input,
             2048,
         );
         assert!(frames.iter().all(|f| f.len() <= limit));
         assert_eq!(frames.get(5), base.get(5));
-        let mut too_small = M1Encoder::new_locally_refined(M1Config {
+        let mut too_small = MonoEncoder::new_locally_refined(MonoConfig {
             frame_limit_bytes: 1,
             ..cfg
         })
@@ -481,7 +481,7 @@ pub(crate) mod tests {
 
     #[test]
     fn refinement_delivers_in_order_and_drains_only_the_required_frames() {
-        let mut encoder = M1Encoder::new_locally_refined(CONFIG).unwrap();
+        let mut encoder = MonoEncoder::new_locally_refined(CONFIG).unwrap();
         assert!(encoder.push(&[0.0; 4 * 2048]).unwrap().is_empty());
         assert_eq!(encoder.frames_written(), 0);
         assert_eq!(encoder.push(&[0.0; 2048]).unwrap().len(), 1);
@@ -489,7 +489,7 @@ pub(crate) mod tests {
         let (tail, record) = encoder.finish().unwrap();
         assert_eq!((tail.len(), record.frames), (6, 7));
         for (n, expected) in [(0, 0), (1, 2), (704, 2), (705, 3), (2049, 3)] {
-            let mut encoder = M1Encoder::new_locally_refined(CONFIG).unwrap();
+            let mut encoder = MonoEncoder::new_locally_refined(CONFIG).unwrap();
             assert!(encoder.push(&vec![0.0; n]).unwrap().is_empty());
             let (frames, record) = encoder.finish().unwrap();
             assert_eq!(
@@ -505,7 +505,7 @@ pub(crate) mod tests {
         let mut pcm = [0.0; 2148];
         *pcm.last_mut().expect("输入非空") = 0.5;
         let (expected, _) = encode(&pcm, 4096);
-        let mut encoder = M1Encoder::new(CONFIG).expect("配置合法");
+        let mut encoder = MonoEncoder::new(CONFIG).expect("配置合法");
         let mut frames = encoder.push(&pcm).expect("应能编码");
         let record = encoder.finish_into(&mut frames).expect("应能编码");
         assert_eq!((frames.len(), record.frames), (3, 3));
@@ -513,11 +513,11 @@ pub(crate) mod tests {
 
         // 帧长上限只容得下静音帧时，排空的第 1 帧失败。已写出的第 0 帧保留，长度即失败的帧号。
         let silent = expected.first().expect("第 0 帧").len();
-        let config = M1Config {
+        let config = MonoConfig {
             frame_limit_bytes: silent,
             ..CONFIG
         };
-        let mut encoder = M1Encoder::new(config).expect("配置合法");
+        let mut encoder = MonoEncoder::new(config).expect("配置合法");
         let mut frames = encoder.push(&pcm).expect("第 0 帧放得下");
         assert!(matches!(
             encoder.finish_into(&mut frames),
@@ -533,7 +533,7 @@ pub(crate) mod tests {
         *pcm.last_mut().expect("输入非空") = 0.5;
         let (reference, _) = encode(&pcm, LONG_BLOCK_LINES);
         let first_tail = reference.first().expect("第 0 帧");
-        let mut encoder = M1Encoder::new(M1Config {
+        let mut encoder = MonoEncoder::new(MonoConfig {
             frame_limit_bytes: first_tail.len(),
             ..CONFIG
         })
@@ -580,7 +580,7 @@ pub(crate) mod tests {
     fn rejects_non_finite_samples_with_their_position() {
         let mut input = pcm(3000);
         *input.get_mut(2500).expect("采样序号") = f32::NAN;
-        let mut encoder = M1Encoder::new(CONFIG).expect("配置合法");
+        let mut encoder = MonoEncoder::new(CONFIG).expect("配置合法");
         assert_eq!(
             encoder
                 .push(input.get(..2000).expect("片段"))
@@ -597,12 +597,12 @@ pub(crate) mod tests {
     fn reports_the_frame_whose_spectrum_does_not_fit() {
         let input = pcm(2048);
         for new_encoder in [
-            M1Encoder::new,
-            M1Encoder::new_block_adaptive,
-            M1Encoder::new_locally_refined,
+            MonoEncoder::new,
+            MonoEncoder::new_block_adaptive,
+            MonoEncoder::new_locally_refined,
         ] {
             // 比例因子 0 的步长为 2^-25，该块的谱峰超出 8191。
-            let mut encoder = new_encoder(M1Config {
+            let mut encoder = new_encoder(MonoConfig {
                 scale_factor: 0,
                 ..CONFIG
             })
@@ -616,7 +616,7 @@ pub(crate) mod tests {
             ));
             assert_eq!(encoder.frames_written(), 0);
 
-            let mut encoder = new_encoder(M1Config {
+            let mut encoder = new_encoder(MonoConfig {
                 frame_limit_bytes: 32,
                 ..CONFIG
             })

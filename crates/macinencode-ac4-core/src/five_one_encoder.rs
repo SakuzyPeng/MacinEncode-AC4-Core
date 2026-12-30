@@ -1,16 +1,16 @@
 //! 声道式 5.1 编码器：把六路 48 kHz PCM 编成 ADR-0005 的 `raw_ac4_frame`。
 //!
-//! 输入依次是 L、R、C、LFE、Ls、Rs（ADR-0005 第 7 条）。每个声道沿用 M1 的单声道路径：第 i 帧的长块覆盖输入
+//! 输入依次是 L、R、C、LFE、Ls、Rs（ADR-0005 第 7 条）。每个声道沿用单声道路径：第 i 帧的长块覆盖输入
 //! `[(i − 1) × 2048, (i + 1) × 2048)`，首块之前和输入末尾之后补零，按块自适应比例因子量化，上限为配置的比例因子。
-//! 同一 PCM 下，各全带声道的 `sf_info` 和 `sf_data` 与 [`crate::M1Encoder::new_block_adaptive`] 写出的逐位相同，
-//! 帧数和 MP4 轨道的裁剪量 `D` 也与 M1 相同。
+//! 同一 PCM 下，各全带声道的 `sf_info` 和 `sf_data` 与 [`crate::MonoEncoder::new_block_adaptive`] 写出的逐位相同，
+//! 帧数和 MP4 轨道的裁剪量 `D` 也与单声道相同。
 //!
 //! LFE 按 ADR-0005 第 4 条做带外功率预检，再把第 7 个比例因子带上沿以后的谱线置零后量化，`max_sfb[0]` 因此不超过 7。
 //! 声道式 5.1 与 A-JOC 动态核心共用 LFE 预检与量化（ADR-0010 第 2 条）。
 
 use crate::asf::block_scale_factor;
 use crate::bits::BitWriter;
-use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
+use crate::encoder::{MONO_DELAY, MONO_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{FIVE_ONE_CHANNELS, LongFrameSpectrum, SequenceCounter, write_five_one_frame};
 use crate::lfe::{LfeBandCheck, lfe_spectrum};
@@ -19,7 +19,7 @@ use crate::mdct::{LONG_BLOCK_LINES, LONG_BLOCK_WINDOW, LongFrameMdct};
 /// 每帧的输入采样数。
 const HOP: u64 = 2048;
 
-/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与 M1 相同。
+/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与单声道相同。
 const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 
 /// LFE 在输入中的位置。
@@ -28,7 +28,7 @@ const LFE: usize = 3;
 /// 5.1 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FiveOneConfig {
-    /// 块自适应比例因子的上限。ADR-0005 第 7 条沿用 M1 的验收配置 160 和 136。
+    /// 块自适应比例因子的上限。ADR-0005 第 7 条沿用单声道的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
     pub frame_limit_bytes: usize,
@@ -37,7 +37,7 @@ pub struct FiveOneConfig {
 /// 编码结果的时间记录（ADR-0002 第 1 条、ADR-0005 第 7 条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FiveOneRecord {
-    /// 首个分析窗相对输入采样 0 的起点，与 M1 相同。
+    /// 首个分析窗相对输入采样 0 的起点，与单声道相同。
     pub first_window_start: i64,
     /// MP4 编辑列表采用的轨道裁剪量 `D`，以 48 kHz 采样计。各声道共用该时间原点。
     /// 独立解码后的 LFE 脉冲峰位随解码器而异，实测见 ADR-0005。
@@ -190,7 +190,7 @@ impl FiveOneEncoder {
         let needed = if self.input_samples == 0 {
             0
         } else {
-            M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
+            MONO_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
         while self.frames < needed {
             for channel in &mut self.channels {
@@ -201,8 +201,8 @@ impl FiveOneEncoder {
             frames.push(self.encode_frame()?);
         }
         Ok(FiveOneRecord {
-            first_window_start: M1_FIRST_WINDOW_START,
-            delay: M1_DELAY,
+            first_window_start: MONO_FIRST_WINDOW_START,
+            delay: MONO_DELAY,
             input_samples: self.input_samples,
             frames: self.frames,
         })
@@ -241,7 +241,7 @@ impl FiveOneEncoder {
 mod tests {
     use super::*;
     use crate::asf::tests::{parse_five_one_frame, parse_frame};
-    use crate::encoder::{M1Config, M1Encoder};
+    use crate::encoder::{MonoConfig, MonoEncoder};
     use crate::frame::LFE_MAX_SFB;
     use crate::lfe::lfe_lines;
 
@@ -267,7 +267,7 @@ mod tests {
             .collect()
     }
 
-    /// 与 `m1_signals` 相同的正弦：峰值比满幅低 `attenuation` dB，相位从 0 开始。
+    /// 与 `mono_signals` 相同的正弦：峰值比满幅低 `attenuation` dB，相位从 0 开始。
     fn sine(frequency: f64, attenuation: f64, count: usize) -> Vec<f32> {
         let amplitude = libm::pow(10.0, -attenuation / 20.0);
         (0..count)
@@ -302,12 +302,12 @@ mod tests {
         Ok((frames, record))
     }
 
-    fn encode_m1(input: &[f32]) -> Vec<Vec<u8>> {
-        let config = M1Config {
+    fn encode_mono(input: &[f32]) -> Vec<Vec<u8>> {
+        let config = MonoConfig {
             scale_factor: CONFIG.scale_factor,
             frame_limit_bytes: CONFIG.frame_limit_bytes,
         };
-        let mut encoder = M1Encoder::new_block_adaptive(config).expect("配置合法");
+        let mut encoder = MonoEncoder::new_block_adaptive(config).expect("配置合法");
         let mut frames = encoder.push(input).expect("应能编码");
         frames.extend(encoder.finish().expect("应能结束").0);
         frames
@@ -326,14 +326,14 @@ mod tests {
         ]
     }
 
-    /// 五个全带声道（含非静音的中置）与同一 PCM 的 M1 编码逐帧读回相同的谱数据。读回器在测试中按语法表另写，
-    /// 分别从 M1 的 `single_channel_element` 和 5.1 的 `5_X_channel_element` 中取出各声道的 `sf_info` 与 `sf_data`。
+    /// 五个全带声道（含非静音的中置）与同一 PCM 的单声道编码逐帧读回相同的谱数据。读回器在测试中按语法表另写，
+    /// 分别从单声道的 `single_channel_element` 和 5.1 的 `5_X_channel_element` 中取出各声道的 `sf_info` 与 `sf_data`。
     #[test]
-    fn full_band_channels_match_m1_bit_for_bit() {
+    fn full_band_channels_match_mono_bit_for_bit() {
         let inputs = test_inputs();
         let (frames, record) = encode(&inputs, 1000).expect("应能编码");
         assert_eq!(record.frames, 6);
-        assert_eq!(record.delay, M1_DELAY);
+        assert_eq!(record.delay, MONO_DELAY);
         assert_eq!(record.first_window_start, -2048);
         assert_eq!(record.input_samples, 6921);
         let decoded: Vec<_> = frames
@@ -341,10 +341,10 @@ mod tests {
             .map(|frame| parse_five_one_frame(frame))
             .collect();
         for channel in [0, 1, 2, 4, 5] {
-            let m1 = encode_m1(inputs.get(channel).expect("声道"));
-            assert_eq!(m1.len(), frames.len());
-            for (index, (m1_frame, five_one)) in m1.iter().zip(&decoded).enumerate() {
-                let (_, expected) = parse_frame(m1_frame);
+            let mono = encode_mono(inputs.get(channel).expect("声道"));
+            assert_eq!(mono.len(), frames.len());
+            for (index, (mono_frame, five_one)) in mono.iter().zip(&decoded).enumerate() {
+                let (_, expected) = parse_frame(mono_frame);
                 assert_eq!(
                     five_one.get(channel),
                     Some(&expected),

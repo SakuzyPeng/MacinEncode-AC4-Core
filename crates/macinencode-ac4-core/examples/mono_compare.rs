@@ -1,7 +1,7 @@
 //! 按预定采样坐标比较参考解码器的输出与编码输入（ADR-0003 第 12 条音频层）。
 //!
 //! ```bash
-//! cargo run --locked --release --example m1_compare -- [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
+//! cargo run --locked --release --example mono_compare -- [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]
 //! ```
 //!
 //! `INPUT.wav` 须为 48 kHz 单声道，`DECODED.wav` 须为 48 kHz，声道数不限。参考信号 `r[t]` 是输入采样 `t`
@@ -12,7 +12,7 @@
 //! `--pcm16-metrics` 读取原生浮点解码输出，按原始采样检查数字静音，按 16 位 PCM 精度测量电平和误差。
 //!
 //! 第 k 帧是输入采样 `[2048k, 2048k + 2048)`。例程逐帧打印参考与误差的均方电平、SNR 和 1/3 倍频程频带能量误差的
-//! 范围，再打印汇总。输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。指标定义见 ADR-0003 的“M1 音频验收方法”。
+//! 范围，再打印汇总。输入为数字静音时，输出窗口内任一声道含非零采样即返回失败。指标定义见 ADR-0003 的“单声道音频验收方法”。
 
 use core::f64::consts::TAU;
 use std::ffi::OsString;
@@ -24,10 +24,10 @@ use std::process::ExitCode;
 #[path = "support/wav.rs"]
 mod wav;
 
-const USAGE: &str = "usage: m1_compare [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";
+const USAGE: &str = "usage: mono_compare [--band-limit HZ] [--pcm16-metrics] INPUT.wav DECODED.wav OFFSET CHANNEL [GAIN]";
 
 const SAMPLE_RATE: u32 = 48_000;
-/// 分析帧长，等于 M1 的帧长。
+/// 分析帧长，等于单声道的帧长。
 const FRAME: usize = 2048;
 /// FFT 频点间隔，48000 / 2048 Hz。
 const BIN_HZ: f64 = 23.4375;

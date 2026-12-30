@@ -122,7 +122,7 @@ def check(args, directory, position):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--encoder", required=True, type=executable, help="开启 spec-tables 的 m2_encode")
+    parser.add_argument("--encoder", required=True, type=executable, help="开启 spec-tables 的 object_encode")
     parser.add_argument("--drp", default="drp", type=executable, help="Dolby Reference Player 命令行程序")
     parser.add_argument("--mode", choices=("default", "objects"), default="default")
     parser.add_argument("--preroll-control", action="store_true",
@@ -140,4 +140,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
-        sys.exit(f"check_m2_short_timing: {error}")
+        sys.exit(f"check_object_short_timing: {error}")

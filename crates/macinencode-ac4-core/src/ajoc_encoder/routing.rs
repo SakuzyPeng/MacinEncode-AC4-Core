@@ -46,7 +46,7 @@ pub struct RoutingReport {
 }
 
 impl RoutingReport {
-    // M9-9 布局标定的冻结限值。当前 SIMPLE 与 A-SPX 的同布局门限相同。
+    // 布局标定的冻结限值。当前 SIMPLE 与 A-SPX 的同布局门限相同。
     fn check<const N: usize>(&self, object: usize) -> Result<()> {
         let (level, step) = match N {
             5 => (0.30014, 0.00521),

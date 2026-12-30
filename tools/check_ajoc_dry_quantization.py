@@ -3,10 +3,10 @@
 
 对象固定在 z = 0，p 是单位范数的五路声像增益，a 是编码下混时的对象线性增益。
 第 6 条的秩一解为 p / (a × (1 + λ))。取表 30 的最近级后，单听对象相对增益前本体的倍率为 a × Σ pᵢ Qᵢ。
-无参数时比较原始增益 0 dB 下的理想模型（λ = 0）和 M3 验收配置。check 使用验收配置的固定 λ。
+无参数时比较原始增益 0 dB 下的理想模型（λ = 0）和 A-JOC 验收配置。check 使用验收配置的固定 λ。
 gains 扫描中置对象 −49 到 +15 dB 的 65 个整数增益，列出最近级预测误差不超过 0.10 dB 的档位。
 
---coarse 改用表 29 的粗量化级 (q − 25) × 0.2001953125，q 为 0–50（ADR-0013 M8-1）。此时 check 的 --indices
+--coarse 改用表 29 的粗量化级 (q − 25) × 0.2001953125，q 为 0–50（ADR-0013）。此时 check 的 --indices
 为表 29 的索引。
 
     python3 tools/check_ajoc_dry_quantization.py [--coarse]
@@ -112,7 +112,7 @@ def scan_grid(levels: Sequence[float]) -> None:
     i, j = worst_position
     print(f"ideal (0 dB, λ=0), nearest level, max {worst_nearest:.3f} dB at ({i}/{GRID}, {j}/{GRID})")
     print(f"ideal, best adjacent levels, max {worst_best:.3f} dB, {over}/{total} above {THRESHOLD_DB:.2f} dB")
-    print(f"M3 (0 dB, λ={REGULARIZATION}), nearest level, max {worst_regularized:.3f} dB, "
+    print(f"A-JOC (0 dB, λ={REGULARIZATION}), nearest level, max {worst_regularized:.3f} dB, "
           f"indices differ from ideal at {changed}/{total} positions")
     pan = gains(8 / GRID, 0.0)
     _, example_db = marker_reference(pan, 1.0, 0.0, levels)
@@ -120,7 +120,7 @@ def scan_grid(levels: Sequence[float]) -> None:
 
 
 def scan_gains(levels: Sequence[float]) -> None:
-    """中置对象（31, 0）的 65 个整数增益，按 M3 的 λ 取最近级。"""
+    """中置对象（31, 0）的 65 个整数增益，按 A-JOC 的 λ 取最近级。"""
     pan = gains(31 / GRID, 0.0)
     passing = []
     worst = (0.0, 0)
@@ -137,7 +137,7 @@ def scan_gains(levels: Sequence[float]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--coarse", action="store_true", help="改用表 29 的粗量化级（ADR-0013 M8-1）")
+    parser.add_argument("--coarse", action="store_true", help="改用表 29 的粗量化级（ADR-0013）")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("gains", help="扫描中置对象的 65 个整数增益")
     check = commands.add_parser("check", help="核对稳态、独占一个参数带的对象标记")
@@ -149,7 +149,7 @@ def main() -> int:
                        metavar=("L", "R", "C", "Ls", "Rs"),
                        help="被测对象在该带读回的五个索引：细量化 0–100，--coarse 时为粗量化 0–50")
     check.add_argument("--measured-db", type=float, required=True, metavar="DB",
-                       help="中置 0 dB 单听标记相对同设置 M2 参照的有符号电平差")
+                       help="中置 0 dB 单听标记相对同设置直接对象参照的有符号电平差")
     args = parser.parse_args()
     levels = COARSE_LEVELS if args.coarse else LEVELS
     if args.command is None:

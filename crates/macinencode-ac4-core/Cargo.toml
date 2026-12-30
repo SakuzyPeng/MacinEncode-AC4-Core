@@ -24,16 +24,16 @@ sha2 = { version = "0.10.9", default-features = false }
 tempfile = { version = "3.27.0", default-features = false }
 
 [[example]]
-name = "m1_silent"
+name = "mono_silent"
 test = true
 
 [[example]]
-name = "m1_encode"
+name = "mono_encode"
 required-features = ["spec-tables"]
 test = true
 
 [[example]]
-name = "m2_encode"
+name = "object_encode"
 required-features = ["spec-tables"]
 test = true
 
@@ -43,16 +43,16 @@ required-features = ["spec-tables"]
 test = true
 
 [[example]]
-name = "m3_encode"
+name = "ajoc_encode"
 required-features = ["spec-tables", "ajoc-tables"]
 test = true
 
 [[example]]
-name = "m1_signals"
+name = "mono_signals"
 test = true
 
 [[example]]
-name = "m1_compare"
+name = "mono_compare"
 test = true
 
 [lints]

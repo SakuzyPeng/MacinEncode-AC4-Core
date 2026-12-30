@@ -77,7 +77,7 @@ gain -3
 event 18944 0 position 1 1 0
 ```
 
-坐标取 `[-1, 1]`，X 向右、Y 向前、Z 向上，事件用整数采样定位。使用构建包时，把程序所在目录加入 `PATH`，创建空目录 `out`，运行 `m3_encode --core-channels 7 --cbr 256 scene.txt out` 即可。
+坐标取 `[-1, 1]`，X 向右、Y 向前、Z 向上，事件用整数采样定位。使用构建包时，把程序所在目录加入 `PATH`，创建空目录 `out`，运行 `ajoc_encode --core-channels 7 --cbr 256 scene.txt out` 即可。
 
 从源码编成同一条七路动态核心、256 kbps 的码流可用以下命令。
 
@@ -88,7 +88,7 @@ cargo build --locked --release --all-features --examples
 
 ```bash
 mkdir -p out
-"${CARGO_TARGET_DIR:-target}/release/examples/m3_encode" --core-channels 7 --cbr 256 scene.txt out
+"${CARGO_TARGET_DIR:-target}/release/examples/ajoc_encode" --core-channels 7 --cbr 256 scene.txt out
 ```
 
 `out/` 下得到 `scene.ac4` 和 `scene.mp4`。
@@ -99,23 +99,23 @@ mkdir -p out
 
 | 例程 | 输入 | 输出 |
 | --- | --- | --- |
-| `m3_encode` | 1–20 个对象的场景，可选 LFE | A-JOC 对象码流 |
-| `m2_encode` | 1–2 个对象的场景 | 直接编码对象码流 |
+| `ajoc_encode` | 1–20 个对象的场景，可选 LFE | A-JOC 对象码流 |
+| `object_encode` | 1–2 个对象的场景 | 直接编码对象码流 |
 | `five_one_encode` | 六声道 WAV | 声道式 5.1 码流 |
-| `m1_encode` | 单声道 WAV | 单声道码流 |
+| `mono_encode` | 单声道 WAV | 单声道码流 |
 
 **由编码器选择核心路数**，在各路数中保护最差的对象，再取平均预测信噪比最高的一种：
 
 ```bash
 mkdir -p out/quality
-m3_encode --core-channels quality --cbr 256 --auto-tune scene.txt out/quality
+ajoc_encode --core-channels quality --cbr 256 --auto-tune scene.txt out/quality
 ```
 
 **限定播放目标**，只使用 Dolby Reference Player 常规模式下实测有声的配置：
 
 ```bash
 mkdir -p out/drp
-m3_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt out/drp
+ajoc_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt out/drp
 ```
 
 **作为库使用**，需要开启 `spec-tables` 和 `ajoc-tables` 两项 feature：
@@ -123,7 +123,7 @@ m3_encode --core-channels balanced --cbr 768 --playback drp-default scene.txt ou
 ```rust
 use macinencode_ac4_core::{
     AjocCoreLayout, AjocDownmix, AjocEncoder, AjocParameterCoding, ConstantBitRate, CoreAllocation,
-    EditWindow, Error, Event, FrameDependency, GainRamps, M3Config, MdCompat, ObjectMetadata,
+    EditWindow, Error, Event, FrameDependency, GainRamps, AjocConfig, MdCompat, ObjectMetadata,
     RateControl, RoomPosition, Timeline, write_dynamic_ajoc_mp4,
 };
 
@@ -149,7 +149,7 @@ fn encode(vocal: &[f32], guitar: &[f32]) -> Result<Vec<u8>, Error> {
         },
     ];
     let rate = RateControl::Constant(ConstantBitRate::new(256_000)?);
-    let config = M3Config {
+    let config = AjocConfig {
         downmix: AjocDownmix::Dynamic,
         aspx: false,
         lfe: false,
@@ -202,16 +202,16 @@ crate 尚未发布到 crates.io。
 
 | 里程碑 | 状态 | 摘要 |
 | --- | --- | --- |
-| M1 单声道 | ✅ 已验收 | ASF 长帧、两种封装，11 个标准信号通过 DRP 与 Librempeg |
-| M2 直接编码对象 | ✅ 已验收（受限） | 1–2 个对象连同 OAMD |
+| 单声道 | ✅ 已验收 | ASF 长帧、两种封装，11 个标准信号通过 DRP 与 Librempeg |
+| 直接编码对象 | ✅ 已验收（受限） | 1–2 个对象连同 OAMD |
 | 声道式 5.1 | ✅ 已验收（受限） | 五个全带声道通过，靠近 LFE 上限的边界帧另有口径 |
-| M3 静态核心 A-JOC | ✅ 已实解核对（受限） | 1–15 个对象，静态 5.0 核心，作为回归基线保留 |
-| M4 动态核心与 A-SPX | ✅ 已实解核对（受限） | 五点动态下混和最小长帧 A-SPX |
-| M5 独立 LFE | ✅ 已验收 | 动态核心加一路 LFE |
-| M6 恒定码率 | ✅ 已验收 | 逐帧预算、统一偏移和 `fill_area` |
-| M7 参数侧码率 | ✅ 已验收 | 参数带数、稀疏、缺席、入口间隔、时间差分、OAMD 复用 |
-| M8 参数工具与 20 对象 | ✅ 已验收（有播放限制） | 粗量化、双数据点、去相关、约简、平滑、余量细化 |
-| M9 多路核心与整片选择 | ✅ 已验收（有播放限制） | 5、7、9、11 路，自适应分配、内置评分、选路与调参 |
+| 静态核心 A-JOC | ✅ 已实解核对（受限） | 1–15 个对象，静态 5.0 核心，作为回归基线保留 |
+| 动态核心与 A-SPX | ✅ 已实解核对（受限） | 五点动态下混和最小长帧 A-SPX |
+| 独立 LFE | ✅ 已验收 | 动态核心加一路 LFE |
+| 恒定码率 | ✅ 已验收 | 逐帧预算、统一偏移和 `fill_area` |
+| 参数侧码率 | ✅ 已验收 | 参数带数、稀疏、缺席、入口间隔、时间差分、OAMD 复用 |
+| 参数工具与 20 对象 | ✅ 已验收（有播放限制） | 粗量化、双数据点、去相关、约简、平滑、余量细化 |
+| 多路核心与整片选择 | ✅ 已验收（有播放限制） | 5、7、9、11 路，自适应分配、内置评分、选路与调参 |
 
 “已验收”指通过对应 ADR 限定的条件，不表示覆盖完整规范。各阶段的数据、复跑入口和未决项见[实施路线图](docs/ROADMAP.md)。
 
@@ -224,7 +224,7 @@ crate 尚未发布到 crates.io。
 
 ## 已知限制
 
-- **低码率失真。** M9 验收中，15 个对象、128 kbps 的入选方案里，最差对象的实测 SNR 只有 0.479 dB。18 和 20 个对象在 128 kbps 下即使开启调参也超出预算，编码会失败。
+- **低码率失真。** 整片选路验收中，15 个对象、128 kbps 的入选方案里，最差对象的实测 SNR 只有 0.479 dB。18 和 20 个对象在 128 kbps 下即使开启调参也超出预算，编码会失败。
 - **等级 7 静音。** 十一路核心或 18–20 个对象按规范须写 `md_compat = 7`，Dolby Reference Player 4.3.0.19350 的 5.1 输出在三种受测模式下均为静音。可用 `--playback` 排除这些配置。
 - **少带数的串扰。** 参数带数为 7 时，同一平面上密集的对象仍会互相泄漏，增加核心路数不一定能消除。
 - **输入受限。** 只接受 48 kHz。对象位置只能跳变，增益渐变有步数约定，尺寸和 diffuse 尚不支持。bed 须由上游转成对象。

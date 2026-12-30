@@ -2,7 +2,7 @@
 //! `TS103190-1:v1.4.1:5.1.3`）。
 //!
 //! 输入是希望解码器在 `TS103190-1:v1.4.1:5.1.3.2` 中重建出的 `scaled_spec`：一个长帧的 2048 条谱线，
-//! 随后送入 IMDCT（`TS103190-1:v1.4.1:5.5.2`）。M1 在一个长块内对所有频带使用同一个比例因子
+//! 随后送入 IMDCT（`TS103190-1:v1.4.1:5.5.2`）。单声道在一个长块内对所有频带使用同一个比例因子
 //! （ADR-0003 第 7 条）。下列取舍都是工程选择，不含感知模型：
 //!
 //! - 量化：每条谱线取与 `|x| / g` 最近的重建幅值 `|q|^(4/3)`，其中 `g = 2^((sf − 100) / 4)`。
@@ -754,7 +754,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// M1 的 TOC 在 `substream_index_table` 之前固定占 68 位，见 frame.rs 的 `write_toc`。
+    /// 单声道的 TOC 在 `substream_index_table` 之前固定占 68 位，见 frame.rs 的 `write_toc`。
     const TOC_FIXED_BITS: usize = 68;
 
     /// 全零谱帧中 TOC、`audio_size` 和 `audio_data` 共占的字节数，其后是 metadata 和 presentation 子流。
@@ -810,7 +810,7 @@ pub(crate) mod tests {
         (audio_bytes, decoded)
     }
 
-    /// 5.1 的 TOC 在 `substream_index_table` 之前固定占 71 位：比 M1 多出 `channel_mode` 的 3 位。
+    /// 5.1 的 TOC 在 `substream_index_table` 之前固定占 71 位：比单声道多出 `channel_mode` 的 3 位。
     const FIVE_ONE_TOC_FIXED_BITS: usize = 71;
 
     /// 按 `TS103190-1:v1.4.1:4.2.6.6` 读回一帧 5.1，返回 L、R、C、LFE、Ls、Rs 的谱数据。

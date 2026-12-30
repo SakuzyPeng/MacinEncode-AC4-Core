@@ -11,7 +11,7 @@
 use std::collections::VecDeque;
 
 use crate::asf::block_scale_factor;
-use crate::encoder::M1_FIRST_WINDOW_START;
+use crate::encoder::MONO_FIRST_WINDOW_START;
 use crate::error::{Error, Power, Result};
 use crate::frame::{LFE_MAX_SFB, LongFrameSpectrum};
 use crate::mdct::{LONG_BLOCK_WINDOW, LongFrameMdct};
@@ -153,7 +153,7 @@ fn window_start(frame: u64) -> i64 {
     i64::try_from(frame)
         .ok()
         .and_then(|frame| frame.checked_mul(2048))
-        .and_then(|start| start.checked_add(M1_FIRST_WINDOW_START))
+        .and_then(|start| start.checked_add(MONO_FIRST_WINDOW_START))
         .expect("帧号不溢出")
 }
 
@@ -162,7 +162,7 @@ mod tests {
     use super::*;
     use crate::mdct::LONG_BLOCK_LINES;
 
-    /// 与 `m1_signals` 相同的正弦：峰值比满幅低 `attenuation` dB，相位从 0 开始。
+    /// 与 `mono_signals` 相同的正弦：峰值比满幅低 `attenuation` dB，相位从 0 开始。
     fn sine(frequency: f64, attenuation: f64, count: usize) -> Vec<f32> {
         let amplitude = libm::pow(10.0, -attenuation / 20.0);
         (0..count)

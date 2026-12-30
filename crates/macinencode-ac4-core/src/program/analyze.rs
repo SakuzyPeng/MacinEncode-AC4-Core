@@ -6,7 +6,7 @@ use crate::frame::{AJOC_PARAMETER_BANDS, AjocBands, AjocCoreLayout, MAX_DYNAMIC_
 use crate::mdct::LONG_BLOCK_LINES;
 use crate::qmf::{QMF_SUBBANDS, QmfAnalysis};
 use crate::scene::{ObjectMetadata, ObjectSchedule};
-use crate::{Error, M3Config, RateControl};
+use crate::{AjocConfig, Error, RateControl};
 
 pub(super) const LAYOUTS: [AjocCoreLayout; 4] = [
     AjocCoreLayout::Five,
@@ -202,7 +202,7 @@ impl Analyzer {
 pub(super) fn preference<S: AjocPcmSource + ?Sized>(
     source: &mut S,
     objects: &[ObjectMetadata],
-    config: M3Config,
+    config: AjocConfig,
 ) -> std::result::Result<(Vec<LayoutEstimate>, Fingerprint), SelectionError<S::Error>> {
     let schedule =
         ObjectSchedule::with_object_limit(objects, config.gain_ramps, MAX_DYNAMIC_AJOC_OBJECTS)

@@ -1,40 +1,40 @@
-//! 按场景文件把 1–20 路 48 kHz 单声道 WAV 编成 M3 的受限 A-JOC 码流，写出同步帧和 MP4 两种封装（ADR-0008）。
+//! 按场景文件把 1–20 路 48 kHz 单声道 WAV 编成 受限 A-JOC 码流，写出同步帧和 MP4 两种封装（ADR-0008）。
 //! 需要同时开启 `spec-tables` 和 `ajoc-tables`。
 //!
 //! ```bash
-//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example m3_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]
+//! MACINENCODE_SPEC_TABLES=<码表目录> cargo run --locked --features spec-tables,ajoc-tables --example ajoc_encode -- [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]
 //! ```
 //!
-//! 场景格式与 `m2_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018 M8-6）。
+//! 场景格式与 `object_encode` 相同（ADR-0008 第 1 条）。静态核心的对象数上限为 15，动态核心为 20（ADR-0018）。
 //! 在 `OUT_DIR` 下写出与场景文件同名的
 //! `.ac4`（同步帧）和 `.mp4`，已存在的文件不会被覆盖。核心是按 TS 103 448 点声源声像渲染的下混，
 //! 按块自适应比例因子量化，`SCALE_FACTOR` 为上限，缺省为 160。增益渐变只接受 `ramps r+1`，缺省只接受跳变。
-//! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 M4-1 的动态五点核心，核心谱和 dry 索引不变。
-//! `--aspx` 在动态核心上改用 M4-2 的最小 A-SPX：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
+//! 缺省写 ADR-0008 的静态 5.0 核心；`--dynamic-core` 改写 ADR-0009 的动态五点核心，核心谱和 dry 索引不变。
+//! `--aspx` 在动态核心上改用 最小 A-SPX：核心只编码交叉子带以下的谱线，子带 59–61 由包络重建。
 //! 动态核心的场景可另写一行 `lfe FILE.wav`，加入 ADR-0010 的一路独立 LFE：单声道 48 kHz，采样数与对象相同，
 //! 按 ADR-0005 第 4 条预检并只传前 7 个比例因子带。
 //! `--cbr KBPS` 在动态核心上按 ADR-0011 写恒定码率：`KBPS × 1000` bit/s，至多 1500。每帧在块自适应比例因子上统一
 //! 加最小可行偏移，补零到该帧的字节数；TOC 写 `wait_frames = 0`，`dac4` 写 CBR 码率。
-//! `--refine-with-fill` 只用于 `--cbr`，按 ADR-0019 M8-7 用帧内填充逐路细化：偏移大于 0 且有填充的帧，按细化一步减少的
+//! `--refine-with-fill` 只用于 `--cbr`，按 ADR-0019 用帧内填充逐路细化：偏移大于 0 且有填充的帧，按细化一步减少的
 //! 谱域误差占本路能量的比例逐路改用小一级的偏移，重算 dry 后整帧放得下才接受，每路至多一步。已验收的自动选带档位都用
 //! 统一偏移，所以与 `--bands auto` 合用时取 23 带。
-//! 以下三项按 ADR-0012 M7-1 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
+//! 以下三项按 ADR-0012 改变动态核心的 dry 参数写法，缺省为 ADR-0008 的 23 带稠密矩阵：`--bands N` 取表 78 的
 //! 参数带数 23、15、12、9、7、5、3 或 1；`--sparse` 允许稀疏矩阵省略零行；`--absent` 把本帧与上一帧 dry 行都为零的
 //! 对象写作缺席。`--bands auto` 只用于 `--cbr`，按 ADR-0012 第 2 条取已验收档位的带数，其余取 23 带。
-//! `--coarse` 按 ADR-0013 M8-1 让动态核心的 dry 改用粗量化，所有对象、所有帧取表 29 的最近级；已验收的自动选带档位
+//! `--coarse` 按 ADR-0013 让动态核心的 dry 改用粗量化，所有对象、所有帧取表 29 的最近级；已验收的自动选带档位
 //! 都是细量化，所以与 `--bands auto` 合用时取 23 带。
-//! `--two-points` 按 ADR-0014 M8-2 让动态核心的 dry 每帧写两个数据点，分别在参数窗口的第 0 和第 16 个时隙以阶跃生效，
+//! `--two-points` 按 ADR-0014 让动态核心的 dry 每帧写两个数据点，分别在参数窗口的第 0 和第 16 个时隙以阶跃生效，
 //! 各自按所在半窗估计；已验收的自动选带档位都是单点，所以与 `--bands auto` 合用时同样取 23 带。
-//! `--decorrelators N` 按 ADR-0015 M8-3 让动态核心写 N 路去相关器（1–3）和各对象的 wet 行：只有共用核心声道的对象
+//! `--decorrelators N` 按 ADR-0015 让动态核心写 N 路去相关器（1–3）和各对象的 wet 行：只有共用核心声道的对象
 //! 写非零的 wet，补上 dry 未能恢复的对象间二阶矩；wet 与 dry 共用带数、量化方式、数据点、稀疏掩码、缺席标志和时间
 //! 差分。已验收的自动选带档位都没有去相关器，所以与 `--bands auto` 合用时同样取 23 带。
-//! `--reduce-bands` 按 ADR-0016 M8-4 让动态核心逐对象、逐帧改写较少的带数：对象的各行按表 28 展开到 64 个 QMF 子带后
+//! `--reduce-bands` 按 ADR-0016 让动态核心逐对象、逐帧改写较少的带数：对象的各行按表 28 展开到 64 个 QMF 子带后
 //! 不变时，取写出位数最少的带数，解码结果不变；带数与上一帧不同的对象只用频率差分。不能与 `--decorrelators` 同用；
 //! 已验收的自动选带档位都不约简，所以与 `--bands auto` 合用时同样取 23 带。
-//! `--smoothing N` 按 ADR-0017 M8-5 让动态核心的 dry 估计做时间平滑（N 为 1–15）：各参数带的二阶矩按每帧前值权重
+//! `--smoothing N` 按 ADR-0017 让动态核心的 dry 估计做时间平滑（N 为 1–15）：各参数带的二阶矩按每帧前值权重
 //! N/(N + 1) 递归平均，元数据改变时整体重置，能量相差超过 4 倍的参数带单独重置；码流语法不变。已验收的自动选带档位
 //! 都不平滑，所以与 `--bands auto` 合用时同样取 23 带。
-//! 以下三项按 ADR-0012 M7-2 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
+//! 以下三项按 ADR-0012 写依赖帧，同样只用于动态核心，缺省每帧请求入口：`--iframe-interval N` 在第 0、1 帧和帧号为
 //! N 的整数倍的帧请求随机访问入口，上混 OAMD 需要前值时顺延；`--time-diff` 让依赖帧的 dry 行对上一帧做时间差分；
 //! `--oamd-reuse` 让两份 OAMD 复用上一有效块的属性，轨迹不变时每份最多连续五帧省去全部块。MP4 按实际入口写同步样本表。
 //! `--core-channels N` 选择 5、7、9、11 路动态布局，默认 SIMPLE，也可与 `--aspx` 同用。
@@ -54,10 +54,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use macinencode_ac4_core::{
-    AjocBandSelection, AjocBands, AjocCoreLayout, AjocDataPoints, AjocDownmix, AjocEncoder,
-    AjocOptions, AjocParameterCoding, AjocQuantization, AjocRouting, ConstantBitRate,
-    CoreAllocation, EditWindow, Error, FrameDependency, M3Config, MdCompat, RateControl,
-    write_ajoc_mp4, write_dynamic_ajoc_mp4, write_sync_frame,
+    AjocBandSelection, AjocBands, AjocConfig, AjocCoreLayout, AjocDataPoints, AjocDownmix,
+    AjocEncoder, AjocOptions, AjocParameterCoding, AjocQuantization, AjocRouting, ConstantBitRate,
+    CoreAllocation, EditWindow, Error, FrameDependency, MdCompat, RateControl, write_ajoc_mp4,
+    write_dynamic_ajoc_mp4, write_sync_frame,
 };
 
 #[path = "support/outputs.rs"]
@@ -71,7 +71,7 @@ mod wav;
 
 use scene_file::{ObjectInputs, Scene, parse_scene};
 
-const USAGE: &str = "usage: m3_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] \
+const USAGE: &str = "usage: ajoc_encode [--dynamic-core|--aspx] [--core-channels 5|7|9|11|balanced|quality] [--adaptive-downmix|--fixed-downmix] [--estimate-quality] [--auto-tune [--keep LIST]] [--report-candidates] [--cbr KBPS] [--refine-with-fill] \
                      [--bands N|auto] [--sparse] [--absent] [--coarse] [--two-points] [--decorrelators N] \
                      [--reduce-bands] [--smoothing N] [--iframe-interval N] [--time-diff] [--oamd-reuse] \
                      [--md-compat N] [--playback TARGET] SCENE.txt OUT_DIR [SCALE_FACTOR]";
@@ -259,7 +259,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<String, String> {
         .map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let scene = parse_scene(&text).map_err(|e| format!("{}: {e}", scene_path.display()))?;
     let lfe = scene.lfe.is_some();
-    let config = M3Config {
+    let config = AjocConfig {
         downmix,
         aspx,
         lfe,
@@ -338,7 +338,7 @@ struct EncodeRequest<'a> {
     scene_path: &'a Path,
     scene: &'a Scene,
     out_dir: &'a Path,
-    config: M3Config,
+    config: AjocConfig,
     options: AjocOptions,
     show_bands: bool,
     show_interval: bool,
@@ -355,7 +355,7 @@ fn encode<const N: usize>(request: EncodeRequest<'_>) -> Result<String, String> 
         show_bands,
         show_interval,
     } = request;
-    let M3Config {
+    let AjocConfig {
         downmix,
         aspx,
         lfe,
@@ -1147,7 +1147,7 @@ mod tests {
         assert!(error.contains("1501000"), "{error}");
     }
 
-    /// ADR-0019 M8-7：`--refine-with-fill` 另报细化的帧数和声道次数，填充少于统一偏移；与 `--bands auto` 合用时
+    /// ADR-0019：`--refine-with-fill` 另报细化的帧数和声道次数，填充少于统一偏移；与 `--bands auto` 合用时
     /// 不取 128 kbps 的已验收档位，回退 23 带。固定量化时由编码器报错，重复给出时报告意外的选项。
     #[test]
     fn refines_core_channels_with_the_fill() {
@@ -1231,7 +1231,7 @@ mod tests {
         );
     }
 
-    /// ADR-0012 M7-1：较少的参数带数、稀疏矩阵和对象缺席都写在摘要里，同一输入的帧更短。静态核心和表 78 以外的
+    /// ADR-0012：较少的参数带数、稀疏矩阵和对象缺席都写在摘要里，同一输入的帧更短。静态核心和表 78 以外的
     /// 带数报错。
     #[test]
     fn encodes_dry_parameters_in_fewer_bands() {
@@ -1311,7 +1311,7 @@ mod tests {
         assert!(error.contains("unsupported A-JOC band count 8"), "{error}");
     }
 
-    /// `--coarse` 按 ADR-0013 M8-1 写粗量化 dry：摘要报告量化方式和 dry 码字，同一输入的码流更短。与 `--bands auto`
+    /// `--coarse` 按 ADR-0013 写粗量化 dry：摘要报告量化方式和 dry 码字，同一输入的码流更短。与 `--bands auto`
     /// 合用时没有登记档位，取 23 带，与显式 `--bands 23 --coarse` 逐字节相同。静态核心和重复的选项报错。
     #[test]
     fn encodes_coarse_dry_parameters() {
@@ -1385,7 +1385,7 @@ mod tests {
         assert!(error.contains("unexpected option --coarse"), "{error}");
     }
 
-    /// `--two-points` 按 ADR-0014 M8-2 每帧写两个 dry 数据点：摘要报告数据点数和 dry 码字。定码率下核心不变，同一输入的
+    /// `--two-points` 按 ADR-0014 每帧写两个 dry 数据点：摘要报告数据点数和 dry 码字。定码率下核心不变，同一输入的
     /// 码流更长；可与稀疏、粗量化和时间差分合用。与 `--bands auto` 合用时没有登记档位，取 23 带，与显式
     /// `--bands 23 --two-points` 逐字节相同。静态核心和重复的选项报错。
     #[test]
@@ -1482,7 +1482,7 @@ mod tests {
         assert!(error.contains("unexpected option --two-points"), "{error}");
     }
 
-    /// `--decorrelators N` 按 ADR-0015 M8-3 写 N 路去相关器：两个互不相关的对象同在中置时写非零的 wet，摘要报告去相关器
+    /// `--decorrelators N` 按 ADR-0015 写 N 路去相关器：两个互不相关的对象同在中置时写非零的 wet，摘要报告去相关器
     /// 个数和 dry、wet 码字，定码率下同一输入的码流更长。可与带数、稀疏、缺席、粗量化、两个数据点和时间差分合用。与
     /// `--bands auto` 合用时没有登记档位，取 23 带，与显式 `--bands 23` 逐字节相同。0、非整数、超过 3、静态核心和重复的
     /// 选项报错。
@@ -1612,7 +1612,7 @@ mod tests {
         );
     }
 
-    /// `--reduce-bands` 按 ADR-0016 M8-4 逐对象改写较少的带数：各自独占一个锚点的对象写单带，摘要报告约简的对象帧数
+    /// `--reduce-bands` 按 ADR-0016 逐对象改写较少的带数：各自独占一个锚点的对象写单带，摘要报告约简的对象帧数
     /// 和 dry 码字，定码率下同一输入的码流更短。可与带数、稀疏、缺席、粗量化、两个数据点和跨帧写法合用。与
     /// `--bands auto` 合用时没有登记档位，取 23 带，与显式 `--bands 23` 逐字节相同。与去相关器同用、静态核心和重复的
     /// 选项报错。
@@ -1718,7 +1718,7 @@ mod tests {
         );
     }
 
-    /// `--smoothing N` 按 ADR-0017 M8-5 平滑 dry 估计：左前与中置之间相邻两点的对象共用这两路，平滑后码流改变，
+    /// `--smoothing N` 按 ADR-0017 平滑 dry 估计：左前与中置之间相邻两点的对象共用这两路，平滑后码流改变，
     /// 摘要报告平滑强度、沿用前值的带数和 dry 码字。各对象独占锚点的场景按增益取值，平滑后码流不变。可与两个数据点、去相关器、带数约简
     /// 和跨帧写法合用；与 `--bands auto` 合用时取 23 带，与显式 `--bands 23` 逐字节相同。强度为 0 或超过 15、静态核心
     /// 和重复的选项报错。
@@ -2000,7 +2000,7 @@ mod tests {
         Some(words.iter().map(|word| u32::from_be_bytes(*word)).collect())
     }
 
-    /// `--iframe-interval`、`--time-diff` 与 `--oamd-reuse` 按 ADR-0012 M7-2 写依赖帧：摘要给出候选间隔和实际 I 帧数，
+    /// `--iframe-interval`、`--time-diff` 与 `--oamd-reuse` 按 ADR-0012 写依赖帧：摘要给出候选间隔和实际 I 帧数，
     /// MP4 只把 I 帧列入同步样本表，码流比逐帧入口短。只给间隔时 dry 写法不变，不报告 dry 码字。静态核心、非正的间隔
     /// 和重复的选项报错。
     #[test]
@@ -2072,7 +2072,7 @@ mod tests {
         assert!(!dir.path().join("twice.ac4").exists());
     }
 
-    /// ADR-0018 M8-6：动态核心接受至多 20 个对象。摘要按写出的 `md_compat` 报告 codecs，dac4 与之相同；`--md-compat`
+    /// ADR-0018：动态核心接受至多 20 个对象。摘要按写出的 `md_compat` 报告 codecs，dac4 与之相同；`--md-compat`
     /// 指定等级。静态核心指定等级、不能标示对象数的等级、非数字和重复的选项报错，对象过多时报告核心的上限。
     #[test]
     fn encodes_twenty_objects_and_reports_md_compat() {

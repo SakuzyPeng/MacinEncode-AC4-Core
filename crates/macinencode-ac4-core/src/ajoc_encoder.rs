@@ -4,26 +4,26 @@
 //! 第 i 帧依次：
 //!
 //! - 按输入轨迹把各对象渲染到所选下混布局（ADR-0008、ADR-0020），只用 TS 103 448 的点声源声像；
-//! - 各路下混沿用 M1 的单声道路径：长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，按块自适应比例因子量化，
+//! - 各路下混沿用单声道路径：长块覆盖输入 `[(i − 1) × 2048, (i + 1) × 2048)`，按块自适应比例因子量化，
 //!   上限为配置的比例因子；
 //! - 下混与增益前的对象本体在输入 `[i × 2048 − 736, (i + 1) × 2048 − 736)` 上连续做 QMF 分析，估计 dry 矩阵
 //!   （ADR-0008 第 6 条）；
 //! - 写入 [`ObjectSchedule::frame`] 给出的 OAMD。
 //!
-//! [`M3Config::downmix`] 取 [`AjocDownmix::Dynamic`] 时，按 ADR-0020 写入 5、7、9 或 11 路动态核心。
-//! 再开启 [`M3Config::aspx`] 时按 M4-2 改用 A-SPX：核心只编码交叉子带
+//! [`AjocConfig::downmix`] 取 [`AjocDownmix::Dynamic`] 时，按 ADR-0020 写入 5、7、9 或 11 路动态核心。
+//! 再开启 [`AjocConfig::aspx`] 时按 A-SPX 改用 A-SPX：核心只编码交叉子带
 //! 以下的谱线，各路按同一参数窗估计 A-SPX 频段的包络和噪声底。
 //!
-//! [`M3Config::lfe`] 在动态核心上加入 ADR-0010 的一路独立 LFE。LFE 不进下混、dry 估计和 A-SPX，沿用声道式 5.1 的
+//! [`AjocConfig::lfe`] 在动态核心上加入 ADR-0010 的一路独立 LFE。LFE 不进下混、dry 估计和 A-SPX，沿用声道式 5.1 的
 //! 分帧、带外功率预检和 28 线截断（ADR-0005 第 4 条），在两份 OAMD 中都是对象 0。
 //!
-//! [`M3Config::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出各路的比例因子，
+//! [`AjocConfig::rate`] 取 [`RateControl::Constant`] 时按 ADR-0011 写恒定码率：每帧先按原规则选出各路的比例因子，
 //! 再统一加偏移 `Δ`（8 位饱和），从 0 起逐一试写，取未填充帧长不超过该帧预算的最小 `Δ`。每个候选都按其量化误差
 //! 重算 dry，QMF 分析、OAMD、A-SPX 包络与 LFE 每帧只算一次。选定的帧在最后一个子流之后补零到预算。
-//! [`M3Config::allocation`] 取 [`CoreAllocation::RefineWithFill`] 时按 ADR-0019 再用填充逐路细化：偏移大于 0 且有填充
+//! [`AjocConfig::allocation`] 取 [`CoreAllocation::RefineWithFill`] 时按 ADR-0019 再用填充逐路细化：偏移大于 0 且有填充
 //! 的帧，按细化一步减少的谱域误差占本路能量的比例逐路改用小一级的偏移，重算 dry 后整帧放得下才接受，每路至多一步。
 //!
-//! [`M3Config::parameters`] 选择 ADR-0012 M7-1 的 dry 参数写法，只用于动态核心：参数带数决定 dry 估计与核心误差
+//! [`AjocConfig::parameters`] 选择 ADR-0012 的 dry 参数写法，只用于动态核心：参数带数决定 dry 估计与核心误差
 //! 按表 28 的哪一列累加；稀疏矩阵省略能少写 5 位以上的零行；对象在本帧和上一正式帧的 dry 行都为零时写作缺席。
 //! 缺省写法即 ADR-0008 的 23 带稠密矩阵，输出不变。恒定码率的每个候选都按上一正式帧判断缺席，选定候选后才更新。
 //! 恒定码率下可请求自动选带（ADR-0012 第 2 条）：码率、核心配置、比例因子上限和参数写法与某个已验收档位逐项相同时
@@ -32,11 +32,11 @@
 //! 各自的起始时隙一步切换。ADR-0015 的去相关器按 dry 未能恢复的对象二阶矩估计 wet 子矩阵，只有共用核心声道的对象
 //! 参与；wet 与 dry 共用带数、量化方式、数据点、稀疏掩码、缺席标志和时间差分。
 //!
-//! [`M3Config::dependency`] 选择 ADR-0012 M7-2 的跨帧写法，同样只用于动态核心：按 I 帧候选间隔安排随机访问入口，
+//! [`AjocConfig::dependency`] 选择 ADR-0012 的跨帧写法，同样只用于动态核心：按 I 帧候选间隔安排随机访问入口，
 //! 依赖帧的 dry 行可对上一帧做时间差分，两份 OAMD 可复用上一有效块的属性或省去全部块。编码器保存解码端在上一正式帧
 //! 之后的前值；恒定码率的每个候选都从这份状态开始，选定候选后才更新。缺省写法每帧请求入口，输出不变。
 //!
-//! 元数据在构造时一次校验并排块。帧数和核心延迟与 M1 相同：输入结束时补零并排空重叠，写足覆盖解码输出
+//! 元数据在构造时一次校验并排块。帧数和核心延迟与单声道相同：输入结束时补零并排空重叠，写足覆盖解码输出
 //! `[D, D + N)` 的帧。静态下混按 `R + 1` 步渲染增益渐变，所以只接受 [`GainRamps::Reject`] 和
 //! [`GainRamps::RPlusOneSteps`]。
 
@@ -58,7 +58,7 @@ use crate::dry_matrix::{
     DryMatrixEstimator, FrameMoments, MomentSmoother, ObjectRoute, PARAMETER_WINDOW,
     metadata_steady, relative_core_noise, routed_objects,
 };
-use crate::encoder::{M1_DELAY, M1_FIRST_WINDOW_START};
+use crate::encoder::{MONO_DELAY, MONO_FIRST_WINDOW_START};
 use crate::error::{Error, Result};
 use crate::frame::{
     AJOC_CORE_CHANNELS, AjocBands, AjocCoreLayout, AjocDownmix, AjocDryMatrix, AjocDryRow,
@@ -93,7 +93,7 @@ const MAX_DRY_SMOOTHING: u8 = 15;
 /// 每帧的输入采样数。
 const HOP: u64 = 2048;
 
-/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与 M1 相同。
+/// 归一化 PCM 的 1.0 满幅对应 32768 个 ASF 时域幅度单位，与单声道相同。
 const ASF_UNITS_PER_FULL_SCALE: f64 = 32_768.0;
 
 const _: () = assert!(PREVIOUS_TAIL as i64 + PARAMETER_WINDOW_OFFSET == 576);
@@ -105,7 +105,7 @@ pub enum AjocBandSelection {
     /// 使用给定的表 78 带数。
     Fixed(AjocBands),
     /// 只用于恒定码率。目标码率、核心配置、比例因子上限和参数写法与某个已验收档位逐项相同时取该档位的带数，
-    /// 其余取 23 带。实际写出的带数见 [`M3Record::bands`]。
+    /// 其余取 23 带。实际写出的带数见 [`AjocRecord::bands`]。
     Automatic,
 }
 
@@ -206,7 +206,7 @@ const ACCEPTED_BANDS: [AcceptedBands; 7] = [
 impl AcceptedBands {
     /// 恒定码率 `rate` 下上混 `objects` 个对象的编码设置是否属于本档位。动态核心由构造时的检查保证。
     /// `md_compat` 不改变音频和参数，不参与比较（ADR-0018 第 4 条）。
-    fn covers(&self, config: &M3Config, rate: ConstantBitRate, objects: usize) -> bool {
+    fn covers(&self, config: &AjocConfig, rate: ConstantBitRate, objects: usize) -> bool {
         objects <= self.max_objects
             && self.bit_rate == rate.bit_rate()
             && self.allocation == config.allocation
@@ -224,12 +224,12 @@ impl AcceptedBands {
     }
 }
 
-/// 跨帧依赖的写法（ADR-0012 M7-2）。[`Self::NONE`] 即 M7-1 及以前的写法，输出不变。
+/// 跨帧依赖的写法（ADR-0012）。[`Self::NONE`] 即帧内参数写法，输出不变。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FrameDependency {
     /// I 帧候选间隔 N：第 0、1 帧和其后帧号为 N 的整数倍的帧请求随机访问入口。上混 OAMD 需要前值时，
     /// 该帧仍写作依赖帧，请求顺延到其后第一个能独立建立状态的帧；顺延期间遇到的候选合并，之后的候选仍按原帧号计算
-    /// （第 4 条）。实际写出的入口见 [`M3Record::iframes`]。
+    /// （第 4 条）。实际写出的入口见 [`AjocRecord::iframes`]。
     pub iframe_interval: NonZeroU32,
     /// 依赖帧写 `ajoc_b_nodt = 0`：上一帧存在的对象逐行取频率差分与时间差分中较短者，上一帧缺席的对象只用频率差分
     /// （第 4 条）。I 帧不受影响。
@@ -240,7 +240,7 @@ pub struct FrameDependency {
 }
 
 impl FrameDependency {
-    /// M7-1 及以前的写法：每帧请求入口，只有上混 OAMD 需要前值的帧写作依赖帧；依赖帧的 A-JOC 参数也只用频率差分，
+    /// 帧内参数写法：每帧请求入口，只有上混 OAMD 需要前值的帧写作依赖帧；依赖帧的 A-JOC 参数也只用频率差分，
     /// 两份 OAMD 写出全部块且不复用。
     pub const NONE: Self = Self {
         iframe_interval: NonZeroU32::MIN,
@@ -266,7 +266,7 @@ pub enum AjocDataPoints {
     Two,
 }
 
-/// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`Self::DENSE`] 即 ADR-0008 的写法。
+/// A-JOC dry 参数的写法（ADR-0012）。[`Self::DENSE`] 即 ADR-0008 的写法。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AjocParameterCoding {
     /// 所有对象、所有帧共用的参数带数，或恒定码率下的自动选择。dry 估计和核心误差按表 28 的对应列累加。
@@ -316,17 +316,17 @@ impl Default for AjocParameterCoding {
     }
 }
 
-/// M3 的编码设置。
+/// A-JOC 的编码设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct M3Config {
-    /// 核心的写法：ADR-0008 的静态 5.0 核心，或 ADR-0009 M4-1 及 ADR-0020 的动态核心。
+pub struct AjocConfig {
+    /// 核心的写法：ADR-0008 的静态 5.0 核心，或 ADR-0009 及 ADR-0020 的动态核心。
     pub downmix: AjocDownmix,
-    /// 动态核心改用 ADR-0009 M4-2 的最小 A-SPX。只能与 [`AjocDownmix::Dynamic`] 同用。
+    /// 动态核心改用 ADR-0009 的最小 A-SPX。只能与 [`AjocDownmix::Dynamic`] 同用。
     pub aspx: bool,
-    /// 加入 ADR-0010 的一路独立 LFE。只能与 [`AjocDownmix::Dynamic`] 同用；开启后 [`M3Encoder::push`] 在对象片段之后
+    /// 加入 ADR-0010 的一路独立 LFE。只能与 [`AjocDownmix::Dynamic`] 同用；开启后 [`FiveChannelAjocEncoder::push`] 在对象片段之后
     /// 再接一段 LFE。
     pub lfe: bool,
-    /// 核心各路的块自适应比例因子上限。沿用 M1 的验收配置 160 和 136。
+    /// 核心各路的块自适应比例因子上限。沿用单声道的验收配置 160 和 136。
     pub scale_factor: u8,
     /// 单个 `raw_ac4_frame` 的字节上限。
     pub frame_limit_bytes: usize,
@@ -338,14 +338,14 @@ pub struct M3Config {
     /// 恒定码率下全带核心比例因子的分配：ADR-0011 的统一偏移，或 ADR-0019 的帧内余量细化。
     /// [`CoreAllocation::Uniform`] 以外的分配只能与 [`RateControl::Constant`] 同用。
     pub allocation: CoreAllocation,
-    /// A-JOC dry 参数的写法（ADR-0012 M7-1）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
+    /// A-JOC dry 参数的写法（ADR-0012）。[`AjocParameterCoding::DENSE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用；[`AjocBandSelection::Automatic`] 还须选用恒定码率。
     pub parameters: AjocParameterCoding,
-    /// 入口间隔、时间差分与 OAMD 复用（ADR-0012 M7-2）。[`FrameDependency::NONE`] 以外的写法只能与
+    /// 入口间隔、时间差分与 OAMD 复用（ADR-0012）。[`FrameDependency::NONE`] 以外的写法只能与
     /// [`AjocDownmix::Dynamic`] 同用。
     pub dependency: FrameDependency,
     /// presentation 的 `md_compat`（ADR-0018 第 3 条）。[`MdCompat::Minimum`] 以外的写法只能与
-    /// [`AjocDownmix::Dynamic`] 同用。实际写出的值见 [`M3Record::md_compat`]。
+    /// [`AjocDownmix::Dynamic`] 同用。实际写出的值见 [`AjocRecord::md_compat`]。
     pub md_compat: MdCompat,
 }
 
@@ -373,7 +373,7 @@ pub struct ConstantRateFrame<const N: usize = AJOC_CORE_CHANNELS> {
 
 /// 固定增益的对象独占核心声道时，已写 dry 系数对目标呈现电平的预测偏差（ADR-0008 第 6 条）。
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct M3GainDeviation {
+pub struct AjocGainDeviation {
     /// 对象序号，从 0 起。
     pub object: usize,
     /// 此对象的 OAMD 增益（dB）。
@@ -386,12 +386,12 @@ pub struct M3GainDeviation {
 
 /// 编码时间记录和超出 ±0.10 dB 的固定锚点增益诊断（ADR-0002 第 1 条、ADR-0008 第 6 条）。
 #[derive(Debug, Clone, PartialEq)]
-pub struct M3Record<const N: usize = AJOC_CORE_CHANNELS> {
+pub struct AjocRecord<const N: usize = AJOC_CORE_CHANNELS> {
     /// 核心首个分析窗相对输入采样 0 的起点。
     pub first_window_start: i64,
-    /// 核心的总延迟 `D`，与 M1 相同。
+    /// 核心的总延迟 `D`，与单声道相同。
     pub delay: u64,
-    /// OAMD 的帧原点 `Δ`，与 M2 相同。
+    /// OAMD 的帧原点 `Δ`，与直接对象相同。
     pub frame_origin: i64,
     /// 第 0 帧参数窗的起点：第 i 帧的参数窗从输入采样 `i × 2048 + parameter_window_start` 起算。
     pub parameter_window_start: i64,
@@ -400,7 +400,7 @@ pub struct M3Record<const N: usize = AJOC_CORE_CHANNELS> {
     /// 写出的帧数。
     pub frames: u64,
     /// 每个对象与增益组合只报告一次，按首次检出的顺序排列。
-    pub gain_deviations: Vec<M3GainDeviation>,
+    pub gain_deviations: Vec<AjocGainDeviation>,
     /// 恒定码率时逐帧的比例因子偏移和填充字节数，固定量化时为空。
     pub constant_rate: Vec<ConstantRateFrame<N>>,
     /// 编码设置给出的 dry 参数写法。
@@ -425,7 +425,7 @@ pub struct M3Record<const N: usize = AJOC_CORE_CHANNELS> {
     pub md_compat: u8,
 }
 
-/// 一个节目采样在 MP4 媒体时间轴两侧的实际 I 帧，帧号从 0 起。见 [`M3Record::iframe_bounds`]。
+/// 一个节目采样在 MP4 媒体时间轴两侧的实际 I 帧，帧号从 0 起。见 [`AjocRecord::iframe_bounds`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IFrameBounds {
     /// 媒体起点小于或等于目标的最后一个入口。逐采样复现连续解码的波形可能需要更早的预卷。
@@ -434,7 +434,7 @@ pub struct IFrameBounds {
     pub at_or_after: Option<u64>,
 }
 
-impl<const N: usize> M3Record<N> {
+impl<const N: usize> AjocRecord<N> {
     /// 按原始输入节目的整数采样查询分段或编辑点两侧的实际入口（ADR-0012「分段和编辑点」）。
     /// 对于 `0 <= sample < input_samples`，MP4 媒体坐标为 `delay + sample`，第 k 帧从 `k × 2048` 开始。
     /// 恰好落在入口时两侧为同一帧。空节目、节目末端及之后的坐标返回 `None`。
@@ -506,7 +506,7 @@ struct LfeInput {
     check: LfeBandCheck,
 }
 
-/// 不改变原有 `M3Config` 布局的整片选项。默认使用固定声像，不额外回放候选。
+/// 不改变原有 `AjocConfig` 布局的整片选项。默认使用固定声像，不额外回放候选。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AjocOptions {
     pub routing: AjocRouting,
@@ -519,7 +519,7 @@ impl AjocOptions {
     /// 先执行 TS103190-2:v1.3.1:6.3.2.2.3 的等级检查，再执行可选实解约束。
     pub(crate) fn resolve_level(
         self,
-        config: &M3Config,
+        config: &AjocConfig,
         layout: AjocCoreLayout,
         objects: usize,
     ) -> Result<u8> {
@@ -560,7 +560,7 @@ pub struct AjocAnalysis {
 /// 任一调用返回错误后，编码器的状态不再对应已送入的输入，应当丢弃；此前返回的帧仍然有效。
 #[derive(Debug)]
 pub struct AjocEncoder<const N: usize> {
-    config: M3Config,
+    config: AjocConfig,
     schedule: ObjectSchedule,
     mdct: LongFrameMdct,
     downmix: StaticDownmix<N>,
@@ -581,7 +581,7 @@ pub struct AjocEncoder<const N: usize> {
     counter: SequenceCounter,
     input_samples: u64,
     frames: u64,
-    gain_deviations: Vec<M3GainDeviation>,
+    gain_deviations: Vec<AjocGainDeviation>,
     constant_rate: Vec<ConstantRateFrame<N>>,
     /// 实际写出的参数带数，构造时确定。
     bands: AjocBands,
@@ -616,8 +616,8 @@ pub struct AjocEncoder<const N: usize> {
     committed_dry: CommittedDry<N>,
 }
 
-/// 保持 M3–M8 的五路默认布局和构造入口。
-pub type M3Encoder = AjocEncoder<AJOC_CORE_CHANNELS>;
+/// 保持 五路 A-JOC 的默认布局和构造入口。
+pub type FiveChannelAjocEncoder = AjocEncoder<AJOC_CORE_CHANNELS>;
 
 impl<const N: usize> AjocEncoder<N> {
     /// 按 `config` 和每个对象的元数据构造编码器。`objects` 的顺序即对象在帧中的顺序。
@@ -642,17 +642,17 @@ impl<const N: usize> AjocEncoder<N> {
     /// - 指定的 `md_compat` 不能标示这些对象：[`Error::UnsupportedMdCompat`]。
     /// - 元数据超出能力描述或无法排块：[`Error::Metadata`]。
     /// - `frame_limit_bytes` 换算成位数时溢出：[`Error::CapacityTooLarge`]。
-    pub fn new(config: M3Config, objects: &[ObjectMetadata]) -> Result<Self> {
+    pub fn new(config: AjocConfig, objects: &[ObjectMetadata]) -> Result<Self> {
         Self::with_routing(config, objects, AjocRouting::Fixed)
     }
 
-    /// 保持全片布局不变，允许使用 M9 的自适应对象分配。
+    /// 保持全片布局不变，允许使用自适应对象分配。
     ///
     /// # Errors
     ///
     /// 静态核心请求自适应分配时返回 [`Error::AdaptiveRoutingNeedsDynamicCore`]。其他错误同 [`Self::new`]。
     pub fn with_routing(
-        config: M3Config,
+        config: AjocConfig,
         objects: &[ObjectMetadata],
         routing: AjocRouting,
     ) -> Result<Self> {
@@ -672,7 +672,7 @@ impl<const N: usize> AjocEncoder<N> {
     ///
     /// 与 [`Self::with_routing`] 相同。
     pub fn with_options(
-        config: M3Config,
+        config: AjocConfig,
         objects: &[ObjectMetadata],
         options: AjocOptions,
     ) -> Result<Self> {
@@ -840,7 +840,7 @@ impl<const N: usize> AjocEncoder<N> {
         self.check_events_within(input_samples)?;
         if let Some(target @ crate::PlaybackTarget::Drp43Objects) = self.playback {
             // 第 1 帧一定请求入口。只要尚未得到入口，后续每帧继续请求，和间隔设置无关。
-            let needed = M1_DELAY.saturating_add(input_samples).div_ceil(HOP);
+            let needed = MONO_DELAY.saturating_add(input_samples).div_ceil(HOP);
             let second = (1..needed).find(|k| writes_iframe(true, &self.schedule.frame(*k)));
             target.check_timing(input_samples, second)?;
         }
@@ -928,7 +928,7 @@ impl<const N: usize> AjocEncoder<N> {
     /// - 有事件起点不在输入范围内：[`Error::Metadata`]。
     /// - LFE 预检不通过：[`Error::LfeOutOfBand`]。剩余的分析窗在追加尾帧前检查。
     /// - 量化或写帧出错：见 [`LongFrameSpectrum::quantize`] 与 [`write_ajoc_frame`]。
-    pub fn finish(self) -> Result<(Vec<Vec<u8>>, M3Record<N>)> {
+    pub fn finish(self) -> Result<(Vec<Vec<u8>>, AjocRecord<N>)> {
         let mut frames = Vec::new();
         let record = self.finish_into(&mut frames)?;
         Ok((frames, record))
@@ -940,7 +940,7 @@ impl<const N: usize> AjocEncoder<N> {
     /// # Errors
     ///
     /// 同 [`Self::finish`]。事件范围在追加尾帧前校验，出错的对象和采样见 [`Error::Metadata`]。
-    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<M3Record<N>> {
+    pub fn finish_into(mut self, frames: &mut Vec<Vec<u8>>) -> Result<AjocRecord<N>> {
         self.write_tail(frames)?;
         Ok(self.into_record())
     }
@@ -953,7 +953,7 @@ impl<const N: usize> AjocEncoder<N> {
     pub fn finish_with_routing(
         self,
         frames: &mut Vec<Vec<u8>>,
-    ) -> Result<(M3Record<N>, Option<RoutingReport>)> {
+    ) -> Result<(AjocRecord<N>, Option<RoutingReport>)> {
         let (record, analysis) = self.finish_analyzed(frames)?;
         Ok((record, analysis.routing))
     }
@@ -966,7 +966,7 @@ impl<const N: usize> AjocEncoder<N> {
     pub fn finish_analyzed(
         mut self,
         frames: &mut Vec<Vec<u8>>,
-    ) -> Result<(M3Record<N>, AjocAnalysis)> {
+    ) -> Result<(AjocRecord<N>, AjocAnalysis)> {
         self.write_tail(frames)?;
         let analysis = AjocAnalysis {
             routing: self.routing_report(),
@@ -984,7 +984,7 @@ impl<const N: usize> AjocEncoder<N> {
         let needed = if self.input_samples == 0 {
             0
         } else {
-            M1_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
+            MONO_DELAY.saturating_add(self.input_samples).div_ceil(HOP)
         };
         while self.frames < needed {
             let lfe = self.lfe.as_mut().map(|lfe| &mut lfe.signal);
@@ -1002,10 +1002,10 @@ impl<const N: usize> AjocEncoder<N> {
     }
 
     /// 整次编码的记录。
-    fn into_record(self) -> M3Record<N> {
-        M3Record {
-            first_window_start: M1_FIRST_WINDOW_START,
-            delay: M1_DELAY,
+    fn into_record(self) -> AjocRecord<N> {
+        AjocRecord {
+            first_window_start: MONO_FIRST_WINDOW_START,
+            delay: MONO_DELAY,
             frame_origin: FRAME_ORIGIN,
             parameter_window_start: PARAMETER_WINDOW_OFFSET,
             input_samples: self.input_samples,
@@ -1026,7 +1026,7 @@ impl<const N: usize> AjocEncoder<N> {
 
     /// 测试用：同 [`Self::finish`]，另给出逐帧选定的 dry 索引。
     #[cfg(test)]
-    fn finish_with_dry(mut self) -> Result<(Vec<Vec<u8>>, M3Record<N>, CommittedDry<N>)> {
+    fn finish_with_dry(mut self) -> Result<(Vec<Vec<u8>>, AjocRecord<N>, CommittedDry<N>)> {
         let mut frames = Vec::new();
         self.write_tail(&mut frames)?;
         let dry = core::mem::take(&mut self.committed_dry);
@@ -1040,7 +1040,7 @@ impl<const N: usize> AjocEncoder<N> {
             .and_then(|k| k.checked_mul(2048))
             .expect("帧数远小于 2^52");
         // 先清除静音区间再估计频带占用，防止未进入下混的输入消耗码率或改变其他对象分配。
-        // 旧五路固定模式保持 M8 码字。
+        // 旧五路固定模式保持 原有码字。
         if N != AJOC_CORE_CHANNELS || self.router.is_some() {
             let last = start.saturating_add((LONG_BLOCK_LINES - 1) as i64);
             for (id, (signal, (_, gain))) in self
@@ -1820,7 +1820,7 @@ fn oamd_coding<'a>(
 /// 实际写出的参数带数（ADR-0012 第 2 条）：固定带数照用；自动选带只用于恒定码率，取覆盖编码设置和对象数的已验收
 /// 档位，没有这样的档位时取 23 带。
 pub(crate) fn written_bands_for(
-    config: &M3Config,
+    config: &AjocConfig,
     objects: usize,
     layout: AjocCoreLayout,
 ) -> Result<AjocBands> {
@@ -1854,7 +1854,7 @@ fn gain_deviation<const N: usize>(
     row: &crate::frame::AjocDryRow<N>,
     object: usize,
     first_frame: u64,
-) -> Option<M3GainDeviation> {
+) -> Option<AjocGainDeviation> {
     let ObjectRoute::Anchor {
         channel,
         fixed_gain: Some(gain),
@@ -1869,7 +1869,7 @@ fn gain_deviation<const N: usize>(
         .copied()
         .find(|&q| q != FINE_DRY_ZERO)?;
     let predicted_db = 20.0 * libm::log10(gain.linear() * fine_dry_value(index)?);
-    (predicted_db.abs() > 0.10).then_some(M3GainDeviation {
+    (predicted_db.abs() > 0.10).then_some(AjocGainDeviation {
         object,
         gain_db,
         first_frame,
@@ -1896,11 +1896,11 @@ mod tests {
     mod quality;
     mod routing;
 
-    fn written_bands(config: &M3Config, objects: usize) -> Result<AjocBands> {
+    fn written_bands(config: &AjocConfig, objects: usize) -> Result<AjocBands> {
         written_bands_for(config, objects, AjocCoreLayout::Five)
     }
 
-    const CONFIG: M3Config = M3Config {
+    const CONFIG: AjocConfig = AjocConfig {
         downmix: AjocDownmix::Static,
         aspx: false,
         lfe: false,
@@ -1942,17 +1942,17 @@ mod tests {
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
         chunk: usize,
-    ) -> (Vec<Vec<u8>>, M3Record) {
+    ) -> (Vec<Vec<u8>>, AjocRecord) {
         encode_with(CONFIG, objects, inputs, chunk)
     }
 
     fn encode_with(
-        config: M3Config,
+        config: AjocConfig,
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
         chunk: usize,
-    ) -> (Vec<Vec<u8>>, M3Record) {
-        let mut encoder = M3Encoder::new(config, objects).expect("配置合法");
+    ) -> (Vec<Vec<u8>>, AjocRecord) {
+        let mut encoder = FiveChannelAjocEncoder::new(config, objects).expect("配置合法");
         let length = inputs.first().map_or(0, Vec::len);
         let mut frames = Vec::new();
         let mut offset = 0;
@@ -2097,7 +2097,7 @@ mod tests {
         });
         let mut smoothed_bands = Vec::new();
         let length = inputs.first().map_or(0, Vec::len);
-        let frames = M1_DELAY
+        let frames = MONO_DELAY
             .saturating_add(u64::try_from(length).expect("长度"))
             .div_ceil(HOP);
         let schedule =
@@ -2324,7 +2324,7 @@ mod tests {
             .collect();
         assert_eq!(
             record,
-            M3Record {
+            AjocRecord {
                 first_window_start: -2048,
                 delay: 3392,
                 frame_origin: -2048,
@@ -2364,7 +2364,7 @@ mod tests {
     /// 动态核心与静态核心写同一组核心谱、dry 索引和上混 OAMD，只换核心写法（ADR-0009 第 2 条的验收）。
     /// 两路对象之一含增益跳变，覆盖上混 OAMD 的多块帧。
     #[test]
-    fn the_dynamic_core_keeps_the_m3_spectra_and_dry_indices() {
+    fn the_dynamic_core_keeps_the_static_spectra_and_dry_indices() {
         let objects = [
             fixed(LEFT_FRONT, 0.0),
             ObjectMetadata {
@@ -2381,7 +2381,7 @@ mod tests {
         ];
         let length = 5000;
         let inputs = [pcm(length, 3, 997.0), pcm(length, 4, 4500.0)];
-        let dynamic = M3Config {
+        let dynamic = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             ..CONFIG
         };
@@ -2394,14 +2394,14 @@ mod tests {
         assert!(frames.iter().zip(&static_frames).all(|(a, b)| a != b));
     }
 
-    /// A-SPX 核心：每帧等于用置零后的核心谱、同一参数窗估计的包络和 M3 的 dry 参数写出的帧。核心只在
+    /// A-SPX 核心：每帧等于用置零后的核心谱、同一参数窗估计的包络和 A-JOC 的 dry 参数写出的帧。核心只在
     /// 交叉子带以上与 SIMPLE 不同，所以 dry 索引、OAMD 和时间记录不变。静态核心不接受 A-SPX。
     #[test]
     fn the_aspx_core_codes_the_band_above_the_crossover_separately() {
         let objects = [fixed(LEFT_FRONT, 0.0), fixed(RIGHT_REAR, -6.0)];
         let length = 5000;
         let inputs = [pcm(length, 5, 997.0), pcm(length, 6, 21_000.0)];
-        let aspx = M3Config {
+        let aspx = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             aspx: true,
             ..CONFIG
@@ -2428,8 +2428,8 @@ mod tests {
                 .any(|frame| frame.iter().any(|e| e.signal() > 0))
         );
         assert_eq!(
-            M3Encoder::new(
-                M3Config {
+            FiveChannelAjocEncoder::new(
+                AjocConfig {
                     aspx: true,
                     ..CONFIG
                 },
@@ -2506,24 +2506,24 @@ mod tests {
     #[test]
     fn configurations_and_inputs_are_checked() {
         let one = [fixed(LEFT_FRONT, 0.0)];
-        let r_steps = M3Config {
+        let r_steps = AjocConfig {
             gain_ramps: GainRamps::RSteps,
             ..CONFIG
         };
         assert_eq!(
-            M3Encoder::new(r_steps, &one).map(|_| ()),
+            FiveChannelAjocEncoder::new(r_steps, &one).map(|_| ()),
             Err(Error::GainRampsUnsupported)
         );
         let sixteen: Vec<_> = (0..16).map(|_| fixed(LEFT_FRONT, 0.0)).collect();
         assert_eq!(
-            M3Encoder::new(CONFIG, &sixteen).map(|_| ()),
+            FiveChannelAjocEncoder::new(CONFIG, &sixteen).map(|_| ()),
             Err(Error::UnsupportedObjectCount {
                 objects: 16,
                 max: 15
             })
         );
-        assert!(M3Encoder::new(CONFIG, sixteen.get(..15).expect("15 个")).is_ok());
-        let mut encoder = M3Encoder::new(CONFIG, &one).expect("配置合法");
+        assert!(FiveChannelAjocEncoder::new(CONFIG, sixteen.get(..15).expect("15 个")).is_ok());
+        let mut encoder = FiveChannelAjocEncoder::new(CONFIG, &one).expect("配置合法");
         assert_eq!(encoder.objects(), 1);
         assert_eq!(
             encoder.push(&[&[0.0; 4], &[0.0; 4]]),
@@ -2539,7 +2539,7 @@ mod tests {
                 sample: 1
             })
         );
-        let encoder = M3Encoder::new(CONFIG, &one).expect("配置合法");
+        let encoder = FiveChannelAjocEncoder::new(CONFIG, &one).expect("配置合法");
         let (frames, record) = encoder.finish().expect("空输入");
         assert!(frames.is_empty());
         assert_eq!(record.frames, 0);
@@ -2548,7 +2548,7 @@ mod tests {
     /// 渐变按 `R + 1` 写入 OAMD，静态下混跟随同一条轨迹。事件晚于输入时在结束时报告。
     #[test]
     fn gain_ramps_and_late_events() {
-        let config = M3Config {
+        let config = AjocConfig {
             gain_ramps: GainRamps::RPlusOneSteps,
             ..CONFIG
         };
@@ -2565,7 +2565,7 @@ mod tests {
         };
         let input = pcm(3000, 3, 440.0);
         let mut encoder =
-            M3Encoder::new(config, core::slice::from_ref(&ramping)).expect("配置合法");
+            FiveChannelAjocEncoder::new(config, core::slice::from_ref(&ramping)).expect("配置合法");
         let mut frames = encoder.push(&[&input]).expect("应能编码");
         frames.extend(encoder.finish().expect("应能编码").0);
         let schedule = ObjectSchedule::with_object_limit(&[ramping], GainRamps::RPlusOneSteps, 15)
@@ -2584,7 +2584,7 @@ mod tests {
                 }],
             },
         };
-        let mut encoder = M3Encoder::new(CONFIG, &[late]).expect("配置合法");
+        let mut encoder = FiveChannelAjocEncoder::new(CONFIG, &[late]).expect("配置合法");
         encoder.push(&[&input]).expect("应能编码");
         assert!(matches!(
             encoder.finish(),
@@ -2609,19 +2609,19 @@ mod tests {
     #[test]
     fn lfe_inputs_are_checked() {
         let objects = [fixed(LEFT_FRONT, 0.0)];
-        let lfe = M3Config {
+        let lfe = AjocConfig {
             lfe: true,
             ..CONFIG
         };
         assert_eq!(
-            M3Encoder::new(lfe, &objects).map(|_| ()),
+            FiveChannelAjocEncoder::new(lfe, &objects).map(|_| ()),
             Err(Error::LfeNeedsDynamicCore)
         );
-        let dynamic = M3Config {
+        let dynamic = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             ..lfe
         };
-        let mut encoder = M3Encoder::new(dynamic, &objects).expect("配置合法");
+        let mut encoder = FiveChannelAjocEncoder::new(dynamic, &objects).expect("配置合法");
         let ten = [0.0_f32; 10];
         assert_eq!(
             encoder.push(&[&ten]),
@@ -2637,7 +2637,7 @@ mod tests {
             Err(Error::NonFiniteLfeSample { sample: 3 })
         );
         // 997 Hz 的 LFE 在第 0 帧的预检中被拒绝（ADR-0005 第 4 条）。
-        let mut encoder = M3Encoder::new(dynamic, &objects).expect("配置合法");
+        let mut encoder = FiveChannelAjocEncoder::new(dynamic, &objects).expect("配置合法");
         let tone: Vec<f32> = (0..4096)
             .map(|n| {
                 let time = f64::from(u32::try_from(n).expect("不溢出")) / 48_000.0;
@@ -2682,7 +2682,7 @@ mod tests {
         sync
     }
 
-    /// tools/check_m3_levels.py 写出的 48000 个 PCM16 正弦采样 `rint(peak × sin(2π × hz × n/48000 + φ))`，
+    /// tools/check_ajoc_levels.py 写出的 48000 个 PCM16 正弦采样 `rint(peak × sin(2π × hz × n/48000 + φ))`，
     /// 初相 φ 以度给出。先量化为 PCM16，再按 WAV 的读法除以 32768。
     fn pcm16_sine(hz: f64, peak: f64, degrees: f64) -> Vec<f32> {
         (0..48_000_u32)
@@ -2702,7 +2702,7 @@ mod tests {
         }
     }
 
-    /// check_m3_levels.py 的五锚点：幅度 4096 的五个正弦依次位于 L、R、C、Ls、Rs，增益均为 0 dB。
+    /// check_ajoc_levels.py 的五锚点：幅度 4096 的五个正弦依次位于 L、R、C、Ls、Rs，增益均为 0 dB。
     fn anchors() -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
         [
             ((-1.0, 1.0), 750.0),
@@ -2721,7 +2721,7 @@ mod tests {
         .unzip()
     }
 
-    /// M5 验收记录中的 float32 LFE：`10^(−10/20) × sin(2π × 60 × n/48000)`，共 48000 个采样。
+    /// 独立 LFE 验收记录中的 float32 LFE：`10^(−10/20) × sin(2π × 60 × n/48000)`，共 48000 个采样。
     fn lfe_60_hz() -> Vec<f32> {
         let amplitude = libm::pow(10.0, -10.0 / 20.0);
         (0..48_000_u32)
@@ -2739,7 +2739,7 @@ mod tests {
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
     ) -> Vec<Vec<u8>> {
-        let config = M3Config {
+        let config = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             aspx,
             lfe,
@@ -2748,8 +2748,8 @@ mod tests {
         encode_with(config, objects, inputs, 8192).0
     }
 
-    /// `docs/verification/m5-lfe-controls-8226468.json` 的五锚点：tools/check_m3_levels.py 的五个 PCM16 正弦，
-    /// 加入 −10 dBFS、60 Hz 的 float32 LFE，比例因子上限 160。无 LFE 的两条同步帧分别等于 M4-1 和 M4-2 的编码器输出；
+    /// `独立 LFE 对照记录（8226468）` 的五锚点：tools/check_ajoc_levels.py 的五个 PCM16 正弦，
+    /// 加入 −10 dBFS、60 Hz 的 float32 LFE，比例因子上限 160。无 LFE 的两条同步帧分别等于动态下混和 A-SPX 的编码器输出；
     /// 有 LFE 的两条由测试外程序把声道式 5.1 编码器的 LFE 谱位串插入前者得到。
     #[test]
     fn five_anchor_lfe_streams_match_the_registered_hashes() {
@@ -2812,10 +2812,10 @@ mod tests {
         }
     }
 
-    /// `docs/verification/m5-encoder-f2bc20f.json` 的 panned-45-pair，即 tools/check_m3_levels.py 中 `panned-45` 的双对象输入：
+    /// `独立 LFE 编码记录（f2bc20f）` 的 panned-45-pair，即 tools/check_ajoc_levels.py 中 `panned-45` 的双对象输入：
     /// 前墙 x = 8/31 − 1 处幅度 80、初相 45° 的弱对象，右前幅度 16000 的强对象，均为 16687.5 Hz。
     /// 本测试和下一个测试的 8 条同步流在 macOS arm64 写出，经 DRP、ICLForge 实解。
-    /// SIMPLE 无 LFE 的一条也等于 M4-1 记录的动态核心输出。
+    /// SIMPLE 无 LFE 的一条也等于动态下混记录的动态核心输出。
     #[test]
     fn panned_pair_lfe_streams_match_the_registered_hashes() {
         let weak = RoomPosition {
@@ -2846,7 +2846,7 @@ mod tests {
     }
 
     /// 同一记录的 event15：五锚点输入依次重复三次，对象 0 在采样 2081 跳至右前、8193 跳回左前，增益均为 0 dB。
-    /// SIMPLE 无 LFE 的一条也等于 M4-1 记录的动态核心输出。
+    /// SIMPLE 无 LFE 的一条也等于动态下混记录的动态核心输出。
     #[test]
     fn event15_lfe_streams_match_the_registered_hashes() {
         let (anchor_objects, anchor_inputs) = anchors();
@@ -2880,19 +2880,19 @@ mod tests {
     fn constant_rate_needs_the_dynamic_core_within_the_frame_limit() {
         let rate = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
         let objects = [fixed(LEFT_FRONT, 0.0)];
-        let static_core = M3Config { rate, ..CONFIG };
+        let static_core = AjocConfig { rate, ..CONFIG };
         assert_eq!(
-            M3Encoder::new(static_core, &objects).err(),
+            FiveChannelAjocEncoder::new(static_core, &objects).err(),
             Some(Error::ConstantRateNeedsDynamicCore)
         );
-        let tight = M3Config {
+        let tight = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             frame_limit_bytes: 4095,
             rate,
             ..CONFIG
         };
         assert_eq!(
-            M3Encoder::new(tight, &objects).err(),
+            FiveChannelAjocEncoder::new(tight, &objects).err(),
             Some(Error::ConstantRateExceedsFrameLimit {
                 frame_bytes: 4096,
                 limit_bytes: 4095,
@@ -2911,7 +2911,7 @@ mod tests {
             let fixed = dynamic_frames(aspx, lfe, objects, inputs);
             for &bit_rate in bit_rates {
                 let rate = ConstantBitRate::new(bit_rate).expect("码率合法");
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     aspx,
                     lfe,
@@ -2994,7 +2994,7 @@ mod tests {
         }
     }
 
-    /// ADR-0011 码率探针的粉噪对象：m1_signals 的粉噪对第 k 个对象循环左移 `k × 13107` 个采样，
+    /// ADR-0011 码率探针的粉噪对象：mono_signals 的粉噪对第 k 个对象循环左移 `k × 13107` 个采样，
     /// 前五个位于五锚点，其余在标准精度网格上。
     fn pink_objects(count: usize) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
         use crate::test_noise::{PINK_SAMPLES, pink_noise};
@@ -3089,17 +3089,17 @@ mod tests {
         (objects.get(..count).expect("对象数").to_vec(), inputs)
     }
 
-    /// ADR-0018 M8-6：动态核心编 16–20 个上混对象，各帧 TOC 读回同一对象数和表 55 的最低等级，记录给出写出的值。
+    /// ADR-0018：动态核心编 16–20 个上混对象，各帧 TOC 读回同一对象数和表 55 的最低等级，记录给出写出的值。
     /// 静态核心仍至多 15 个对象，动态核心至多 20 个。
     #[test]
     fn the_dynamic_core_takes_up_to_twenty_objects() {
         let sines = sine_objects_twenty();
         let pink = pink_objects_twenty();
-        let dynamic = M3Config {
+        let dynamic = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             ..CONFIG
         };
-        let constant = M3Config {
+        let constant = AjocConfig {
             rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
             ..dynamic
         };
@@ -3122,14 +3122,14 @@ mod tests {
         let (objects, _) = &sines;
         let twenty_one: Vec<_> = objects.iter().chain(objects.first()).cloned().collect();
         assert_eq!(
-            M3Encoder::new(dynamic, &twenty_one).map(|_| ()),
+            FiveChannelAjocEncoder::new(dynamic, &twenty_one).map(|_| ()),
             Err(Error::UnsupportedObjectCount {
                 objects: 21,
                 max: 20
             })
         );
         assert_eq!(
-            M3Encoder::new(CONFIG, objects.get(..16).expect("16 个")).map(|_| ()),
+            FiveChannelAjocEncoder::new(CONFIG, objects.get(..16).expect("16 个")).map(|_| ()),
             Err(Error::UnsupportedObjectCount {
                 objects: 16,
                 max: 15
@@ -3149,13 +3149,13 @@ mod tests {
         for (count, level) in [(1, 7), (15, 2), (16, 4), (17, 7), (20, 4)] {
             for (rate, at, scene) in [(RateControl::Fixed, 25, &sines), (constant, 28, &pink)] {
                 let (objects, inputs) = first_objects(scene, count, 4096);
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     rate,
                     ..CONFIG
                 };
                 let (reference, _) = encode_with(config, &objects, &inputs, 4096);
-                let explicit = M3Config {
+                let explicit = AjocConfig {
                     md_compat: MdCompat::Level(level),
                     ..config
                 };
@@ -3173,8 +3173,8 @@ mod tests {
         // 与其他只用于动态核心的写法相同，先于对象数报告。
         for count in [1, 16] {
             assert_eq!(
-                M3Encoder::new(
-                    M3Config {
+                FiveChannelAjocEncoder::new(
+                    AjocConfig {
                         md_compat: MdCompat::Level(3),
                         ..CONFIG
                     },
@@ -3194,13 +3194,14 @@ mod tests {
             (18, 3, 7),
             (20, 3, 7),
         ] {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 md_compat: MdCompat::Level(level),
                 ..CONFIG
             };
             assert_eq!(
-                M3Encoder::new(config, objects.get(..count).expect("对象数")).map(|_| ()),
+                FiveChannelAjocEncoder::new(config, objects.get(..count).expect("对象数"))
+                    .map(|_| ()),
                 Err(Error::UnsupportedMdCompat {
                     md_compat: level,
                     objects: count,
@@ -3227,11 +3228,11 @@ mod tests {
 
     /// 送入整段截片，返回 `push` 写出的首帧。尾帧不在本对照之内，所以不调用 `finish`。
     fn first_constant_rate_frame(
-        config: M3Config,
+        config: AjocConfig,
         objects: &[ObjectMetadata],
         inputs: &[Vec<f32>],
     ) -> Result<Vec<u8>> {
-        let mut encoder = M3Encoder::new(config, objects)?;
+        let mut encoder = FiveChannelAjocEncoder::new(config, objects)?;
         let pieces: Vec<&[f32]> = inputs.iter().map(Vec::as_slice).collect();
         let frames = encoder.push(&pieces)?;
         Ok(frames.into_iter().next().expect("2048 个采样写出首帧"))
@@ -3304,7 +3305,7 @@ mod tests {
         use sha2::{Digest, Sha256};
 
         let (objects, clip) = shared_core_clip();
-        let config = |bit_rate| M3Config {
+        let config = |bit_rate| AjocConfig {
             downmix: AjocDownmix::Dynamic,
             rate: RateControl::Constant(ConstantBitRate::new(bit_rate).expect("码率合法")),
             ..CONFIG
@@ -3353,12 +3354,12 @@ mod tests {
                     .collect()
             })
             .collect();
-        let fixed = M3Config {
+        let fixed = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             scale_factor: 136,
             ..CONFIG
         };
-        let mut encoder = M3Encoder::new(fixed, &objects).expect("配置合法");
+        let mut encoder = FiveChannelAjocEncoder::new(fixed, &objects).expect("配置合法");
         let slices: Vec<_> = inputs.iter().map(Vec::as_slice).collect();
         assert!(matches!(
             encoder.push(&slices),
@@ -3369,7 +3370,7 @@ mod tests {
         ));
         assert_eq!(encoder.frames_written(), 0);
 
-        let config = M3Config {
+        let config = AjocConfig {
             rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
             ..fixed
         };
@@ -3396,7 +3397,7 @@ mod tests {
             .get(..2048)
             .expect("首块")
             .to_vec()];
-        let config = M3Config {
+        let config = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             scale_factor: u8::MAX,
             rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
@@ -3405,7 +3406,7 @@ mod tests {
         let frame = first_constant_rate_frame(config, &objects, &first_block).expect("可行");
         assert_eq!(frame.len(), 682);
         assert!(ajoc_sample_info(&frame).is_some_and(|info| info.constant_rate));
-        let fixed = M3Config {
+        let fixed = AjocConfig {
             rate: RateControl::Fixed,
             ..config
         };
@@ -3422,27 +3423,27 @@ mod tests {
     #[test]
     fn refinement_needs_a_constant_rate() {
         let objects = [fixed(LEFT_FRONT, 0.0)];
-        let refine = M3Config {
+        let refine = AjocConfig {
             allocation: CoreAllocation::RefineWithFill,
             ..CONFIG
         };
         let rate = RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法"));
         for downmix in [AjocDownmix::Static, AjocDownmix::Dynamic] {
             assert_eq!(
-                M3Encoder::new(M3Config { downmix, ..refine }, &objects).err(),
+                FiveChannelAjocEncoder::new(AjocConfig { downmix, ..refine }, &objects).err(),
                 Some(Error::CoreAllocationNeedsConstantRate)
             );
         }
         assert_eq!(
-            M3Encoder::new(M3Config { rate, ..refine }, &objects).err(),
+            FiveChannelAjocEncoder::new(AjocConfig { rate, ..refine }, &objects).err(),
             Some(Error::ConstantRateNeedsDynamicCore)
         );
-        let dynamic = M3Config {
+        let dynamic = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             rate,
             ..refine
         };
-        assert!(M3Encoder::new(dynamic, &objects).is_ok());
+        assert!(FiveChannelAjocEncoder::new(dynamic, &objects).is_ok());
     }
 
     /// 合成的五路核心：不共享核心、23 带、细量化、不写去相关器。
@@ -3766,7 +3767,7 @@ mod tests {
         inputs: &[Vec<f32>],
         rate: ConstantBitRate,
         frames: &[Vec<u8>],
-        record: &M3Record,
+        record: &AjocRecord,
     ) -> Vec<Vec<AjocDryRow>> {
         let offsets: Vec<[u8; AJOC_CORE_CHANNELS]> = record
             .constant_rate
@@ -3832,12 +3833,12 @@ mod tests {
             })
             .collect();
         let rate = ConstantBitRate::new(256_000).expect("码率合法");
-        let uniform = M3Config {
+        let uniform = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             rate: RateControl::Constant(rate),
             ..CONFIG
         };
-        let refine = M3Config {
+        let refine = AjocConfig {
             allocation: CoreAllocation::RefineWithFill,
             ..uniform
         };
@@ -3874,7 +3875,7 @@ mod tests {
                 .iter()
                 .any(|step| step.refined_channels.contains(&true))
         );
-        let total_fill = |record: &M3Record| -> usize {
+        let total_fill = |record: &AjocRecord| -> usize {
             record
                 .constant_rate
                 .iter()
@@ -3895,7 +3896,7 @@ mod tests {
             .map(|input| input.get(..8192).expect("粉噪长于 8192 个采样").to_vec())
             .collect();
         let rate = ConstantBitRate::new(128_000).expect("码率合法");
-        let config = M3Config {
+        let config = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             rate: RateControl::Constant(rate),
             allocation: CoreAllocation::RefineWithFill,
@@ -3940,7 +3941,7 @@ mod tests {
             .collect()
     }
 
-    /// 以两档上限从 PCM 送入动态核心。哈希取自 DRP、ICLForge 独立实解过的 m3_encode 输出。
+    /// 以两档上限从 PCM 送入动态核心。哈希取自 DRP、ICLForge 独立实解过的 ajoc_encode 输出。
     #[test]
     fn encodes_the_300_hz_lfe_through_push_and_finish() {
         use sha2::{Digest, Sha256};
@@ -3977,7 +3978,7 @@ mod tests {
                 "11a36fad0b5a233deb2310d5822b304d0b0fd55e2bed5112dfb4f635c8e27436",
             ),
         ] {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 lfe: true,
                 aspx,
@@ -3995,7 +3996,7 @@ mod tests {
         }
     }
 
-    /// 同一记录只有 300 Hz LFE 发声的受控流：ADR-0005 补测的 float32 偶延拓余弦，按 M1 分帧取上限 160 的 LFE 谱，
+    /// 同一记录只有 300 Hz LFE 发声的受控流：ADR-0005 补测的 float32 偶延拓余弦，按单声道分帧取上限 160 的 LFE 谱，
     /// 与声道式 5.1 编码器的 LFE 谱位串相同。五路核心为参考比例因子 126 的零谱，唯一的上混对象是 (31, 0, 0) 的静音中置，
     /// dry 全取 60。编码器对静音中置写的核心比例因子为上限 160、dry 为零增益 50，所以这条流由测试拼出。
     #[test]
@@ -4004,7 +4005,7 @@ mod tests {
 
         let cosine = lfe_cosine_300_hz();
         let mdct = LongFrameMdct::new();
-        let frames = (M1_DELAY + 102_400).div_ceil(HOP);
+        let frames = (MONO_DELAY + 102_400).div_ceil(HOP);
         let core = [126; AJOC_CORE_CHANNELS].map(LongFrameSpectrum::zero);
         let rows = vec![[[60; AJOC_PARAMETER_BANDS]; AJOC_CORE_CHANNELS]];
         let centre = crate::oamd::ObjectProperties {
@@ -4166,22 +4167,22 @@ mod tests {
                 ..AjocParameterCoding::DENSE
             },
         ] {
-            let config = M3Config {
+            let config = AjocConfig {
                 parameters: coding,
                 ..CONFIG
             };
             assert_eq!(
-                M3Encoder::new(config, &objects).map(|_| ()),
+                FiveChannelAjocEncoder::new(config, &objects).map(|_| ()),
                 Err(Error::ParameterCodingNeedsDynamicCore)
             );
-            let dynamic = M3Config {
+            let dynamic = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 ..config
             };
-            assert!(M3Encoder::new(dynamic, &objects).is_ok());
+            assert!(FiveChannelAjocEncoder::new(dynamic, &objects).is_ok());
         }
         for decorrelators in [4, 7, u8::MAX] {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 parameters: AjocParameterCoding {
                     decorrelators,
@@ -4190,7 +4191,7 @@ mod tests {
                 ..CONFIG
             };
             assert_eq!(
-                M3Encoder::new(config, &objects).map(|_| ()),
+                FiveChannelAjocEncoder::new(config, &objects).map(|_| ()),
                 Err(Error::UnsupportedDecorrelatorCount {
                     decorrelators,
                     max: 3
@@ -4199,7 +4200,7 @@ mod tests {
         }
         // 带数约简不能与去相关器同用（ADR-0016 第 1 条）。
         for decorrelators in 1..=3 {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 parameters: AjocParameterCoding {
                     decorrelators,
@@ -4209,13 +4210,13 @@ mod tests {
                 ..CONFIG
             };
             assert_eq!(
-                M3Encoder::new(config, &objects).map(|_| ()),
+                FiveChannelAjocEncoder::new(config, &objects).map(|_| ()),
                 Err(Error::AjocBandReductionWithDecorrelators)
             );
         }
         // 时间平滑强度至多 15（ADR-0017 第 5 条），可与其他写法同用。
         for smoothing in [16, 200, u8::MAX] {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 parameters: AjocParameterCoding {
                     smoothing,
@@ -4224,11 +4225,11 @@ mod tests {
                 ..CONFIG
             };
             assert_eq!(
-                M3Encoder::new(config, &objects).map(|_| ()),
+                FiveChannelAjocEncoder::new(config, &objects).map(|_| ()),
                 Err(Error::UnsupportedDrySmoothing { smoothing, max: 15 })
             );
         }
-        let combined = M3Config {
+        let combined = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             parameters: AjocParameterCoding {
                 smoothing: 15,
@@ -4238,7 +4239,7 @@ mod tests {
             },
             ..CONFIG
         };
-        assert!(M3Encoder::new(combined, &objects).is_ok());
+        assert!(FiveChannelAjocEncoder::new(combined, &objects).is_ok());
     }
 
     /// 稀疏矩阵与对象缺席只改写法：核心与核心 OAMD 逐位相同，独立读回的 dry 索引与稠密写法相同。23 带的零行省
@@ -4270,7 +4271,7 @@ mod tests {
     #[test]
     fn sparse_rows_and_absent_objects_keep_the_dense_parameters() {
         let (objects, inputs) = anchors_with_a_silent_object();
-        let dynamic = M3Config {
+        let dynamic = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             ..CONFIG
         };
@@ -4280,7 +4281,7 @@ mod tests {
             absent_objects: true,
             ..AjocParameterCoding::DENSE
         };
-        let config = M3Config {
+        let config = AjocConfig {
             parameters: coding,
             ..dynamic
         };
@@ -4351,7 +4352,7 @@ mod tests {
         let objects = [moving, fixed(right, 0.0)];
         let inputs = [pcm(12_288, 7, 4500.0), pcm(12_288, 9, 1500.0)];
         for (data_points, first_frame) in [(AjocDataPoints::One, 3), (AjocDataPoints::Two, 2)] {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 parameters: AjocParameterCoding {
                     data_points,
@@ -4378,7 +4379,7 @@ mod tests {
     #[test]
     fn stationary_anchors_repeat_the_single_point_rows() {
         let (objects, inputs) = anchors_with_a_silent_object();
-        let one = M3Config {
+        let one = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             parameters: AjocParameterCoding {
                 sparse: true,
@@ -4387,7 +4388,7 @@ mod tests {
             },
             ..CONFIG
         };
-        let two = M3Config {
+        let two = AjocConfig {
             parameters: AjocParameterCoding {
                 data_points: AjocDataPoints::Two,
                 ..one.parameters
@@ -4451,14 +4452,14 @@ mod tests {
         for input in &mut inputs {
             input.truncate(6144);
         }
-        let dynamic = M3Config {
+        let dynamic = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             ..CONFIG
         };
         let (full, _) = encode_with(dynamic, &objects, &inputs, 6144);
         for bands in [12, 7, 1] {
             let selected = AjocBands::new(bands).expect("表 78 的带数");
-            let config = M3Config {
+            let config = AjocConfig {
                 parameters: AjocParameterCoding {
                     bands: selected.into(),
                     ..AjocParameterCoding::DENSE
@@ -4503,11 +4504,11 @@ mod tests {
         for input in &mut inputs {
             input.truncate(6144);
         }
-        let fine = M3Config {
+        let fine = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             ..CONFIG
         };
-        let config = M3Config {
+        let config = AjocConfig {
             parameters: AjocParameterCoding {
                 quantization: AjocQuantization::Coarse,
                 ..AjocParameterCoding::DENSE
@@ -4560,7 +4561,7 @@ mod tests {
             reduce_bands: false,
             smoothing: 0,
         };
-        let config = M3Config {
+        let config = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
             parameters: coding,
@@ -4600,7 +4601,7 @@ mod tests {
         let strong = pcm(4096, 42, 0.0);
         let weak = strong.iter().map(|&v| v * 0.08).collect();
         let inputs = [weak, strong];
-        let fixed = M3Config {
+        let fixed = AjocConfig {
             downmix: AjocDownmix::Dynamic,
             parameters: AjocParameterCoding {
                 bands: AjocBands::new(1).unwrap().into(),
@@ -4610,7 +4611,7 @@ mod tests {
             ..CONFIG
         };
         let (unconstrained, _) = encode_with(fixed, &objects, &inputs, 4096);
-        let cbr = M3Config {
+        let cbr = AjocConfig {
             rate: RateControl::Constant(ConstantBitRate::new(48_000).unwrap()),
             ..fixed
         };
@@ -4626,8 +4627,8 @@ mod tests {
     }
 
     /// 动态核心、上限 160、稠密且全对象存在，在 `bit_rate` 的恒定码率下请求自动选带。
-    fn automatic(bit_rate: u32) -> M3Config {
-        M3Config {
+    fn automatic(bit_rate: u32) -> AjocConfig {
+        AjocConfig {
             downmix: AjocDownmix::Dynamic,
             rate: RateControl::Constant(ConstantBitRate::new(bit_rate).expect("码率合法")),
             parameters: AjocParameterCoding {
@@ -4643,7 +4644,7 @@ mod tests {
     fn automatic_bands_cover_only_the_accepted_tiers() {
         let seven = AjocBands::new(7).expect("表 78 的带数");
         for aspx in [false, true] {
-            let tier = M3Config {
+            let tier = AjocConfig {
                 aspx,
                 ..automatic(128_000)
             };
@@ -4651,64 +4652,64 @@ mod tests {
             let other_rates = [
                 127_999, 128_001, 96_000, 192_000, 256_000, 768_000, 1_500_000,
             ]
-            .map(|bit_rate| M3Config {
+            .map(|bit_rate| AjocConfig {
                 rate: automatic(bit_rate).rate,
                 ..tier
             });
             let other_settings = [
-                M3Config { lfe: true, ..tier },
-                M3Config {
+                AjocConfig { lfe: true, ..tier },
+                AjocConfig {
                     allocation: CoreAllocation::RefineWithFill,
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     scale_factor: 159,
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     scale_factor: 161,
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     scale_factor: 136,
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         absent_objects: true,
                         ..tier.parameters
                     },
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         quantization: AjocQuantization::Coarse,
                         ..tier.parameters
                     },
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         data_points: AjocDataPoints::Two,
                         ..tier.parameters
                     },
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         decorrelators: 1,
                         ..tier.parameters
                     },
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         reduce_bands: true,
                         ..tier.parameters
                     },
                     ..tier
                 },
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         smoothing: 1,
                         ..tier.parameters
@@ -4728,14 +4729,14 @@ mod tests {
                 ..tier.parameters
             };
             for lfe in [false, true] {
-                let config = M3Config {
+                let config = AjocConfig {
                     lfe,
                     parameters: sparse,
                     ..tier
                 };
                 let expected = if aspx != lfe { seven } else { AjocBands::FULL };
                 assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(expected));
-                let config = M3Config {
+                let config = AjocConfig {
                     aspx,
                     lfe,
                     ..automatic(192_000)
@@ -4745,7 +4746,7 @@ mod tests {
                 for rate in [191_999, 192_001] {
                     assert_eq!(
                         written_bands(
-                            &M3Config {
+                            &AjocConfig {
                                 rate: automatic(rate).rate,
                                 ..config
                             },
@@ -4768,7 +4769,7 @@ mod tests {
                     oamd_reuse,
                 };
                 assert_eq!(
-                    written_bands(&M3Config { dependency, ..tier }, MAX_AJOC_OBJECTS),
+                    written_bands(&AjocConfig { dependency, ..tier }, MAX_AJOC_OBJECTS),
                     Ok(expected)
                 );
             }
@@ -4779,7 +4780,7 @@ mod tests {
                     ..AjocParameterCoding::DENSE
                 };
                 for rate in [tier.rate, RateControl::Fixed] {
-                    let config = M3Config {
+                    let config = AjocConfig {
                         rate,
                         parameters: fixed,
                         ..tier
@@ -4787,7 +4788,7 @@ mod tests {
                     assert_eq!(written_bands(&config, MAX_AJOC_OBJECTS), Ok(bands));
                 }
             }
-            let fixed_rate = M3Config {
+            let fixed_rate = AjocConfig {
                 rate: RateControl::Fixed,
                 ..tier
             };
@@ -4796,18 +4797,18 @@ mod tests {
                 Err(Error::AutomaticBandsNeedConstantRate)
             );
             assert_eq!(
-                M3Encoder::new(fixed_rate, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
+                FiveChannelAjocEncoder::new(fixed_rate, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
                 Err(Error::AutomaticBandsNeedConstantRate)
             );
         }
         for rate in [automatic(128_000).rate, RateControl::Fixed] {
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Static,
                 rate,
                 ..automatic(128_000)
             };
             assert_eq!(
-                M3Encoder::new(config, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
+                FiveChannelAjocEncoder::new(config, &[fixed(LEFT_FRONT, 0.0)]).map(|_| ()),
                 Err(Error::ParameterCodingNeedsDynamicCore)
             );
         }
@@ -4818,8 +4819,11 @@ mod tests {
     fn automatic_bands_count_the_objects() {
         let (objects, _) = pink_objects_twenty();
         for (count, bands) in [(15, 7), (16, 23), (20, 23)] {
-            let encoder = M3Encoder::new(automatic(128_000), objects.get(..count).expect("对象数"))
-                .expect("配置合法");
+            let encoder = FiveChannelAjocEncoder::new(
+                automatic(128_000),
+                objects.get(..count).expect("对象数"),
+            )
+            .expect("配置合法");
             let (frames, record) = encoder.finish().expect("空输入");
             assert!(frames.is_empty());
             assert_eq!(
@@ -4831,7 +4835,7 @@ mod tests {
     }
 
     /// 登记的档位都是少于 23 的表 78 带数，每种配置只登记一次。23 带是回退值，自动选带写 23 带即没有覆盖该配置的
-    /// 档位，`m3_encode` 的摘要据此区分。
+    /// 档位，`ajoc_encode` 的摘要据此区分。
     #[test]
     fn accepted_tiers_register_fewer_bands_once_per_configuration() {
         let key = |tier: &AcceptedBands| {
@@ -4858,9 +4862,9 @@ mod tests {
     }
 
     /// 恰好落在档位 `tier` 上、请求自动选带的编码设置。
-    fn tier_config(tier: &AcceptedBands) -> M3Config {
+    fn tier_config(tier: &AcceptedBands) -> AjocConfig {
         let base = automatic(tier.bit_rate);
-        M3Config {
+        AjocConfig {
             aspx: tier.aspx,
             lfe: tier.lfe,
             scale_factor: tier.scale_factor,
@@ -4901,7 +4905,7 @@ mod tests {
                 ] {
                     assert_eq!(
                         written_bands(
-                            &M3Config {
+                            &AjocConfig {
                                 md_compat,
                                 ..config
                             },
@@ -4920,7 +4924,7 @@ mod tests {
     fn refinement_falls_back_to_full_bands() {
         for tier in &ACCEPTED_BANDS {
             assert_eq!(tier.allocation, CoreAllocation::Uniform, "{tier:?}");
-            let refined = M3Config {
+            let refined = AjocConfig {
                 allocation: CoreAllocation::RefineWithFill,
                 ..tier_config(tier)
             };
@@ -4949,18 +4953,18 @@ mod tests {
         let tier = automatic(128_000);
         let cases = [
             (tier, seven),
-            (M3Config { aspx: true, ..tier }, seven),
+            (AjocConfig { aspx: true, ..tier }, seven),
             (automatic(256_000), AjocBands::FULL),
-            (M3Config { lfe: true, ..tier }, AjocBands::FULL),
+            (AjocConfig { lfe: true, ..tier }, AjocBands::FULL),
             (
-                M3Config {
+                AjocConfig {
                     scale_factor: 136,
                     ..tier
                 },
                 AjocBands::FULL,
             ),
             (
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         sparse: true,
                         ..tier.parameters
@@ -4970,7 +4974,7 @@ mod tests {
                 AjocBands::FULL,
             ),
             (
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         absent_objects: true,
                         ..tier.parameters
@@ -4980,7 +4984,7 @@ mod tests {
                 AjocBands::FULL,
             ),
             (
-                M3Config {
+                AjocConfig {
                     parameters: AjocParameterCoding {
                         quantization: AjocQuantization::Coarse,
                         ..tier.parameters
@@ -4992,7 +4996,7 @@ mod tests {
         ];
         for (config, bands) in cases {
             let inputs = if config.lfe { &with_lfe } else { &inputs };
-            let explicit = M3Config {
+            let explicit = AjocConfig {
                 parameters: AjocParameterCoding {
                     bands: bands.into(),
                     ..config.parameters
@@ -5022,7 +5026,7 @@ mod tests {
         }
     }
 
-    /// ADR-0012 M7-2 的独立读端与验收：按 `TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.5`、
+    /// ADR-0012 的独立读端与验收：按 `TS103190-2:v1.3.1:6.2.3.4`、`TS103190-2:v1.3.1:6.2.5`、
     /// `TS103190-2:v1.3.1:6.2.8` 的语法读动态核心的整帧，展开 OAMD 的复用、省块和 dry 的时间差分。
     /// 读端只与编码器共用 ASF、A-JOC 和 A-SPX 码表，不调用写帧器。
     mod linked {
@@ -5450,7 +5454,7 @@ mod tests {
             }
         }
 
-        /// M5 event15 的前五个对象：五锚点的前 16384 个采样，对象 0 在采样 2081 跳到右前、8193 跳回左前，增益 0 dB。
+        /// 独立 LFE 对照 event15 的前五个对象：五锚点的前 16384 个采样，对象 0 在采样 2081 跳到右前、8193 跳回左前，增益 0 dB。
         /// 第 2、5 帧的上混 OAMD 需要前值。
         fn event5(lfe: bool) -> (Vec<ObjectMetadata>, Vec<Vec<f32>>) {
             let (mut objects, mut inputs) = anchors();
@@ -5471,11 +5475,11 @@ mod tests {
         }
 
         fn encode_with_dry(
-            config: M3Config,
+            config: AjocConfig,
             objects: &[ObjectMetadata],
             inputs: &[Vec<f32>],
-        ) -> (Vec<Vec<u8>>, M3Record, CommittedDry) {
-            let mut encoder = M3Encoder::new(config, objects).expect("配置合法");
+        ) -> (Vec<Vec<u8>>, AjocRecord, CommittedDry) {
+            let mut encoder = FiveChannelAjocEncoder::new(config, objects).expect("配置合法");
             let pieces: Vec<&[f32]> = inputs.iter().map(Vec::as_slice).collect();
             let mut frames = encoder.push(&pieces).expect("应能编码");
             let (tail, record, dry) = encoder.finish_with_dry().expect("应能编码");
@@ -5494,7 +5498,7 @@ mod tests {
                     84,
                 ),
             ] {
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     dependency: dependency(4, true, true),
                     rate,
@@ -5514,7 +5518,7 @@ mod tests {
         #[test]
         fn programme_samples_locate_actual_iframes_across_edits_and_deferrals() {
             let (objects, inputs) = event5(false);
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 dependency: dependency(2, true, true),
                 ..CONFIG
@@ -5554,11 +5558,11 @@ mod tests {
 
         /// 入口按候选日程请求，上混 OAMD 需要前值时顺延到下一帧，顺延期间的候选合并，之后仍按原帧号（ADR-0012 第 4 条）。
         /// N = 2 时第 2 帧的请求顺延到第 3 帧，第 4 帧照常设入口；N = 5 时第 5 帧的请求顺延到第 6 帧。
-        /// TOC 的 `b_iframe_global` 与记录相同，MP4 照此写同步样本表。只改入口时其余写法与 M7-1 相同。
+        /// TOC 的 `b_iframe_global` 与记录相同，MP4 照此写同步样本表。只改入口时其余写法与帧内参数相同。
         #[test]
         fn entries_follow_the_candidate_schedule() {
             let (objects, inputs) = event5(false);
-            let dynamic = M3Config {
+            let dynamic = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 ..CONFIG
             };
@@ -5573,7 +5577,7 @@ mod tests {
                 (5, vec![0, 1, 6]),
                 (u32::MAX, vec![0, 1]),
             ] {
-                let config = M3Config {
+                let config = AjocConfig {
                     dependency: dependency(interval, false, false),
                     ..dynamic
                 };
@@ -5631,7 +5635,7 @@ mod tests {
                 .first_mut()
                 .expect("位置跳变")
                 .sample = 1;
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 dependency: dependency(24, true, true),
                 ..CONFIG
@@ -5647,19 +5651,19 @@ mod tests {
         }
 
         /// 固定量化下，时间差分、OAMD 复用与入口间隔只改写法：两种核心、有无 LFE，独立读回的核心谱、A-SPX 包络、
-        /// LFE、dry 索引与两份 OAMD 都与 M7-1 写法相同。省去全部块的帧在对照流中恰是帧首以 R = 0 重发参照的一块。
+        /// LFE、dry 索引与两份 OAMD 都与帧内参数写法相同。省去全部块的帧在对照流中恰是帧首以 R = 0 重发参照的一块。
         /// 记录的 dry 位数等于读出的位数，码流变短。
         #[test]
         fn linked_coding_changes_only_the_writing() {
             for (aspx, lfe) in [(false, false), (false, true), (true, false), (true, true)] {
                 let (objects, inputs) = event5(lfe);
-                let base = M3Config {
+                let base = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     aspx,
                     lfe,
                     ..CONFIG
                 };
-                let config = M3Config {
+                let config = AjocConfig {
                     dependency: dependency(4, true, true),
                     ..base
                 };
@@ -5719,14 +5723,14 @@ mod tests {
         #[test]
         fn every_entry_restarts_the_reader() {
             let (objects, inputs) = event5(true);
-            let fixed_rate = M3Config {
+            let fixed_rate = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 aspx: true,
                 lfe: true,
                 dependency: dependency(3, true, true),
                 ..CONFIG
             };
-            let constant = M3Config {
+            let constant = AjocConfig {
                 aspx: false,
                 rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
                 ..fixed_rate
@@ -5782,7 +5786,7 @@ mod tests {
             }
         }
 
-        /// ADR-0018 M8-6：16 和 20 个上混对象的动态核心流经独立读端逐帧可读，TOC 的扩展位和 `md_compat` 与语法表相符。
+        /// ADR-0018：16 和 20 个上混对象的动态核心流经独立读端逐帧可读，TOC 的扩展位和 `md_compat` 与语法表相符。
         /// 两个数据点、稀疏矩阵、平滑和跨帧写法同时开启，固定量化另写两路去相关器；连续读回的 dry 与 wet 索引等于编码器
         /// 逐帧选定的索引，从每个入口冷启的读端到下一入口前与连续读相同，恒定码率的帧长等于预算。恒定码率逐个偏移重估
         /// 参数，调试构建中写去相关器时耗时约为固定量化的五倍，所以这里不写；提高偏移的 20 对象粉噪码流见
@@ -5791,7 +5795,7 @@ mod tests {
         fn twenty_objects_read_back_through_the_independent_reader() {
             let scene = sine_objects_twenty();
             let lfe_input = lfe_60_hz().get(..6144).expect("LFE 输入").to_vec();
-            let base = M3Config {
+            let base = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 dependency: dependency(3, true, true),
                 parameters: AjocParameterCoding {
@@ -5805,12 +5809,12 @@ mod tests {
             };
             let configs = [
                 base,
-                M3Config {
+                AjocConfig {
                     aspx: true,
                     lfe: true,
                     ..base
                 },
-                M3Config {
+                AjocConfig {
                     lfe: true,
                     rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("码率合法")),
                     parameters: AjocParameterCoding {
@@ -5868,14 +5872,14 @@ mod tests {
         #[test]
         fn coarse_quantization_changes_only_the_dry_levels() {
             let (objects, inputs) = event5(true);
-            let fixed_rate = M3Config {
+            let fixed_rate = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 aspx: true,
                 lfe: true,
                 dependency: dependency(3, true, true),
                 ..CONFIG
             };
-            let constant = M3Config {
+            let constant = AjocConfig {
                 aspx: false,
                 rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
                 ..fixed_rate
@@ -5885,7 +5889,7 @@ mod tests {
                 ..AjocParameterCoding::DENSE
             };
             for fine in [fixed_rate, constant] {
-                let config = M3Config {
+                let config = AjocConfig {
                     parameters: coarse,
                     ..fine
                 };
@@ -5994,7 +5998,7 @@ mod tests {
                 for input in &mut inputs {
                     input.truncate(16_384);
                 }
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     parameters: AjocParameterCoding {
                         sparse: true,
@@ -6058,14 +6062,14 @@ mod tests {
         #[test]
         fn two_points_change_only_the_parameters() {
             let (objects, inputs) = event5(true);
-            let fixed_rate = M3Config {
+            let fixed_rate = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 aspx: true,
                 lfe: true,
                 dependency: dependency(3, true, true),
                 ..CONFIG
             };
-            let constant = M3Config {
+            let constant = AjocConfig {
                 aspx: false,
                 rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
                 ..fixed_rate
@@ -6075,7 +6079,7 @@ mod tests {
                 ..AjocParameterCoding::DENSE
             };
             for one in [fixed_rate, constant] {
-                let config = M3Config {
+                let config = AjocConfig {
                     parameters: two,
                     ..one
                 };
@@ -6185,11 +6189,11 @@ mod tests {
             });
             let objects = [jumping, fixed(right, 0.0)];
             let inputs = [pcm(12_288, 3, 1000.0), pcm(12_288, 5, 3000.0)];
-            let one = M3Config {
+            let one = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 ..CONFIG
             };
-            let two = M3Config {
+            let two = AjocConfig {
                 parameters: AjocParameterCoding {
                     data_points: AjocDataPoints::Two,
                     ..AjocParameterCoding::DENSE
@@ -6302,7 +6306,7 @@ mod tests {
         fn a_muted_source_cannot_take_the_shared_pairs_decorrelator() {
             let (mut objects, mut inputs) = shared_pair();
             objects.last_mut().unwrap().gain_db = Timeline::fixed(f64::NEG_INFINITY);
-            let config = M3Config {
+            let config = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 parameters: AjocParameterCoding {
                     decorrelators: 1,
@@ -6340,7 +6344,7 @@ mod tests {
         #[test]
         fn decorrelators_change_only_the_parameters() {
             let (objects, inputs) = shared_pair();
-            let base = M3Config {
+            let base = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 dependency: dependency(3, true, false),
                 ..CONFIG
@@ -6364,14 +6368,14 @@ mod tests {
                     ..AjocParameterCoding::DENSE
                 },
             ] {
-                let without = M3Config {
+                let without = AjocConfig {
                     parameters: AjocParameterCoding {
                         decorrelators: 0,
                         ..parameters
                     },
                     ..base
                 };
-                let config = M3Config { parameters, ..base };
+                let config = AjocConfig { parameters, ..base };
                 let (single, single_record) = encode_with(without, &objects, &inputs, 16_384);
                 let (frames, record, committed) = encode_with_dry(config, &objects, &inputs);
                 assert_eq!(record.parameters, parameters);
@@ -6489,7 +6493,7 @@ mod tests {
                 *sample = 0.0;
             }
             for data_points in [AjocDataPoints::One, AjocDataPoints::Two] {
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     parameters: AjocParameterCoding {
                         decorrelators: 2,
@@ -6501,7 +6505,7 @@ mod tests {
                     dependency: dependency(100, true, false),
                     ..CONFIG
                 };
-                let mut encoder = M3Encoder::new(config, &objects).expect("配置合法");
+                let mut encoder = FiveChannelAjocEncoder::new(config, &objects).expect("配置合法");
                 let mut chunks: Vec<_> = inputs.iter().map(|input| input.chunks(2048)).collect();
                 let mut state = ReadState::default();
                 let mut present = Vec::new();
@@ -6556,13 +6560,13 @@ mod tests {
         fn constant_rate_budgets_include_the_wet_rows() {
             let (objects, inputs) = shared_pair();
             let rate = ConstantBitRate::new(128_000).expect("码率合法");
-            let without = M3Config {
+            let without = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 rate: RateControl::Constant(rate),
                 dependency: dependency(3, true, true),
                 ..CONFIG
             };
-            let config = M3Config {
+            let config = AjocConfig {
                 parameters: AjocParameterCoding {
                     decorrelators: 2,
                     sparse: true,
@@ -6587,7 +6591,7 @@ mod tests {
                 );
             }
             assert!(record.wet_bits.iter().any(|&bits| bits > 0));
-            let offsets = |record: &M3Record| {
+            let offsets = |record: &AjocRecord| {
                 record
                     .constant_rate
                     .iter()
@@ -6604,7 +6608,7 @@ mod tests {
         fn refinement_commits_the_accepted_parameters() {
             let (objects, inputs) = shared_pair();
             let rate = ConstantBitRate::new(128_000).expect("码率合法");
-            let uniform = M3Config {
+            let uniform = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 rate: RateControl::Constant(rate),
                 parameters: AjocParameterCoding {
@@ -6615,7 +6619,7 @@ mod tests {
                 dependency: dependency(3, true, true),
                 ..CONFIG
             };
-            let config = M3Config {
+            let config = AjocConfig {
                 allocation: CoreAllocation::RefineWithFill,
                 ..uniform
             };
@@ -6687,13 +6691,13 @@ mod tests {
         #[test]
         fn exclusive_anchors_need_no_wet() {
             let (objects, inputs) = anchors();
-            let without = M3Config {
+            let without = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 ..CONFIG
             };
             let (single, _) = encode_with(without, &objects, &inputs, 48_000);
             for sparse in [false, true] {
-                let config = M3Config {
+                let config = AjocConfig {
                     parameters: AjocParameterCoding {
                         decorrelators: 2,
                         sparse,
@@ -6764,14 +6768,14 @@ mod tests {
         #[test]
         fn band_reduction_changes_only_the_writing() {
             let (objects, inputs) = event5(true);
-            let fixed_rate = M3Config {
+            let fixed_rate = AjocConfig {
                 downmix: AjocDownmix::Dynamic,
                 aspx: true,
                 lfe: true,
                 dependency: dependency(3, true, true),
                 ..CONFIG
             };
-            let constant = M3Config {
+            let constant = AjocConfig {
                 aspx: false,
                 rate: RateControl::Constant(ConstantBitRate::new(128_000).expect("码率合法")),
                 ..fixed_rate
@@ -6791,11 +6795,11 @@ mod tests {
             for base in [fixed_rate, constant] {
                 for coding in codings {
                     let label = format!("{:?}、{coding:?}", base.rate);
-                    let plain = M3Config {
+                    let plain = AjocConfig {
                         parameters: coding,
                         ..base
                     };
-                    let config = M3Config {
+                    let config = AjocConfig {
                         parameters: AjocParameterCoding {
                             reduce_bands: true,
                             ..coding
@@ -7001,7 +7005,7 @@ mod tests {
                     smoothing,
                     ..AjocParameterCoding::DENSE
                 };
-                let fixed_rate = M3Config {
+                let fixed_rate = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     parameters,
                     ..CONFIG
@@ -7024,7 +7028,7 @@ mod tests {
                 let counts = &base.smoothed_bands;
                 let (_, record, committed) = encode_with_dry(fixed_rate, &objects, &inputs);
                 assert_eq!(&record.smoothed_bands, counts, "n = {smoothing}");
-                let plain = M3Config {
+                let plain = AjocConfig {
                     parameters: AjocParameterCoding {
                         smoothing: 0,
                         ..parameters
@@ -7068,7 +7072,7 @@ mod tests {
                     assert!(count(4) > 23, "第 4 帧两段都平滑");
                 }
                 // 768 kbps 下首帧和第 2、3 帧提高偏移，试写多个候选；之后偏移为 0 的帧仍等于固定量化的独立估计。
-                let constant = M3Config {
+                let constant = AjocConfig {
                     rate: RateControl::Constant(ConstantBitRate::new(768_000).expect("合法码率")),
                     ..fixed_rate
                 };
@@ -7124,7 +7128,7 @@ mod tests {
                     smoothing,
                     ..AjocParameterCoding::DENSE
                 };
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     parameters,
                     ..CONFIG
@@ -7146,7 +7150,7 @@ mod tests {
                     record.smoothed_bands, expected.smoothed_bands,
                     "n = {smoothing}"
                 );
-                let plain = M3Config {
+                let plain = AjocConfig {
                     parameters: AjocParameterCoding {
                         smoothing: 0,
                         ..parameters
@@ -7230,7 +7234,7 @@ mod tests {
                 for (smoothing, data_points) in
                     [(1, AjocDataPoints::One), (15, AjocDataPoints::Two)]
                 {
-                    let plain = M3Config {
+                    let plain = AjocConfig {
                         downmix: AjocDownmix::Dynamic,
                         rate,
                         parameters: AjocParameterCoding {
@@ -7239,7 +7243,7 @@ mod tests {
                         },
                         ..CONFIG
                     };
-                    let smoothed = M3Config {
+                    let smoothed = AjocConfig {
                         parameters: AjocParameterCoding {
                             smoothing,
                             ..plain.parameters
@@ -7274,7 +7278,7 @@ mod tests {
                     ..AjocParameterCoding::DENSE
                 },
             ] {
-                let config = M3Config {
+                let config = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     aspx: true,
                     lfe: true,
@@ -7282,7 +7286,7 @@ mod tests {
                     dependency: dependency(3, true, true),
                     ..CONFIG
                 };
-                let mut encoder = M3Encoder::new(config, &objects).expect("配置合法");
+                let mut encoder = FiveChannelAjocEncoder::new(config, &objects).expect("配置合法");
                 let mut chunks: Vec<_> = inputs.iter().map(|input| input.chunks(2048)).collect();
                 let mut state = ReadState::default();
                 let (mut frames, mut reduced) = (0_usize, 0_usize);
@@ -7329,21 +7333,21 @@ mod tests {
                 dependency(1, true, false),
                 dependency(1, false, true),
             ] {
-                let config = M3Config {
+                let config = AjocConfig {
                     dependency: coding,
                     ..CONFIG
                 };
                 assert_eq!(
-                    M3Encoder::new(config, &objects).map(|_| ()),
+                    FiveChannelAjocEncoder::new(config, &objects).map(|_| ()),
                     Err(Error::FrameDependencyNeedsDynamicCore)
                 );
-                let dynamic = M3Config {
+                let dynamic = AjocConfig {
                     downmix: AjocDownmix::Dynamic,
                     ..config
                 };
-                assert!(M3Encoder::new(dynamic, &objects).is_ok());
+                assert!(FiveChannelAjocEncoder::new(dynamic, &objects).is_ok());
                 for aspx in [false, true] {
-                    let tier = M3Config {
+                    let tier = AjocConfig {
                         aspx,
                         dependency: coding,
                         ..automatic(128_000)
