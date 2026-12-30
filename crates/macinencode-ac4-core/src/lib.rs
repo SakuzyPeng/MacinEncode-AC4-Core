@@ -1,28 +1,45 @@
-//! 实验性 AC-4 编码核心。
+//! 实验性 AC-4 编码核心，把 48 kHz PCM 和对象元数据编成 `raw_ac4_frame`，再封装为同步帧或 MP4。
 //!
-//! 当前能写出 ADR-0003 中 M1 配置的帧语法，以及同步帧和 MP4 两种封装，并提供与解码器 IMDCT 配对的长帧 MDCT。
-//! ADR-0004 的 M2 配置另有直接编码对象的帧语法和 OAMD 子流，ADR-0005 另有声道式 5.1 的帧语法。
-//! 开启 `spec-tables` feature 后，还能用统一的比例因子把长帧谱线量化并做 Huffman 编码，并由 `encoder` 模块把
-//! 48 kHz 单声道 PCM 编成 M1 码流，由 `object_encoder` 模块把 1 或 2 个对象编成 M2 码流，由 `five_one_encoder`
-//! 模块把六路 PCM 编成声道式 5.1 码流。两项码表 feature 同时开启时，`ajoc_encoder` 模块把 1–15 个对象编成
-//! ADR-0008 的受限 A-JOC 码流：静态 5.0 核心加只有 dry 子矩阵的上混参数；同一编码器也能按 ADR-0009 的 M4-1
-//! 把核心写成五点动态下混，动态核心另可按 ADR-0015 的 M8-3 加写去相关器与 wet 子矩阵。
-//! 码表在本地由 `tools/gen_spec_tables.py` 生成。ADR-0003 记录了参考解码器
-//! 实测的 3392 个采样延迟、正弦电平和静音结果。公共 API 不作稳定性承诺。
+//! 只实现 AC-4 的受限子集，公共 API 不作稳定性承诺。对象聚类属于可选的上游场景处理，不是编码器的前置依赖。
+//!
+//! # 编码器
+//!
+//! | 模块 | 输入 | 依据 |
+//! | --- | --- | --- |
+//! | `ajoc_encoder` | 1–20 个对象，5、7、9、11 路动态核心，可选独立 LFE、A-SPX 和恒定码率 | ADR-0009 至 ADR-0022、ADR-0024 |
+//! | `ajoc_encoder` | 1–15 个对象，静态 5.0 核心 | ADR-0008 |
+//! | `program` | 同上动态核心，为整片选择核心路数和参数 | ADR-0023 |
+//! | `object_encoder` | 1 或 2 个直接编码对象 | ADR-0004 |
+//! | `five_one_encoder` | 声道式 5.1 | ADR-0005 |
+//! | `encoder` | 单声道 | ADR-0003 |
+//!
+//! 编码器按流式接口工作：`push` 送入任意长度的 PCM 片段并返回已完成的帧，`finish` 排空并返回编码记录。
+//! 输出与片段的切分方式无关。
+//!
+//! # Feature
+//!
+//! 两项 feature 编入由 `tools/gen_spec_tables.py` 在本地生成的规范码表，缺省都关闭。编译时用环境变量
+//! `MACINENCODE_SPEC_TABLES` 指定码表目录。
+//!
+//! - `spec-tables`：ASF 谱编码，开启 `encoder`、`object_encoder` 和 `five_one_encoder`。
+//! - `ajoc-tables`：A-JOC 参数与 A-SPX 的码本，开启 `aspx` 和 A-JOC 写帧函数。
+//! - 两项同时开启时，另有 `ajoc_encoder` 和 `program`。
+//!
+//! # 基础模块
+//!
+//! 以下模块不需要码表：
 //!
 //! - [`bits`]：高位在前、有字节上限的 bit writer，含 `variable_bits()` 和字节对齐。
 //! - [`crc`]：`ac4_syncframe` 的 16 位 CRC。
-//! - [`frame`]：M1、M2、5.1、M3 和 M4-1 的 `raw_ac4_frame`，包括 TOC、presentation、子流组、音频子流和 presentation 子流。
-//! - [`oamd`]：M2 的 OAMD 子流，一帧的更新块及每个对象的增益和位置。
-//! - `aspx`：M4-2 动态核心的最小 A-SPX 配置与逐元素数据，开启 `ajoc-tables` 时可用。
-//! - [`scene`]：M2 的对象元数据输入，以及从输入时间线到每帧更新块的排布。
+//! - [`frame`]：各子集的 `raw_ac4_frame`，包括 TOC、presentation、子流组和子流，以及核心布局与 `md_compat`。
+//! - [`oamd`]：OAMD 子流，一帧的更新块及每个对象的增益和位置。
+//! - [`scene`]：对象元数据输入，以及从输入时间线到每帧更新块的排布。
 //! - [`mdct`]：长帧的正向 MDCT 与 KBD 窗。
+//! - [`rate`]：固定量化与恒定码率，恒定码率的逐帧字节分配与 `ac4_bitrate_dsi` 精度（ADR-0011）。
 //! - [`syncframe`]：带 CRC 的 `ac4_syncframe` 封装。
-//! - [`rate`]：ADR-0011 的码率模式，恒定码率的逐帧字节分配与 `ac4_bitrate_dsi` 精度。
-//! - [`mp4`]：非分片单轨 MP4 封装，含 M1、M2、5.1、M3 与 M4-1 的 `dac4` 和编辑列表。
+//! - [`mp4`]：非分片单轨 MP4 封装，含 `dac4`、编辑列表和同步样本表。
+//! - [`playback`]：已实测播放目标的静态查询（ADR-0024）。
 //! - [`error`]：结构化错误。
-//!
-//! 对象聚类属于可选的上游场景处理，不是编码器的前置依赖。
 
 #![forbid(unsafe_code)]
 

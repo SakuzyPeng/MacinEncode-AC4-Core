@@ -1,6 +1,6 @@
 [package]
 name = "macinencode-ac4-core"
-description = "Experimental AC-4 encoder core; initial project scaffold"
+description = "Experimental AC-4 encoder core for A-JOC object audio, with sync frame and MP4 output"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
